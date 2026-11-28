@@ -4,8 +4,9 @@ process, as page-build loads its layout grouper (a cloud model holds no GPU; its
 `eval run --local` (an eval from a branch, outside the service) sends every delegate that way (STRATAMODELS_DELEGATE_VIA): a local model
 then runs on the service's card in its turn, and a cloud model's call is counted in the service's ledger against its budget. A model with a
 batch API (Claude) always goes that way, inside the service too (a job on itself, low priority, so batched at half price: Jonathan,
-2026-11-28, every Claude call batched but a single high-priority one); a batch job is never in a lane, so the job waiting on it cannot block
-it, though it holds the CPU lane while it waits. Never set `via` in models.toml."""
+2026-11-28, every Claude call batched but a single high-priority one); so does a GPU model (Qwen as image-kind's default reader): loaded
+here it would hold the card outside the scheduler's budget, so it is asked as its own job and runs on the card in its turn. The job waiting
+is in the scheduler's wait lane (`waits`), so it holds neither the CPU lane nor the model it asks. Never set `via` in models.toml."""
 
 import os
 import sys
@@ -22,12 +23,12 @@ def _registry():
     return registry.Registry.from_db(eng) if eng is not None else registry.Registry.load()
 
 
-def _batched(key: str) -> bool:
-    """Whether registry model `key` runs on a runtime with a batch API (claude-api)."""
+def _as_job(key: str) -> bool:
+    """Whether registry model `key` is only ever asked as a job on the service: a runtime with a batch API (claude-api), or a GPU model."""
     from stratamodels import runtimes
 
     m = _registry().models.get(key)
-    return m is not None and callable(getattr(runtimes.get(m.runtime), "batch_submit", None))
+    return m is not None and ((m.vram_gb or 0) > 0 or callable(getattr(runtimes.get(m.runtime), "batch_submit", None)))
 
 
 def caller(
@@ -36,8 +37,8 @@ def caller(
     """(run(params) -> answer, unload()) for registry model `key`; `options`: its load options changed (a variant, as an eval candidate's:
     Qwen with a longer context), only through the service."""
     via = via or os.environ.get("STRATAMODELS_DELEGATE_VIA") or None
-    if via is None and _batched(key):
-        via = "service"  # a model with a batch API is asked as a job, so the batcher sends it at half price (batches.py), never called from here
+    if via is None and _as_job(key):
+        via = "service"  # Claude goes to the batcher (half price, batches.py); a GPU model runs in the scheduler's budget: never called from here
     if via == "service":
         sys.path.insert(
             0,
@@ -73,13 +74,6 @@ def caller(
     m = _registry().models.get(key)
     if m is None:
         raise RunError(f"the model {key!r} is not in the registry")
-    if (m.vram_gb or 0) > 0:
-        # loaded here it would hold the card outside the scheduler's budget (a second llama-server beside OCR's, or one during an
-        # exclusive lease): a GPU model is asked only as its own job, through the queue
-        raise RunError(
-            f"the model {key!r} needs the GPU ({m.vram_gb} GB) and is asked only as a job on the service: run the eval with --local, "
-            "which sends it there"
-        )
     rt = runtimes.get(m.runtime)
     h = rt.load(m, models_dir)
     return (lambda p: rt.run(h, p)), (lambda: rt.unload(h))

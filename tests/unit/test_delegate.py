@@ -49,13 +49,18 @@ def test_via_service_expands_the_preset_and_queues_a_vision_job(monkeypatch):
     assert sent[1][1] == {"prompt": "as it is"}
 
 
-def test_a_gpu_model_is_never_loaded_in_a_runtime(monkeypatch):
+def test_a_gpu_model_is_never_loaded_in_a_runtime_but_asked_as_a_job(monkeypatch):
+    """Qwen as image-kind's default reader: loaded inside a runtime it would hold the card outside the scheduler's budget."""
     from stratamodels import settings
 
+    sent = []
+    sm = types.ModuleType("strata_models_client")
+    sm.run = lambda role, params, app, priority, model: sent.append((role, model)) or {"text": "ok"}  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "strata_models_client", sm)
     monkeypatch.delenv("STRATAMODELS_DELEGATE_VIA", raising=False)
     monkeypatch.setattr(settings, "engine", lambda: None)
-    with pytest.raises(RunError, match="needs the GPU .* only as a job on the service"):
-        delegate.caller("qwen3.5-9b-vl", "")
+    run, _ = delegate.caller("qwen3.5-9b-vl", "")
+    assert run({"prompt": "hi"}) == {"text": "ok"} and sent == [("vision-language", "qwen3.5-9b-vl")]
 
 
 def test_a_model_with_a_batch_api_is_always_asked_as_a_job(monkeypatch):

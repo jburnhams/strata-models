@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-28
 
+**image-kind reads with Qwen, vectorise draws potrace-tones by default (branch `claude/project-thread-sxtvfs`)**
+Jonathan said yes to making the evals' winners the defaults. Results: docs repo `tech/code/strata-models/evals/2026-11-28-pictures/`. Eval image-kind's own verdict names clip-l14, because its failure guard rejects Qwen for 1 failed item out of 292; on the numbers Qwen is far ahead (80 % kind right against 43 %).
+- `models.toml`: new models `image-kind-qwen` (engine vlm, Qwen 3.5 9B), `image-kind-flash-lite` (the free Gemini key, for when the card is busy) and `vectorise-potrace-tones` (three grey levels); roles `image-kind` and `vectorise` point at the first and the last.
+- `runtimes/delegate.py`: a GPU model is asked as its own job on the service, as Claude is, instead of being refused inside a runtime: the asking job waits in the wait lane, Qwen runs on the card in its turn. `tests/unit/test_delegate.py` follows.
+
 **group-tracks: suggestions from one read of the named faces; face-tracks says its embeddings' model (branch `faster-group-tracks`)**
 Jonathan: strata-reels' People tab is very slow to load. Of its 15 s, 14 were `group-tracks`: a `search(named=True)` per group, and each search is an exact scan of all 225,000 faces (the scope's filters keep Postgres off the vector index; EXPLAIN: 0.47 s).
 - `faces/store.py`: `_named_nearest` (**new**) reads the confirmed faces in scope once (vectors, through the scope, the bar, sharing tags and the newest decision not undone, in chunks) and answers every group's nearest in numpy; `group_tracks` uses it. On omarchy's store, 31 groups: 1.9 s against 7.9 s for 31 searches, the same faces for all 31.

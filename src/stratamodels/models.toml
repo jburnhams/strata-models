@@ -109,11 +109,11 @@ model = "pagebuild-opus-layout"              # Tesseract's lines regrouped into 
 
 [roles.image-kind]
 description = "What kind of picture this is (engraving, woodcut, halftone, hand-coloured plate, marbled pattern... 20 kinds) and its group: illustration, photo or other; and whether it is line art to vectorise (for strata-scan)"
-model = "image-kind-rules"                   # placeholder until eval image-kind decides (2026-11-28)
+model = "image-kind-qwen"                    # eval image-kind, 2026-11-28: best of all (93 % group, 80 % kind right on 292 pictures), as good as Opus where Haiku fails, free; image-kind-flash-lite when the card is busy
 
 [roles.vectorise]
 description = "A picture redrawn as an SVG over its own pixels: book illustrations (engravings, woodcuts, line drawings, ornaments, coloured plates) printed sharp at any size"
-model = "vectorise-potrace"                  # placeholder until eval vectorise-plates decides (2026-11-28)
+model = "vectorise-potrace-tones"            # eval vectorise-plates, 2026-11-28: both judges' pick (Gemini 8-0, Codex 6-1 against potrace), best SSIM (0.89); vectorise-potrace for pure line art (smaller); no LLM drawing beat potrace
 
 [models.buffalo_l]
 runtime = "insightface"
@@ -997,6 +997,26 @@ source = "src/stratamodels/runtimes/presets/image-kind-v1.md"
 used_by = []
 options = { engine = "vlm", vlm = "claude-haiku-5-5-api" }
 
+[models.image-kind-qwen]
+runtime = "image-kind"
+name = "Qwen 3.5 9B (local) answering preset image-kind-v1"
+roles = ["image-kind"]
+vram_gb = 0.0                                # the job only waits: Qwen is asked as its own job on the card (runtimes/delegate.py)
+licence = "Apache-2.0 (Qwen 3.5)"
+source = "src/stratamodels/runtimes/presets/image-kind-v1.md"
+used_by = []
+options = { engine = "vlm", vlm = "qwen3.5-9b-vl" }
+
+[models.image-kind-flash-lite]
+runtime = "image-kind"
+name = "Gemini 3.5 Flash-Lite (free key) answering preset image-kind-v1"
+roles = ["image-kind"]
+vram_gb = 0.0
+licence = "Google's API terms (free tier, rate-limited)"
+source = "src/stratamodels/runtimes/presets/image-kind-v1.md"
+used_by = []
+options = { engine = "vlm", vlm = "gemini-3.5-flash-lite-api" }
+
 [models.vectorise-potrace]
 runtime = "vectorise"
 name = "potrace 1.16 on the flattened picture, enlarged twice, Otsu's cut"
@@ -1006,6 +1026,16 @@ licence = "GPL-2.0 (potrace, run as a separate program)"
 source = "https://potrace.sourceforge.net/"
 used_by = []
 options = { engine = "potrace", scale = 2 }
+
+[models.vectorise-potrace-tones]
+runtime = "vectorise"
+name = "potrace 1.16, three grey levels stacked (tone as flat steps)"
+roles = ["vectorise"]
+vram_gb = 0.0
+licence = "GPL-2.0 (potrace, run as a separate program)"
+source = "https://potrace.sourceforge.net/"
+used_by = []
+options = { engine = "potrace-tones", scale = 2, levels = 3 }
 
 [models.vectorise-vtracer]
 runtime = "vectorise"
