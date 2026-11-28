@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-28
 
+**Take strata-python 0.2.28's bounded Postgres pool (branch `claude/project-thread-vxhse0`)**
+strata-python 0.2.28 (PR #97) bounds every Postgres pool (2 idle, 30 at most, a 10 s wait) and has the shared server end a session left idle in a transaction for 2 min, after the reels People tab ran the server out of connections. Jonathan asked for every app on the shared database to take the same pool and the same database-free file links. Audited for a transaction held across model work: none found. The face crop route still looks the face up on each request and was left so: a face's box can change when its picture is indexed again, and a deleted face must stop showing, which a signed link to a file on disk would not do. The crop answers with a 7 day `max-age`, so a grid costs one lookup per face the browser has not seen.
+
+- `pyproject.toml`, `uv.lock`: `strata-python[db,pdf,images]>=0.2.28,<0.3` (locked at 0.2.29).
+
 **group-tracks: suggestions from one read of the named faces; face-tracks says its embeddings' model (branch `faster-group-tracks`)**
 Jonathan: strata-reels' People tab is very slow to load. Of its 15 s, 14 were `group-tracks`: a `search(named=True)` per group, and each search is an exact scan of all 225,000 faces (the scope's filters keep Postgres off the vector index; EXPLAIN: 0.47 s).
 - `faces/store.py`: `_named_nearest` (**new**) reads the confirmed faces in scope once (vectors, through the scope, the bar, sharing tags and the newest decision not undone, in chunks) and answers every group's nearest in numpy; `group_tracks` uses it. On omarchy's store, 31 groups: 1.9 s against 7.9 s for 31 searches, the same faces for all 31.
