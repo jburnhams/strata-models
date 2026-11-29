@@ -6,7 +6,10 @@ Engines (model options `engine`, each overridable per job by the params below), 
   potrace       black ink on clear paper: the paper flattened (flat_grey), the picture enlarged `scale` times, cut at one
                 threshold (Otsu's, or `threshold` 0..1 of the way from ink to paper), traced by the potrace command (GPL, a separate
                 program: never linked) into Bezier outlines. The classic tracer; what Inkscape's Trace Bitmap runs.
-  potrace-tones the same at `levels` thresholds, each traced and stacked darkest on top in its own grey: tone as flat steps
+  potrace-tones the same at `levels` thresholds, each traced and stacked darkest on top in its own grey: tone as flat steps. A
+                picture with colour (or `colour = true`) is posterised instead: its colours cut to `colours` flat inks (6), each a
+                little more vivid than the scan (`vivid`, 1.25: faded inks read truer), stacked lightest first, so a red ground
+                stays red instead of becoming the darkest grey's black
   vtracer       VTracer (visioncortex, MIT, a Python wheel): colour or black-and-white clustering into stacked spline shapes
   lines-colour  a hand-coloured plate as two layers: its colours by VTracer on a smoothed, few-colour copy, then potrace's black ink on top
   llm           a vision-language model of the registry (options `llm`) writes the SVG itself from the picture (preset vectorise-llm-v1);
@@ -17,7 +20,8 @@ Engines (model options `engine`, each overridable per job by the params below), 
   llm-clean     potrace's trace given to the model with the picture to tidy (preset vectorise-clean-v1): specks, paper marks, broken
                 lines. Only a trace under `clean_kb` fits a model's answer, so a detailed engraving fails here by design
 params: image (path, required); out (an .svg path to write; by default <data>/vectorise/<hash of the SVG>.svg), and any of
-  engine, scale, threshold, levels, turdsize, alphamax, opttolerance, colours, speckle, refine, max_tokens, background ("white" or none).
+  engine, scale, threshold, levels, colour ("auto", true or false), vivid, turdsize, alphamax, opttolerance, colours, speckle, refine,
+  max_tokens, background ("white" or none).
 Answer: {out (the SVG file), path (it drawn as a PNG at the picture's size), svg (the SVG itself, when under 32 KB), width, height, bytes, paths, nodes, engine, seconds, cost_usd? (models), plan? (llm-plan), steps? (what each part did)}.
 The SVG's viewBox is the picture's own pixels, so it lies exactly over the picture it came from."""
 
@@ -45,6 +49,8 @@ PARAMS = {
     "scale",
     "threshold",
     "levels",
+    "colour",
+    "vivid",
     "turdsize",
     "alphamax",
     "opttolerance",
@@ -283,9 +289,97 @@ def potrace_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
     return _root(w, h, f'<g transform="scale({1 / s:.6g})">{g}</g>')
 
 
+PAPER = (
+    230  # lightness (0..255, the paper flattened to white) from which a pixel is paper, left undrawn when posterised
+)
+CHROMA = (
+    28  # a picture whose inked pixels differ this much between channels (90th percentile, 0..255) is drawn in colour
+)
+
+
+def has_colour(rgb: np.ndarray) -> bool:
+    """Whether the picture's ink (what is darker than its paper) has colour: yellowed paper alone does not count."""
+    a = rgb.astype(np.int16)
+    grey = flat_grey(rgb)
+    inked = grey < 200
+    if inked.sum() < 0.002 * grey.size:
+        return False
+    chroma = (a.max(axis=2) - a.min(axis=2))[inked]
+    return float(np.percentile(chroma, 90)) > CHROMA
+
+
+def _colour_wanted(rgb: np.ndarray, o: Mapping[str, Any]) -> bool:
+    c = o.get("colour", "auto")
+    if c in (True, "true", 1):
+        return True
+    if c in (False, "false", 0, None):
+        return False
+    if c != "auto":
+        raise RunError("colour is auto, true or false")
+    return has_colour(rgb)
+
+
+def _vivid(colour: np.ndarray, k: float) -> np.ndarray:
+    """`colour` (RGB) with its saturation times k: the distance from its own grey stretched, the lightness kept."""
+    c = colour.astype(np.float32)
+    g = c.mean()
+    return np.clip(g + (c - g) * k, 0, 255).astype(np.uint8)
+
+
+def _flat_colour(rgb: np.ndarray) -> np.ndarray:
+    """The picture with its paper made white as flat_grey does, every channel scaled by the same factor so the hue is kept."""
+    lum = np.asarray(Image.fromarray(rgb).convert("L"), dtype=np.float32)
+    k = flat_grey(rgb).astype(np.float32) / np.maximum(lum, 1.0)
+    return np.clip(rgb.astype(np.float32) * k[..., None], 0, 255).astype(np.uint8)
+
+
+def colour_tones_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
+    """A posterised drawing: the picture (paper flattened to white) cut to `colours` inks by median cut, the lightest (the paper) left
+    out, each ink a little more vivid, and traced as everything at least as dark as it, lightest first: each layer covers the gaps of
+    the one under it, as stacked tones do, so no hairline of paper shows between two inks."""
+    h, w = rgb.shape[:2]
+    try:
+        n, k, s = int(o.get("colours", 6)), float(o.get("vivid", 1.25)), float(o.get("scale", 2))
+    except (TypeError, ValueError):
+        raise RunError("colours, vivid and scale are numbers")
+    if not 2 <= n <= 16:
+        raise RunError("colours is 2 to 16 for a posterised drawing")
+    flat = Image.fromarray(_flat_colour(rgb))
+    if s != 1:
+        flat = flat.resize((round(w * s), round(h * s)), Image.Resampling.LANCZOS)
+    a = np.asarray(flat)
+    lum = a.astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+    inked = (
+        lum < PAPER
+    )  # the paper is left out before the cut: given the whole picture, median cut spends its inks on shades of paper
+    if not inked.any():
+        return _root(w, h, "")
+    q = Image.fromarray(a[inked][None, :, :]).quantize(
+        colors=n, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE
+    )
+    pal = np.asarray(q.getpalette() or [], dtype=np.uint8)[: 3 * n].reshape(-1, 3)
+    which = np.asarray(q)[0]
+    light = pal.astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+    order = sorted(
+        set(which.tolist()), key=lambda i: (-light[i], i)
+    )  # lightest first; two inks as light as each other kept apart
+    rank = np.zeros(len(pal), np.int32)
+    for r_, i in enumerate(order):
+        rank[i] = r_
+    pix = np.full(lum.shape, -1, np.int32)  # each pixel's ink's place in that order; paper before every ink
+    pix[inked] = rank[which]
+    parts = []
+    for r_, i in enumerate(order):  # by place, not lightness: a green and a blue of one lightness would share one mask
+        r, g, b = (int(v) for v in _vivid(pal[i], k))
+        parts.append(_trace(pix >= r_, o, fill=f"#{r:02x}{g:02x}{b:02x}"))
+    return _root(w, h, f'<g transform="scale({1 / s:.6g})">{"".join(parts)}</g>')
+
+
 def tones_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
     """`levels` greys (default 3) as stacked traces: each mask is everything at least that dark, drawn in the mean grey of its band, the
-    darkest last, so the steps nest like a print's tints."""
+    darkest last, so the steps nest like a print's tints. A picture with colour is posterised instead (colour_tones_svg)."""
+    if _colour_wanted(rgb, o):
+        return colour_tones_svg(rgb, o)
     h, w = rgb.shape[:2]
     n = int(o.get("levels", 3))
     if not 2 <= n <= 8:

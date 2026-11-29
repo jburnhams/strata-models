@@ -84,7 +84,7 @@ def test_params_and_options_are_checked(tmp_path):
         vectorise.load(M(engine="llm"), "")
     h, _ = handle(engine="vtracer")
     with pytest.raises(RunError, match="unknown params"):
-        vectorise.run(h, {"image": p, "colour": 3})
+        vectorise.run(h, {"image": p, "hue": 3})
     with pytest.raises(RunError, match="no such image"):
         vectorise.run(h, {"image": str(tmp_path / "none.png")})
     with pytest.raises(RunError, match="engine is one of"):
@@ -193,9 +193,39 @@ def test_potrace_scales_its_trace_back_to_the_pictures_pixels(tmp_path, monkeypa
 def test_tones_stack_lightest_first_and_end_in_black(tmp_path, monkeypatch):
     fills = boxes(monkeypatch)
     h, _ = handle(engine="potrace-tones")
-    out = vectorise.run(h, {"image": plate(tmp_path / "p.png", colour=True), "levels": 3})
+    out = vectorise.run(h, {"image": plate(tmp_path / "p.png", colour=True), "levels": 3, "colour": False})
     assert len(fills) == 3 and fills[-1] == "#000000" and fills[0] != "#000000"
     assert out["svg"].count("<path") == 3
+
+
+def test_a_coloured_picture_is_posterised_in_its_own_inks_not_greys(tmp_path, monkeypatch):
+    """Jonathan, 2026-11-29: vectors should keep colour, slightly exaggerated; a reddish ground came out black."""
+    fills = boxes(monkeypatch)
+    h, _ = handle(engine="potrace-tones")
+    vectorise.run(h, {"image": plate(tmp_path / "c.png", colour=True), "colours": 3})  # auto: the red patch is colour
+    rgb = [tuple(int(f[i : i + 2], 16) for i in (1, 3, 5)) for f in fills]
+    reds = [c for c in rgb if c[0] - max(c[1], c[2]) > 100]
+    assert reds and all(r[0] > 200 for r in reds)  # the red kept, and more vivid than the scan's 200, 40, 40
+    lum = [0.299 * r + 0.587 * g + 0.114 * b for r, g, b in rgb]
+    assert lum == sorted(lum, reverse=True)  # lightest first: each ink covers the gaps under it
+    fills.clear()
+    vectorise.run(
+        h, {"image": plate(tmp_path / "g.png"), "levels": 3}
+    )  # grey ink on cream paper: greys, ending in black
+    assert fills[-1] == "#000000"
+    assert vectorise.has_colour(np.asarray(Image.open(tmp_path / "c.png"))) and not vectorise.has_colour(
+        np.full((40, 40, 3), (236, 226, 200), np.uint8)
+    )  # yellowed paper alone is not colour
+    for bad, why in (
+        ({"colour": "maybe"}, "auto, true or false"),
+        ({"colour": True, "colours": 40}, "2 to 16"),
+        ({"colour": True, "vivid": "x"}, "are numbers"),
+    ):
+        with pytest.raises(RunError, match=why):
+            vectorise.run(h, {"image": plate(tmp_path / "c.png", colour=True), **bad})
+    fills.clear()
+    vectorise.run(h, {"image": plate(tmp_path / "g.png"), "colour": "true", "colours": 2, "scale": 1})
+    assert len(fills) >= 1  # asked for: colour even where there is none
 
 
 def test_lines_colour_lays_the_ink_over_the_washes(tmp_path, monkeypatch):
@@ -322,3 +352,22 @@ def test_the_drawing_models_load_options_reach_the_delegate(tmp_path, monkeypatc
     h, _ = handle(engine="llm", llm="qwen3.5-9b-vl", llm_options={"ctx": 32768})
     vectorise.run(h, {"image": plate(tmp_path / "p.png")})
     assert got == [{"ctx": 32768}]
+
+
+def test_two_inks_of_one_lightness_are_both_drawn(tmp_path, monkeypatch):
+    """A green and a blue as light as each other (Codex review on PR #171): each keeps its own layer, neither repaints the other; median
+    cut alone mixed the two into one ink, so its cut is refined by k-means."""
+    fills = boxes(monkeypatch)
+    im = Image.new("RGB", (120, 60), (255, 255, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle((10, 10, 50, 50), fill=(20, 75, 20))
+    d.rectangle((70, 10, 110, 50), fill=(40, 25, 225))
+    im.save(tmp_path / "gb.png")
+    h, _ = handle(engine="potrace-tones")
+    out = vectorise.run(h, {"image": str(tmp_path / "gb.png"), "colours": 2, "scale": 1})
+    rgb = [tuple(int(f[i : i + 2], 16) for i in (1, 3, 5)) for f in fills]
+    assert any(g > b for _, g, b in rgb) and any(b > g for _, g, b in rgb)
+    drawn = vectorise.render(out["svg"], 120, 60)
+    assert (
+        drawn[30, 30][1] > drawn[30, 30][2] or drawn[30, 90][2] > drawn[30, 90][1]
+    )  # the last layer covers only its own patch and those after it
