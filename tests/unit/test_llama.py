@@ -353,6 +353,39 @@ def test_the_scene_preset_carries_the_scene_and_keeps_guesses_apart(setup):
     assert body["response_format"]["json_schema"]["schema"] is schema
 
 
+def test_scene_describe_v4_writes_who_before_its_summary(setup):
+    # A summary written before "who" kept the named people out of it ("a woman holds a baby"); the schema is the output's
+    # grammar, so "who" comes first and the summary is written from it (2026-11-29, on a real tape: 5 of 6 named, against 0 of 6).
+    _, img = setup
+    people = [dict(name="Anna", frames=[1])]
+    body, schema = llama.request(
+        dict(images=[str(img)], preset="scene-describe-v4", context=dict(seconds=9.0, people=people))
+    )
+    assert list(schema["properties"])[:2] == ["who", "summary"]
+    assert schema["required"][:2] == ["who", "summary"]
+    text = body["messages"][0]["content"][-1]["text"]
+    assert "Anna" in text and 'in "summary" as well' in text
+
+
+def test_chapter_name_v2_names_the_people_its_scenes_name():
+    scenes = [
+        dict(
+            start="0:00",
+            seconds=40.0,
+            summary="Anna holds the baby",
+            who=[dict(person="Anna", does="holds the baby")],
+        )
+    ]
+    body, schema = llama.request(dict(preset="chapter-name-v2", context=dict(scenes=scenes)))
+    text = body["messages"][0]["content"][-1]["text"]
+    assert (
+        "Anna" in text
+        and "Never name or identify real people" not in text
+        and "Write about those people by name" in text
+    )
+    assert schema["required"] == ["title", "summary", "inferred", "tags", "mixed"]
+
+
 def test_the_chapter_preset_is_text_only_and_keeps_guesses_apart():
     scenes = [
         dict(start="0:00", seconds=40.0, summary="children open presents", tags=["christmas"], speech="look at this")
