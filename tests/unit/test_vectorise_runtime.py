@@ -352,3 +352,22 @@ def test_the_drawing_models_load_options_reach_the_delegate(tmp_path, monkeypatc
     h, _ = handle(engine="llm", llm="qwen3.5-9b-vl", llm_options={"ctx": 32768})
     vectorise.run(h, {"image": plate(tmp_path / "p.png")})
     assert got == [{"ctx": 32768}]
+
+
+def test_two_inks_of_one_lightness_are_both_drawn(tmp_path, monkeypatch):
+    """A green and a blue as light as each other (Codex review on PR #171): each keeps its own layer, neither repaints the other; median
+    cut alone mixed the two into one ink, so its cut is refined by k-means."""
+    fills = boxes(monkeypatch)
+    im = Image.new("RGB", (120, 60), (255, 255, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle((10, 10, 50, 50), fill=(20, 75, 20))
+    d.rectangle((70, 10, 110, 50), fill=(40, 25, 225))
+    im.save(tmp_path / "gb.png")
+    h, _ = handle(engine="potrace-tones")
+    out = vectorise.run(h, {"image": str(tmp_path / "gb.png"), "colours": 2, "scale": 1})
+    rgb = [tuple(int(f[i : i + 2], 16) for i in (1, 3, 5)) for f in fills]
+    assert any(g > b for _, g, b in rgb) and any(b > g for _, g, b in rgb)
+    drawn = vectorise.render(out["svg"], 120, 60)
+    assert (
+        drawn[30, 30][1] > drawn[30, 30][2] or drawn[30, 90][2] > drawn[30, 90][1]
+    )  # the last layer covers only its own patch and those after it

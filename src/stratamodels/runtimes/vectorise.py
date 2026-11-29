@@ -355,17 +355,23 @@ def colour_tones_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
     if not inked.any():
         return _root(w, h, "")
     q = Image.fromarray(a[inked][None, :, :]).quantize(
-        colors=n, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE
+        colors=n, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE
     )
     pal = np.asarray(q.getpalette() or [], dtype=np.uint8)[: 3 * n].reshape(-1, 3)
     which = np.asarray(q)[0]
     light = pal.astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
-    pix = np.full(lum.shape, 255.0, np.float32)  # each pixel's ink's lightness; paper lighter than any ink
-    pix[inked] = light[which]
+    order = sorted(
+        set(which.tolist()), key=lambda i: (-light[i], i)
+    )  # lightest first; two inks as light as each other kept apart
+    rank = np.zeros(len(pal), np.int32)
+    for r_, i in enumerate(order):
+        rank[i] = r_
+    pix = np.full(lum.shape, -1, np.int32)  # each pixel's ink's place in that order; paper before every ink
+    pix[inked] = rank[which]
     parts = []
-    for i in sorted(set(which.tolist()), key=lambda i: -light[i]):  # lightest first
+    for r_, i in enumerate(order):  # by place, not lightness: a green and a blue of one lightness would share one mask
         r, g, b = (int(v) for v in _vivid(pal[i], k))
-        parts.append(_trace(pix <= light[i], o, fill=f"#{r:02x}{g:02x}{b:02x}"))
+        parts.append(_trace(pix >= r_, o, fill=f"#{r:02x}{g:02x}{b:02x}"))
     return _root(w, h, f'<g transform="scale({1 / s:.6g})">{"".join(parts)}</g>')
 
 
