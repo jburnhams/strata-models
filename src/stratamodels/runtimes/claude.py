@@ -50,11 +50,129 @@ def _usage(u):
     )
 
 
+def _data_uri_block(url):
+    """Convert an OpenAI `data:<mime>;base64,<b64>` image_url into an Anthropic image block."""
+    if not isinstance(url, str) or not url.startswith("data:") or ";base64," not in url:
+        raise RunError("only base64 data: image_url blocks are supported")
+    head, b64 = url.split(";base64,", 1)
+    mime = head[5:] or "image/png"
+    return {"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}}
+
+
+def _anthropic_content(content):
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}] if content else []
+    if not isinstance(content, list):
+        return []
+    blocks = []
+    for p in content:
+        if not isinstance(p, dict):
+            continue
+        if p.get("type") == "text":
+            blocks.append({"type": "text", "text": str(p.get("text") or "")})
+        elif p.get("type") == "image_url":
+            iu = p.get("image_url") or {}
+            blocks.append(_data_uri_block(iu.get("url") if isinstance(iu, dict) else iu))
+    return blocks
+
+
+def _anthropic_messages(messages, system):
+    """Translate OpenAI-style messages (including system, vision blocks, tool_calls, and tool results) to Anthropic format."""
+    import json
+
+    sys_parts = [system] if system else []
+    out = []
+    for m in messages:
+        role = m.get("role")
+        if role == "system":
+            if m.get("content"):
+                sys_parts.append(str(m["content"]))
+            continue
+        if role == "tool":
+            block = {
+                "type": "tool_result",
+                "tool_use_id": str(m.get("tool_call_id") or ""),
+                "content": str(m.get("content") or ""),
+            }
+            if (
+                out
+                and out[-1]["role"] == "user"
+                and isinstance(out[-1]["content"], list)
+                and out[-1]["content"]
+                and out[-1]["content"][0].get("type") == "tool_result"
+            ):
+                out[-1]["content"].append(block)
+            else:
+                out.append({"role": "user", "content": [block]})
+            continue
+        if role == "assistant":
+            blocks = _anthropic_content(m.get("content"))
+            for tc in m.get("tool_calls") or []:
+                fn = tc.get("function") or {}
+                raw_args = fn.get("arguments", "{}")
+                parsed = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args or {})
+                blocks.append(
+                    {
+                        "type": "tool_use",
+                        "id": str(tc.get("id") or ""),
+                        "name": str(fn.get("name") or ""),
+                        "input": parsed,
+                    }
+                )
+            out.append({"role": "assistant", "content": blocks or [{"type": "text", "text": ""}]})
+            continue
+        blocks = _anthropic_content(m.get("content"))
+        out.append({"role": "user", "content": blocks or [{"type": "text", "text": ""}]})
+    merged_sys = "\n\n".join(s for s in sys_parts if s)
+    return out, (merged_sys or None)
+
+
+def _anthropic_tools(tools):
+    out = []
+    for t in tools:
+        fn = t.get("function") if t.get("type") == "function" else t
+        if not isinstance(fn, dict) or not fn.get("name"):
+            continue
+        out.append(
+            {
+                "name": str(fn["name"]),
+                "description": str(fn.get("description") or ""),
+                "input_schema": fn.get("parameters") or {"type": "object", "properties": {}},
+            }
+        )
+    if out:
+        out[-1]["cache_control"] = {"type": "ephemeral"}
+    return out
+
+
+def _anthropic_tool_choice(tc):
+    if tc is None or tc == "auto":
+        return {"type": "auto"}
+    if tc == "required":
+        return {"type": "any"}
+    if isinstance(tc, dict) and tc.get("type") == "function":
+        name = (tc.get("function") or {}).get("name")
+        if name:
+            return {"type": "tool", "name": str(name)}
+    return None
+
+
 def _request(handle, job):
     """(request, output_config, log) of one job's call: what messages.create, count_tokens and a batch's entry share."""
-    req = dict(model=handle["model"], messages=[{"role": "user", "content": _content(job)}])
-    if job["system"]:
-        req["system"] = job["system"]
+    if job.get("messages"):
+        msgs, merged_sys = _anthropic_messages(job["messages"], job["system"])
+        req = dict(model=handle["model"], messages=msgs)
+        if merged_sys:
+            req["system"] = [{"type": "text", "text": merged_sys, "cache_control": {"type": "ephemeral"}}]
+        if job.get("tools"):
+            req["tools"] = _anthropic_tools(job["tools"])
+            choice = _anthropic_tool_choice(job.get("tool_choice"))
+            if choice is not None:
+                req["tool_choice"] = choice
+    else:
+        req = dict(model=handle["model"], messages=[{"role": "user", "content": _content(job)}])
+        if job["system"]:
+            req["system"] = job["system"]
     oc = {}
     if job["effort"] or handle["effort"]:
         oc["effort"] = job["effort"] or handle["effort"]
@@ -81,10 +199,16 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
     u = _usage(r.usage)
     usd = spend.cost(handle["price"], **u, batch=batch is not None)
     text = "".join(b.text for b in r.content if getattr(b, "type", None) == "text")
+    tool_calls = [
+        {"id": str(b.id), "name": str(b.name), "arguments": dict(b.input or {})}
+        for b in r.content
+        if getattr(b, "type", None) == "tool_use"
+    ]
     refused = r.stop_reason == "refusal"
+    resolved = r.model or handle["model"]
     spend.record(
         ticket,
-        r.model or handle["model"],
+        resolved,
         usd,
         ok=not refused,
         error="refused" if refused else None,
@@ -99,8 +223,10 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
     if refused:
         cat = getattr(getattr(r, "stop_details", None), "category", None)
         raise RunError(f"Claude declined this request (refusal{', ' + cat if cat else ''})")
-    return dict(
-        cloud.answer(job, text, r.stop_reason),
+    is_chat = bool(job.get("messages") or log.get("messages"))
+    base = dict(text=text) if tool_calls else cloud.answer(job, text, r.stop_reason)
+    out = dict(
+        base,
         tokens_in=u["tokens_in"] + u["cache_read"] + u["cache_write"],
         tokens_out=u["tokens_out"],
         cost_usd=round(usd, 6),
@@ -110,6 +236,23 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
         finish=r.stop_reason,
         **({"batch": batch} if batch is not None else {}),
     )
+    if is_chat:
+        out.update(
+            tool_calls=tool_calls,
+            stop_reason=r.stop_reason,
+            resolved_model=resolved,
+            cache_read=u["cache_read"],
+            cache_write=u["cache_write"],
+            usage=dict(
+                tokens_in=u["tokens_in"] + u["cache_read"] + u["cache_write"],
+                tokens_out=u["tokens_out"],
+                cache_read=u["cache_read"],
+                cache_write=u["cache_write"],
+                cost_usd=round(usd, 6),
+            ),
+            **({"batch_id": batch} if batch is not None else {}),
+        )
+    return out
 
 
 def run(handle, params):
@@ -147,6 +290,26 @@ OVERHEAD = 2_000
 def _bound(job, body):
     import json
 
+    if job.get("messages"):
+        img_count = sum(
+            1
+            for m in body.get("messages", [])
+            for b in (m.get("content") if isinstance(m.get("content"), list) else [])
+            if isinstance(b, dict) and b.get("type") == "image"
+        )
+        # Count non-image text/tool JSON bytes so base64 bytes do not inflate the token upper bound.
+        stripped = [
+            dict(
+                m,
+                content=[b for b in m["content"] if not (isinstance(b, dict) and b.get("type") == "image")]
+                if isinstance(m.get("content"), list)
+                else m.get("content"),
+            )
+            for m in body.get("messages", [])
+        ]
+        text = len(json.dumps(stripped).encode()) + len(json.dumps(body.get("system") or "").encode())
+        tools_bytes = len(json.dumps(body.get("tools") or []).encode())
+        return text + tools_bytes + IMAGE_TOKENS * img_count + OVERHEAD
     text = len((job["text"] or "").encode()) + len((job["system"] or "").encode())
     fmt = body.get("output_config", {}).get("format")
     schema = len(json.dumps(fmt)) * 2 if fmt else 0

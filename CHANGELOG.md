@@ -4,6 +4,15 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-29
 
+**Multi-turn chat, tool calling, and OpenAI-compatible `/v1/chat/completions` (for `strata-agent`)**
+Added multi-turn chat and tool-calling support to `claude-api` (shared by both direct calls and the Claude Message Batches API) plus an OpenAI-compatible `POST /v1/chat/completions` endpoint for `priority="high"` interactive runs.
+
+- `src/stratamodels/models.toml`: added `[roles.chat]` (default `claude-haiku-5-5-api`) and added `"chat"` to `claude-haiku-5-5-api`, `claude-sonnet-5-5-api`, and `claude-opus-5-5-api`.
+- `src/stratamodels/runtimes/cloud.py`: accepted `messages`, `tools`, `tool_choice`, and `model` in `parse()`, and redacted inline base64 `image_url` data URIs before writing multi-turn requests to the spend ledger.
+- `src/stratamodels/runtimes/claude.py`: translated OpenAI-style `messages` (system, base64 vision blocks, assistant `tool_calls`, grouped `tool` results), `tools`, and `tool_choice` to Anthropic wire format with `cache_control` breakpoints; returned `tool_calls`, `resolved_model`, `stop_reason`, `cache_read`, `cache_write`, `usage`, and `batch_id` on chat jobs (both direct and batched) while preserving single-turn job output shapes unchanged.
+- `src/stratamodels/server/app.py`: added `POST /v1/chat/completions` routing `priority="high"` chat jobs through the scheduler and returning OpenAI `chat.completion` JSON (mapping context-length errors to HTTP 400).
+- `tests/unit/test_chat_endpoint.py` **new**: unit tests for multi-turn vision/tool calls (direct + batched) and `/v1/chat/completions`.
+
 **Posterised drawings keep small washes, and a sepia print stays grey (branch `vectorise-colour`)**
 Follow-up to #171 (both made from Jonathan's "vectors should support colours - perhaps slightly exaggerated - ie posterised"). Compared on the eval's plates: #171's channel-spread test took Cruikshank's sepia engraving (the 1828 book's page 12) for colour and drew it brown in 12 MB, and its median cut spent every ink on shades of paper and ink, so the third book's page 112 lost its blue dress and red coats and page 105 its reds.
 - `runtimes/vectorise.py`: `has_colour` is now `colour_share` >= `COLOURED` (1 %): the share of a picture's printed pixels whose colour lies `HUE_OFF` (25, Lab a-b) from its paper's; ink and browned paper share a hue, a wash does not (every grey plate of the eval scores 0, the hand-coloured ones 0.013 to 0.13). `colour_tones_svg` finds its inks by k-means in Lab (chroma weighted twice), half among the picture's own hues and half among its paper and ink, each the mean colour of its pixels; default 8 inks; the picture median-filtered first (no specks of colour). #171's paper flattened to white, `vivid` and the stacking stay. **new** `_lab` (PIL's Lab with a and b signed), `_kmeans`. On the plates: page 112 5.9 MB in 9 s and page 105 7.2 MB in 13 s (with #171's: 6.4 MB in 28 s, 9.3 MB in 18 s), the 1874 colour plate 9.2 MB in 18 s (11.9 MB in 55 s).
