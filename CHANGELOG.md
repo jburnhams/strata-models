@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-29
 
+**Presets scene-describe-v4 and chapter-name-v2: the people the family named, in the summary and the chapter (branch `describe-v4-names`)**
+Jonathan, on a strata-reels tape after naming its people: a scene's summary called everyone "a woman" or "four children" though it knew who they were. v3 asked for the names but its summary came before "who", and the schema is the output's grammar, so the summary was written before the model had named anyone; chapter-name-v1 forbade names outright.
+- `runtimes/presets/scene-describe-v4.md`, `.schema.json` (**new**): v3 with "who" first and the summary written from it, by name. On six of a real tape's scenes through the live service: five summaries name people (v3: none).
+- `runtimes/presets/chapter-name-v2.md`, `.schema.json` (**new**): v1, but a name in a scene's `who` is the family's and is used in the summary (and the title when the chapter is about one or two people); nobody else is named. On three chapters, those whose scenes name people say who does what.
+- `models.toml`, `README.md`: the roles' descriptions. `tests/unit/test_llama.py`: v4's field order, v2's wording.
+
 **Multi-turn chat, tool calling, and OpenAI-compatible `/v1/chat/completions` (for `strata-agent`)**
 Added multi-turn chat and tool-calling support to `claude-api` (shared by both direct calls and the Claude Message Batches API) plus an OpenAI-compatible `POST /v1/chat/completions` endpoint for `priority="high"` interactive runs.
 
