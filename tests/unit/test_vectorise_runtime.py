@@ -410,3 +410,24 @@ def test_small_washes_keep_inks_of_their_own(monkeypatch):
     rgb = [tuple(int(f[i : i + 2], 16) for i in (1, 3, 5)) for f in fills]
     assert any(r > 150 and g < 100 and b < 100 for r, g, b in rgb), rgb
     assert any(b > 150 and r < 100 for r, g, b in rgb), rgb
+
+
+def test_a_bright_colour_in_a_mostly_black_picture_is_colour():
+    # 65 % black, 10 % red, 25 % white: the darker 60 % alone held nothing but black (Codex on #172)
+    im = np.zeros((100, 100, 3), np.uint8)
+    im[:, 65:75] = (210, 30, 30)
+    im[:, 75:] = 255
+    assert vectorise.has_colour(im)
+
+
+def test_hairlines_of_a_coloured_plate_are_kept(monkeypatch):
+    # a one-pixel black line over a coloured wash: a median filter on the pixels erased it before they were given inks (Codex on #172)
+    masks = []
+    monkeypatch.setattr(vectorise, "_trace", lambda mask, o, fill="#000000": masks.append((fill, mask.copy())) or "")
+    im = np.full((60, 60, 3), (240, 235, 225), np.uint8)
+    im[10:50, 10:50] = (200, 60, 60)
+    im[30, 5:55] = (10, 10, 10)
+    vectorise.colour_tones_svg(im, {"scale": 1, "colours": 4, "colour": True})
+    darkest = masks[-1][1]
+    assert darkest[30, 20:40].all()  # the hairline is in the darkest ink's layer
+    assert not darkest[20, 20:40].any()

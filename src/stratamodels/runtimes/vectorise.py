@@ -293,6 +293,8 @@ PAPER = (
     230  # lightness (0..255, the paper flattened to white) from which a pixel is paper, left undrawn when posterised
 )
 COLOURED = 0.01  # share of a picture's printed pixels whose colour is HUE_OFF from its paper's: hand-colouring is a few washes, browning none
+PRINTED = 20.0  # lightness (0..255) below the paper's at which a pixel is printed, for colour_share
+NEUTRAL = 0.05  # share of a posterised picture's inked pixels in its paper's hue (its ink) below which no inks are kept for them
 HUE_OFF = 25.0  # Lab a-b distance from the paper's colour that is a colour of its own (browned paper and its ink lie within about 15)
 
 
@@ -308,14 +310,16 @@ def _lab(rgb: np.ndarray) -> np.ndarray:
 
 
 def colour_share(rgb: np.ndarray) -> float:
-    """How much of a picture is in colours of its own: the share of its printed pixels (the darker 60 %) whose colour lies HUE_OFF or more
-    from its paper's (the a-b of its lightest fifth). Ink and browned paper share a hue; a wash of red, blue or yellow does not. On eval
+    """How much of a picture is in colours of its own: the share of its printed pixels (PRINTED darker than its paper, its lightest fifth)
+    whose colour lies HUE_OFF or more from its paper's (the a-b of that lightest fifth). Ink and browned paper share a hue; a wash of red, blue or yellow does not. On eval
     vectorise-plates every grey plate scores 0 and the hand-coloured ones 0.013 to 0.13; a channel-spread test (#171) took Cruikshank's
     sepia engraving for colour and missed most washes."""
     lab = _lab(rgb)
     light = lab[..., 0]
     paper = light >= np.percentile(light, 80)
-    printed = light < np.percentile(light, 60)
+    # every pixel clearly darker than the paper: the darker 60 % alone left out a bright wash, and in a mostly black picture held nothing
+    # (Codex on #172); every pixel but the lightest fifth counted pale paper too, and a plate of a few washes fell under COLOURED
+    printed = light < float(np.median(light[paper])) - PRINTED
     if not printed.any():
         return 0.0
     tint = np.median(lab[..., 1:][paper], axis=0)
@@ -380,12 +384,17 @@ def colour_tones_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
         raise RunError("colours, vivid and scale are numbers")
     if not 2 <= n <= 16:
         raise RunError("colours is 2 to 16 for a posterised drawing")
-    flat = Image.fromarray(_flat_colour(rgb)).filter(
+    flat = Image.fromarray(_flat_colour(rgb))
+    soft = flat.filter(
         ImageFilter.MedianFilter(3)
-    )  # print's grain and dust: no specks of colour
+    )  # grain and dust left out of the inks' colours, never out of the drawing
     if s != 1:
         flat = flat.resize((round(w * s), round(h * s)), Image.Resampling.LANCZOS)
+        soft = soft.resize(flat.size, Image.Resampling.LANCZOS)
     a = np.asarray(flat)
+    # the inks are found in the smoothed picture and every pixel, a hairline included, is given one of them: a median filter on the
+    # pixels themselves erased one- and two-pixel strokes, hatching and small lettering of a coloured plate (Codex on #172)
+    smooth = np.asarray(soft)
     lum = a.astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
     inked = (
         lum < PAPER
@@ -398,10 +407,18 @@ def colour_tones_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
     lab = _lab(a[inked])
     weight = np.array([1.0, 2.0, 2.0], dtype=np.float32)
     tint = np.median(_lab(a[~inked]).reshape(-1, 3)[:, 1:], axis=0) if (~inked).any() else np.zeros(2, np.float32)
-    hued = np.hypot(lab[:, 1] - tint[0], lab[:, 2] - tint[1]) >= HUE_OFF
     rnd = np.random.default_rng(0)
-    groups = [(lab[hued], n // 2), (lab[~hued], n - n // 2)] if hued.any() and not hued.all() else [(lab, n)]
     found: list[np.ndarray] = []
+    soft_lab = _lab(smooth[inked])
+    soft_hued = np.hypot(soft_lab[:, 1] - tint[0], soft_lab[:, 2] - tint[1]) >= HUE_OFF
+    # split only when there is ink or paper of the paper's hue to speak of: a few smoothed edge pixels are not, and would take inks
+    # from the colours (a green and a blue of 2 inks were drawn as one)
+    neutral = float((~soft_hued).mean()) if len(soft_hued) else 0.0
+    groups = (
+        [(soft_lab[soft_hued], n // 2), (soft_lab[~soft_hued], n - n // 2)]
+        if soft_hued.any() and neutral >= NEUTRAL
+        else [(soft_lab, n)]
+    )
     for px, m in groups:
         take = px[rnd.choice(len(px), min(len(px), 20000), replace=False)] * weight
         found.append(_kmeans(take, max(1, min(m, len(np.unique(take, axis=0))))) / weight)
