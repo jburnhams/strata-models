@@ -7,7 +7,7 @@ Engines (model options `engine`, each overridable per job by the params below), 
                 threshold (Otsu's, or `threshold` 0..1 of the way from ink to paper), traced by the potrace command (GPL, a separate
                 program: never linked) into Bezier outlines. The classic tracer; what Inkscape's Trace Bitmap runs.
   potrace-tones the same at `levels` thresholds, each traced and stacked darkest on top in its own grey: tone as flat steps. A
-                picture with colour (or `colour = true`) is posterised instead: its colours cut to `colours` flat inks (6), each a
+                picture with colour (or `colour = true`) is posterised instead: its colours cut to `colours` flat inks (8), each a
                 little more vivid than the scan (`vivid`, 1.25: faded inks read truer), stacked lightest first, so a red ground
                 stays red instead of becoming the darkest grey's black
   vtracer       VTracer (visioncortex, MIT, a Python wheel): colour or black-and-white clustering into stacked spline shapes
@@ -292,20 +292,56 @@ def potrace_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
 PAPER = (
     230  # lightness (0..255, the paper flattened to white) from which a pixel is paper, left undrawn when posterised
 )
-CHROMA = (
-    28  # a picture whose inked pixels differ this much between channels (90th percentile, 0..255) is drawn in colour
-)
+COLOURED = 0.01  # share of a picture's printed pixels whose colour is HUE_OFF from its paper's: hand-colouring is a few washes, browning none
+HUE_OFF = 25.0  # Lab a-b distance from the paper's colour that is a colour of its own (browned paper and its ink lie within about 15)
+
+
+def _lab(rgb: np.ndarray) -> np.ndarray:
+    """CIE Lab of RGB pixels (any shape ending in 3) as float: L 0-255 as PIL gives it, a and b signed (PIL keeps them as signed bytes in an
+    8-bit image: read as unsigned, every grey would be far from grey)."""
+    flat = rgb.reshape(1, -1, 3).astype(np.uint8)
+    lab = np.asarray(Image.fromarray(flat).convert("LAB"), dtype=np.uint8)
+    out = lab.astype(np.float32)
+    out[..., 1] = lab[..., 1].view(np.int8)
+    out[..., 2] = lab[..., 2].view(np.int8)
+    return out.reshape(*rgb.shape[:-1], 3)
+
+
+def colour_share(rgb: np.ndarray) -> float:
+    """How much of a picture is in colours of its own: the share of its printed pixels (the darker 60 %) whose colour lies HUE_OFF or more
+    from its paper's (the a-b of its lightest fifth). Ink and browned paper share a hue; a wash of red, blue or yellow does not. On eval
+    vectorise-plates every grey plate scores 0 and the hand-coloured ones 0.013 to 0.13; a channel-spread test (#171) took Cruikshank's
+    sepia engraving for colour and missed most washes."""
+    lab = _lab(rgb)
+    light = lab[..., 0]
+    paper = light >= np.percentile(light, 80)
+    printed = light < np.percentile(light, 60)
+    if not printed.any():
+        return 0.0
+    tint = np.median(lab[..., 1:][paper], axis=0)
+    off = np.hypot(lab[..., 1] - tint[0], lab[..., 2] - tint[1])
+    return float((off[printed] >= HUE_OFF).mean())
 
 
 def has_colour(rgb: np.ndarray) -> bool:
-    """Whether the picture's ink (what is darker than its paper) has colour: yellowed paper alone does not count."""
-    a = rgb.astype(np.int16)
-    grey = flat_grey(rgb)
-    inked = grey < 200
-    if inked.sum() < 0.002 * grey.size:
-        return False
-    chroma = (a.max(axis=2) - a.min(axis=2))[inked]
-    return float(np.percentile(chroma, 90)) > CHROMA
+    """Whether the picture has colours of its own (`colour_share`): yellowed paper and a sepia print alone do not count."""
+    return colour_share(rgb) >= COLOURED
+
+
+def _kmeans(x: np.ndarray, k: int, rounds: int = 12) -> np.ndarray:
+    """k centres of the rows of `x` (Lloyd's, seeded by k-means++ with a fixed seed, so a picture is drawn the same each time)."""
+    rnd = np.random.default_rng(0)
+    centres = [x[rnd.integers(len(x))]]
+    for _ in range(1, k):
+        d = np.min([((x - c) ** 2).sum(1) for c in centres], axis=0)
+        centres.append(x[rnd.choice(len(x), p=d / d.sum())] if d.sum() > 0 else x[rnd.integers(len(x))])
+    c = np.array(centres, dtype=np.float32)
+    for _ in range(rounds):
+        near = np.argmin(((x[:, None, :] - c[None]) ** 2).sum(2), axis=1)
+        for i in range(k):
+            if (near == i).any():
+                c[i] = x[near == i].mean(0)
+    return c
 
 
 def _colour_wanted(rgb: np.ndarray, o: Mapping[str, Any]) -> bool:
@@ -334,17 +370,19 @@ def _flat_colour(rgb: np.ndarray) -> np.ndarray:
 
 
 def colour_tones_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
-    """A posterised drawing: the picture (paper flattened to white) cut to `colours` inks by median cut, the lightest (the paper) left
-    out, each ink a little more vivid, and traced as everything at least as dark as it, lightest first: each layer covers the gaps of
+    """A posterised drawing: the picture (paper flattened to white) cut to `colours` inks (default 8, by k-means in Lab, half of them among
+    its own hues), the paper left out, each ink a little more vivid, and traced as everything at least as dark as it, lightest first: each layer covers the gaps of
     the one under it, as stacked tones do, so no hairline of paper shows between two inks."""
     h, w = rgb.shape[:2]
     try:
-        n, k, s = int(o.get("colours", 6)), float(o.get("vivid", 1.25)), float(o.get("scale", 2))
+        n, k, s = int(o.get("colours", 8)), float(o.get("vivid", 1.25)), float(o.get("scale", 2))
     except (TypeError, ValueError):
         raise RunError("colours, vivid and scale are numbers")
     if not 2 <= n <= 16:
         raise RunError("colours is 2 to 16 for a posterised drawing")
-    flat = Image.fromarray(_flat_colour(rgb))
+    flat = Image.fromarray(_flat_colour(rgb)).filter(
+        ImageFilter.MedianFilter(3)
+    )  # print's grain and dust: no specks of colour
     if s != 1:
         flat = flat.resize((round(w * s), round(h * s)), Image.Resampling.LANCZOS)
     a = np.asarray(flat)
@@ -354,11 +392,28 @@ def colour_tones_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
     )  # the paper is left out before the cut: given the whole picture, median cut spends its inks on shades of paper
     if not inked.any():
         return _root(w, h, "")
-    q = Image.fromarray(a[inked][None, :, :]).quantize(
-        colors=n, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE
-    )
-    pal = np.asarray(q.getpalette() or [], dtype=np.uint8)[: 3 * n].reshape(-1, 3)
-    which = np.asarray(q)[0]
+    # the inks found in Lab, chroma weighted twice lightness, half among the picture's own hues and half among its paper and ink: cut
+    # together (median cut, #171), a few washes over a large plate lost every colour to shades of paper and ink (the third book's page
+    # 112: its blue dress and red coats drawn grey)
+    lab = _lab(a[inked])
+    weight = np.array([1.0, 2.0, 2.0], dtype=np.float32)
+    tint = np.median(_lab(a[~inked]).reshape(-1, 3)[:, 1:], axis=0) if (~inked).any() else np.zeros(2, np.float32)
+    hued = np.hypot(lab[:, 1] - tint[0], lab[:, 2] - tint[1]) >= HUE_OFF
+    rnd = np.random.default_rng(0)
+    groups = [(lab[hued], n // 2), (lab[~hued], n - n // 2)] if hued.any() and not hued.all() else [(lab, n)]
+    found: list[np.ndarray] = []
+    for px, m in groups:
+        take = px[rnd.choice(len(px), min(len(px), 20000), replace=False)] * weight
+        found.append(_kmeans(take, max(1, min(m, len(np.unique(take, axis=0))))) / weight)
+    centres = np.concatenate(found).astype(np.float32)
+    which = np.empty(len(lab), dtype=np.int32)
+    for i in range(0, len(lab), 200_000):  # in slices: a plate drawn at twice its size is tens of millions of pixels
+        part = lab[i : i + 200_000] * weight
+        which[i : i + 200_000] = np.argmin(((part[:, None, :] - (centres * weight)[None]) ** 2).sum(2), axis=1)
+    pal = np.zeros((len(centres), 3), np.uint8)  # each ink the mean colour of its pixels, in RGB
+    for i in range(len(centres)):
+        if (which == i).any():
+            pal[i] = a[inked][which == i].mean(0).astype(np.uint8)
     light = pal.astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
     order = sorted(
         set(which.tolist()), key=lambda i: (-light[i], i)
