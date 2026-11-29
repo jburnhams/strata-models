@@ -111,6 +111,15 @@ def test_claude_multi_turn_messages_vision_tools_and_batch(ledger):  # noqa: F81
     assert batched["batch_id"] == "msgbatch_99"
     assert batched["text"] == "done"
 
+    # tool_choice="none" translates explicitly to Anthropic {"type": "none"} for both direct and batched calls.
+    body_none, _w2, _l2 = claude.batch_request(handle, dict(params, tool_choice="none"))
+    assert body_none["tool_choice"] == {"type": "none"}
+
+    # Only claude-api models are registered for the chat role in models.toml.
+    reg_default = Registry.load()
+    chat_models = [m for m in reg_default.models.values() if "chat" in m.roles]
+    assert chat_models and all(m.runtime == "claude-api" for m in chat_models)
+
     with pytest.raises(RunError, match="non-empty list"):
         cloud.parse({"messages": []})
     with pytest.raises(RunError, match="only base64 data:"):

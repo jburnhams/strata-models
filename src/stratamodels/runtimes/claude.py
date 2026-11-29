@@ -148,6 +148,8 @@ def _anthropic_tools(tools):
 def _anthropic_tool_choice(tc):
     if tc is None or tc == "auto":
         return {"type": "auto"}
+    if tc == "none":
+        return {"type": "none"}
     if tc == "required":
         return {"type": "any"}
     if isinstance(tc, dict) and tc.get("type") == "function":
@@ -265,7 +267,9 @@ def run(handle, params):
         n_in = client.messages.count_tokens(**req).input_tokens
     except anthropic.APIError as e:
         raise RunError(keys.redact(f"Claude API refused to count the request: {e}"))
-    ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], n_in, job["max_tokens"]))
+    # Chat requests attach ephemeral cache_control breakpoints (billed at 1.25x on cache write): reserve that headroom.
+    reserve_in = int(n_in * 1.25) + 1 if job.get("messages") else n_in
+    ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], reserve_in, job["max_tokens"]))
     t0 = time.perf_counter()
     try:
         r = client.messages.create(max_tokens=job["max_tokens"], **req, **({"output_config": oc} if oc else {}))
@@ -322,7 +326,9 @@ def batch_request(handle, params):
     job = cloud.parse(params)
     req, oc, log = _request(handle, job)
     body = dict(max_tokens=job["max_tokens"], **req, **({"output_config": oc} if oc else {}))
-    return body, spend.worst(handle["price"], _bound(job, body), job["max_tokens"], batch=True), log
+    bound = _bound(job, body)
+    reserve_in = int(bound * 1.25) + 1 if job.get("messages") else bound
+    return body, spend.worst(handle["price"], reserve_in, job["max_tokens"], batch=True), log
 
 
 def batch_submit(handle, entries):
