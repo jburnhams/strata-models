@@ -35,6 +35,10 @@ PARAMS = {
     "temperature",
     "seed",
     "think",
+    "messages",
+    "tools",
+    "tool_choice",
+    "model",
 }
 EFFORTS = ("low", "medium", "high")
 
@@ -142,7 +146,12 @@ def parse(params):
     if unknown:
         raise RunError(f"unknown params {sorted(unknown)}")
     schema = params.get("schema")
-    if params.get("preset"):
+    messages = params.get("messages")
+    if messages is not None:
+        if not isinstance(messages, list) or not messages or not all(isinstance(m, dict) for m in messages):
+            raise RunError("messages must be a non-empty list of message dicts")
+        text = None
+    elif params.get("preset"):
         if params.get("prompt"):
             raise RunError("give a prompt or a preset, not both")
         text, pschema = llama.preset(params["preset"])
@@ -181,12 +190,33 @@ def parse(params):
         schema=schema or None,
         max_tokens=max_tokens,
         effort=effort,
+        messages=messages,
+        tools=params.get("tools") or None,
+        tool_choice=params.get("tool_choice"),
     )
+
+
+def _redact_messages(messages):
+    """Strip inline base64 data URIs before writing a multi-turn chat request to the spend ledger."""
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if isinstance(c, list):
+            parts = [
+                {"type": "image_url", "image_url": {"url": "[image]"}}
+                if isinstance(p, dict) and p.get("type") == "image_url"
+                else p
+                for p in c
+            ]
+            out.append(dict(m, content=parts))
+        else:
+            out.append(m)
+    return out
 
 
 def logged(job):
     """The request as the ledger keeps it: the text in full, pictures as their paths (never the bytes)."""
-    return dict(
+    d = dict(
         system=job["system"],
         prompt=job["text"],
         images=[p for p, _, _ in job["images"]],
@@ -194,6 +224,11 @@ def logged(job):
         max_tokens=job["max_tokens"],
         effort=job["effort"],
     )
+    if job.get("messages"):
+        d["messages"] = _redact_messages(job["messages"])
+        if job.get("tools"):
+            d["tool_count"] = len(job["tools"])
+    return d
 
 
 def answer(job, text, finish=None):

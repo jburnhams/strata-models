@@ -87,6 +87,15 @@ class RunIn(BaseModel):
     timeout: float = 300.0
 
 
+class ChatCompletionIn(BaseModel):
+    model: str | None = None
+    messages: list[dict] = Field(default_factory=list)
+    tools: list[dict] | None = None
+    tool_choice: str | dict | None = None
+    max_tokens: int | None = None
+    timeout: float = 300.0
+
+
 class LeaseIn(BaseModel):
     app: str
     vram_gb: float | None = None
@@ -259,6 +268,65 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             return j
         if j["status"] == "failed":
             return JSONResponse(status_code=422, content=dict(detail=j["error"], job=j))
+        return JSONResponse(
+            status_code=504,
+            content=dict(detail=f"job {j['id']} is still {j['status']}; poll GET /api/jobs/{j['id']}", job=j),
+        )
+
+    @app.post("/v1/chat/completions")
+    def post_chat_completions(b: ChatCompletionIn, request: Request):
+        import json
+
+        app_name = request.headers.get("X-Strata-App") or "openai-client"
+        params = dict(messages=b.messages)
+        if b.tools is not None:
+            params["tools"] = b.tools
+        if b.tool_choice is not None:
+            params["tool_choice"] = b.tool_choice
+        if b.max_tokens is not None:
+            params["max_tokens"] = b.max_tokens
+        # If the caller named a known model key for the chat role, route to it; otherwise let the role pick its default.
+        chosen_model = (
+            b.model if b.model and b.model in s.registry.models and "chat" in s.registry.models[b.model].roles else None
+        )
+        j = s.submit("chat", params, app_name, "high", chosen_model)
+        end = time.monotonic() + max(b.timeout, 0.0)
+        while True:
+            j = s.wait(j["id"], min(MAX_WAIT_S, max(end - time.monotonic(), 0.0)))
+            if j["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
+                break
+        if j["status"] == "done":
+            res = j.get("result") or {}
+            tool_calls = [
+                {
+                    "id": tc["id"],
+                    "type": "function",
+                    "function": {"name": tc["name"], "arguments": json.dumps(tc.get("arguments") or {})},
+                }
+                for tc in (res.get("tool_calls") or [])
+            ]
+            msg = {"role": "assistant", "content": res.get("text") or ""}
+            if tool_calls:
+                msg["tool_calls"] = tool_calls
+            finish = "tool_calls" if tool_calls else (res.get("finish") or "stop")
+            return {
+                "id": f"chatcmpl-{j['id']}",
+                "object": "chat.completion",
+                "model": res.get("resolved_model") or res.get("model") or b.model or "",
+                "choices": [{"index": 0, "finish_reason": finish, "message": msg}],
+                "usage": {
+                    "prompt_tokens": int(res.get("tokens_in") or 0),
+                    "completion_tokens": int(res.get("tokens_out") or 0),
+                    "cache_read_input_tokens": int(res.get("cache_read") or 0),
+                    "cache_creation_input_tokens": int(res.get("cache_write") or 0),
+                    "cost_usd": float(res.get("cost_usd") or 0.0),
+                },
+            }
+        if j["status"] == "failed":
+            err = str(j.get("error") or "chat job failed")
+            low = err.lower()
+            code = 400 if ("context" in low or "too long" in low or "maximum context length" in low) else 422
+            return JSONResponse(status_code=code, content=dict(detail=err, job=j))
         return JSONResponse(
             status_code=504,
             content=dict(detail=f"job {j['id']} is still {j['status']}; poll GET /api/jobs/{j['id']}", job=j),

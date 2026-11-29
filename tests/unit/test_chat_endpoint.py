@@ -1,0 +1,223 @@
+"""Multi-turn chat + tool-calling support in claude-api (direct and batched) and POST /v1/chat/completions."""
+
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+from cloudfakes import FakeAnthropic, ledger  # noqa: F401
+from fastapi.testclient import TestClient
+
+from stratamodels import settings, spend
+from stratamodels.registry import Model, Registry, Role
+from stratamodels.runtimes import RunError, claude, cloud
+from stratamodels.scheduler import Scheduler
+from stratamodels.server.app import create_app
+
+
+def _tool_reply(text="calling tool", tool_calls=(), model="claude-haiku-5-5-20261101", stop="tool_use"):
+    content = []
+    if text:
+        content.append(SimpleNamespace(type="text", text=text))
+    for tc_id, name, inp in tool_calls:
+        content.append(SimpleNamespace(type="tool_use", id=tc_id, name=name, input=inp))
+    return SimpleNamespace(
+        model=model,
+        stop_reason=stop,
+        content=content,
+        usage=SimpleNamespace(
+            input_tokens=300,
+            output_tokens=40,
+            cache_read_input_tokens=200,
+            cache_creation_input_tokens=100,
+        ),
+    )
+
+
+def test_claude_multi_turn_messages_vision_tools_and_batch(ledger):  # noqa: F811
+    settings.save(dict(claude_budget_usd=10.0))
+    fake = FakeAnthropic(
+        count=300,
+        reply=_tool_reply(text="", tool_calls=[("tc_1", "inspect", {"region": "r1"})]),
+    )
+    m = SimpleNamespace(
+        key="claude-haiku-5-5-api",
+        options=dict(model="claude-haiku-5-5", price=dict(input=0.10, output=0.50)),
+    )
+    handle = claude.load(m, ".", client=fake)
+    params = dict(
+        messages=[
+            {"role": "system", "content": "Pick clean vectors."},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Inspect this crop"},
+                    {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw=="}},
+                ],
+            },
+            {
+                "role": "assistant",
+                "content": "Checking",
+                "tool_calls": [
+                    {"id": "old_1", "type": "function", "function": {"name": "inspect", "arguments": '{"id": 1}'}}
+                ],
+            },
+            {"role": "tool", "tool_call_id": "old_1", "content": "crop ok"},
+            {"role": "tool", "tool_call_id": "old_2", "content": "second result"},
+        ],
+        tools=[
+            {
+                "type": "function",
+                "function": {
+                    "name": "inspect",
+                    "description": "Inspect region",
+                    "parameters": {"type": "object", "properties": {}},
+                },
+            }
+        ],
+        tool_choice="auto",
+        max_tokens=256,
+    )
+
+    out = claude.run(handle, params)
+    assert out["resolved_model"] == "claude-haiku-5-5-20261101"
+    assert out["tool_calls"] == [{"id": "tc_1", "name": "inspect", "arguments": {"region": "r1"}}]
+    assert out["cache_read"] == 200
+    assert out["cache_write"] == 100
+    assert out["usage"]["tokens_in"] == 600
+
+    # Consecutive tool messages were grouped into one Anthropic user message; base64 was redacted in ledger log.
+    sent = fake.messages.created[-1]
+    assert sent["system"][0]["cache_control"] == {"type": "ephemeral"}
+    assert sent["tools"][-1]["cache_control"] == {"type": "ephemeral"}
+    assert len(sent["messages"][-1]["content"]) == 2
+    assert sent["messages"][-1]["content"][0]["type"] == "tool_result"
+
+    # Same params work identically through batch_request / batch_answer (half price).
+    _body, worst, log = claude.batch_request(handle, params)
+    assert worst > 0
+    assert log["tool_count"] == 1
+    assert log["messages"][1]["content"][1]["image_url"]["url"] == "[image]"
+    ticket = spend.reserve("claude", worst)
+    batched = claude.batch_answer(
+        handle,
+        log,
+        SimpleNamespace(type="succeeded", message=_tool_reply(text="done", stop="end_turn")),
+        ticket,
+        "msgbatch_99",
+        1.2,
+    )
+    assert batched["batch"] == "msgbatch_99"
+    assert batched["batch_id"] == "msgbatch_99"
+    assert batched["text"] == "done"
+
+    # tool_choice="none" translates explicitly to Anthropic {"type": "none"} for both direct and batched calls.
+    body_none, _w2, _l2 = claude.batch_request(handle, dict(params, tool_choice="none"))
+    assert body_none["tool_choice"] == {"type": "none"}
+
+    # Only claude-api models are registered for the chat role in models.toml.
+    reg_default = Registry.load()
+    chat_models = [m for m in reg_default.models.values() if "chat" in m.roles]
+    assert chat_models and all(m.runtime == "claude-api" for m in chat_models)
+
+    with pytest.raises(RunError, match="non-empty list"):
+        cloud.parse({"messages": []})
+    with pytest.raises(RunError, match="only base64 data:"):
+        claude.run(
+            handle,
+            {
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [{"type": "image_url", "image_url": {"url": "https://example.com/a.png"}}],
+                    }
+                ]
+            },
+        )
+
+
+def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa: F811
+    class FakeChatRuntime:
+        def load(self, model, models_dir):
+            return {"model": model.key}
+
+        def run(self, handle, params):
+            first = params["messages"][0]["content"]
+            if first == "overflow":
+                raise RunError("prompt is too long: maximum context length exceeded")
+            if first == "boom":
+                raise RunError("provider exploded")
+            return {
+                "text": "ok",
+                "tool_calls": [{"id": "c1", "name": "Complete", "arguments": {"status": "done"}}],
+                "resolved_model": "claude-haiku-5-5-20261101",
+                "tokens_in": 120,
+                "tokens_out": 15,
+                "cache_read": 80,
+                "cache_write": 40,
+                "cost_usd": 0.001,
+                "finish": "tool_use",
+            }
+
+        def unload(self, handle):
+            return None
+
+    reg = Registry(
+        roles={"chat": Role(key="chat", model="fake-chat", description="chat")},
+        models={
+            "fake-chat": Model(
+                key="fake-chat",
+                runtime="fake",
+                name="Fake Chat",
+                vram_gb=0.0,
+                roles=["chat"],
+            )
+        },
+    )
+    fake_rt = FakeChatRuntime()
+    sched = Scheduler(ledger, reg, str(tmp_path), get_runtime=lambda _name: fake_rt)
+    client = TestClient(create_app(sched))
+
+    def step_worker(n: int) -> threading.Thread:
+        def go():
+            end = time.monotonic() + 10
+            done = 0
+            while done < n and time.monotonic() < end:
+                time.sleep(0.01)
+                if sched.step() is not None:
+                    done += 1
+
+        t = threading.Thread(target=go)
+        t.start()
+        return t
+
+    t = step_worker(3)
+    try:
+        r = client.post(
+            "/v1/chat/completions",
+            headers={"X-Strata-App": "strata-agent"},
+            json={
+                "model": "fake-chat",
+                "messages": [{"role": "user", "content": "hi"}],
+                "tools": [{"type": "function", "function": {"name": "Complete", "parameters": {}}}],
+                "tool_choice": "auto",
+                "max_tokens": 128,
+            },
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["object"] == "chat.completion"
+        assert body["model"] == "claude-haiku-5-5-20261101"
+        assert body["choices"][0]["finish_reason"] == "tool_calls"
+        assert body["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "Complete"
+        assert body["usage"]["cache_read_input_tokens"] == 80
+        assert body["usage"]["cost_usd"] == 0.001
+
+        ov = client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "overflow"}]})
+        assert ov.status_code == 400
+        assert "too long" in ov.json()["detail"]
+
+        fail = client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "boom"}]})
+        assert fail.status_code == 422
+    finally:
+        t.join(timeout=5)

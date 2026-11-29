@@ -115,6 +115,10 @@ model = "image-kind-qwen"                    # eval image-kind, 2026-11-28: best
 description = "A picture redrawn as an SVG over its own pixels: book illustrations (engravings, woodcuts, line drawings, ornaments, coloured plates) printed sharp at any size"
 model = "vectorise-potrace-tones"            # eval vectorise-plates, 2026-11-28: both judges' pick (Gemini 8-0, Codex 6-1 against potrace), best SSIM (0.89); vectorise-potrace for pure line art (smaller); no LLM drawing beat potrace
 
+[roles.chat]
+description = "Multi-turn chat and tool calling for agentic loops (strata-agent)"
+model = "claude-haiku-5-5-api"
+
 [models.buffalo_l]
 runtime = "insightface"
 name = "buffalo_l"
@@ -1067,7 +1071,7 @@ options = { engine = "llm", llm = "claude-opus-5-5-api", max_tokens = 24000 }
 [models.claude-haiku-5-5-api]
 runtime = "claude-api"
 name = "Claude Haiku 5.5 (Claude API)"
-roles = ["text", "summarise", "write", "vision-language", "photo-caption", "scene-describe", "chapter-name", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "vision-language", "photo-caption", "scene-describe", "chapter-name", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
@@ -1077,7 +1081,7 @@ options = { model = "claude-haiku-5-5", price = { input = 0.10, output = 0.50, o
 [models.claude-sonnet-5-5-api]
 runtime = "claude-api"
 name = "Claude Sonnet 5.5 (Claude API)"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
@@ -1087,7 +1091,7 @@ options = { model = "claude-sonnet-5-5", price = { input = 2.00, output = 10.00,
 [models.claude-opus-5-5-api]
 runtime = "claude-api"
 name = "Claude Opus 5.5 (Claude API)"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
