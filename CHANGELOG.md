@@ -2,6 +2,13 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-11-29
+
+**potrace-tones keeps a picture's colour, posterised (branch `claude/project-thread-sxtvfs`)**
+Jonathan, on the first drawings strata-scan made with the new default: "vectors should support colours - perhaps slightly exaggerated - ie posterised, but in this case the background is a reddish shade but is output as black". potrace-tones cut lightness only and drew its darkest step black, so a red ground became black.
+- `runtimes/vectorise.py`: a picture whose ink has colour (`has_colour`: 90th percentile of the inked pixels' channel spread over `CHROMA`, yellowed paper alone not counting), or `colour = true`, is drawn by `colour_tones_svg`: the paper flattened to white keeping hue (`_flat_colour`), the paper (`PAPER`) left out, the rest cut to `colours` inks (6) by median cut, each `vivid` (1.25) times more saturated, traced lightest first as everything at least as dark, so each layer covers the gaps under it. Params `colour` ("auto", true, false) and `vivid`. Grey pictures are drawn as before.
+- Tests: `tests/unit/test_vectorise_runtime.py` (the red kept and brighter, lightest first, greys unchanged, the checks), `tests/integration/test_vectorise_runtime.py` (a red wash drawn red by the real potrace).
+
 ## 2026-11-28
 
 **image-kind reads with Qwen, vectorise draws potrace-tones by default (branch `claude/project-thread-sxtvfs`)**

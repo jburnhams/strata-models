@@ -51,6 +51,9 @@ def test_tones_stack_greys_and_lines_colour_keeps_the_red(tmp_path, need_potrace
     mid = vectorise.render(open(out["out"]).read(), 360, 260)[130, 120].mean()
     assert 40 < mid < 220  # the grey square drawn grey
     c = plate(tmp_path / "c.png", colour=True)
+    tones = vectorise.run(vectorise.load(M(engine="potrace-tones", levels=3), ""), {"image": c})
+    wash = vectorise.render(open(tones["out"]).read(), 360, 260)[130, 120]
+    assert wash[0] > wash[1] + 40  # the hand-coloured wash drawn red, not as a grey step
     out = vectorise.run(vectorise.load(M(engine="lines-colour", colours=6), ""), {"image": c})
     r = vectorise.render(out["svg"], 360, 260)[130, 120]
     assert r[0] > 180 and r[1] < 170

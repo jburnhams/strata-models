@@ -84,7 +84,7 @@ def test_params_and_options_are_checked(tmp_path):
         vectorise.load(M(engine="llm"), "")
     h, _ = handle(engine="vtracer")
     with pytest.raises(RunError, match="unknown params"):
-        vectorise.run(h, {"image": p, "colour": 3})
+        vectorise.run(h, {"image": p, "hue": 3})
     with pytest.raises(RunError, match="no such image"):
         vectorise.run(h, {"image": str(tmp_path / "none.png")})
     with pytest.raises(RunError, match="engine is one of"):
@@ -193,9 +193,39 @@ def test_potrace_scales_its_trace_back_to_the_pictures_pixels(tmp_path, monkeypa
 def test_tones_stack_lightest_first_and_end_in_black(tmp_path, monkeypatch):
     fills = boxes(monkeypatch)
     h, _ = handle(engine="potrace-tones")
-    out = vectorise.run(h, {"image": plate(tmp_path / "p.png", colour=True), "levels": 3})
+    out = vectorise.run(h, {"image": plate(tmp_path / "p.png", colour=True), "levels": 3, "colour": False})
     assert len(fills) == 3 and fills[-1] == "#000000" and fills[0] != "#000000"
     assert out["svg"].count("<path") == 3
+
+
+def test_a_coloured_picture_is_posterised_in_its_own_inks_not_greys(tmp_path, monkeypatch):
+    """Jonathan, 2026-11-29: vectors should keep colour, slightly exaggerated; a reddish ground came out black."""
+    fills = boxes(monkeypatch)
+    h, _ = handle(engine="potrace-tones")
+    vectorise.run(h, {"image": plate(tmp_path / "c.png", colour=True), "colours": 3})  # auto: the red patch is colour
+    rgb = [tuple(int(f[i : i + 2], 16) for i in (1, 3, 5)) for f in fills]
+    reds = [c for c in rgb if c[0] - max(c[1], c[2]) > 100]
+    assert reds and all(r[0] > 200 for r in reds)  # the red kept, and more vivid than the scan's 200, 40, 40
+    lum = [0.299 * r + 0.587 * g + 0.114 * b for r, g, b in rgb]
+    assert lum == sorted(lum, reverse=True)  # lightest first: each ink covers the gaps under it
+    fills.clear()
+    vectorise.run(
+        h, {"image": plate(tmp_path / "g.png"), "levels": 3}
+    )  # grey ink on cream paper: greys, ending in black
+    assert fills[-1] == "#000000"
+    assert vectorise.has_colour(np.asarray(Image.open(tmp_path / "c.png"))) and not vectorise.has_colour(
+        np.full((40, 40, 3), (236, 226, 200), np.uint8)
+    )  # yellowed paper alone is not colour
+    for bad, why in (
+        ({"colour": "maybe"}, "auto, true or false"),
+        ({"colour": True, "colours": 40}, "2 to 16"),
+        ({"colour": True, "vivid": "x"}, "are numbers"),
+    ):
+        with pytest.raises(RunError, match=why):
+            vectorise.run(h, {"image": plate(tmp_path / "c.png", colour=True), **bad})
+    fills.clear()
+    vectorise.run(h, {"image": plate(tmp_path / "g.png"), "colour": "true", "colours": 2, "scale": 1})
+    assert len(fills) >= 1  # asked for: colour even where there is none
 
 
 def test_lines_colour_lays_the_ink_over_the_washes(tmp_path, monkeypatch):
