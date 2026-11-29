@@ -371,3 +371,63 @@ def test_two_inks_of_one_lightness_are_both_drawn(tmp_path, monkeypatch):
     assert (
         drawn[30, 30][1] > drawn[30, 30][2] or drawn[30, 90][2] > drawn[30, 90][1]
     )  # the last layer covers only its own patch and those after it
+
+
+def test_a_sepia_print_is_not_colour_and_a_few_washes_are():
+    paper = np.full((80, 80, 3), (236, 226, 200), np.uint8)
+    sepia = paper.copy()
+    for y in range(10, 70, 6):
+        sepia[y : y + 3, 10:70] = (
+            90,
+            60,
+            35,
+        )  # brown ink on cream: the paper's hue, darker (Cruikshank's engraving read as colour, #171)
+    assert vectorise.colour_share(sepia) == 0.0
+    assert not vectorise.has_colour(sepia)
+    washed = sepia.copy()
+    washed[30:36, 30:40] = (40, 70, 200)  # one small blue wash
+    assert vectorise.colour_share(washed) >= vectorise.COLOURED
+    assert vectorise.has_colour(washed)
+    assert vectorise.colour_share(np.full((10, 10, 3), 255, np.uint8)) == 0.0
+
+
+def test_lab_keeps_a_and_b_signed():
+    lab = vectorise._lab(np.array([[[128, 128, 128], [200, 30, 30], [30, 60, 200]]], np.uint8))[0]
+    assert abs(lab[0, 1]) < 2 and abs(lab[0, 2]) < 2  # a grey is grey
+    assert lab[1, 1] > 30  # red: a positive
+    assert lab[2, 2] < -30  # blue: b negative
+
+
+def test_small_washes_keep_inks_of_their_own(monkeypatch):
+    # most of the picture is ink and paper; two small washes, red and blue, must each get an ink (median cut gave them shades of ink)
+    fills = boxes(monkeypatch)
+    im = np.full((120, 120, 3), (236, 226, 200), np.uint8)
+    for y in range(5, 115, 4):
+        im[y : y + 2, 5:115] = (40, 35, 30)
+    im[20:28, 20:30] = (200, 40, 40)
+    im[60:68, 70:80] = (40, 60, 190)
+    vectorise.colour_tones_svg(im, {"scale": 1, "colours": 6})
+    rgb = [tuple(int(f[i : i + 2], 16) for i in (1, 3, 5)) for f in fills]
+    assert any(r > 150 and g < 100 and b < 100 for r, g, b in rgb), rgb
+    assert any(b > 150 and r < 100 for r, g, b in rgb), rgb
+
+
+def test_a_bright_colour_in_a_mostly_black_picture_is_colour():
+    # 65 % black, 10 % red, 25 % white: the darker 60 % alone held nothing but black (Codex on #172)
+    im = np.zeros((100, 100, 3), np.uint8)
+    im[:, 65:75] = (210, 30, 30)
+    im[:, 75:] = 255
+    assert vectorise.has_colour(im)
+
+
+def test_hairlines_of_a_coloured_plate_are_kept(monkeypatch):
+    # a one-pixel black line over a coloured wash: a median filter on the pixels erased it before they were given inks (Codex on #172)
+    masks = []
+    monkeypatch.setattr(vectorise, "_trace", lambda mask, o, fill="#000000": masks.append((fill, mask.copy())) or "")
+    im = np.full((60, 60, 3), (240, 235, 225), np.uint8)
+    im[10:50, 10:50] = (200, 60, 60)
+    im[30, 5:55] = (10, 10, 10)
+    vectorise.colour_tones_svg(im, {"scale": 1, "colours": 4, "colour": True})
+    darkest = masks[-1][1]
+    assert darkest[30, 20:40].all()  # the hairline is in the darkest ink's layer
+    assert not darkest[20, 20:40].any()
