@@ -333,6 +333,48 @@ def _vowel_leak(item, output, error):
     return None if got is None else got[1]["vowel_leak"]
 
 
+def _one_sound(item, output, error):
+    """The clip is one sound, with no gap of 0.12 s or more in it (workers/phonics.py pieces): not "the sound ... mmm", nor a vowel, a hiss
+    and a vowel again. A syllable or a stretched word is one sound too: said as one, not in bits. A failed job fails it."""
+    if error:
+        return False if (item.get("input") or {}).get("sound") or (item.get("reference") or {}).get("ipa") else None
+    path = output.get("path") if isinstance(output, dict) else None
+    if not isinstance(path, str):
+        return None
+    m = _clip_measures(path)
+    return None if m is None else m["pieces"] == 1
+
+
+def _length_ok(item, output, error):
+    """The clip's sound (frames within 35 dB of its loudest) lasts as long as the item's reference asks (min_s, max_s), or for a phonics
+    sound as long as its kind should (workers/phonics.py LENGTHS): a held sound held, a stop short. A failed job fails it."""
+    ref, snd = item.get("reference") or {}, (item.get("input") or {}).get("sound")
+    lo, hi = ref.get("min_s"), ref.get("max_s")
+    if lo is None and hi is None and snd:
+        from stratamodels.workers import phonics
+
+        lo, hi = phonics.length_range(snd)
+    if lo is None and hi is None:
+        return None
+    if error:
+        return False
+    path = output.get("path") if isinstance(output, dict) else None
+    m = _clip_measures(path) if isinstance(path, str) else None
+    if m is None:
+        return None
+    return (lo is None or m["sound_s"] >= lo) and (hi is None or m["sound_s"] <= hi)
+
+
+def _clip_measures(path):
+    from stratamodels.workers import pacing, phonics
+
+    try:
+        x, sr = pacing.read_wav(path)
+    except (OSError, EOFError, ValueError):
+        return None
+    return phonics.measure(x, sr)
+
+
 def _fit_err(item, output, error):
     if error or not isinstance(output, dict) or not output.get("target_s"):
         return None
@@ -1750,6 +1792,22 @@ METRICS = {
             "Share of a phonics sound's energy in frames that look like a vowel (voiced, mostly in 500 Hz to 3 kHz; workers/phonics.py)",
             "%",
             _vowel_leak,
+        ),
+        Metric(
+            "one_sound",
+            "binary",
+            "higher",
+            "The clip is one sound, with no gap of 0.12 s or more in it: not 'the sound ... mmm', nor a vowel, a hiss and a vowel again (workers/phonics.py pieces)",
+            "%",
+            _one_sound,
+        ),
+        Metric(
+            "length_ok",
+            "binary",
+            "higher",
+            "The sound lasts as long as it should: the item's min_s to max_s, or for a phonics sound by its kind (a held sound 0.3 to 2 s, a stop at most 0.3 s; workers/phonics.py LENGTHS)",
+            "%",
+            _length_ok,
         ),
         Metric(
             "fit_err",

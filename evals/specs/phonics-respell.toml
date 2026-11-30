@@ -1,0 +1,145 @@
+name = "phonics-respell"
+question = "Does a language model rewriting the request ('the sound /m/, as in man' into 'mmmmm') get a speech model to say a phonics sound better than a hand-made spelling?"
+role = "speak"
+dataset = "phonics-sounds-44"    # scripts/evals/phonics_sounds.py --set sounds
+metrics = ["judged", "sound_pure", "vowel_leak", "one_sound", "length_ok", "failed"]
+judge = true
+
+[decision]
+primary = "judged"
+baseline = "table+kokoro"        # the hand-made spelling (workers/phonics.py SPELLINGS) said by the speak role's model
+min_effect = 0.1
+guards = { failed = 1.0 }
+
+# One technique, the rewrite: a text model is given the item's label ("/ʃ/ (sh, as in ship)") and a system prompt
+# (runtimes/presets/phonics-respell-v1, plain rules; -v2, rules for how speech models read text and worked examples) and answers the
+# text to speak, which replaces the item's spelling; `sound` is left out so nothing is cut. Each rewrite is cached as a stage, so the two
+# speech models share it. The speech models: Kokoro (the role's model) and Qwen3-TTS VoiceDesign (a sampled model; which engine is best
+# is eval phonics-engines). The table cannot tell the two th sounds or the two oo sounds apart; a model given the word can.
+# A rewrite on the Outputs tab shows what each model wrote, so a failure is easy to put down to the rewrite or to the speech.
+
+[[judges]]
+name = "gemini-flash"
+kind = "audio"
+cli = "agy"                      # Google AI Pro via Antigravity: hears the files (the only audio judge that passed its test, see denoise-audio)
+model = "gemini-3.8-flash-low"
+pairs = "baseline"               # every candidate against the baseline, not every pair
+reference = false
+limit = 40
+criteria = "A child learning to read with synthetic phonics hears this one sound alone, to copy it. Better: it is exactly the sound asked for (the label gives its letters and a word it is heard in), said on its own: no letter name (ess, em), no vowel after a consonant (muh, suh), no other words or breaths; a sound that can be held (s, m, sh, f, ee, ar...) is held long and steady; a stop (p, t, k, b, d, g) is short and crisp; it sounds natural, like a teacher saying it, not buzzy, robotic, clipped or warbling. A wrong sound loses to a right one however clean it is."
+
+[[candidates]]
+name = "table+kokoro"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+without = ["sound"]
+
+[[candidates]]
+name = "haiku-v1+kokoro"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+without = ["sound"]
+
+[[candidates.stages]]
+role = "text"
+model = "claude-haiku-5-5-api"
+params = { system_preset = "phonics-respell-v1", max_tokens = 64, temperature = 0.0 }
+input = "{label}"
+into = "text"
+
+[[candidates]]
+name = "haiku-v2+kokoro"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+without = ["sound"]
+
+[[candidates.stages]]
+role = "text"
+model = "claude-haiku-5-5-api"
+params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0 }
+input = "{label}"
+into = "text"
+
+[[candidates]]
+name = "sonnet-v2+kokoro"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+without = ["sound"]
+
+[[candidates.stages]]
+role = "text"
+model = "claude-sonnet-5-5-api"
+params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0 }
+input = "{label}"
+into = "text"
+
+[[candidates]]
+name = "qwen3.5-v2+kokoro"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+without = ["sound"]
+
+[[candidates.stages]]
+role = "text"
+model = "qwen3.5-9b-vl"
+params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0, think = false }
+input = "{label}"
+into = "text"
+
+[[candidates]]
+name = "gemma4-v2+kokoro"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+without = ["sound"]
+
+[[candidates.stages]]
+role = "text"
+model = "gemma-4-12b-vl"
+params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0 }
+input = "{label}"
+into = "text"
+
+[[candidates]]
+name = "table+qwen3-design"
+model = "qwen3-tts-design"
+params = { instruct = "A British woman in her thirties, a primary school teacher, saying a single phonics sound slowly and clearly to a young child" }
+without = ["sound"]
+
+[[candidates]]
+name = "haiku-v2+qwen3-design"
+model = "qwen3-tts-design"
+params = { instruct = "A British woman in her thirties, a primary school teacher, saying a single phonics sound slowly and clearly to a young child" }
+without = ["sound"]
+
+[[candidates.stages]]
+role = "text"
+model = "claude-haiku-5-5-api"
+params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0 }
+input = "{label}"
+into = "text"
+
+[[candidates]]
+name = "sonnet-v2+qwen3-design"
+model = "qwen3-tts-design"
+params = { instruct = "A British woman in her thirties, a primary school teacher, saying a single phonics sound slowly and clearly to a young child" }
+without = ["sound"]
+
+[[candidates.stages]]
+role = "text"
+model = "claude-sonnet-5-5-api"
+params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0 }
+input = "{label}"
+into = "text"
+
+[[candidates]]
+name = "qwen3.5-v2+qwen3-design"
+model = "qwen3-tts-design"
+params = { instruct = "A British woman in her thirties, a primary school teacher, saying a single phonics sound slowly and clearly to a young child" }
+without = ["sound"]
+
+[[candidates.stages]]
+role = "text"
+model = "qwen3.5-9b-vl"
+params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0, think = false }
+input = "{label}"
+into = "text"
