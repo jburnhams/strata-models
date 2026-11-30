@@ -90,6 +90,11 @@ describe('eval numbers', () => {
     expect(outputFields(o)).toEqual({ said: [['score', 0.5]], made: [['model', 'claude-x'], ['cost_usd', 0.01]] })
     expect(outputFields(o, true).made).toEqual([]) // blind: nothing that names the candidate
     expect(outputFields({ json: { send: 'A', like: 'B' }, model: 'm' }).said).toEqual([['send', 'A'], ['like', 'B']]) // a structured answer opened
+    // a schema role's answer: the parsed `json` is what it says, its serialised `text` never shown
+    const structured = { text: '{"summary":"s","tags":["a"]}', json: { summary: 's', tags: ['a'] }, cost_usd: 0.1 }
+    expect(mainText(structured)).toEqual({ key: 'summary', text: 's' })
+    expect(outputFields(structured).said).toEqual([['tags', ['a']]])
+    expect(mainText({ text: '{"n":1}', json: { n: 1 } })).toBeNull()
     expect(outputFields('just text')).toEqual({ said: [], made: [] })
     expect(keyLabel('cost_usd')).toBe('Cost usd'); expect(keyLabel('runSeconds')).toBe('Run seconds'); expect(keyLabel('_')).toBe('_')
   })

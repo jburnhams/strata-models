@@ -43,8 +43,11 @@ export function mainText(o: unknown): { key: string | null; text: string } | nul
   if (typeof o === 'string') return { key: null, text: o }
   if (!isRecord(o)) return null
   if (Array.isArray(o.segments)) return { key: 'segments', text: (o.segments as { text?: string }[]).map(s => s?.text ?? '').join(' ').trim() }
-  const key = MAIN_KEYS.find(k => typeof o[k] === 'string')
-  return key ? { key, text: o[key] as string } : null
+  // A structured answer (schema roles) comes as `json` with its serialisation in `text`: the parsed one is what it says, so its own
+  // main text (if it has one) leads, and the serialised copy is never shown.
+  const from = isRecord(o.json) ? o.json : o
+  const key = MAIN_KEYS.find(k => typeof from[k] === 'string')
+  return key ? { key, text: from[key] as string } : null
 }
 
 /** A key as a label: words split at underscores, hyphens and capitals, the first capitalised ("cost_usd" is "Cost usd"). */
@@ -58,13 +61,14 @@ export const keyLabel = (k: string) => {
 export function outputFields(o: unknown, blind = false): { said: [string, unknown][]; made: [string, unknown][] } {
   if (!isRecord(o)) return { said: [], made: [] }
   const main = mainText(o)?.key
+  const structured = isRecord(o.json)
   const said: [string, unknown][] = []; const made: [string, unknown][] = []
   for (const [k, v] of Object.entries(o)) {
-    if (k === main || v === undefined) continue
+    if (v === undefined || (structured ? k === 'text' : k === main)) continue // with `json`, `text` is only its serialised copy
     if (MADE_KEYS.has(k)) {
       if (!blind) made.push([k, v])
-    } else if (k === 'json' && isRecord(v) && main === undefined) {
-      said.push(...Object.entries(v))
+    } else if (k === 'json' && isRecord(v)) {
+      said.push(...Object.entries(v).filter(([jk]) => jk !== main))
     } else {
       said.push([k, v])
     }
