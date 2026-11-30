@@ -874,3 +874,109 @@ def test_a_stray_word_is_put_back_on_its_line():
     assert [w["size_pt"] for w in kept] == [24.0, 11.0, 18.0, 11.0, 30.0]
     assert kept[0]["x"] == 269.0
     assert pagebuild.steady(fitted[:3], boxes[:3]) == fitted[:3]
+
+
+# ---- every line inside its box (Jonathan, 2026-11-29: real text, its face and size given up first) ------------------------------------
+def _width_pt(ln, path):
+    """How far a line reaches, in points from the left of the page, as fit_lines measures it."""
+    font = pagebuild._metrics(path)
+    k = 72.0 / 200
+    ends = []
+    pos = ln.box[0] * k
+    for sp in ln.spans:
+        size = sp.size_pt or ln.size_pt
+        w = font.getlength(sp.text) / 1000 * size * sp.hscale + sp.tracking_em * size * max(0, len(sp.text) - 1)
+        start = sp.x * k if sp.x is not None else pos
+        ends.append(start + w)
+        pos = start + w
+    return max(ends)
+
+
+def _one_line(spans, box=(100, 100, 400, 40), size=None):
+    from strata_python.pages import Block, Line, Page
+
+    line = Line(box=box, spans=spans, size_pt=size, face="f")
+    return Page(width=1000, height=1000, dpi=200, blocks=[Block(box=box, lines=[line])]), line
+
+
+def test_a_line_wider_than_its_box_is_condensed_into_it(ttf):
+    from strata_python.pages import Span
+
+    page, line = _one_line([Span("Pure Drugs and Chemicals", face="f", size_pt=40.0)], box=(100, 100, 400, 120))
+    assert _width_pt(line, ttf) > (100 + 400) * 72 / 200  # runs past its box (the 1874 book's Helmbold advert)
+    assert pagebuild.fit_lines(page, {"f": ttf}) == 1
+    assert _width_pt(line, ttf) <= (100 + 400 * pagebuild.FIT_SLACK) * 72 / 200 + 0.01
+    sp = line.spans[0]
+    assert sp.hscale >= pagebuild.CONDENSE - 1e-9
+    assert sp.size_pt < 40.0  # condensing alone was not enough: the type is smaller too
+
+
+def test_placed_words_keep_their_places_in_proportion(ttf):
+    from strata_python.pages import Span
+
+    page, line = _one_line(
+        [Span("SOAPS, ", face="f", size_pt=16.0, x=100.0), Span("POMADES,", face="f", size_pt=16.0, x=330.0)]
+    )
+    before = _width_pt(line, ttf)
+    assert before > (100 + 400) * 72 / 200
+    pagebuild.fit_lines(page, {"f": ttf})
+    assert line.spans[0].x == 100.0  # the line still starts where it did
+    assert 100.0 < line.spans[1].x < 330.0  # the second word moved in, in proportion
+    assert _width_pt(line, ttf) <= (100 + 400 * pagebuild.FIT_SLACK) * 72 / 200 + 0.01
+
+
+def test_a_line_that_fits_is_left_alone_and_a_size_far_taller_than_its_box_is_capped(ttf):
+    from strata_python.pages import Span
+
+    page, line = _one_line([Span("Punch", face="f")], size=10.0)
+    assert pagebuild.fit_lines(page, {"f": ttf}) == 0
+    assert line.spans[0].hscale == 1.0
+    assert line.size_pt == 10.0
+    page, line = _one_line([Span("P", face="f", size_pt=60.0)], box=(100, 100, 400, 20))
+    pagebuild.fit_lines(page, {"f": ttf})
+    assert line.spans[0].size_pt == pytest.approx(pagebuild.TALLEST * 20 * 72 / 200)
+
+
+def test_a_line_in_a_standard_face_is_measured_in_the_fallback_face(ttf):
+    from strata_python.pages import Span
+
+    page, line = _one_line([Span("Pure Drugs and Chemicals", size_pt=40.0)], box=(100, 100, 400, 120))
+    line.face = None
+    asked = []
+    assert pagebuild.fit_lines(page, {}, lambda: asked.append(1) or ttf) == 1
+    assert asked == [1]  # fetched once, when needed
+    page, line = _one_line([Span("Pure", size_pt=10.0)])
+    line.face = None
+    assert pagebuild.fit_lines(page, {}) == 0  # no face to measure with: left as it is
+
+
+def test_a_line_boxed_round_one_word_is_fitted_to_the_pages_text_not_its_box(ttf):
+    # the Helmbold advert's "Pure Drugs and Chemicals", boxed round "Pure": fitted to that it came out a quarter of its size
+    from strata_python.pages import Block, Line, Page, Span
+
+    wide = Block(
+        box=(100, 100, 800, 40), lines=[Line(box=(100, 100, 800, 40), spans=[Span("x", face="f", size_pt=8.0)])]
+    )
+    short = Line(box=(100, 300, 80, 120), spans=[Span("Pure Drugs and Chemicals", face="f", size_pt=30.0)])
+    page = Page(width=1000, height=1000, dpi=200, blocks=[wide, Block(box=(100, 300, 80, 120), lines=[short])])
+    pagebuild.fit_lines(page, {"f": ttf})
+    reach = _width_pt(short, ttf)
+    assert reach <= (900 + 80 * (pagebuild.FIT_SLACK - 1)) * 72 / 200 + 0.01  # inside the page's text
+    assert reach > (100 + 80 * 3) * 72 / 200  # not squeezed into its own box
+
+
+def test_runs_that_follow_a_placed_word_are_measured_from_it_and_tracking_shrinks_too(ttf):
+    # cover_glyphs splits a placed word and leaves the runs after it to follow (x None); a fit's tracking is not scaled with the glyphs
+    from strata_python.pages import Span
+
+    page, line = _one_line(
+        [
+            Span("SOAPS, ", face="f", size_pt=16.0, x=100.0, tracking_em=0.1),
+            Span("POMADES, ", face="f", size_pt=16.0, tracking_em=0.1),
+            Span("PERFUMERY", face="f", size_pt=16.0, tracking_em=0.1),
+        ]
+    )
+    assert _width_pt(line, ttf) > (100 + 400) * 72 / 200
+    pagebuild.fit_lines(page, {"f": ttf})
+    assert _width_pt(line, ttf) <= (100 + 400 * pagebuild.FIT_SLACK) * 72 / 200 + 0.01
+    assert all(sp.tracking_em < 0.1 for sp in line.spans)
