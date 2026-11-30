@@ -185,7 +185,7 @@ def test_a_persons_recordings_are_found_by_letters_or_ipa_trimmed_and_listed(tmp
     (rec / "notes.txt").write_text("not a recording")
     rows, missing = b.recordings(str(rec), str(tmp_path / "out"), str(tmp_path / "person.jsonl"))
     assert (
-        sorted(r["key"] for r in rows) == sorted(["ʃ", "θ", "ð", "k", "dʒ"]) and len(missing) == 20 and "y" in missing
+        sorted(r["key"] for r in rows) == sorted(["ʃ", "θ", "ð", "k", "dʒ"]) and len(missing) == 39 and "y" in missing and "ee" in missing
     )
     listed = [json.loads(line) for line in (tmp_path / "person.jsonl").read_text(encoding="utf8").splitlines()]
     assert [r["key"] for r in listed] == [r["key"] for r in rows]
@@ -197,3 +197,55 @@ def test_recording_names_letters_first_and_ipa_only_where_unambiguous():
     b = builder()
     assert b.names("y", "j") == ["y"] and b.names("j", "dʒ") == ["j", "dʒ"] and b.names("sh", "ʃ") == ["sh", "ʃ"]
     assert b.names("th (then)", "ð") == ["th (then)", "th-then", "ð"] and b.names("c/k/ck", "k") == ["c", "k", "ck"]
+
+
+def test_the_44_sounds_have_spellings_and_vowels_are_vowels():
+    assert len(P.VOWEL_SOUNDS) == 19 and all(P.kind(v) == "vowel" for v in P.VOWEL_SOUNDS.values())
+    assert set(P.SPELLINGS) == set(P.CONSONANTS) | set(P.VOWEL_SOUNDS)
+    assert all(word and spell and say for word, spell, say in P.SPELLINGS.values())
+
+
+@pytest.mark.parametrize(
+    ("sound", "lo", "hi"),
+    [
+        ("s", 0.3, 2.0),
+        ("p", 0.01, 0.3),
+        ("tʃ", 0.01, 0.35),
+        ("w", 0.03, 0.45),
+        ("æ", 0.08, 0.6),
+        ("iː", 0.2, 2.0),
+        ("ɔɪ", 0.2, 2.0),
+        ("x", 0.03, 0.45),
+    ],
+)
+def test_length_range_by_kind(sound, lo, hi):
+    assert P.length_range(sound) == (lo, hi)
+
+
+def test_pieces_counts_sounds_apart_by_a_gap():
+    assert P.measure(carrier(hum(0.4)), SR)["pieces"] == 1
+    assert P.measure(np.concatenate([vowel(0.2), silence(0.3), hum(0.4)]), SR)["pieces"] == 2
+    assert (
+        P.measure(np.concatenate([hum(0.2), silence(0.05), hum(0.2)]), SR)["pieces"] == 1
+    )  # a stop's closure is no gap
+    assert P.measure(np.zeros(100), SR)["pieces"] == 0
+
+
+def test_vowel_recordings_are_found_by_letters_and_the_two_oo_by_word(tmp_path):
+    b = builder()
+    rec = tmp_path / "rec"
+    rec.mkdir()
+    for n in ("ee", "oo-look", "oo-moon", "a"):
+        wav(rec / f"{n}.wav", carrier(hum(0.2)))
+    rows, _ = b.recordings(str(rec), str(tmp_path / "out"), str(tmp_path / "person.jsonl"))
+    assert sorted(r["key"] for r in rows) == sorted(["iː", "ʊ", "uː", "æ"])
+
+
+def test_the_sound_and_syllable_sets():
+    b = builder()
+    s, y = b.sound_items(), b.syllable_items()
+    assert len(s) == 44 and len({i["id"] for i in s}) == 44 and len(y) == 40 and len({i["id"] for i in y}) == 40
+    assert s[21]["input"] == dict(label="/ʃ/ (sh, as in ship)", text="shhh", sound="ʃ", say="shah", word="ship", letters="sh")
+    assert s[-1]["tags"] == dict(kind="vowel", group="vowel", letters="er")
+    stretched = [i for i in y if i["input"]["how"] == "stretched"]
+    assert len(stretched) == 8 and all(i["reference"]["min_s"] == 1.2 and "ː" not in i["reference"]["ipa"] for i in stretched)

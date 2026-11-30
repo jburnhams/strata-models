@@ -4,6 +4,16 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-30
 
+**Phonics sounds, syllables and stretched words: four evals, one per technique (branch `claude/project-thread-3mhxib`)**
+Jonathan: the speak role makes a phonics sound "as a sort of noise, probably valid as part of a word but doesn't make sense on its own"; other TTS models may do better, or a language model could turn the request into a word or spelling that gives the long drawn-out sound; evals for the techniques. speak-consonants (#111) covered Kokoro's carrier cut on the 25 consonants only.
+- Datasets (`scripts/evals/phonics_sounds.py --set sounds|syllables`): `phonics-sounds-44`, all 44 sounds of Letters and Sounds (the 19 vowel sounds added), each with its letters, a word, a hand-made spelling ("shhh", "eee") and the carrier spelled ("shah"); `phonics-syllables-40`, 32 syllables and real, part and made-up words said as one word and 8 words stretched as a teacher blends them ("mmmaaannn"). `--recordings` takes the vowels too (ee.wav, oo-look.wav).
+- `workers/phonics.py`: `VOWEL_SOUNDS`, `SPELLINGS` (word, spelling, carrier spelled), `LENGTHS` and `length_range` (how long each kind should last alone), `pieces` (separate sounds in a clip, in `measure`).
+- `workers/tts.py`: `sound` on an engine with no IPA (Chatterbox, Qwen3-TTS) says `say`, the carrier spelled, and makes the same cut; a vowel is said as spelled.
+- `evals/metrics.py`: `one_sound` (no gap of 0.12 s: not "the sound ... mmm", not vowel-hiss-vowel) and `length_ok` (the item's min_s/max_s, or by the sound's kind: held 0.3 to 2 s, a stop at most 0.3 s).
+- Presets `phonics-respell-v1`, `phonics-respell-v2` (how speech models read text, worked examples) and `phonics-syllable-respell-v1`.
+- Evals: `phonics-engines` (Kokoro, Chatterbox, Qwen3-TTS given the same spelling), `phonics-respell` (Haiku, Sonnet, Qwen3.5, Gemma 4 rewriting the request, against the hand-made table, for Kokoro and Qwen3-TTS), `phonics-cut` (the carrier cut on every engine, and the vowels), `phonics-syllables` (text, IPA, rewrites, other engines; Whisper's tts_wer). Each is judged blind by people and by Gemini Flash (audio judge, every candidate against the baseline), Kokoro the baseline. A final eval of the best of each follows the results.
+- Tests: `test_phonics.py`, `test_tts_worker.py`, `test_eval_metrics.py`.
+
 **Evals: a value too deep to lay out is a JSON tree, on strata-react 2 (branch `claude/project-thread-l0qkez`)**
 Jonathan: a full JSON viewer, a collapsible tree with syntax colours, as the fallback where the readable view cannot lay a value out; "use strata react release". strata-react 2.1.16 ships it as `JsonView` (jburnhams/strata-react#443).
 - `web/package.json`, `web/package-lock.json`: strata-react `^1.3.22` to `^2.1.16` (supersedes Dependabot's 2.0.1 bump, #180). The 2.x default look (petrol and marigold, Instrument Sans) now comes with `strata.css`; no code change was needed.
