@@ -399,6 +399,11 @@ def test_named_pairs_and_left_out_candidates_bound_what_a_judge_is_given(ran, sc
     ran.judges = [judge_spec(pairs="all")]
     got = J.todo(ran, engine, ran.judges[0])[3]
     assert got and all({a, b} == {"better", "base"} for _, a, b in got)
+    ran.pairs = [["better", "base"], ["better", "same"]]
+    assert ran.offers("better", "same", "all") and not ran.offers(
+        "better", "same", "baseline"
+    )  # baseline mode holds inside named pairs
+    ran.pairs = [["better", "base"]]
     ran.judges = [
         judge_spec(pairs="all", leave_out=["base"])
     ]  # a judge shown the reference leaves out the candidate that is it

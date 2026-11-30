@@ -362,9 +362,11 @@ class Spec:
     def offers(self, a, b, mode=None):
         """Whether the Judge tab (and a model judge in `mode` "all" or "baseline") offers a against b: named pairs only when the spec lists
         them, else the baseline's pairs in a judged eval decided head to head (or a judge asked for those), else every pair."""
+        if mode == "baseline" and self.baseline not in (a, b):
+            return False  # a baseline-only judge stays so inside named pairs too
         if isinstance(self.pairs, list):
             return frozenset((a, b)) in {frozenset(p) for p in self.pairs}
-        if mode == "baseline" or (self.primary == "judged" and self.pairs == "baseline"):
+        if self.primary == "judged" and self.pairs == "baseline":
             return self.baseline in (a, b)
         return True
 

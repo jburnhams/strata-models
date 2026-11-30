@@ -6,6 +6,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 **Evals: named pairs, judges that leave a candidate out, an item's context on the Judge tab, and the written-voice pilot (branch `claude/project-thread-l0qkez`)**
 Jonathan, on strata-voice's written-voice pilot (which had built its own blind pairs, judge and results): "that sounds like an evals task tho? that supports human judging". The pilot's drafts move here to be judged; what it needed that evals lacked is added, and his idea of asking a model which draft is closest to his real reply becomes a judge.
+- `src/stratamodels/evals/core.py` `offers`: a judge in `pairs = "baseline"` stays baseline-only inside named pairs (found in review); `tests/unit/test_eval_judges.py` checks it.
 - `evals/core.py`: `[decision] pairs` may be a list of named pairs (`[["a", "b"], ...]`), checked against the candidates; `Spec.offers(a, b, mode)` says which pairs the Judge tab and a judge's `all`/`baseline` modes offer, in one place.
 - `evals/api.py`: the Judge tab's pairs through `Spec.offers`.
 - `evals/judges.py`: `leave_out`, candidates a judge never judges; the "all" and "baseline" modes keep to named pairs.
