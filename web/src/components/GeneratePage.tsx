@@ -96,8 +96,9 @@ export default function GeneratePage() {
   const shape = size || (refs.length && mainSize) || '1024x1024'
   const gen = useAsyncAction(async () => { const j = await imagesApi.generate(model || undefined, paramsOf({ prompt, size: shape, seed, steps, guidance, refs, expand }) as never); setJob(j); setN(k => k + 1); await qc.invalidateQueries({ queryKey: ['images'] }) })
   const send = async (files: File[]) => { const out: string[] = []; for (const f of files) out.push((await imagesApi.upload(f)).path); return out }
-  // The main picture replaces image 1 (or becomes it); more pictures go after it, up to the limit.
-  const setMain = useAsyncAction(async (files: File[]) => { const [p] = await send(files.slice(0, 1)); setMainSize(null); setRefs(r => [p, ...r.slice(1)]) })
+  // The main picture replaces image 1 (or becomes it); more pictures go after it, up to the limit. The same file again is the same path, whose
+  // thumbnail does not load again, so its shape is kept.
+  const setMain = useAsyncAction(async (files: File[]) => { const [p] = await send(files.slice(0, 1)); if (p !== refs[0]) setMainSize(null); setRefs(r => [p, ...r.slice(1)]) })
   const addMore = useAsyncAction(async (files: File[]) => { const out = await send(files.slice(0, MAX_REFS - refs.length)); setRefs(r => [...r, ...out]) })
   const remove = (i: number) => { if (i === 0) setMainSize(null); setRefs(r => r.filter((_, k) => k !== i)) }
   const uploadError = setMain.error || addMore.error
