@@ -186,12 +186,11 @@ def shots(path, app, priority="normal", model=None, **params):
 
 def diarize(path, app, priority="normal", model=None, **params):
     """Who spoke when (role `diarize`): params clip ([start, end] seconds), num_speakers or min_speakers/max_speakers (when known),
-    min_turn_s, tracks (True: one FLAC per voice as well, the source's sound silenced outside that voice's turns), pad_s, fade_s, out_dir.
+    min_turn_s, tracks (True: one FLAC per voice as well, the source's sound silenced outside that voice's turns, written under the service's
+    <data>/generated/<date>/: copy them from the paths in the answer), pad_s, fade_s.
     Returns {turns: [{start, end, speaker}], speakers: [{id, seconds, turns, first}], speech_s, overlap_s, duration, tracks?: [{speaker,
     path}], ...}; voices are anonymous (S1, S2, ... in order of first speech) and times are seconds in the file."""
     params["path"] = os.path.abspath(path)
-    if params.get("out_dir"):
-        params["out_dir"] = os.path.abspath(params["out_dir"])
     return run("diarize", params, app, priority=priority, model=model)
 
 

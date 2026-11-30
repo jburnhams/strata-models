@@ -9,6 +9,7 @@ The evals ran on omarchy: pyannote community-1 10.9 % DER and DiariZen 11.7 % on
 - `src/stratamodels/workers/diarize.py`: DiariZen scores `options.batch_size` windows at once (default 8; its config's 32 took more than 10 GB past a 93 s clip, 8 peaks near 3 GB). `hf_token()`: HF_TOKEN, else the token a `hf auth login` saved (the runtime moves HF_HOME, which hid it), set for every engine's downloads.
 - `src/stratamodels/models.toml`: measured memory, pyannote 2.5 GB (was 1.5, a guess), DiariZen 3.5 GB at batch 8 (was 6.0, its paper's); DiariZen's `batch_size = 8`.
 - `scripts/setup_worker_venv.sh`: `diarize-nemo` installs NeMo from main at a fixed commit, since 3.0.0 on PyPI refuses Nemotron 3's `rope` attention; move to 3.1 when it is released.
+- `client/strata_models_client/__init__.py`, `workers/diarize.py`: `out_dir` is the runtime's, whatever a caller sends, so the client no longer offers it; the answer's `tracks` paths are where the files are.
 - `docs/evals.md`: the first run's numbers: Nemotron 3 6.3 % DER (4.6 points under pyannote, the eval says adopt), DiariZen 11.7 %. `tests/unit/test_diarize_worker.py`: the batch size and the token.
 
 **Role `diarize`: who spoke when, one track per voice, and two evals on VHS sound (branch `claude/project-thread-8xtijk`)**

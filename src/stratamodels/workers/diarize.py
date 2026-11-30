@@ -23,7 +23,7 @@ params:
   tracks        true: also write one FLAC per voice, the source's own sound (its rate and channels) silenced outside that voice's turns,
                 each turn widened by pad_s (0.15) with fade_s (0.02) ramps, so a word's edges are not cut; the clip's length, so the tracks
                 line up with the video. It is a mask, not a separation: where two people talk at once both tracks hold both.
-  out_dir       where tracks go, in a folder of the job's own (the runtime gives <data>/generated/<date>/)
+  out_dir       set by the runtime (<data>/generated/<date>/, whatever a caller sends); tracks go in a folder of the job's own inside it
 Answer: {turns: [{start, end, speaker}], speakers: [{id, seconds, turns, first}], speech_s, overlap_s, duration, clip, tracks?: [{speaker,
 path}], ignored?: [param, ...], engine, device, seconds, model}."""
 
