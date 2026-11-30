@@ -164,6 +164,23 @@ score from what the cut lands on (does it break a spoken phrase: word times from
 before and after the cut), and blind A/B judging in the Judge tab, two candidates' cuts of the same shot played side by side
 (`primary = "judged"`), with the score checked against people's choices like a model judge.
 
+## Diarization: who spoke when on a tape (`diarize-vhs-mix`, `diarize-vhs`)
+`diarize` answers each voice's turns (`turns: [{start, end, speaker}]`, voices anonymous); both evals score them with the **diarization error
+rate** (`der`, the primary): missed speech, false alarm and confusion over the reference speech on a 10 ms grid, after the one-to-one mapping
+of answered to marked voices that agrees most (Hungarian), overlap scored and no collar, as DiariZen, pyannote and Nemotron report theirs
+(an item's `collar_s` adds one). Its parts are `der_miss`, `der_false` and `der_confusion`, and `speaker_count_err` says how many voices an
+answer is out by. Nobody tells the candidates how many voices there are, since an archive does not know.
+- **`diarize-vhs-mix`** (`scripts/evals/diarize_mix.py`): conversations of 2-5 LibriSpeech readers with known turns (gaps, one turn in six
+  overlapping the last, each voice at its own level), each heard clean and through a simulated VHS soundtrack (120 Hz-6 kHz, wow and flutter,
+  soft clip, hum, tape hiss from `--noise-files` or pink noise). Read `tags.channel` apart: the gap is what the tape costs a model. Read
+  speech has no children, laughter or crosstalk, so this one ranks the models but does not decide.
+- **`diarize-vhs`** (`scripts/evals/marked_speakers.py`): windows (about 2 min, edges moved into silence) of one real tape whose turns a
+  person marked by ear in Audacity (a label track: `start<TAB>end<TAB>who`; `?` marks what nobody could make out, not scored). `draft`
+  turns any candidate's answer into a label track to correct, which is quicker but leans the reference to that candidate: the builder's
+  `--drafted-by` puts its name in the dataset's description. Private: the tape and the labels stay in the data directory.
+- The candidates (2026-11-30, from voice-research `spoken-speaker-recognition.md`): pyannote community-1 (baseline), DiariZen-Large-s80-v2,
+  Nemotron 3 Diarization at its offline settings. Each engine is given the same 16 kHz mono WAV of the clip.
+
 ## OCR: which cleanup and which reader on hard book pages
 `ocr-pages` (`evals/specs/ocr-pages.toml`, built by `scripts/evals/ocr_pages.py` from strata-scan or a folder of PNGs) is ten hard pages of
 two public-domain books (title pages, display-type adverts, small capitals, italics, footnotes, a grey 1828 scan) with their text typed by

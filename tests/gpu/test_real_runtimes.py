@@ -780,3 +780,29 @@ def test_nsfw_scores_a_picture_on_the_gpu():
     out, _ = measure(Registry.load().resolve("nsfw"), dict(paths=[IMAGE]))
     (ok,) = out["items"]
     assert 0.0 <= ok["sensitive"] <= 1.0 and "error" not in ok
+
+
+DIARIZE = {
+    "pyannote-community-1": "diarize-pyannote",
+    "diarizen-large-v2": "diarize-diarizen",
+    "nemotron-3-diarization": "diarize-nemo",
+}
+
+
+@pytest.mark.parametrize("key", sorted(DIARIZE))
+def test_diarize_on_the_gpu(key, tmp_path):
+    """Each diarize model on the sample (STRATAMODELS_TEST_AUDIO, ideally two or more people talking): turns inside the clip, voices named
+    S1, S2, ... in order, and a track per voice; prints the time and memory each takes, for models.toml's vram_gb."""
+    if not AUDIO or not os.path.isdir(os.path.join(MODELS, "venvs", DIARIZE[key])):
+        pytest.skip(
+            f"needs STRATAMODELS_TEST_AUDIO and the {DIARIZE[key]} worker venv (scripts/setup_worker_venv.sh {DIARIZE[key]})"
+        )
+    out, again = measure(
+        Registry.load().resolve("diarize", key), dict(path=AUDIO, clip=[0.0, 30.0], tracks=True, out_dir=str(tmp_path))
+    )
+    turns = out["turns"]
+    assert turns and all(0.0 <= t["start"] < t["end"] <= 30.5 for t in turns)
+    assert [s["id"] for s in out["speakers"]] == [f"S{i + 1}" for i in range(len(out["speakers"]))]
+    assert len(out["tracks"]) == len(out["speakers"]) and all(os.path.isfile(t["path"]) for t in out["tracks"])
+    assert again["turns"] == turns  # the same answer twice: no state kept between jobs
+    print(f"{key}: {len(out['speakers'])} voices, {len(turns)} turns, {out['overlap_s']} s overlap, {out['seconds']} s")

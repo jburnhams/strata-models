@@ -184,6 +184,17 @@ def shots(path, app, priority="normal", model=None, **params):
     return run("shot-boundaries", params, app, priority=priority, model=model)
 
 
+def diarize(path, app, priority="normal", model=None, **params):
+    """Who spoke when (role `diarize`): params clip ([start, end] seconds), num_speakers or min_speakers/max_speakers (when known),
+    min_turn_s, tracks (True: one FLAC per voice as well, the source's sound silenced outside that voice's turns), pad_s, fade_s, out_dir.
+    Returns {turns: [{start, end, speaker}], speakers: [{id, seconds, turns, first}], speech_s, overlap_s, duration, tracks?: [{speaker,
+    path}], ...}; voices are anonymous (S1, S2, ... in order of first speech) and times are seconds in the file."""
+    params["path"] = os.path.abspath(path)
+    if params.get("out_dir"):
+        params["out_dir"] = os.path.abspath(params["out_dir"])
+    return run("diarize", params, app, priority=priority, model=model)
+
+
 def face_tracks(path, app, priority="normal", model=None, **params):
     """Faces in a video followed from frame to frame (role `face-tracks`): params clip ([start, end] seconds), cuts (seconds, from `shots`),
     fps, tracker (iou | iou-emb | byte), stills, still_gap_s, images, out_dir, max_side. Returns {tracks: [{id, shot, start, end, faces,

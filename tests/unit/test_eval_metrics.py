@@ -496,3 +496,55 @@ def test_print_read_is_the_inked_share_of_the_text_blocks_inside_the_reading_s_l
     assert m.score(item, dict(text="no boxes"), None) is None
     assert m.score(item, None, "boom") == 0.0
     assert m.score(dict(input=dict(image=scan), reference={}), both, None) is None
+
+
+# ---- diarization ----------------------------------------------------------------------------------------------------------------------------
+
+
+def _diar_item(turns, clip=(0, 10), **ref):
+    return dict(input=dict(path="a.wav", clip=list(clip)), reference=dict(turns=turns, **ref))
+
+
+def _turns(*ts):
+    return dict(turns=[dict(start=a, end=b, speaker=s) for a, b, s in ts])
+
+
+def test_der_counts_missed_false_and_confused_speech_after_the_best_mapping():
+    item = _diar_item([[0, 4, "a"], [4, 8, "b"], [7, 9, "a"]])
+    out = _turns((0, 4.5, "S1"), (4.5, 9, "S2"))
+    # 4-4.5 is b's but given to S1 (a's voice): confusion; 7-8 both speak, one answered: missed; 8-9 a's given to S2: confusion
+    assert M.METRICS["der"].score(item, out, None) == pytest.approx((2.5, 10.0))
+    assert M.METRICS["der_miss"].score(item, out, None) == pytest.approx((1.0, 10.0))
+    assert M.METRICS["der_false"].score(item, out, None) == pytest.approx((0.0, 10.0))
+    assert M.METRICS["der_confusion"].score(item, out, None) == pytest.approx((1.5, 10.0))
+    assert M.METRICS["speaker_count_err"].score(item, out, None) == 0.0
+
+
+def test_der_names_do_not_matter_and_extra_voices_are_false_alarms_or_confusion():
+    item = _diar_item([[0, 5, "Mum"], [5, 10, "Dad"]])
+    assert M.METRICS["der"].score(item, _turns((0, 5, "X"), (5, 10, "Y")), None) == pytest.approx((0.0, 10.0))
+    split = _turns((0, 5, "X"), (5, 7, "Y"), (7, 10, "Z"))  # Dad heard as two voices: the smaller part is confusion
+    assert M.METRICS["der_confusion"].score(item, split, None) == pytest.approx((2.0, 10.0))
+    assert M.METRICS["speaker_count_err"].score(item, split, None) == 1.0
+
+
+def test_der_leaves_out_ignored_stretches_and_a_collar_and_scores_only_the_clip():
+    item = _diar_item([[100, 104, "a"], [104, 110, "b"]], clip=(100, 110), ignore=[[106, 108]])
+    out = _turns((100, 104, "S1"))  # b's 6 s missed, 2 of them not scored
+    assert M.METRICS["der_miss"].score(item, out, None) == pytest.approx((4.0, 8.0))
+    collared = _diar_item([[0, 4, "a"], [4, 10, "b"]], collar_s=0.25)
+    late = _turns((0, 4.2, "S1"), (4.2, 10, "S2"))  # the boundary 0.2 s late, inside the collar
+    assert M.METRICS["der"].score(collared, late, None)[0] == pytest.approx(0.0)
+    outside = _diar_item([[0, 4, "a"]], clip=(0, 4))
+    assert M.METRICS["der_false"].score(outside, _turns((0, 4, "S1"), (4, 9, "S2")), None) == pytest.approx((0.0, 4.0))
+
+
+def test_a_failed_diarization_missed_everything_and_an_item_without_turns_is_not_scored():
+    item = _diar_item([[0, 3, "a"], [3, 5, "b"]])
+    assert M.METRICS["der"].score(item, None, "boom") == pytest.approx((5.0, 5.0))
+    assert M.METRICS["der_miss"].score(item, None, "boom") == pytest.approx((5.0, 5.0))
+    assert M.METRICS["der_false"].score(item, None, "boom") == pytest.approx((0.0, 5.0))
+    assert M.METRICS["speaker_count_err"].score(item, None, "boom") == 2.0
+    assert M.METRICS["der"].score(dict(input={}, reference={}), _turns((0, 1, "S1")), None) is None
+    no_clip = dict(input=dict(path="a.wav"), reference=dict(turns=[[0, 2, "a"]]))
+    assert M.METRICS["der_false"].score(no_clip, _turns((0, 3, "S1")), None) == pytest.approx((1.0, 2.0))

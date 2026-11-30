@@ -4,6 +4,17 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-30
 
+**Role `diarize`: who spoke when, one track per voice, and two evals on VHS sound (branch `claude/project-thread-8xtijk`)**
+Jonathan, after the who-is-speaking research (voice-research `spoken-speaker-recognition.md`): "let's do evals on diarization using the three options and for strata reels vhs audio. i think it would be useful for that project to have audio tracks split by speaker regardless". Nothing was run on a GPU here (no card, no Hugging Face access from the cloud session): the venvs, the runs and the tape's marks are for omarchy.
+- `src/stratamodels/workers/diarize.py` **new**: one worker, three engines in venvs of their own: pyannote community-1, DiariZen-Large-s80-v2 and Nemotron 3 Diarization (NeMo, offline settings from its card). Every engine gets the clip as 16 kHz mono; voices come back as S1, S2, ... in order of first speech, with each voice's seconds, the overlap and, with `tracks`, one FLAC per voice from the source's own sound (rate and channels kept, silent outside that voice's turns padded by 0.15 s with 20 ms fades), written a block at a time so an hour of tape is never in memory. pyannote's telemetry is turned off.
+- `src/stratamodels/models.toml`: role `diarize` (pyannote community-1 serves until the evals decide) and the three models; `scripts/setup_worker_venv.sh`: venvs `diarize-pyannote`, `diarize-diarizen` (DiariZen at a fixed commit, its torch 2.1.1 and its own pyannote) and `diarize-nemo`.
+- `src/stratamodels/evals/metrics.py`: `der`, `der_miss`, `der_false`, `der_confusion` (ratios over the reference speech, 10 ms grid, Hungarian mapping, overlap scored, optional `ignore` stretches and `collar_s`) and `speaker_count_err`.
+- `scripts/evals/diarize_mix.py` **new**: dataset `diarize-vhs-mix`, conversations of 2-5 LibriSpeech readers with known turns, clean and through a simulated VHS soundtrack. `scripts/evals/marked_speakers.py` **new**: dataset `diarize-vhs` from a real tape marked in Audacity, and `draft` to start the marks from a candidate's answer.
+- `evals/specs/diarize-vhs-mix.toml`, `evals/specs/diarize-vhs.toml` **new**: the three candidates, DER primary, pyannote the baseline, 2 points the least change worth making.
+- `client/strata_models_client/__init__.py`: `diarize(path, app, ...)`.
+- Tests: `tests/unit/test_diarize_worker.py`, `tests/unit/test_diarize_builders.py` **new**, DER cases in `tests/unit/test_eval_metrics.py`, `tests/integration/test_diarize_tracks.py` **new** (real ffmpeg), `tests/gpu/test_real_runtimes.py` (each model on the GPU, with its memory and time).
+- `README.md` (roles), `docs/evals.md` (Diarization section), `docs/implementation-plan.md` (M5b).
+
 **Evals: a value too deep to lay out is a JSON tree, on strata-react 2 (branch `claude/project-thread-l0qkez`)**
 Jonathan: a full JSON viewer, a collapsible tree with syntax colours, as the fallback where the readable view cannot lay a value out; "use strata react release". strata-react 2.1.16 ships it as `JsonView` (jburnhams/strata-react#443).
 - `web/package.json`, `web/package-lock.json`: strata-react `^1.3.22` to `^2.1.16` (supersedes Dependabot's 2.0.1 bump, #180). The 2.x default look (petrol and marigold, Instrument Sans) now comes with `strata.css`; no code change was needed.

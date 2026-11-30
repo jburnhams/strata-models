@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Make the venv a venv-worker model runs in: <models>/venvs/NAME (models dir: STRATAMODELS_MODELS, default ~/models). Needs uv (and git, curl).
-#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|speaker|video|seedvr2|flashvsr-plus|vapoursynth|ocr|shots
+#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|speaker|video|seedvr2|flashvsr-plus|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo
 # Each pins what its model needs; they are kept apart from the service's venv on purpose (Chatterbox wants torch 2.6, for one).
 set -euo pipefail
-name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, speaker, video, seedvr2, flashvsr-plus, vapoursynth, ocr or shots}
+name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, speaker, video, seedvr2, flashvsr-plus, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen or diarize-nemo}
 models=${STRATAMODELS_MODELS:-$HOME/models}; venv=$models/venvs/$name
 TORCH_INDEX=https://download.pytorch.org/whl/cu128   # CUDA 12.8 wheels: they bring their own CUDA libraries, any recent driver runs them
 py=3.12
@@ -33,6 +33,11 @@ case $name in
   shots) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch transnetv2-pytorch==1.0.5 scenedetect==0.7.3 opencv-python-headless numpy" ;;
   speaker) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* speechbrain>=1.0.2,<2 numpy" ;;   # workers/speaker.py (ECAPA, role speaker-embedding); weights into <models>/speechbrain on first load; torchaudio pinned with torch as for dfn; SpeechBrain from 1.0.2 (earlier ones pass huggingface_hub a use_auth_token it no longer takes)
   audio-quality) pkgs="--index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu torch==2.8.* torchaudio==2.8.* onnxruntime pesq pystoi numpy scipy soundfile" ;;   # CPU only
+  # workers/diarize.py (role diarize), one venv per engine because they pin different torches and pyannotes. Weights come from Hugging Face
+  # into HF_HOME (<models>/hf) on first load; community-1 is gated (accept its conditions, then HF_TOKEN in the service's environment).
+  diarize-pyannote) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch torchaudio pyannote.audio>=4,<5 numpy" ;;
+  diarize-diarizen) pkgs=""; py=3.10 ;;                  # DiariZen at a fixed commit, with its own pyannote 3 and torch 2.1.1 (below)
+  diarize-nemo) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch Cython packaging nemo-toolkit[asr] numpy" ;;   # Nemotron 3 Diarization through NeMo's SortformerEncLabelModel (its card: Python 3.12+)
   *) echo "no recipe for $name" >&2; exit 2 ;;
 esac
 mkdir -p "$models/venvs"; uv venv -q -p $py "$venv"
@@ -71,6 +76,14 @@ case $name in
     for f in TCDecoder.ckpt turbo/dit.safetensors turbo/lq_proj_in.safetensors base/dit.safetensors base/lq_proj_in.safetensors; do   # into the repo's ckpts/, where the CLI looks
       fetch "https://huggingface.co/ruchangyao/FlashVSR_plus/resolve/main/$f" "$src/ckpts/$f"
     done
+    ;;
+  diarize-diarizen)
+    src=$models/src/diarizen; checkout https://github.com/BUTSpeechFIT/DiariZen "$src" 844f5555b0a98acd0931511fc641a8c5b8ba92c7   # main, 2026-11-30
+    # its README's install, without the conda: torch 2.1.1 for CUDA 12.1, its requirements, its vendored pyannote-audio under its constraints, itself
+    VIRTUAL_ENV=$venv uv pip install --index-url https://download.pytorch.org/whl/cu121 torch==2.1.1 torchvision==0.16.1 torchaudio==2.1.1
+    VIRTUAL_ENV=$venv uv pip install -r "$src/requirements.txt" -c "$src/constraints.txt"
+    VIRTUAL_ENV=$venv uv pip install -e "$src/pyannote-audio" -c "$src/constraints.txt"
+    VIRTUAL_ENV=$venv uv pip install --no-deps -e "$src"
     ;;
   *) VIRTUAL_ENV=$venv uv pip install $pkgs ;;
 esac
