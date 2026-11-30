@@ -3,6 +3,8 @@
 A model's files are named in models.toml as Hugging Face references, "repo:path/in/repo" (or absolute paths), under options:
   diffusion     the GGUF diffusion model (required)
   llm           the text encoder (Qwen3-VL for both models above)
+  llm_vision    the text encoder's vision tower (an mmproj GGUF): Qwen-Image 2.1 needs it to see reference pictures (sd-cli refuses an edit
+                without it: "editing requires Qwen3-VL vision weights"); FLUX.3 Klein does not
   vae           the VAE
   steps, cfg_scale, sampler, args   defaults for this model, and extra sd-cli arguments (e.g. ["--clip-on-cpu", "--diffusion-fa"])
 Files are fetched once into <models>/sd/ (gated repos need a Hugging Face token: HF_TOKEN, or `hf auth login`). The sd-cli binary is
@@ -26,8 +28,8 @@ import uuid
 from stratamodels import gpu, settings
 from stratamodels.runtimes import RunError
 
-FILES = ("diffusion", "llm", "vae")
-FLAG = {"diffusion": "--diffusion-model", "llm": "--llm", "vae": "--vae"}
+FILES = ("diffusion", "llm", "llm_vision", "vae")
+FLAG = {"diffusion": "--diffusion-model", "llm": "--llm", "llm_vision": "--llm_vision", "vae": "--vae"}
 
 
 def binary(models_dir):
