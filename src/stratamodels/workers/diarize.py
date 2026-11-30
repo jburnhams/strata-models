@@ -23,7 +23,7 @@ params:
   tracks        true: also write one FLAC per voice, the source's own sound (its rate and channels) silenced outside that voice's turns,
                 each turn widened by pad_s (0.15) with fade_s (0.02) ramps, so a word's edges are not cut; the clip's length, so the tracks
                 line up with the video. It is a mask, not a separation: where two people talk at once both tracks hold both.
-  out_dir       where tracks go (the runtime gives <data>/generated/<date>/)
+  out_dir       where tracks go, in a folder of the job's own (the runtime gives <data>/generated/<date>/)
 Answer: {turns: [{start, end, speaker}], speakers: [{id, seconds, turns, first}], speech_s, overlap_s, duration, clip, tracks?: [{speaker,
 path}], ignored?: [param, ...], engine, device, seconds, model}."""
 
@@ -36,6 +36,9 @@ import time
 from protocol import ParamError, serve
 
 RATE = 16000  # what all three models take
+# the first audio stream, as probe() reads it: left alone ffmpeg picks the stream with the most channels (a tape digitised with a
+# commentary track, or a 5.1 mix after a stereo one), so the WAV, the probe and the tracks could each hear a different soundtrack
+FIRST_AUDIO = ("-map", "0:a:0", "-vn")
 TRACK_BLOCK_S = 10.0  # tracks are written a block at a time, so an hour of tape never sits in memory
 ENGINES = ("pyannote", "diarizen", "nemotron")
 # Nemotron 3 Diarization's streaming settings, from its model card (2026-09-23), in 80 ms frames:
@@ -241,9 +244,12 @@ def write_tracks(path, clip, turns, out_dir, pad_s, fade_s, popen=subprocess.Pop
     os.makedirs(out_dir, exist_ok=True)
     stem = re.sub(r"[^\w.-]+", "_", os.path.splitext(os.path.basename(path))[0])[:60]
     span = f"-{offset:.0f}s" if clip else ""
+    # a folder of this job's own: two jobs on the same file on one day (another model, clip or pad) share out_dir and a stem,
+    # and the encoder's -y would otherwise overwrite the tracks an earlier answer points to
+    out_dir = tempfile.mkdtemp(prefix=f"{stem}{span}-", dir=out_dir)
     raw = ["-f", "s16le", "-ar", str(rate), "-ac", str(channels)]
     reader = popen(
-        ["ffmpeg", "-nostdin", "-v", "error", *clip_args(clip), "-i", path, "-vn", *raw, "-"],
+        ["ffmpeg", "-nostdin", "-v", "error", *clip_args(clip), "-i", path, *FIRST_AUDIO, *raw, "-"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
@@ -298,7 +304,7 @@ def to_wav(path, clip, dest, run=subprocess.run):
             *clip_args(clip),
             "-i",
             path,
-            "-vn",
+            *FIRST_AUDIO,
             "-ac",
             "1",
             "-ar",

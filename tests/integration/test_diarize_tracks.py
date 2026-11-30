@@ -97,3 +97,31 @@ def test_a_file_without_sound_is_the_jobs_fault(tmp_path, engine):
         D.run(dict(path=silent))
     with pytest.raises(ParamError, match="no audio stream"):
         D.write_tracks(silent, None, [dict(start=0, end=1, speaker="S1")], str(tmp_path), 0.1, 0.02)
+
+
+def test_a_second_job_on_the_same_file_keeps_the_first_jobs_tracks(video, engine, tmp_path):
+    out = str(tmp_path / "out")
+    first = D.run(dict(path=video, clip=[2.0, 9.0], tracks=True, out_dir=out))["tracks"][0]["path"]
+    before = os.path.getmtime(first), os.path.getsize(first)
+    second = D.run(dict(path=video, clip=[2.0, 9.0], tracks=True, out_dir=out, pad_s=0.5))["tracks"][0]["path"]
+    assert second != first and (os.path.getmtime(first), os.path.getsize(first)) == before
+
+
+def test_the_first_audio_stream_is_heard_even_when_a_later_one_is_wider(tmp_path, engine):
+    """A stereo 300 Hz track first, then a 5.1 silent one, neither marked default: ffmpeg left alone takes the 5.1."""
+    path = str(tmp_path / "two.mkv")
+    subprocess.run(
+        [
+            "ffmpeg", "-nostdin", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "sine=f=300:r=48000:d=4",
+            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=5.1:d=4",
+            "-filter_complex", "[0:a]pan=stereo|c0=c0|c1=c0[s]",
+            "-map", "[s]", "-map", "1:a", "-t", "4", "-c:a", "flac",
+            "-disposition:a:0", "0", "-disposition:a:1", "0", path,
+        ],
+        check=True,
+    )  # fmt: skip
+    r = D.run(dict(path=path, tracks=True, out_dir=str(tmp_path / "out")))
+    assert engine["rate"] == 16000 and engine["seconds"] == pytest.approx(4.0, abs=0.05)
+    a, rate = sf.read(r["tracks"][0]["path"])
+    assert a.shape[1] == 2 and float(np.sqrt((a[int(0.6 * rate) : int(1.9 * rate)] ** 2).mean())) > 0.05
