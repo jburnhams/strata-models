@@ -4,6 +4,9 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-30
 
+**Phonics evals: the Claude respellers get room to answer (branch `claude/project-thread-3mhxib`)**
+The first live run of phonics-respell and phonics-syllables failed 30 to 70 % of the Haiku and Sonnet rewrites with an empty answer (finish max_tokens): 64 tokens left no room once the model reasoned first. The Claude stages now ask max_tokens 2048 at effort low; the local Qwen3.5 and Gemma 4 stages, which never failed, keep 64.
+
 **Phonics sounds, syllables and stretched words: four evals, one per technique (branch `claude/project-thread-3mhxib`)**
 Jonathan: the speak role makes a phonics sound "as a sort of noise, probably valid as part of a word but doesn't make sense on its own"; other TTS models may do better, or a language model could turn the request into a word or spelling that gives the long drawn-out sound; evals for the techniques. speak-consonants (#111) covered Kokoro's carrier cut on the 25 consonants only.
 - Datasets (`scripts/evals/phonics_sounds.py --set sounds|syllables`): `phonics-sounds-44`, all 44 sounds of Letters and Sounds (the 19 vowel sounds added), each with its letters, a word, a hand-made spelling ("shhh", "eee") and the carrier spelled ("shah"); `phonics-syllables-40`, 32 syllables and real, part and made-up words said as one word and 8 words stretched as a teacher blends them ("mmmaaannn"). `--recordings` takes the vowels too (ee.wav, oo-look.wav).

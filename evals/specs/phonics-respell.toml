@@ -43,7 +43,7 @@ without = ["sound"]
 [[candidates.stages]]
 role = "text"
 model = "claude-haiku-5-5-api"
-params = { system_preset = "phonics-respell-v1", max_tokens = 64, temperature = 0.0 }
+params = { system_preset = "phonics-respell-v1", max_tokens = 2048, effort = "low", temperature = 0.0 }
 input = "{label}"
 into = "text"
 
@@ -56,7 +56,7 @@ without = ["sound"]
 [[candidates.stages]]
 role = "text"
 model = "claude-haiku-5-5-api"
-params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0 }
+params = { system_preset = "phonics-respell-v2", max_tokens = 2048, effort = "low", temperature = 0.0 }
 input = "{label}"
 into = "text"
 
@@ -69,7 +69,7 @@ without = ["sound"]
 [[candidates.stages]]
 role = "text"
 model = "claude-sonnet-5-5-api"
-params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0 }
+params = { system_preset = "phonics-respell-v2", max_tokens = 2048, effort = "low", temperature = 0.0 }
 input = "{label}"
 into = "text"
 
@@ -114,7 +114,7 @@ without = ["sound"]
 [[candidates.stages]]
 role = "text"
 model = "claude-haiku-5-5-api"
-params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0 }
+params = { system_preset = "phonics-respell-v2", max_tokens = 2048, effort = "low", temperature = 0.0 }
 input = "{label}"
 into = "text"
 
@@ -127,7 +127,7 @@ without = ["sound"]
 [[candidates.stages]]
 role = "text"
 model = "claude-sonnet-5-5-api"
-params = { system_preset = "phonics-respell-v2", max_tokens = 64, temperature = 0.0 }
+params = { system_preset = "phonics-respell-v2", max_tokens = 2048, effort = "low", temperature = 0.0 }
 input = "{label}"
 into = "text"
 
