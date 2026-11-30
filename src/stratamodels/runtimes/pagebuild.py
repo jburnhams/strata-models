@@ -556,14 +556,18 @@ def fit_lines(page: Page, fonts: Mapping[str, str], fallback: Callable[[], str |
                 )
             if not widths:
                 continue
-            placed = [sp.x is not None for sp in ln.spans]
-            start = min((float(sp.x) for sp in ln.spans if sp.x is not None), default=x_px) * k
-            if any(placed):
-                end = max(
-                    (float(sp.x) * k if sp.x is not None else start) + w for sp, w in zip(ln.spans, widths, strict=True)
-                )
-            else:
-                end = start + sum(widths)
+            # where it reaches, measured as the renderer draws: from the line's box, each span after the one before it unless it has a
+            # place of its own (cover_glyphs splits a placed word round a missing glyph and leaves the runs after it to follow; Codex on
+            # #186: measured from the start, they were taken to overlap and the line was not condensed enough)
+            cursor = x_px * k
+            start, end = None, 0.0
+            for sp, w in zip(ln.spans, widths, strict=True):
+                if sp.x is not None:
+                    cursor = float(sp.x) * k
+                start = cursor if start is None else start
+                cursor += w
+                end = max(end, cursor)
+            start = x_px * k if start is None else start
             # to the right edge of the page's text (its blocks together; or its own box, if that is further), never past the page: a
             # misread line's box, and its block's, can be one word of it (the Helmbold advert's "Pure Drugs and Chemicals", boxed round
             # "Pure"), and fitted to that it came out a quarter of its size
@@ -576,6 +580,7 @@ def fit_lines(page: Page, fonts: Mapping[str, str], fallback: Callable[[], str |
             smaller = f / squeeze  # then the type made smaller for the rest
             for sp in ln.spans:
                 sp.hscale *= squeeze
+                sp.tracking_em *= squeeze  # the renderer's tracking is an advance on the page, not scaled with the glyphs (Codex on #186)
                 if sp.size_pt:
                     sp.size_pt *= smaller
                 if sp.x is not None:

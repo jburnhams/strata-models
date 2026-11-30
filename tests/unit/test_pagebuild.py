@@ -963,3 +963,20 @@ def test_a_line_boxed_round_one_word_is_fitted_to_the_pages_text_not_its_box(ttf
     reach = _width_pt(short, ttf)
     assert reach <= (900 + 80 * (pagebuild.FIT_SLACK - 1)) * 72 / 200 + 0.01  # inside the page's text
     assert reach > (100 + 80 * 3) * 72 / 200  # not squeezed into its own box
+
+
+def test_runs_that_follow_a_placed_word_are_measured_from_it_and_tracking_shrinks_too(ttf):
+    # cover_glyphs splits a placed word and leaves the runs after it to follow (x None); a fit's tracking is not scaled with the glyphs
+    from strata_python.pages import Span
+
+    page, line = _one_line(
+        [
+            Span("SOAPS, ", face="f", size_pt=16.0, x=100.0, tracking_em=0.1),
+            Span("POMADES, ", face="f", size_pt=16.0, tracking_em=0.1),
+            Span("PERFUMERY", face="f", size_pt=16.0, tracking_em=0.1),
+        ]
+    )
+    assert _width_pt(line, ttf) > (100 + 400) * 72 / 200
+    pagebuild.fit_lines(page, {"f": ttf})
+    assert _width_pt(line, ttf) <= (100 + 400 * pagebuild.FIT_SLACK) * 72 / 200 + 0.01
+    assert all(sp.tracking_em < 0.1 for sp in line.spans)
