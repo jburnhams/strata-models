@@ -8,7 +8,7 @@ Now a free-tier 429 or 503 that names a short wait (RetryInfo's retryDelay, or R
 a few times; after that, or for a daily quota, the call fails and says so. A model that does list both keys (keys = ["gemini-free",
 "gemini"]) still moves on to the paid key, and that choice is in models.toml for everyone to see. The paid key's call is counted first
 (countTokens, free) and refused if its worst case does not fit the budget. For Gemini work the subscription CLI (agy,
-scripts/evals/record_cloud.py) comes before either key.
+runtimes/subscription.py: the *-agy models) comes before either key.
 
 Note: Google may use what is sent on the free tier to improve its products (AI Studio terms): give private pictures a model with
 keys = ["gemini"] only.
@@ -127,7 +127,7 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
                 continue
             raise RunError(
                 f"Google AI Studio free tier: {handle['model']}'s daily quota is spent (until midnight Pacific). The paid key is not "
-                f"tried for {handle['key']}: use agy, or a model whose keys name the paid key"
+                f"tried for {handle['key']}: use agy (the same model as gemini-3.8-flash-agy), or a model whose keys name the paid key"
             )
         hdr = {"x-goog-api-key": keys.get(provider)}
         worst = 0.0
@@ -174,7 +174,7 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
                     continue  # this model names the paid key after the free one (models.toml)
                 raise RunError(
                     f"Google AI Studio free tier ({status}): {str(e)[:400]}. The paid key is not tried for {handle['key']}: "
-                    "use agy, or a model whose keys name the paid key"
+                    "use agy (the same model as gemini-3.8-flash-agy, or gemini-4-argon-agy), or a model whose keys name the paid key"
                 )
             raise RunError(f"Google AI Studio ({provider}): {str(e)[:500]}")
         seconds = round(time.perf_counter() - t0, 2)

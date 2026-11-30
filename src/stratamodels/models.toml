@@ -1099,7 +1099,7 @@ used_by = []
 options = { model = "claude-opus-5-5", price = { input = 4.00, output = 20.00, cache_read = 0.20 } }
 
 # Google AI Studio (runtimes/gemini.py): the free-tier key alone unless `keys` names the paid one ("gemini"), which is a deliberate last
-# resort (Jonathan, 2026-11-15). For Gemini work agy (the AI Pro subscription, scripts/evals/record_cloud.py) comes before both. The free
+# resort (Jonathan, 2026-11-15). For Gemini work agy (the AI Pro subscription: the *-agy models below) comes before both. The free
 # tier allows few calls a day on the bigger models (gemini-3.8-flash: 20). Free-tier prompts may be used by Google: private pictures want keys = ["gemini"].
 [models."gemini-3.8-flash-api"]
 runtime = "gemini-api"
@@ -1162,6 +1162,72 @@ licence = "Gemma terms (hosted, free tier)"
 source = "https://build.nvidia.com/google/gemma-4-31b-it"
 used_by = []
 options = { model = "google/gemma-4-31b-it" }
+
+
+# The subscription CLIs, live (runtimes/subscription.py; Jonathan, 2026-11-30: "strong models and higher limits"): Google AI Pro through agy
+# and ChatGPT Plus through codex, called by role or by key like the API models above, with the same params and result. Each call first
+# reads what is left of the plan (agy keeps 10 %, codex 30 %: catalogue.toml) and costs nothing more than the plan. options.model is the
+# CLI's slug and matches catalogue.toml's offer, so routing sees its tier, quota and recorded evals. The machine's CLIs must be signed in.
+# For Gemini work these come before the AI Studio keys: gemini-3.8-flash-agy is the free key's model without its ~20 calls a day.
+[models."gemini-3.8-flash-agy"]
+runtime = "agy-cli"
+name = "Gemini 3.8 Flash (low) through Antigravity CLI, Google AI Pro"
+roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
+vram_gb = 0.0
+licence = "Google AI Pro plan terms (agy, the official binary only)"
+source = "https://antigravity.google"
+used_by = []
+options = { model = "gemini-3.8-flash-low" }
+
+[models."gemini-4-argon-agy"]
+runtime = "agy-cli"
+name = "Gemini 4 Argon (medium) through Antigravity CLI, Google AI Pro"
+roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
+vram_gb = 0.0
+licence = "Google AI Pro plan terms (agy, the official binary only)"
+source = "https://antigravity.google"
+used_by = []
+options = { model = "gemini-4-argon-medium", timeout = 900 }    # its own quota group on AI Pro
+
+[models."claude-sonnet-5.5-agy"]
+runtime = "agy-cli"
+name = "Claude Sonnet 5.5 (low) through Antigravity CLI, Google AI Pro"
+roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
+vram_gb = 0.0
+licence = "Google AI Pro plan terms (agy, the official binary only)"
+source = "https://antigravity.google"
+used_by = []
+options = { model = "claude-sonnet-5-5-low" }    # ~1.4 % of the Claude-and-GPT week per picture (catalogue.toml): before the Claude API key
+
+[models."claude-opus-5.5-agy"]
+runtime = "agy-cli"
+name = "Claude Opus 5.5 (low) through Antigravity CLI, Google AI Pro"
+roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
+vram_gb = 0.0
+licence = "Google AI Pro plan terms (agy, the official binary only)"
+source = "https://antigravity.google"
+used_by = []
+options = { model = "claude-opus-5-5-low", timeout = 900 }    # shares the Claude-and-GPT window with Sonnet and takes far more of it
+
+[models."gpt-6.1-sol-codex"]
+runtime = "codex-cli"
+name = "GPT-6.1 Sol through Codex CLI, ChatGPT Plus"
+roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
+vram_gb = 0.0
+licence = "ChatGPT Plus plan terms (codex exec, the official binary only)"
+source = "https://developers.openai.com/codex/cli"
+used_by = []
+options = { model = "gpt-6.1-sol", timeout = 900 }    # slow (its own describe-photos-slow eval); codex keeps 30 % of the plan in reserve
+
+[models."gpt-6.1-terra-codex"]
+runtime = "codex-cli"
+name = "GPT-6.1 Terra through Codex CLI, ChatGPT Plus"
+roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
+vram_gb = 0.0
+licence = "ChatGPT Plus plan terms (codex exec, the official binary only)"
+source = "https://developers.openai.com/codex/cli"
+used_by = []
+options = { model = "gpt-6.1-terra" }
 
 
 # ---- Text embeddings (llama-server --embedding): the mail/chat retrieval eval (evals/specs/mail-retrieval.toml) picks the role's model ------------

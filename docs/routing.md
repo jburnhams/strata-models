@@ -42,13 +42,38 @@ An option is left out when it cannot be called here, the job is `private` and th
 
 - `goal=cheapest` (default): the first backend in the order; on it an eval winner, then the role's own model (an eval chose it), then the least spent.
 - `goal=best`: eval verdict, then tier, then cost.
-- `would_pick`: the option it would choose if every backend could be called (a subscription with no live runtime, a cloud model not yet registered): the case for the next runtime.
+- `would_pick`: the option it would choose if every backend could be called (an offer with no live model yet, a cloud model not yet registered): the case for the next runtime.
 
 Model choices still come from evals with the current model as baseline: routing reads their verdicts and never overrides them with a tier.
 
+## The subscription CLIs
+
+Since 2026-11-30 agy (Google AI Pro) and codex (ChatGPT Plus) are live runtimes, `agy-cli` and `codex-cli` ([`runtimes/subscription.py`](../src/stratamodels/runtimes/subscription.py)), not only `recorded` outputs for evals. A model of either is called like an API model, by key or through a role, with the same params (prompt or preset, system, images, schema, effort) and the same result:
+
+```python
+from strata_python.clients import models as sm
+sm.run("judge-text", {"prompt": "...", "schema": {...}}, app="strata-voice", model="gemini-4-argon-agy")
+```
+
+| Model key | CLI slug | Tier | Draws on |
+| --- | --- | --- | --- |
+| `gemini-3.8-flash-agy` | `gemini-3.8-flash-low` | 4 | agy's Gemini Models window: the free key's model without its ~20 calls a day |
+| `gemini-4-argon-agy` | `gemini-4-argon-medium` | 5 | agy's own Gemini 4 Argon window |
+| `claude-sonnet-5.5-agy` | `claude-sonnet-5-5-low` | 4 | agy's Claude and GPT window |
+| `claude-opus-5.5-agy` | `claude-opus-5-5-low` | 5 | agy's Claude and GPT window (far more per call) |
+| `gpt-6.1-sol-codex` | `gpt-6.1-sol` | 5 | codex's 5 h and weekly windows (slow) |
+| `gpt-6.1-terra-codex` | `gpt-6.1-terra` | 4 | codex's 5 h and weekly windows |
+
+Each serves `text`, `summarise`, `write`, `vision-language`, `judge-text` and `judge-vision`; none is any role's chosen model (an eval decides that). The roles' slugs match `catalogue.toml`'s offers, so `route` now counts them as callable here. Adding another is a `models.toml` entry: `runtime = "agy-cli"` or `"codex-cli"`, `vram_gb = 0.0` (the CPU lane) and `options.model` = the CLI's slug (`agy models`; codex's `-m`), with `effort`, `timeout` (default 600 s), `min_left` and `parallel` (calls of one CLI at once, default 2) if the defaults do not fit; add a catalogue offer for its tier and quota.
+
+- What the machine needs: `agy` and `codex` on the service's PATH, signed in to the plans as the user the service runs as (`strata-models doctor` lists a missing binary; a signed-out CLI fails the call with the CLI's message). The calls are `evals.cloud`'s: the official binaries only, never their sign-in tokens routed anywhere else, and API keys removed from their environment so a call is always billed to the plan.
+- Before each call the plan's allowance is read through the CLI (no model call, cached 2 minutes per quota group) and the call is refused at the backend's reserve: 10 % left on agy, 30 % on codex. An unreadable allowance refuses the call too (it does not spend blind); `min_left = 0` turns the check off.
+- Neither plan reports a price, so a call's `cost_usd` is 0 and it is not in the API keys' spend ledger (`api_calls`); it is a job in the job history like any other.
+- One prompt per call: no multi-turn `messages` or `tools` (the `chat` role stays on the Claude API), and no audio here (transcription stays on Whisper).
+
 ## Not yet
 
+- The CLI calls are not in the spend ledger, so `per_task` has no measured quota per call for them yet: the catalogue's `quota.per_call` is still the estimate.
 - Jobs are not dispatched by it: `route` recommends. Next: a job with `model = "auto"` (or an app preference) resolved through `plan()` in the scheduler.
-- The subscriptions have no live runtime (only `recorded` for evals, through `scripts/evals/record_cloud.py`); a live one goes in the CPU lane (`vram_gb = 0`).
 - Quotas per call are measured for Gemini Flash, Argon and Sonnet on agy and pictures on both; the rest (Opus on agy, every codex text model) are guesses marked in the catalogue.
 - The local options ignore how long the GPU queue is.

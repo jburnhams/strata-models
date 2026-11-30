@@ -2,6 +2,19 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-11-30
+
+**agy and Codex as live runtimes: the subscriptions' strong models called like the API models (branch `claude/project-thread-mtp4zz`)**
+Jonathan: "strata models should support agy and codex calls, both with strong models and higher limits", making them as easy to call as the others. The written-voice corpus's LLM judge had just run out of the free Gemini key (about 20 calls a day on gemini-3.8-flash). The CLIs were only reachable from `scripts/evals/record_cloud.py` and the eval judges; now any app reaches them through the queue.
+- `runtimes/subscription.py` (**new**): runtimes `agy-cli` and `codex-cli` over `evals.cloud`'s `call_agy`/`call_codex` (the official binaries, API keys stripped). Same params and result as `runtimes/cloud.py`; reads the plan's allowance first (cached 2 min per quota group) and refuses the call at the reserve (agy 10 %, codex 30 %) or when it cannot be read; a quota answer fails the job and forgets the cached reading; `parallel` calls per CLI (default 2); cost 0, not in the spend ledger.
+- Review (Codex on #175): one call count per CLI whatever its models' `parallel` (a semaphore per setting let a model with another limit start uncounted), and the allowance is read inside that gate, so a job that waited sees a quota answer given meanwhile.
+- `runtimes/__init__.py`: the two runtimes; `available()` names a missing `agy` or `codex` command.
+- `models.toml`: models `gemini-3.8-flash-agy`, `gemini-4-argon-agy`, `claude-sonnet-5.5-agy`, `claude-opus-5.5-agy`, `gpt-6.1-sol-codex`, `gpt-6.1-terra-codex` (roles text, summarise, write, vision-language, judge-text, judge-vision; no role's choice changed). Their slugs are catalogue.toml's offers.
+- `routing.py`: an `agy-cli` or `codex-cli` model spends the `agy` or `codex` backend, so those offers are callable here, not "only recorded for evals".
+- `runtimes/gemini.py`: the free tier's refusal names the agy model to use instead.
+- `docs/routing.md` (section "The subscription CLIs"), `README.md`: how to call them and add one. Correction: routing.md said the subscriptions had no live runtime.
+- Tests: `tests/unit/test_subscription_runtime.py` (**new**: options, params, answers, failures, the allowance gate and its cache, the shipped models against the catalogue), `tests/integration/test_subscription_cli.py` (**new**: stand-in `agy` and `codex` scripts run as real processes; skipped on Windows, which cannot run a shebang script as a command).
+
 ## 2026-11-29
 
 **Presets scene-describe-v4 and chapter-name-v2: the people the family named, in the summary and the chapter (branch `describe-v4-names`)**
