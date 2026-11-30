@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-30
 
+**strata-models: the written-voice pilot judges a learnt arm, A5 (branch `claude/project-thread-l0qkez`)**
+Jonathan chose to have the drafts learn what gave them away (strata-voice's companion PR); its arm is judged here beside the others.
+- `evals/specs/writing-pilot-send.toml`, `writing-pilot-like.toml`: candidate A5 and the pairs A5-A3 and A5-R.
+- `docs/evals.md`: the two new contrasts, and that A5 is exported before the spec runs it.
+
 **Evals: named pairs, judges that leave a candidate out, an item's context on the Judge tab, and the written-voice pilot (branch `claude/project-thread-l0qkez`)**
 Jonathan, on strata-voice's written-voice pilot (which had built its own blind pairs, judge and results): "that sounds like an evals task tho? that supports human judging". The pilot's drafts move here to be judged; what it needed that evals lacked is added, and his idea of asking a model which draft is closest to his real reply becomes a judge.
 - `src/stratamodels/evals/core.py` `offers`: a judge in `pairs = "baseline"` stays baseline-only inside named pairs (found in review); `tests/unit/test_eval_judges.py` checks it.
