@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-30
 
+**Evals: a value too deep to lay out is a JSON tree, on strata-react 2 (branch `claude/project-thread-l0qkez`)**
+Jonathan: a full JSON viewer, a collapsible tree with syntax colours, as the fallback where the readable view cannot lay a value out; "use strata react release". strata-react 2.1.16 ships it as `JsonView` (jburnhams/strata-react#443).
+- `web/package.json`, `web/package-lock.json`: strata-react `^1.3.22` to `^2.1.16` (supersedes Dependabot's 2.0.1 bump, #180). The 2.x default look (petrol and marigold, Instrument Sans) now comes with `strata.css`; no code change was needed.
+- `web/src/components/ValueView.tsx`: past four levels a value is a `JsonView` (one level open, named by its key) instead of a `<pre>` of JSON.
+- `web/tests/integration/Evals.test.tsx`: the deep value is a tree row. `src/stratamodels/server/static/`: rebuilt.
+
 **Evals: every output is shown as text and fields, not JSON (branch `claude/project-thread-l0qkez`)**
 Jonathan: "for the judging, currently the results are json - can you extract and display in an easier to read form? This should perhaps be a universal change in strata models". Every role answers an object, so the Judge tab showed a written reply as `{"text": "..."}`.
 - `web/src/evalfmt.ts`: `mainText` (a string, joined segments, or the first of `text`, `answer`, `reply`, ...), `outputFields` (the rest, with a structured `json` answer opened and its serialised `text` dropped, its own main text leading; how it was made, `MADE_KEYS`, kept apart), `keyLabel`; `outputText` uses `mainText`.

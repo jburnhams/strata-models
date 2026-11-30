@@ -1,11 +1,12 @@
 // An eval output laid out for a person instead of as JSON (Jonathan, 2026-11-30): the main text as text, then each other field under its
 // label, nested objects and lists as nested fields, numbers through `format`, and how it was made (model, cost, timing) in a closed
-// disclosure that blind judging leaves out. Written here first; strata-react has no component for an arbitrary value, so it is raised there
-// to move into the library once the shape has settled on real outputs.
-import { Disclosure, format } from 'strata-react'
+// disclosure that blind judging leaves out. Written here first; the readable view is raised on strata-react (#442) to move into the
+// library once the shape has settled on real outputs. Where it cannot lay a value out (nesting past DEPTH), the value falls back to
+// strata-react's JsonView, a tree that opens and closes with syntax colours (Jonathan, 2026-11-30), never a <pre> of JSON.
+import { Disclosure, JsonView, format } from 'strata-react'
 import { keyLabel, mainText, outputFields } from '../evalfmt'
 
-const DEPTH = 4 // deeper than this is shown as JSON: a structure that deep is data to read, not prose
+const DEPTH = 4 // deeper than this is shown as a JSON tree: a structure that deep is data to read, not prose
 
 function Scalar({ v }: { v: unknown }) {
   if (v === null || v === undefined) return <span className="text-muted-foreground">{format.missing}</span>
@@ -17,9 +18,9 @@ function Scalar({ v }: { v: unknown }) {
 const isScalar = (v: unknown) => v === null || typeof v !== 'object'
 
 /** Any JSON value, readable: scalars inline, short lists of scalars as one line, other lists numbered, objects as labelled fields. */
-export function Value({ v, depth = 0 }: { v: unknown; depth?: number }) {
+export function Value({ v, depth = 0, name = 'value' }: { v: unknown; depth?: number; name?: string }) {
   if (isScalar(v)) return <Scalar v={v} />
-  if (depth >= DEPTH) return <pre className="overflow-x-auto rounded-control bg-muted p-2 font-mono type-caption">{JSON.stringify(v, null, 1)}</pre>
+  if (depth >= DEPTH) return <JsonView value={v} label={keyLabel(name)} rootName={name} openDepth={1} />
   if (Array.isArray(v)) {
     if (v.length === 0) return <span className="text-muted-foreground">None</span>
     if (v.every(isScalar) && v.join(', ').length <= 120) return <span>{v.map(x => (x === null ? format.missing : String(x))).join(', ')}</span>
@@ -34,7 +35,7 @@ function Fields({ fields, depth }: { fields: [string, unknown][]; depth: number 
       {fields.map(([k, v]) => (
         <div key={k} className="grid gap-0.5">
           <dt className="type-label text-muted-foreground">{keyLabel(k)}</dt>
-          <dd className="type-body-sm"><Value v={v} depth={depth} /></dd>
+          <dd className="type-body-sm"><Value v={v} depth={depth} name={k} /></dd>
         </div>
       ))}
     </dl>

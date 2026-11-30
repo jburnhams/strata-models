@@ -143,7 +143,9 @@ describe('An experiment', () => {
     expect(screen.getByText('short, formal')).toBeInTheDocument()
     expect(screen.getByText('Warmth')).toBeInTheDocument(); expect(screen.getByText('0.25')).toBeInTheDocument()
     expect(screen.getByText('Yes')).toBeInTheDocument(); expect(screen.getByText('None')).toBeInTheDocument()
-    expect(screen.getByText(/"gone": 1/)).toBeInTheDocument() // too deep to lay out: shown as JSON
+    // Too deep to lay out: a JSON tree that opens and closes, not a <pre> of JSON.
+    const tree = screen.getByRole('treegrid', { name: 'Deepest' })
+    expect(within(tree).getByRole('row', { name: 'gone 1' })).toBeInTheDocument()
   })
   it('judges a blind pair and shows the write-up', async () => {
     const { user } = setup(<App />, { route: '/evals/transcribe-en?tab=judge' })
