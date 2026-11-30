@@ -26,6 +26,7 @@ Params: runtimes/cloud.py (prompt or preset, system, images, schema, effort; max
 ignored: the CLIs set none of them). No multi-turn `messages` or `tools`: an agent CLI takes one prompt. Audio is not taken here (agy
 hears files, codex does not; transcription stays on Whisper, which keeps timings). Uses no GPU."""
 
+import contextlib
 import subprocess
 import threading
 import time
@@ -37,7 +38,7 @@ MIN_LEFT = {"agy": 0.10, "codex": 0.30}  # catalogue.toml's backends' min_left; 
 ALLOWANCE_TTL_S = 120.0  # agy /usage takes seconds: read it at most this often per quota group, not before every call
 PARALLEL = 2
 
-_gates = {}  # cli -> Semaphore
+_gates = {}  # cli -> _Gate
 _gates_lock = threading.Lock()
 _allowance = {}  # (cli, group) -> (read at, buckets)
 _allowance_lock = threading.Lock()
@@ -49,12 +50,29 @@ def binary(cli):
     return shutil.which(cli)
 
 
-def _gate(cli, n):
+class _Gate:
+    """At most `n` calls of one CLI at once, `n` read per call: one count per CLI however its models set `parallel`, so a model with a
+    larger limit never starts beside calls it did not count (a semaphore per setting would)."""
+
+    def __init__(self):
+        self.active, self.cond = 0, threading.Condition()
+
+    @contextlib.contextmanager
+    def __call__(self, n):
+        with self.cond:
+            self.cond.wait_for(lambda: self.active < n)
+            self.active += 1
+        try:
+            yield
+        finally:
+            with self.cond:
+                self.active -= 1
+                self.cond.notify_all()
+
+
+def _gate(cli):
     with _gates_lock:
-        g = _gates.get(cli)
-        if g is None or g[0] != n:
-            g = _gates[cli] = (n, threading.BoundedSemaphore(n))
-        return g[1]
+        return _gates.setdefault(cli, _Gate())
 
 
 def _group(cli, model):
@@ -139,10 +157,10 @@ def run(handle, params, call=None, usage=None, clock=time.perf_counter, now=time
         raise RunError(
             f"{handle['cli']} takes one prompt: no messages or tools (use the chat role's model for a conversation)"
         )
-    _check_allowance(handle, usage, now)
     fn = call or clis.CLIS[handle["cli"]]
-    t0 = clock()
-    with _gate(handle["cli"], handle["parallel"]):
+    with _gate(handle["cli"])(handle["parallel"]):
+        _check_allowance(handle, usage, now)  # inside the gate: a job that waited sees a quota answer given meanwhile
+        t0 = clock()
         try:
             r = fn(
                 job["system"],

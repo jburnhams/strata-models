@@ -174,13 +174,53 @@ def test_an_unreadable_allowance_is_not_spent_blind():
             subscription.run(h, dict(prompt="x"), call=lambda *a, **k: dict(text="ok"), usage=usage)
 
 
-def test_calls_of_one_cli_share_its_gate():
-    a = subscription._gate("agy", 2)
-    assert subscription._gate("agy", 2) is a and subscription._gate("codex", 2) is not a
-    assert subscription._gate("agy", 3) is not a  # a changed `parallel` takes effect
+def test_calls_of_one_cli_share_one_count_whatever_their_parallel():
+    import threading
+
+    g = subscription._gate("agy")
+    assert subscription._gate("agy") is g and subscription._gate("codex") is not g
+    started, release = threading.Event(), threading.Event()
+
+    def hold():
+        with g(1):
+            started.set()
+            release.wait(5)
+
+    t = threading.Thread(target=hold)
+    t.start()
+    assert started.wait(5)
+    got = []
+
+    def third():
+        with g(1):
+            got.append("in")
+
+    u = threading.Thread(target=third)
+    with g(2):  # a model allowing two counts the one already running: it gets the second place
+        assert g.active == 2
+        u.start()
+        u.join(0.2)
+        assert got == []  # a third, under a limit of one, waits
+    release.set()
+    t.join(5)
+    u.join(5)
+    assert got == ["in"] and g.active == 0
     h = subscription.load(model(), "/m")
     subscription.unload(h)
     assert h == {}
+
+
+def test_a_job_that_waited_at_the_gate_reads_the_allowance_after_it():
+    order = []
+    h = subscription.load(model(), "/m")
+    gate = subscription._gate("agy")
+
+    def usage(m):
+        order.append(("usage", gate.active))
+        return roomy(m)
+
+    subscription.run(h, dict(prompt="x"), call=lambda *a, **k: order.append("call") or dict(text="ok"), usage=usage)
+    assert order == [("usage", 1), "call"]
 
 
 def test_the_shipped_models_load_route_to_their_backends_and_match_their_offers():
