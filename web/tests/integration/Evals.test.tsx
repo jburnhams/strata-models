@@ -131,6 +131,22 @@ describe('An experiment', () => {
     await waitFor(() => expect(mock.calls).toContain('run transcribe-en'))
     expect(await screen.findByText(/400 to run/)).toBeInTheDocument()
   })
+  it('shows a structured output as text and fields, never JSON, and leaves out what made it while blind', async () => {
+    server.use(http.get('/api/evals/:name/pair', () => HttpResponse.json({ pair: { item_id: 'w1', input: { context: 'Them: lunch?' }, has_media: false, reference: null, token: 't',
+      x: { text: 'yes go on\nsee you at 1', model: 'claude-x', cost_usd: 0.002 }, y: { text: 'Sounds good.', tags: ['short', 'formal'], scores: { warmth: 0.25, steps: 3 }, extra: { deep: { deeper: { deepest: { gone: 1 } } } }, flag: true, gap: null, list: [{ a: 1 }, { a: 2 }], empty: [] } } })))
+    setup(<App />, { route: '/evals/transcribe-en?tab=judge' })
+    expect(await screen.findByText(/yes go on/)).toBeInTheDocument()
+    expect(screen.getByText('Sounds good.')).toBeInTheDocument()
+    expect(screen.queryByText(/"text"/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/claude-x/)).not.toBeInTheDocument() // blind: the model would give the candidate away
+    expect(screen.queryByText('How it was made')).not.toBeInTheDocument()
+    expect(screen.getByText('short, formal')).toBeInTheDocument()
+    expect(screen.getByText('Warmth')).toBeInTheDocument(); expect(screen.getByText('0.25')).toBeInTheDocument()
+    expect(screen.getByText('Yes')).toBeInTheDocument(); expect(screen.getByText('None')).toBeInTheDocument()
+    // Too deep to lay out: a JSON tree that opens and closes, not a <pre> of JSON.
+    const tree = screen.getByRole('treegrid', { name: 'Deepest' })
+    expect(within(tree).getByRole('row', { name: 'gone 1' })).toBeInTheDocument()
+  })
   it('judges a blind pair and shows the write-up', async () => {
     const { user } = setup(<App />, { route: '/evals/transcribe-en?tab=judge' })
     expect(await screen.findByText('ask knot')).toBeInTheDocument()

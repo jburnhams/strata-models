@@ -4,6 +4,20 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-30
 
+**Evals: a value too deep to lay out is a JSON tree, on strata-react 2 (branch `claude/project-thread-l0qkez`)**
+Jonathan: a full JSON viewer, a collapsible tree with syntax colours, as the fallback where the readable view cannot lay a value out; "use strata react release". strata-react 2.1.16 ships it as `JsonView` (jburnhams/strata-react#443).
+- `web/package.json`, `web/package-lock.json`: strata-react `^1.3.22` to `^2.1.16` (supersedes Dependabot's 2.0.1 bump, #180). The 2.x default look (petrol and marigold, Instrument Sans) now comes with `strata.css`; no code change was needed.
+- `web/src/components/ValueView.tsx`: past four levels a value is a `JsonView` (one level open, named by its key) instead of a `<pre>` of JSON.
+- `web/tests/integration/Evals.test.tsx`: the deep value is a tree row. `src/stratamodels/server/static/`: rebuilt.
+
+**Evals: every output is shown as text and fields, not JSON (branch `claude/project-thread-l0qkez`)**
+Jonathan: "for the judging, currently the results are json - can you extract and display in an easier to read form? This should perhaps be a universal change in strata models". Every role answers an object, so the Judge tab showed a written reply as `{"text": "..."}`.
+- `web/src/evalfmt.ts`: `mainText` (a string, joined segments, or the first of `text`, `answer`, `reply`, ...), `outputFields` (the rest, with a structured `json` answer opened and its serialised `text` dropped, its own main text leading; how it was made, `MADE_KEYS`, kept apart), `keyLabel`; `outputText` uses `mainText`.
+- `web/src/components/ValueView.tsx` **new**: an output laid out as its main text, then labelled fields (lists, nested objects, numbers through `format`, JSON only past four levels), and "How it was made" in a closed disclosure; `blind` leaves that out.
+- `web/src/components/EvalPage.tsx`: every text output goes through `ValueView`, blind on the Judge tab (a model's name or cost would give the candidate away).
+- `web/tests/unit/logic.test.ts`, `web/tests/integration/Evals.test.tsx`: the main text, fields, blind leaving-out and the depth fallback.
+- `src/stratamodels/server/static/`: rebuilt. To move into strata-react once settled: jburnhams/strata-react#442.
+
 **strata-models: the written-voice pilot judges a learnt arm, A5 (branch `claude/project-thread-l0qkez`)**
 Jonathan chose to have the drafts learn what gave them away (strata-voice's companion PR); its arm is judged here beside the others.
 - `evals/specs/writing-pilot-send.toml`, `writing-pilot-like.toml`: candidate A5 and the pairs A5-A3 and A5-R.
