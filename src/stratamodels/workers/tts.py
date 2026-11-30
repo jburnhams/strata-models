@@ -73,6 +73,20 @@ def _ref(p, need=True):
     return v
 
 
+def kokoro_model(Kokoro, files, threads, rt=None):
+    """Kokoro on the CPU; with `threads` (models.toml options.cpu_threads) its onnxruntime session uses at most that many (left alone it takes
+    one per core, which starves everything else on the CPU)."""
+    if not threads:
+        return Kokoro(*files)
+    if rt is None:
+        import onnxruntime as rt
+    so = rt.SessionOptions()
+    so.intra_op_num_threads, so.inter_op_num_threads = int(threads), 1
+    return Kokoro.from_session(
+        rt.InferenceSession(files[0], sess_options=so, providers=["CPUExecutionProvider"]), files[1]
+    )
+
+
 # ---- loading --------------------------------------------------------------------------------------------------------------------------------
 def load(model, models_dir):
     o = model.get("options") or {}
@@ -92,7 +106,7 @@ def load(model, models_dir):
             raise RuntimeError(
                 f"missing {missing}: download them from https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0"
             )
-        E["m"] = Kokoro(*files)
+        E["m"] = kokoro_model(Kokoro, files, o.get("cpu_threads"))
         return dict(voices=sorted(E["m"].get_voices()))
     import torch
 

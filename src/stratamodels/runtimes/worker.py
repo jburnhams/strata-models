@@ -9,6 +9,9 @@ models.toml options (besides the worker's own, passed through on load):
   worker   the script in stratamodels/workers/ (without .py), e.g. "tts"
   venv     the venv's folder name under <models>/venvs/, or an absolute path (default: the worker's name)
   timeout_s  how long one job may run before the worker is stopped (default 1800)
+  cpu_threads  the most CPU threads its maths may use (OMP/MKL/OpenBLAS/torch, and onnxruntime where the worker builds the session):
+               a CPU model left to take every core starves the CPU half of the GPU ones (2026-11-30: Kokoro at 15 of 16 cores made a
+               Qwen-Image edit, whose encoders run on the CPU, take 15 minutes)
   memory_max_gb  host RAM the worker and its children may use, no swap (Linux: a systemd user scope); over it they alone are killed
 
 Protocol, one JSON object per line: the service writes {"op": "load", "model": <registry model as JSON>, "models_dir": ...} once, then
@@ -150,6 +153,9 @@ def load(model, models_dir, popen=subprocess.Popen):
         if p and not os.path.realpath(p).startswith(own)
     ]
     env["LD_LIBRARY_PATH"] = os.pathsep.join([*cuda_libs(root), *inherited])
+    if model.options.get("cpu_threads"):
+        n = str(int(model.options["cpu_threads"]))
+        env.update(OMP_NUM_THREADS=n, MKL_NUM_THREADS=n, OPENBLAS_NUM_THREADS=n)
     # Run as a script (not -I or -P): Python puts the script's folder on sys.path, which is how workers import workers/protocol.py.
     w = Worker(capped([exe, "-u", script], model.options.get("memory_max_gb"), env), root + ".log", env, popen)
     r = w.ask(dict(op="load", model=model.to_json(), models_dir=models_dir))
