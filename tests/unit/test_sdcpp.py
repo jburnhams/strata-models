@@ -26,7 +26,13 @@ def handle(tmp_path, monkeypatch):
         name="k",
         roles=("image-generate",),
         vram_gb=7,
-        options=dict(diffusion=str(d), llm="org/te-GGUF:te.gguf", steps=16, args=["--diffusion-fa"]),
+        options=dict(
+            diffusion=str(d),
+            llm="org/te-GGUF:te.gguf",
+            llm_vision="org/te-GGUF:mmproj.gguf",
+            steps=16,
+            args=["--diffusion-fa"],
+        ),
     )
     return sdcpp.load(m, str(tmp_path))
 
@@ -34,6 +40,7 @@ def handle(tmp_path, monkeypatch):
 def test_load_resolves_files_and_refuses_what_is_missing(handle, tmp_path, monkeypatch):
     assert (
         handle["files"]["llm"].endswith(os.path.join("sd", "org--te-GGUF", "te.gguf"))
+        and handle["files"]["llm_vision"].endswith("mmproj.gguf")
         and handle["defaults"]["steps"] == 16
     )
     m = Model(key="x", runtime="sd-cpp", name="x", roles=(), vram_gb=1, options={})
@@ -70,6 +77,7 @@ def test_the_command_line(handle, tmp_path):
         and cmd[cmd.index("--cfg-scale") + 1] == "2.0"
         and "-r" in cmd
         and "--llm" in cmd
+        and cmd[cmd.index("--llm_vision") + 1].endswith("mmproj.gguf")
         and cmd[-1] == "--diffusion-fa"
     )
     assert 0 <= sdcpp.command(handle, dict(prompt="x"), "/o.png")[1] < 2**31

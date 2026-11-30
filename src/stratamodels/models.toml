@@ -614,7 +614,7 @@ vram_gb = 9.0
 licence = "Qwen Research licence (non-commercial)"
 source = "https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF"
 used_by = []
-options = { diffusion = "unsloth/Qwen-Image-2.1-Turbo-GGUF:qwen-image-2.1-turbo-Q4_K_M.gguf", llm = "unsloth/Qwen3-VL-8B-Instruct-GGUF:Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf", vae = "unsloth/Qwen-Image-2.1-FP8:vae/qwen_image_2.1_vae_bf16.safetensors", steps = 8, cfg_scale = 1.0, sampler = "euler", args = ["--clip-on-cpu", "--diffusion-fa"] }
+options = { diffusion = "unsloth/Qwen-Image-2.1-Turbo-GGUF:qwen-image-2.1-turbo-Q4_K_M.gguf", llm = "unsloth/Qwen3-VL-8B-Instruct-GGUF:Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf", llm_vision = "unsloth/Qwen3-VL-8B-Instruct-GGUF:mmproj-F16.gguf", vae = "unsloth/Qwen-Image-2.1-FP8:vae/qwen_image_2.1_vae_bf16.safetensors", steps = 8, cfg_scale = 1.0, sampler = "euler", args = ["--clip-on-cpu", "--diffusion-fa"] }
 
 [roles.image-embed]
 description = "One vector per picture or prompt (CLIP): scene labels by similarity to prompts, search, near duplicates"
