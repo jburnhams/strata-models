@@ -224,7 +224,9 @@ def _fake_libraries(monkeypatch, made):
     class DiariZenPipeline:
         @staticmethod
         def from_pretrained(name):
-            return Pipe(name)
+            pipe = Pipe(name)
+            pipe._segmentation, pipe.embedding_batch_size = types.SimpleNamespace(batch_size=32), 32  # its config's
+            return pipe
 
     class Modules:
         pass
@@ -278,6 +280,9 @@ def test_load_picks_the_engine_turns_telemetry_off_and_sets_nemotrons_latency(mo
         D.load(dict(key="d", name="BUT/diarizen", options=dict(engine="diarizen")), "/m")["engine"]
         == "diarizen 9.9, torch 2.9"
     )
+    assert D.M["pipe"]._segmentation.batch_size == 8 and D.M["pipe"].embedding_batch_size == 8  # 32 ran out of memory
+    D.load(dict(key="d", name="BUT/diarizen", options=dict(engine="diarizen", batch_size=4)), "/m")
+    assert D.M["pipe"]._segmentation.batch_size == 4
     made.clear()
     info = D.load(dict(key="n", name="nvidia/x", options=dict(engine="nemotron", latency="low")), "/m")
     assert (
@@ -356,3 +361,15 @@ def test_the_clip_is_made_by_ffmpeg_and_its_failure_is_the_jobs(monkeypatch, tmp
         D.to_wav(
             media, None, str(tmp_path / "none.wav"), run=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, b"", b"")
         )
+
+
+def test_the_token_is_hf_token_else_the_one_a_login_saved(tmp_path):
+    home, hf = tmp_path / "home", tmp_path / "models-hf"
+    assert D.hf_token({}, str(home)) is None
+    (home / ".cache" / "huggingface").mkdir(parents=True)
+    (home / ".cache" / "huggingface" / "token").write_text("login\n")
+    assert D.hf_token({"HF_HOME": str(hf)}, str(home)) == "login"  # the runtime moved HF_HOME; the login is still found
+    hf.mkdir()
+    (hf / "token").write_text("models")
+    assert D.hf_token({"HF_HOME": str(hf)}, str(home)) == "models"
+    assert D.hf_token({"HF_HOME": str(hf), "HF_TOKEN": "env"}, str(home)) == "env"

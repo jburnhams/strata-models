@@ -52,6 +52,23 @@ NEMOTRON_LATENCY = {
 M = {}
 
 
+def hf_token(environ=os.environ, home=os.path.expanduser("~")):
+    """HF_TOKEN, else the token `hf auth login` saved: the runtime moves HF_HOME to <models>/hf, so the hub no longer looks in the
+    default place by itself, and a machine logged in once should not need the token written into the service's environment too."""
+    if environ.get("HF_TOKEN"):
+        return environ["HF_TOKEN"]
+    for path in (
+        environ.get("HF_TOKEN_PATH"),
+        os.path.join(environ.get("HF_HOME") or "", "token"),
+        os.path.join(home, ".cache", "huggingface", "token"),
+    ):
+        if path and os.path.isfile(path):
+            with open(path) as f:
+                if t := f.read().strip():
+                    return t
+    return None
+
+
 def load(model, models_dir):
     opts = model.get("options") or {}
     engine = opts.get("engine")
@@ -66,7 +83,9 @@ def load(model, models_dir):
 
     cuda = torch.cuda.is_available() and opts.get("device") != "cpu"
     device = torch.device("cuda" if cuda else "cpu")
-    token = os.environ.get("HF_TOKEN") or None
+    token = hf_token()
+    if token:
+        os.environ["HF_TOKEN"] = token  # for every hub download below, the engines' own included
     M.clear()
     M.update(key=model["key"], engine=engine, opts=opts, device=device.type)
     if engine == "pyannote":
@@ -83,6 +102,11 @@ def load(model, models_dir):
         from diarizen.pipelines.inference import DiariZenPipeline
 
         pipe = DiariZenPipeline.from_pretrained(model["name"])
+        # its config scores 32 sixteen-second windows at once, which took more than 10 GB on a 93 s clip (omarchy, 2026-11-30); at 8 an
+        # hour's tape peaks near 3 GB and the answer is the same, only the batching changes
+        batch = int(opts.get("batch_size", 8))
+        pipe._segmentation.batch_size = batch
+        pipe.embedding_batch_size = batch
         pipe.to(device)
         M["pipe"], M["version"] = pipe, f"diarizen {version('diarizen')}, torch {torch.__version__}"
     else:

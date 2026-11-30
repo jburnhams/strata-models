@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-30
 
+**Diarize: what the first run on the GPU machine found (branch `claude/project-thread-8xtijk`, #185)**
+The evals ran on omarchy: pyannote community-1 10.9 % DER and DiariZen 11.7 % on `diarize-vhs-mix`, so the baseline stays; DiariZen ran out of memory in the worker and Nemotron 3 did not load.
+- `src/stratamodels/workers/diarize.py`: DiariZen scores `options.batch_size` windows at once (default 8; its config's 32 took more than 10 GB past a 93 s clip, 8 peaks near 3 GB). `hf_token()`: HF_TOKEN, else the token a `hf auth login` saved (the runtime moves HF_HOME, which hid it), set for every engine's downloads.
+- `src/stratamodels/models.toml`: measured memory, pyannote 2.5 GB (was 1.5, a guess), DiariZen 3.5 GB at batch 8 (was 6.0, its paper's); DiariZen's `batch_size = 8`.
+- `scripts/setup_worker_venv.sh`: `diarize-nemo` installs NeMo from main at a fixed commit, since 3.0.0 on PyPI refuses Nemotron 3's `rope` attention; move to 3.1 when it is released.
+- `docs/evals.md`: the first run's numbers. `tests/unit/test_diarize_worker.py`: the batch size and the token.
+
 **Role `diarize`: who spoke when, one track per voice, and two evals on VHS sound (branch `claude/project-thread-8xtijk`)**
 Jonathan, after the who-is-speaking research (voice-research `spoken-speaker-recognition.md`): "let's do evals on diarization using the three options and for strata reels vhs audio. i think it would be useful for that project to have audio tracks split by speaker regardless". Nothing was run on a GPU here (no card, no Hugging Face access from the cloud session): the venvs, the runs and the tape's marks are for omarchy.
 - `src/stratamodels/workers/diarize.py` **new**: one worker, three engines in venvs of their own: pyannote community-1, DiariZen-Large-s80-v2 and Nemotron 3 Diarization (NeMo, offline settings from its card). Every engine gets the clip as 16 kHz mono; voices come back as S1, S2, ... in order of first speech, with each voice's seconds, the overlap and, with `tracks`, one FLAC per voice from the source's own sound (rate and channels kept, silent outside that voice's turns padded by 0.15 s with 20 ms fades), written a block at a time so an hour of tape is never in memory. pyannote's telemetry is turned off. Each job's tracks go in a folder of their own, so a second job on the same file the same day cannot overwrite them, and every ffmpeg read takes the first audio stream (`-map 0:a:0`), the one the probe reads, not the widest (review on #185).

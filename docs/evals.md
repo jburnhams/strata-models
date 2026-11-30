@@ -180,6 +180,11 @@ answer is out by. Nobody tells the candidates how many voices there are, since a
   `--drafted-by` puts its name in the dataset's description. Private: the tape and the labels stay in the data directory.
 - The candidates (2026-11-30, from voice-research `spoken-speaker-recognition.md`): pyannote community-1 (baseline), DiariZen-Large-s80-v2,
   Nemotron 3 Diarization at its offline settings. Each engine is given the same 16 kHz mono WAV of the clip.
+- **First run (2026-11-30, `diarize-vhs-mix` 9f08de77ba18: 30 conversations, hiss cut from real tapes)**: pyannote community-1 DER 10.9 %
+  (clean 11.4, vhs 10.4; 3.9 s an item), DiariZen 11.7 % (clean 11.7, vhs 11.8; 6.7 s), DiariZen minus pyannote +0.9 points [-0.6, +2.3]
+  (paired bootstrap), under the 2-point bar, so the baseline stays. DiariZen misses more speech (8.9 % against 5.7) and pyannote confuses
+  more voices (4.5 % against 2.6). The simulated tape cost neither anything, so the real tape (`diarize-vhs`) decides. DiariZen ran at
+  `batch_size` 8 (its own 32 ran out of memory past about 93 s); Nemotron 3 waited for a NeMo that loads it (`setup_worker_venv.sh`).
 
 ## OCR: which cleanup and which reader on hard book pages
 `ocr-pages` (`evals/specs/ocr-pages.toml`, built by `scripts/evals/ocr_pages.py` from strata-scan or a folder of PNGs) is ten hard pages of

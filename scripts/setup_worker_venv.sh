@@ -34,10 +34,11 @@ case $name in
   speaker) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* speechbrain>=1.0.2,<2 numpy" ;;   # workers/speaker.py (ECAPA, role speaker-embedding); weights into <models>/speechbrain on first load; torchaudio pinned with torch as for dfn; SpeechBrain from 1.0.2 (earlier ones pass huggingface_hub a use_auth_token it no longer takes)
   audio-quality) pkgs="--index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu torch==2.8.* torchaudio==2.8.* onnxruntime pesq pystoi numpy scipy soundfile" ;;   # CPU only
   # workers/diarize.py (role diarize), one venv per engine because they pin different torches and pyannotes. Weights come from Hugging Face
-  # into HF_HOME (<models>/hf) on first load; community-1 is gated (accept its conditions, then HF_TOKEN in the service's environment).
+  # into HF_HOME (<models>/hf) on first load; community-1 is gated (accept its conditions; the worker takes HF_TOKEN, else the token
+  # `hf auth login` saved under ~/.cache/huggingface, which the moved HF_HOME would otherwise hide).
   diarize-pyannote) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch torchaudio pyannote.audio>=4,<5 numpy" ;;
   diarize-diarizen) pkgs=""; py=3.10 ;;                  # DiariZen at a fixed commit, with its own pyannote 3 and torch 2.1.1 (below)
-  diarize-nemo) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch Cython packaging nemo-toolkit[asr] numpy" ;;   # Nemotron 3 Diarization through NeMo's SortformerEncLabelModel (its card: Python 3.12+)
+  diarize-nemo) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch Cython packaging numpy" ;;   # Nemotron 3 Diarization through NeMo's SortformerEncLabelModel (its card: Python 3.12+); NeMo from main (3.1 dev, 2026-11-30) because 3.0.0 on PyPI refuses its self_attention_model 'rope': move to the 3.1 release when there is one
   *) echo "no recipe for $name" >&2; exit 2 ;;
 esac
 mkdir -p "$models/venvs"; uv venv -q -p $py "$venv"
@@ -84,6 +85,9 @@ case $name in
     VIRTUAL_ENV=$venv uv pip install -r "$src/requirements.txt" -c "$src/constraints.txt"
     VIRTUAL_ENV=$venv uv pip install -e "$src/pyannote-audio" -c "$src/constraints.txt"
     VIRTUAL_ENV=$venv uv pip install --no-deps -e "$src"
+    ;;
+  diarize-nemo)
+    VIRTUAL_ENV=$venv uv pip install $pkgs "nemo-toolkit[asr] @ git+https://github.com/NVIDIA-NeMo/Speech@9ed722a2e806c61834899e63be540dfa2460b030"   # main, 2026-11-30
     ;;
   *) VIRTUAL_ENV=$venv uv pip install $pkgs ;;
 esac
