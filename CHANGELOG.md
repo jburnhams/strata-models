@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-30
 
+**Every line of a rebuilt page kept inside its box (branch `fit-lines-to-box`)**
+Jonathan, on the 1874 book's Helmbold advert: "i'd much rather we used proper text and compromised on correct face / sizing so it fits than fall back to an image of text". Words placed by a font fit (their `x`) are never fitted by the renderer, and a fit to ornate display type set "Pure Drugs and Chemicals" off the page and "SOAPS, POMADES" at twice its height; a corrected line of another number of words, set at its words' median size, ran past its box too.
+- `runtimes/pagebuild.py`: **new** `fit_lines`, run before drawing (unless `fit` is false): each line is measured in its own faces (a standard face in `FALLBACK`'s metrics, fetched only when needed); one that ends more than `FIT_SLACK` (2 %) past the right edge of the page's text (its blocks together, or its own box if further: a misread line's box, and its block's, can be one word of it) is condensed as a whole, its placed words kept in proportion from where it starts, down to `CONDENSE` (0.7), and its type made smaller for the rest; a size over `TALLEST` (1.5) times its box's height is brought down to it. A line that fits is left as it is.
+- `tests/unit/test_pagebuild.py`: condensed into its box and smaller when condensing is not enough; placed words in proportion; a line that fits untouched; a tall size capped; the fallback face fetched once.
+
 **Evals: a value too deep to lay out is a JSON tree, on strata-react 2 (branch `claude/project-thread-l0qkez`)**
 Jonathan: a full JSON viewer, a collapsible tree with syntax colours, as the fallback where the readable view cannot lay a value out; "use strata react release". strata-react 2.1.16 ships it as `JsonView` (jburnhams/strata-react#443).
 - `web/package.json`, `web/package-lock.json`: strata-react `^1.3.22` to `^2.1.16` (supersedes Dependabot's 2.0.1 bump, #180). The 2.x default look (petrol and marigold, Instrument Sans) now comes with `strata.css`; no code change was needed.

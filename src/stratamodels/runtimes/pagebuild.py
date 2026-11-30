@@ -502,6 +502,90 @@ def snap_sizes(page: Page, within: float) -> None:
                     s.size_pt = m
 
 
+FIT_SLACK = (
+    1.02  # a line may end this much (a share of its box's width) past its box's right edge before it is brought back in
+)
+CONDENSE = 0.7  # the narrowest a line is condensed (horizontal scale) to fit its box; past that its size is made smaller instead
+TALLEST = 1.5  # a line's type at most this many times its box's height (in size, as an em): a size fitted to a speck or a wrong box
+
+
+def fit_lines(page: Page, fonts: Mapping[str, str], fallback: Callable[[], str | None] = lambda: None) -> int:
+    """Every line kept inside its box: the type is real text always, its face and size given up first (Jonathan, 2026-11-29: "i'd much
+    rather we used proper text and compromised on correct face / sizing so it fits than fall back to an image of text"). A line drawn
+    past the right edge of the page's text (its blocks together, or its own box's, if further; FIT_SLACK) is condensed as a whole, its words' places kept in proportion from where it starts, down to
+    CONDENSE; what is left over makes its type smaller. A size more than TALLEST times its box's height is brought down to it. Words
+    placed by a font fit are never fitted by the renderer, and a fit to ornate display type (the 1874 book's Helmbold advert) set
+    "Pure Drugs and Chemicals" off the page and "SOAPS, POMADES" twice its height. Lines in a face with no file here (the standard faces)
+    are measured in FALLBACK's metrics. Answers how many lines were brought in."""
+    k = 72.0 / float(page.dpi)  # points a scan pixel
+    spare: list[str | None] = []  # FALLBACK's file, fetched once and only when a line needs it
+
+    def plain() -> str | None:
+        if not spare:
+            spare.append(fonts.get(FALLBACK) or fallback())
+        return spare[0]
+
+    changed = 0
+    column = max((float(bl.box[0]) + float(bl.box[2]) for bl in page.blocks), default=float(page.width))
+    for b in page.blocks:
+        for ln in b.lines:
+            x_px, _y_px, w_px, h_px = (float(v) for v in ln.box)
+            if w_px <= 0 or h_px <= 0 or not ln.spans:
+                continue
+            tallest = TALLEST * h_px * k
+            sizes: list[float] = []
+            widths: list[float] = []
+            for sp in ln.spans:
+                size = sp.size_pt or ln.size_pt or 0.9 * h_px * k
+                if size > tallest:
+                    size = tallest
+                    if sp.size_pt:
+                        sp.size_pt = size
+                    elif ln.size_pt:
+                        ln.size_pt = size
+                    changed += 1
+                path = fonts.get(sp.face or ln.face or "") or plain()
+                font = _metrics(path) if path else None
+                if font is None:
+                    widths = []
+                    break
+                sizes.append(size)
+                n = len(sp.text)
+                widths.append(
+                    float(font.getlength(sp.text)) / 1000 * size * sp.hscale + sp.tracking_em * size * max(0, n - 1)
+                )
+            if not widths:
+                continue
+            placed = [sp.x is not None for sp in ln.spans]
+            start = min((float(sp.x) for sp in ln.spans if sp.x is not None), default=x_px) * k
+            if any(placed):
+                end = max(
+                    (float(sp.x) * k if sp.x is not None else start) + w for sp, w in zip(ln.spans, widths, strict=True)
+                )
+            else:
+                end = start + sum(widths)
+            # to the right edge of the page's text (its blocks together; or its own box, if that is further), never past the page: a
+            # misread line's box, and its block's, can be one word of it (the Helmbold advert's "Pure Drugs and Chemicals", boxed round
+            # "Pure"), and fitted to that it came out a quarter of its size
+            right = min(max(x_px + w_px, column), float(page.width))
+            allowed = (right + w_px * (FIT_SLACK - 1)) * k
+            if end <= allowed or end <= start:
+                continue
+            f = max(0.05, (allowed - start) / (end - start))
+            squeeze = max(CONDENSE, f)  # condensed first, as far as CONDENSE
+            smaller = f / squeeze  # then the type made smaller for the rest
+            for sp in ln.spans:
+                sp.hscale *= squeeze
+                if sp.size_pt:
+                    sp.size_pt *= smaller
+                if sp.x is not None:
+                    sp.x = start / k + (float(sp.x) - start / k) * f
+            if ln.size_pt and smaller < 1:
+                ln.size_pt *= smaller
+            changed += 1
+    return changed
+
+
 def from_groups(
     ocr: Mapping[str, Any], groups: Mapping[str, Any], dpi: float, w: float, h: float, make: MakeLine = _plain
 ) -> Page:
@@ -971,6 +1055,10 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
             even_weight(page)
     fonts.update(_fonts(params))
     cover_glyphs(page, fonts, lambda: _fallback(handle))
+    if params.get("fit", True) is not False:
+        fit_lines(
+            page, fonts, lambda: _fallback(handle)
+        )  # every line inside its box: its face and size given up before it runs past it
     fonts = {k: truetype(v) for k, v in fonts.items()}
     image = params.get("image")
     readers = len(page.figures)  # the figures a reader named; those after are found in the scan here (rules)
