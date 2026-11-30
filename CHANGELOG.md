@@ -4,6 +4,18 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-30
 
+**Evals: named pairs, judges that leave a candidate out, an item's context on the Judge tab, and the written-voice pilot (branch `claude/project-thread-l0qkez`)**
+Jonathan, on strata-voice's written-voice pilot (which had built its own blind pairs, judge and results): "that sounds like an evals task tho? that supports human judging". The pilot's drafts move here to be judged; what it needed that evals lacked is added, and his idea of asking a model which draft is closest to his real reply becomes a judge.
+- `src/stratamodels/evals/core.py` `offers`: a judge in `pairs = "baseline"` stays baseline-only inside named pairs (found in review); `tests/unit/test_eval_judges.py` checks it.
+- `evals/core.py`: `[decision] pairs` may be a list of named pairs (`[["a", "b"], ...]`), checked against the candidates; `Spec.offers(a, b, mode)` says which pairs the Judge tab and a judge's `all`/`baseline` modes offer, in one place.
+- `evals/api.py`: the Judge tab's pairs through `Spec.offers`.
+- `evals/judges.py`: `leave_out`, candidates a judge never judges; the "all" and "baseline" modes keep to named pairs.
+- `web/src/components/EvalPage.tsx`: an item's `input.context` (the conversation a reply answers) shown on the Judge tab, the Outputs tab and a judge's disagreements, line breaks kept.
+- `models.toml`: `gemini-3.8-flash-api` tries the paid key after the free one (Jonathan: "you can also use gemini paid api keys as a last resort"). Recorded model `writing-pilot-v1` (role write, `by = ["task", "arm"]`), the pilot's drafts and the real replies.
+- `evals/specs/writing-pilot-send.toml`, `evals/specs/writing-pilot-like.toml` (**new**): the pilot's two questions over the same outputs, the five contrasts as named pairs, judges `local`, `gemini-flash` (agy, on judged pairs) and `closest` (shown the real reply, R left out).
+- `docs/evals.md`: named pairs, `leave_out`, section "Written voice".
+- Tests: `tests/unit/test_eval_api.py` (named pairs offered and no others; the pairs setting's errors), `tests/unit/test_eval_judges.py` (a judge keeps to named pairs and leaves a candidate out), `web/tests/integration/Evals.test.tsx` (the context on the Judge tab and in disagreements).
+
 **agy and Codex as live runtimes: the subscriptions' strong models called like the API models (branch `claude/project-thread-mtp4zz`)**
 Jonathan: "strata models should support agy and codex calls, both with strong models and higher limits", making them as easy to call as the others. The written-voice corpus's LLM judge had just run out of the free Gemini key (about 20 calls a day on gemini-3.8-flash). The CLIs were only reachable from `scripts/evals/record_cloud.py` and the eval judges; now any app reaches them through the queue.
 - `runtimes/subscription.py` (**new**): runtimes `agy-cli` and `codex-cli` over `evals.cloud`'s `call_agy`/`call_codex` (the official binaries, API keys stripped). Same params and result as `runtimes/cloud.py`; reads the plan's allowance first (cached 2 min per quota group) and refuses the call at the reserve (agy 10 %, codex 30 %) or when it cannot be read; a quota answer fails the job and forgets the cached reading; `parallel` calls per CLI (default 2); cost 0, not in the spend ledger.

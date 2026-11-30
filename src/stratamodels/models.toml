@@ -251,6 +251,19 @@ licence = "outputs recorded through Antigravity CLI on Google AI Pro"
 source = "scripts/evals/record_cloud.py --cli agy --model gemini-3.8-flash-low"
 options = { file = "evals/recorded/gemini-3.8-flash-image-v1.jsonl", by = "prompt" }
 
+# The written voice's step 2 pilot (strata-voice `writing pilot export`): drafts of real replies written by Claude Sonnet five ways (arms A0
+# generic, A1 random examples, A2 topic, A3 situation, A4 long context) and the person's own reply (R), recorded once so they are judged blind
+# here (evals/specs/writing-pilot-*.toml) without writing them again. The file is private: it is the person's own writing.
+[models."writing-pilot-v1"]
+runtime = "recorded"
+name = "Written voice pilot drafts and real replies (strata-voice), recorded"
+roles = ["write"]
+vram_gb = 0.0
+licence = "outputs recorded by strata-voice through the write role (Claude API); the real replies are the person's own"
+source = "strata-voice writing pilot export"
+used_by = ["strata-voice"]
+options = { file = "evals/recorded/writing-pilot-v1.jsonl", by = ["task", "arm"] }
+
 [models."gpt-image-codex-image-v1"]
 runtime = "recorded"
 name = "ChatGPT image (Codex image skill, Plus), recorded"
@@ -1106,10 +1119,12 @@ runtime = "gemini-api"
 name = "Gemini 3.8 Flash (AI Studio API)"
 roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
-licence = "Google AI Studio terms (free tier)"
+licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
 used_by = []
-options = { model = "gemini-3.8-flash", price = [{ input = 0.75, output = 3.75, cache_read = 0.075 }, { from = "2027-01-01", input = 1.50, output = 7.50, cache_read = 0.15 }] }
+# The paid key after the free one (Jonathan, 2026-11-30: "you can also use gemini paid api keys as a last resort"): the free tier allows about
+# 20 calls a day and answered 503s through the written-voice pilot's judging. agy (gemini-3.8-flash-agy) still comes first where a caller can choose.
+options = { model = "gemini-3.8-flash", keys = ["gemini-free", "gemini"], price = [{ input = 0.75, output = 3.75, cache_read = 0.075 }, { from = "2027-01-01", input = 1.50, output = 7.50, cache_read = 0.15 }] }
 
 [models."gemini-3.5-flash-lite-api"]
 runtime = "gemini-api"

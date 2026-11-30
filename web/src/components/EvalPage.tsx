@@ -81,6 +81,7 @@ function Disagreements({ name, judge }: { name: string; judge: string }) {
               {p.has_media && !Object.values(p.outputs).some(o => imagePath(o)) && <PhrasePlayer key={p.item_id} src={evalsApi.mediaUrl(name, p.item_id)} clip={Array.isArray(p.input.clip) ? p.input.clip as [number, number] : undefined} />}
               {typeof p.input.prompt === 'string' && <p className="type-body-sm">Prompt: {p.input.prompt}</p>}
               {typeof p.input.text === 'string' && <p className="type-body-sm">Text: {p.input.text}</p>}
+              {typeof p.input.context === 'string' && <p className="type-body-sm whitespace-pre-wrap">Context: {p.input.context}</p>}
               {p.reference && 'text' in p.reference && p.reference.text !== p.input.text && <p className="type-body-sm text-muted-foreground">Reference: {String(p.reference.text)}</p>}
               {typeof p.input.image === 'string' && <Disclosure summary="The item's picture"><img src={evalsApi.mediaUrl(name, p.item_id)} alt={`Item ${p.item_id}'s picture`} className="h-auto max-h-[70vh] max-w-full rounded-control" /></Disclosure>}
               <p className="type-body-sm">{`You: ${said(p.person)}. ${judge}: ${said(p.judge)}${p.consistent === false ? ' (changed its mind when swapped)' : ''}.`}{p.reason ? ` ${p.reason}` : ''}</p>
@@ -310,6 +311,7 @@ function Outputs({ name }: { name: string }) {
             </div>
             {typeof it.input.prompt === 'string' && <p className="type-body">Prompt: {it.input.prompt}</p>}
             {typeof it.input.text === 'string' && <p className="type-body">Text: {it.input.text}</p>}
+            {typeof it.input.context === 'string' && <p className="type-body whitespace-pre-wrap">Context: {it.input.context}</p>}
             {videos.length > 0 && <VideoCompare key={it.id} label={`Item ${it.id}: ${format.count(videos.length, 'video')}`} sides={source ? [source, ...videos] : videos} regionLabels={regionLabels(it.reference, ...names.map(n => it.outputs[n]?.output))} fps={videos.find(v => v.fps)?.fps} keys={false} autoPlay />}
             {pictures.length > 0 && <CompareGrid key={it.id} label={`Item ${it.id}: ${format.count(pictures.length, 'picture')}`} items={pictures} blind={false} missing="Picture not found" columns={pictures.length >= 4 ? 4 : pictures.length >= 3 ? 3 : 2}
               actions={c => { const steps = pipelineOf(it.outputs[c.id]?.output); return steps ? <PipelineSteps steps={steps} /> : null }} />}
@@ -379,6 +381,7 @@ function Judge({ name }: { name: string }) {
             {p.has_media && !imagePath(p.x) && !vx && <PhrasePlayer key={p.item_id} src={evalsApi.mediaUrl(name, p.item_id)} clip={Array.isArray(p.input.clip) ? p.input.clip as [number, number] : undefined} />}
             {typeof p.input.prompt === 'string' && <p className="type-body">Prompt: {p.input.prompt}</p>}
             {typeof p.input.text === 'string' && <p className="type-body">Text: {p.input.text}</p>}
+            {typeof p.input.context === 'string' && <p className="type-body whitespace-pre-wrap">Context: {p.input.context}</p>}
             {p.reference && 'text' in p.reference && p.reference.text !== p.input.text && <p className="type-body-sm text-muted-foreground">Reference: {String(p.reference.text)}</p>}
             {pics && typeof p.input.image === 'string' && <Disclosure defaultOpen summary="The item's picture (what the outputs should look like)"><img src={evalsApi.mediaUrl(name, p.item_id)} alt={`Item ${p.item_id}'s picture`} className="h-auto max-h-[70vh] max-w-full rounded-control" /></Disclosure>}
             {answerBar('above')}

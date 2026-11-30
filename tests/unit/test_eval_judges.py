@@ -393,6 +393,25 @@ def test_every_pair_mode_skips_identical_outputs_and_keeps_to_its_limit(ran, sch
     assert J.todo(ran, engine, ran.judges[0])[3] == []  # every pair with the baseline is judged
 
 
+def test_named_pairs_and_left_out_candidates_bound_what_a_judge_is_given(ran, scheduler):
+    engine = scheduler.store.engine
+    ran.pairs = [["better", "base"]]  # a preregistered contrast: better v same is never asked
+    ran.judges = [judge_spec(pairs="all")]
+    got = J.todo(ran, engine, ran.judges[0])[3]
+    assert got and all({a, b} == {"better", "base"} for _, a, b in got)
+    ran.pairs = [["better", "base"], ["better", "same"]]
+    assert ran.offers("better", "same", "all") and not ran.offers(
+        "better", "same", "baseline"
+    )  # baseline mode holds inside named pairs
+    ran.pairs = [["better", "base"]]
+    ran.judges = [
+        judge_spec(pairs="all", leave_out=["base"])
+    ]  # a judge shown the reference leaves out the candidate that is it
+    assert J.todo(ran, engine, ran.judges[0])[3] == []
+    with pytest.raises(ValueError, match="unknown fields"):
+        judge_spec(leave_outs=["base"])
+
+
 def test_a_candidate_culled_from_judging_is_in_no_pair_for_a_judge(ran, scheduler):
     engine = scheduler.store.engine
     person(engine, ran, "better", "base", "better", 3)

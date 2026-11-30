@@ -28,6 +28,7 @@ A spec names its judges in `[[judges]]`:
     limit = 20                        # at most this many pairs per run: a dear judge gets few calls, like a sampled candidate
     orders = 2                        # ask twice with X and Y swapped (default); a judge that changes its mind with the order gives a tie
     auto = true                       # the service also judges each pair a person judges, right after they do
+    leave_out = ["real"]              # candidates this judge never judges (a judge shown the reference, when one candidate is the reference)
     criteria = "..."                  # what makes one answer better (default: a general rule for the task)
 
 A verdict is an eval_judgments row like a person's, with `judge` set (the hash of everything that decides the verdict: model, role or CLI,
@@ -71,6 +72,7 @@ JUDGE_KEYS = {
     "orders",
     "auto",
     "timeout",
+    "leave_out",
     "note",
 }
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp")
@@ -152,6 +154,7 @@ def parse_judge(d):
         orders=orders,
         auto=bool(d.get("auto", False)),
         timeout=int(d.get("timeout", 600)),
+        leave_out=[str(n) for n in d.get("leave_out") or []],
         note=str(d.get("note", "")),
     )
 
@@ -441,10 +444,8 @@ def todo(spec, engine, j, only=None):
             here = [n for n in names if ok(i, n)]
             for k, a in enumerate(here):
                 for b in here[k + 1 :]:
-                    if (
-                        (spec.primary == "judged" and spec.pairs == "baseline") or j["pairs"] == "baseline"
-                    ) and spec.baseline not in (a, b):
-                        continue  # as the Judge tab: head to head with the baseline only
+                    if not spec.offers(a, b, j["pairs"]):
+                        continue  # as the Judge tab: the named pairs, or head to head with the baseline only
                     oa, ob = C.without_pipeline(outs[a][i][0]), C.without_pipeline(outs[b][i][0])
                     if SIM.similarity(oa, ob, spec.similarity or None) < 0.9999:  # identical answers teach nothing
                         cands.append((i, a, b))
@@ -457,6 +458,10 @@ def todo(spec, engine, j, only=None):
         if (
             a in judging
             and b in judging
+            and not {a, b}
+            & set(
+                j.get("leave_out") or ()
+            )  # a judge told to leave a candidate out (the real reply, for one that sees it as the reference)
             and a in outs
             and b in outs
             and ok(i, a)
