@@ -355,7 +355,18 @@ class Spec:
     judges: list = dataclasses.field(
         default_factory=list
     )  # model judges whose verdicts are kept beside people's (evals.judges.parse_judge): [{name, model, role | cli, ...}]
-    pairs: str = "baseline"  # a judged eval's Judge tab: "baseline" (each candidate against it) or "all" (every pair: candidates that all beat the baseline ranked against each other)
+    pairs: str | list = (
+        "baseline"  # a judged eval's Judge tab: "baseline" (each candidate against it), "all" (every pair: candidates that all beat the baseline ranked against each other) or a list of named pairs ([["a", "b"], ...]: the contrasts a preregistered experiment asks about, and no others)
+    )
+
+    def offers(self, a, b, mode=None):
+        """Whether the Judge tab (and a model judge in `mode` "all" or "baseline") offers a against b: named pairs only when the spec lists
+        them, else the baseline's pairs in a judged eval decided head to head (or a judge asked for those), else every pair."""
+        if isinstance(self.pairs, list):
+            return frozenset((a, b)) in {frozenset(p) for p in self.pairs}
+        if mode == "baseline" or (self.primary == "judged" and self.pairs == "baseline"):
+            return self.baseline in (a, b)
+        return True
 
     def candidate(self, name):
         c = next((c for c in self.candidates if c.name == name), None)
@@ -468,10 +479,12 @@ def parse_spec(d, source=""):
             source=source,
             score=dict(d.get("score") or {}),
             judges=[_parse_judge(x) for x in d.get("judges") or []],
-            pairs=str(dec.get("pairs", "baseline")),
+            pairs=_pairs(dec.get("pairs", "baseline")),
         )
-        if s.pairs not in ("baseline", "all"):
-            raise ValueError(f"[decision] pairs is baseline or all, not {s.pairs!r}")
+        if isinstance(s.pairs, list):
+            bad = sorted({n for p in s.pairs for n in p} - {c.name for c in cands})
+            if bad:
+                raise ValueError(f"[decision] pairs names no candidate: {bad}")
         if s.score and not s.score.get("role"):
             raise ValueError("[score] names no role")
         if not isinstance(s.score.get("with") or {}, dict) or not all(
@@ -501,6 +514,17 @@ def parse_spec(d, source=""):
         raise EvalError(f"{s.name}: two judges share a name")
     s.candidate(s.baseline)
     return s
+
+
+def _pairs(v):
+    """[decision] pairs: "baseline", "all", or a list of named pairs of two different candidates."""
+    if isinstance(v, str):
+        if v not in ("baseline", "all"):
+            raise ValueError(f"[decision] pairs is baseline, all or a list of named pairs, not {v!r}")
+        return v
+    if not isinstance(v, list) or not v or not all(isinstance(p, list) and len(p) == 2 and p[0] != p[1] for p in v):
+        raise ValueError(f'[decision] pairs is baseline, all or a list of named pairs ([["a", "b"], ...]), not {v!r}')
+    return [[str(a), str(b)] for a, b in v]
 
 
 def _parse_judge(d):

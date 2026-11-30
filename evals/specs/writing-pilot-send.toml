@@ -1,0 +1,59 @@
+name = "writing-pilot-send"
+question = "Which of two replies to the same conversation would the person rather send?"
+role = "write"
+dataset = "writing-pilot"        # strata-voice `writing pilot export`: 30 dev tasks (10 work mail, 10 personal mail, 10 direct chat), private
+metrics = ["judged", "failed"]
+similarity = "text"
+
+[decision]
+primary = "judged"
+baseline = "A1"                  # random examples: the plain way the others are measured against
+min_effect = 0.1
+# The preregistered contrasts and no other pairs (docs: written-voice plan, step 2): does the situation matter (A3-A1), does topic alone
+# do worse (A3-A2), dump or retrieve (A4-A3), do examples help at all (A1-A0), how far from the person (A3-R).
+pairs = [["A3", "A1"], ["A3", "A2"], ["A4", "A3"], ["A1", "A0"], ["A3", "R"]]
+
+[[candidates]]
+name = "A1"
+model = "writing-pilot-v1"
+params = { arm = "A1" }
+note = "five random replies of the person's in the same medium as examples"
+
+[[candidates]]
+name = "A0"
+model = "writing-pilot-v1"
+params = { arm = "A0" }
+note = "no examples: the brief and the conversation only"
+
+[[candidates]]
+name = "A2"
+model = "writing-pilot-v1"
+params = { arm = "A2" }
+note = "five replies on the nearest topic (text embeddings of the message answered)"
+
+[[candidates]]
+name = "A3"
+model = "writing-pilot-v1"
+params = { arm = "A3" }
+note = "five replies in the nearest situation: same recipient or relationship first, then topic"
+
+[[candidates]]
+name = "A4"
+model = "writing-pilot-v1"
+params = { arm = "A4" }
+note = "about 35,000 words of the person's newest replies in the medium, no retrieval"
+
+[[candidates]]
+name = "R"
+model = "writing-pilot-v1"
+params = { arm = "R" }
+note = "the reply the person actually sent"
+
+# Local and free: the judge-text role's own model, on every offered pair. Shown the person's own messages (the item's `examples`), never
+# the real reply (the reference), which would give R away.
+[[judges]]
+name = "local"
+kind = "text"
+pairs = "all"
+reference = false
+criteria = """Which reply would this person rather send in this conversation as their own: it answers what was said, says what the brief asks, reads naturally for this medium and recipient, and needs nothing fixed before sending. The person's own past messages are in the input's examples."""

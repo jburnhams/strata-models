@@ -47,6 +47,7 @@ describe('An experiment', () => {
     expect(screen.getByText('No output.')).toBeInTheDocument()
     expect(screen.getByText('Prompt: a cat')).toBeInTheDocument()
     expect(screen.getByText('Reference: a dog barks')).toBeInTheDocument()
+    expect(screen.getByText('Context: Them: lunch?')).toBeInTheDocument() // what the item answers (a conversation), as the item gives it
     expect(screen.getByText("The item's picture")).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Borderline: either is fine' }))
     await waitFor(() => expect(mock.calls).toContain('borderline 7 true'))
@@ -133,6 +134,7 @@ describe('An experiment', () => {
   it('judges a blind pair and shows the write-up', async () => {
     const { user } = setup(<App />, { route: '/evals/transcribe-en?tab=judge' })
     expect(await screen.findByText('ask knot')).toBeInTheDocument()
+    expect(screen.getByText('Context: Them: who said it?')).toBeInTheDocument()
     expect(screen.getByText('Reference: ask not')).toBeInTheDocument()
     expect(screen.getByText('12.4 s to 17.2 s of the recording')).toBeInTheDocument()
     const audio = screen.getByLabelText('The whole recording') as HTMLAudioElement

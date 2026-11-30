@@ -617,10 +617,20 @@ def test_a_judged_eval_offers_every_pair_when_asked(client, pairs, offered):
     assert len(seen) == offered and (frozenset(("mid", "better")) in seen) == (pairs == "all")
 
 
-def test_pairs_must_be_baseline_or_all():
+@pytest.mark.parametrize(
+    ("pairs", "error"),
+    [
+        ("some", "pairs is baseline, all or a list"),
+        ([["a", "a"]], "pairs is baseline, all or a list"),
+        ([["a", "b", "c"]], "pairs is baseline, all or a list"),
+        ([], "pairs is baseline, all or a list"),
+        ([["a", "z"]], "pairs names no candidate"),
+    ],
+)
+def test_pairs_must_be_baseline_all_or_named_pairs_of_candidates(pairs, error):
     from stratamodels.evals import core as C
 
-    with pytest.raises(C.EvalError, match="pairs is baseline or all"):
+    with pytest.raises(C.EvalError, match=error):
         C.parse_spec(
             dict(
                 name="x",
@@ -628,10 +638,35 @@ def test_pairs_must_be_baseline_or_all():
                 role="echo",
                 dataset="d",
                 metrics=["judged"],
-                decision=dict(primary="judged", pairs="some"),
+                decision=dict(primary="judged", pairs=pairs),
                 candidates=[dict(name="a", model="m"), dict(name="b", model="m")],
             )
         )
+
+
+def test_a_judged_eval_with_named_pairs_offers_those_and_no_others(client):
+    # a preregistered experiment asks about its contrasts only: mid v better and base v better, never base v mid
+    import os
+
+    from stratamodels.evals import core as C
+
+    name = "fake-asr-all-pairs"
+    spec = (
+        ALL_PAIRS_SPEC.replace('pairs = "{pairs}"', 'pairs = [["mid", "better"], ["better", "base"]]')
+        .replace("{{", "{")
+        .replace("}}", "}")
+    )
+    open(os.path.join(os.environ["STRATAMODELS_DATA"], "evals", "specs", f"{name}.toml"), "w").write(spec)
+    client.post(f"/api/evals/{name}/run", params=dict(limit=1))
+    wait_run(client, name)
+    seen = set()
+    while (p := client.get(f"/api/evals/{name}/pair").json()["pair"]) and len(seen) < 3:
+        j = client.post(f"/api/evals/{name}/judgments", json=dict(token=p["token"], winner="x")).json()
+        if frozenset((j["x"], j["y"])) in seen:
+            break  # every offered pair judged: judged ones come round again
+        seen.add(frozenset((j["x"], j["y"])))
+    assert seen == {frozenset(("mid", "better")), frozenset(("better", "base"))}
+    assert C.load_spec(name).pairs == [["mid", "better"], ["better", "base"]]
 
 
 def test_a_candidate_culled_from_judging_is_in_no_new_pair(client):

@@ -54,6 +54,9 @@ runtime.
   `[decision] pairs = "all"` offers every pair instead, for candidates that all beat one baseline and need ranking against each other
   (whole pipelines, `video-pipeline-vhs`): the decision against the baseline still uses the pairs with it, and the write-up's
   Bradley-Terry strengths rank the lot.
+  `[decision] pairs = [["a", "b"], ...]` offers the named pairs and no others, for a preregistered experiment that asks about its
+  contrasts only (`writing-pilot-*`: five contrasts among six candidates, not all fifteen pairs); model judges in `pairs = "all"` keep to
+  them too. A candidate in no pair with the baseline gets no decision against it; the Bradley-Terry strengths still rank every candidate.
 - **Culling**: a candidate with `judge = false` is in no new pair (people's or a model judge's) once the judgments so far put it clearly
   behind (its Bradley-Terry interval below the leaders', or it loses nearly every pair it is in). Its outputs, metrics and the judgments
   already made still count; only the Judge tab stops spending time on it.
@@ -86,6 +89,8 @@ more later (pairs nobody has time for, or a first pass before people).
   files with its file viewer (codex has no audio). 16 kHz is what these models hear anyway, so hiss above 8 kHz is for people to judge.
 - **Cloud judges** (`cli = "codex" | "agy"`, `model` the CLI's slug) call the vendor's own CLI on the plan, never its sign-in token
   elsewhere. Give a dear one a `limit`, like a sampled candidate. A judge that is also a candidate tends to prefer its own answers.
+- `leave_out = ["name", ...]`: candidates a judge never judges. For a judge shown the reference when one candidate *is* the reference
+  (the person's real reply in `writing-pilot-like`'s `closest` judge), which it would always pick.
 - Which pairs: `pairs = "judged"` (default; the ones agreement is measured on), `"all"`, or `"baseline"` (each candidate against the
   baseline only: a scored eval with many candidates); `auto = true` judges each pair right after a person
   does. Run with `./strata-models eval judge NAME`, or POST `/api/evals/{name}/judges/{judge}/run`. A changed prompt, criteria, params or model
@@ -93,6 +98,21 @@ more later (pairs nobody has time for, or a first pass before people).
 - **Against a metric**: in an eval decided by a scored metric, each judge is also scored against it (on each pair it judged, the output that
   scored better on that item is the right answer; a tie when equal), in the write-up's Model judges section. With `reference = false` the
   judge does not see the item's reference, so this measures it for items that have none.
+
+## Written voice: drafts in a person's voice (`writing-pilot-send`, `writing-pilot-like`)
+strata-voice's written-voice pilot (its `docs/written-voice.md`, step 2) asks which way of choosing examples makes Claude write replies
+that sound like the person. strata-voice draws the tasks (30 real replies of the person's, from a held-out split) and writes each arm's
+drafts; `strata-voice writing pilot export` writes them here as the dataset `writing-pilot` (item input: `task`, `context` the
+conversation before the reply, `examples` the person's own messages in the medium; reference: `reply`, the reply sent) and the recorded
+outputs of model `writing-pilot-v1` (`by = ["task", "arm"]`), so the drafts are judged without being written again. Both files are the
+person's writing and stay in the data folder.
+- Two experiments over the same outputs, one question each, because a judgment has one winner: would the person rather send it, and does
+  it sound like them. The Judge tab shows the item's `context` above the pair; the reference is under `reply`, not `text`, so the Judge
+  tab never shows it.
+- Named pairs: the five preregistered contrasts (A3-A1, A3-A2, A4-A3, A1-A0, A3-R), 150 pairs per experiment.
+- Judges: `local` (the judge-text role's model, every pair, free) on both; on `like`, Gemini Flash through agy on each pair the person
+  judges (another family than the Claude drafts), and `closest` (Jonathan, 2026-11-30): shown the real reply as the reference and asked
+  which draft is closer in style, with R left out. All but `closest` have the reference hidden, which would give R away.
 
 ## Pipelines: a step before the candidate
 A candidate can run **stages** before its own job (`[[candidates.stages]]`: role, optional model, params, `input` template over the item's
