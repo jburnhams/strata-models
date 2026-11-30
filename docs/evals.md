@@ -109,7 +109,9 @@ person's writing and stay in the data folder.
 - Two experiments over the same outputs, one question each, because a judgment has one winner: would the person rather send it, and does
   it sound like them. The Judge tab shows the item's `context` above the pair; the reference is under `reply`, not `text`, so the Judge
   tab never shows it.
-- Named pairs: the five preregistered contrasts (A3-A1, A3-A2, A4-A3, A1-A0, A3-R), 150 pairs per experiment.
+- Named pairs: the five preregistered contrasts (A3-A1, A3-A2, A4-A3, A1-A0, A3-R), 150 pairs per experiment, and since 2026-11-30
+  the learnt arm A5 (strata-voice `writing pilot learn`) against A3 and against R, 60 more. Export A5 before this spec runs it: the
+  recorded model has no A5 output until then.
 - Judges: `local` (the judge-text role's model, every pair, free) on both; on `like`, Gemini Flash through agy on each pair the person
   judges (another family than the Claude drafts), and `closest` (Jonathan, 2026-11-30): shown the real reply as the reference and asked
   which draft is closer in style, with R left out. All but `closest` have the reference hidden, which would give R away.

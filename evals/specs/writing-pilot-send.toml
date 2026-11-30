@@ -11,7 +11,9 @@ baseline = "A1"                  # random examples: the plain way the others are
 min_effect = 0.1
 # The preregistered contrasts and no other pairs (docs: written-voice plan, step 2): does the situation matter (A3-A1), does topic alone
 # do worse (A3-A2), dump or retrieve (A4-A3), do examples help at all (A1-A0), how far from the person (A3-R).
-pairs = [["A3", "A1"], ["A3", "A2"], ["A4", "A3"], ["A1", "A0"], ["A3", "R"]]
+# A5, the learnt arm (strata-voice writing/learn.py, added 2026-11-30 after the first verdicts): does learning what gave the drafts
+# away help (A5-A3), and how far is left (A5-R).
+pairs = [["A3", "A1"], ["A3", "A2"], ["A4", "A3"], ["A1", "A0"], ["A3", "R"], ["A5", "A3"], ["A5", "R"]]
 
 [[candidates]]
 name = "A1"
@@ -42,6 +44,12 @@ name = "A4"
 model = "writing-pilot-v1"
 params = { arm = "A4" }
 note = "about 35,000 words of the person's newest replies in the medium, no retrieval"
+
+[[candidates]]
+name = "A5"
+model = "writing-pilot-v1"
+params = { arm = "A5" }
+note = "A3 learnt: twenty archive replies with what each answered, the habits imitations missed, two imitations told apart"
 
 [[candidates]]
 name = "R"
