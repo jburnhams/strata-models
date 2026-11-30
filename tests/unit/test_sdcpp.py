@@ -26,7 +26,13 @@ def handle(tmp_path, monkeypatch):
         name="k",
         roles=("image-generate",),
         vram_gb=7,
-        options=dict(diffusion=str(d), llm="org/te-GGUF:te.gguf", llm_vision="org/te-GGUF:mmproj.gguf", steps=16, args=["--diffusion-fa"]),
+        options=dict(
+            diffusion=str(d),
+            llm="org/te-GGUF:te.gguf",
+            llm_vision="org/te-GGUF:mmproj.gguf",
+            steps=16,
+            args=["--diffusion-fa"],
+        ),
     )
     return sdcpp.load(m, str(tmp_path))
 
