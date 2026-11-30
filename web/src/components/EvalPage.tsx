@@ -7,7 +7,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Alert, AsyncButton, Button, Compare, CompareGrid, CompareVideo, DataTable, DataView, Disclosure, EmptyState, Field, KeysLegend, MediaPlayer, NativeSelect, PageHeader, SPEECH_RATES, Skeleton, Status, Tabs, TableSkeleton, format, useAsyncAction, useHotkeys, useLoad, type Candidate, type Column, type CompareMode, type Region, type Shortcut, type VideoLoop, type VideoMedia, type VideoMode } from 'strata-react'
 import { evalsApi, imagesApi, type Analysis, type Disagreement, type JudgeSummary, type Pair, type Progress, type Share, type Step } from '../api'
 import { VideoCompare, videoOf, type VideoSide } from './VideoCompare'
-import { VERDICT_TONE, VERDICT_WORD, diff, outputText, pvalue, reading, value } from '../evalfmt'
+import { VERDICT_TONE, VERDICT_WORD, diff, pvalue, reading, value } from '../evalfmt'
+import { ValueView } from './ValueView'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 function finding(a: Analysis) {
@@ -229,13 +230,13 @@ const videoCandidate = (k: 'x' | 'y', o: unknown): Candidate<VideoMedia> | null 
   return v ? { id: k, label: k.toUpperCase(), media: { kind: 'video', src: imagesApi.fileUrl(v.path), width: v.width ?? 1440, height: v.height ?? 1080, fps: v.fps } } : null
 }
 
-function Output({ o, label }: { o: unknown; label: string }) {
+function Output({ o, label, blind = false }: { o: unknown; label: string; blind?: boolean }) {
   const img = imagePath(o); const snd = audioPath(o)
   if (img) return <img src={imagesApi.fileUrl(img)} alt={label} className="h-auto max-w-full rounded-control" />
   const vid = videoOf(o)
   if (vid) return <video controls muted playsInline preload="metadata" src={imagesApi.fileUrl(vid.path)} aria-label={label} className="h-auto max-w-full rounded-control" />
   if (snd) return <MediaPlayer label={`${label}, spoken`} src={imagesApi.fileUrl(snd)} rates={SPEECH_RATES} shortcuts={false} /> // two players on one screen: neither binds Space
-  return <p className="type-body whitespace-pre-wrap">{outputText(o)}</p>
+  return <ValueView value={o} blind={blind} />
 }
 
 /** The steps of a pipeline candidate's output (a text model's expansion, then the picture), if it has them. */
@@ -400,7 +401,7 @@ function Judge({ name }: { name: string }) {
                   {(['x', 'y'] as const).map(k => (
                     <section key={k} aria-label={`Output ${k.toUpperCase()}`} className="grid content-start gap-2 rounded-surface border border-border p-3">
                       <h3 className="type-label">Output {k.toUpperCase()}</h3>
-                      <Output o={p[k]} label={`Output ${k.toUpperCase()}`} />
+                      <Output o={p[k]} label={`Output ${k.toUpperCase()}`} blind />
                     </section>
                   ))}
                 </div>}

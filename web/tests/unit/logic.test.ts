@@ -69,7 +69,7 @@ describe('the VRAM breakdown and the finding', () => {
   })
 })
 
-import { diff, outputText, pvalue, reading, value } from '../../src/evalfmt'
+import { diff, keyLabel, mainText, outputFields, outputText, pvalue, reading, value } from '../../src/evalfmt'
 describe('eval numbers', () => {
   const pct = { name: 'wer', shape: 'ratio', better: 'lower', description: '', unit: '%' } as const
   const sec = { ...pct, unit: 's' } as const
@@ -81,6 +81,17 @@ describe('eval numbers', () => {
     const c = { n: 1, mean_a: 0, mean_b: 0, diff: 0, low: 0, high: 0, p: 1 }
     expect(reading({ ...c, improves: true })).toBe('Better'); expect(reading({ ...c, improves: false })).toBe('Worse'); expect(reading({ ...c, improves: null })).toBe('No clear difference')
     expect(outputText({ segments: [{ text: ' a' }, { text: 'b' }, {}] })).toBe('a b'); expect(outputText({ faces: [] })).toContain('faces')
+  })
+  it('finds an output\'s main text, its other fields and how it was made', () => {
+    expect(mainText({ text: 'hi', model: 'm' })).toEqual({ key: 'text', text: 'hi' }); expect(mainText('plain')).toEqual({ key: null, text: 'plain' })
+    expect(mainText({ answer: 'yes', text: 3 })).toEqual({ key: 'answer', text: 'yes' }); expect(mainText({ faces: [] })).toBeNull(); expect(mainText([1])).toBeNull()
+    expect(outputText({ text: 'a reply', cost_usd: 0.01 })).toBe('a reply')
+    const o = { text: 'a reply', score: 0.5, model: 'claude-x', cost_usd: 0.01 }
+    expect(outputFields(o)).toEqual({ said: [['score', 0.5]], made: [['model', 'claude-x'], ['cost_usd', 0.01]] })
+    expect(outputFields(o, true).made).toEqual([]) // blind: nothing that names the candidate
+    expect(outputFields({ json: { send: 'A', like: 'B' }, model: 'm' }).said).toEqual([['send', 'A'], ['like', 'B']]) // a structured answer opened
+    expect(outputFields('just text')).toEqual({ said: [], made: [] })
+    expect(keyLabel('cost_usd')).toBe('Cost usd'); expect(keyLabel('runSeconds')).toBe('Run seconds'); expect(keyLabel('_')).toBe('_')
   })
 })
 
