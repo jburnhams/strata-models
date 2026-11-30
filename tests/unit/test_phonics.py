@@ -185,7 +185,10 @@ def test_a_persons_recordings_are_found_by_letters_or_ipa_trimmed_and_listed(tmp
     (rec / "notes.txt").write_text("not a recording")
     rows, missing = b.recordings(str(rec), str(tmp_path / "out"), str(tmp_path / "person.jsonl"))
     assert (
-        sorted(r["key"] for r in rows) == sorted(["ʃ", "θ", "ð", "k", "dʒ"]) and len(missing) == 39 and "y" in missing and "ee" in missing
+        sorted(r["key"] for r in rows) == sorted(["ʃ", "θ", "ð", "k", "dʒ"])
+        and len(missing) == 39
+        and "y" in missing
+        and "ee" in missing
     )
     listed = [json.loads(line) for line in (tmp_path / "person.jsonl").read_text(encoding="utf8").splitlines()]
     assert [r["key"] for r in listed] == [r["key"] for r in rows]
@@ -245,7 +248,11 @@ def test_the_sound_and_syllable_sets():
     b = builder()
     s, y = b.sound_items(), b.syllable_items()
     assert len(s) == 44 and len({i["id"] for i in s}) == 44 and len(y) == 40 and len({i["id"] for i in y}) == 40
-    assert s[21]["input"] == dict(label="/ʃ/ (sh, as in ship)", text="shhh", sound="ʃ", say="shah", word="ship", letters="sh")
+    assert s[21]["input"] == dict(
+        label="/ʃ/ (sh, as in ship)", text="shhh", sound="ʃ", say="shah", word="ship", letters="sh"
+    )
     assert s[-1]["tags"] == dict(kind="vowel", group="vowel", letters="er")
     stretched = [i for i in y if i["input"]["how"] == "stretched"]
-    assert len(stretched) == 8 and all(i["reference"]["min_s"] == 1.2 and "ː" not in i["reference"]["ipa"] for i in stretched)
+    assert len(stretched) == 8 and all(
+        i["reference"]["min_s"] == 1.2 and "ː" not in i["reference"]["ipa"] for i in stretched
+    )
