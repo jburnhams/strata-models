@@ -30,6 +30,8 @@ RUNTIMES = {
     "image-kind": "stratamodels.runtimes.imagekind",
     "nsfw": "stratamodels.runtimes.nsfw",
     "vectorise": "stratamodels.runtimes.vectorise",
+    "agy-cli": "stratamodels.runtimes.subscription",
+    "codex-cli": "stratamodels.runtimes.subscription",
 }
 NEEDS = {
     "fake": (),
@@ -53,6 +55,8 @@ NEEDS = {
     "nsfw": ("timm", "torch"),
     "image-kind": (),  # engine clip loads open_clip and torch (the gpu group) when a model asks for it
     "vectorise": ("vtracer", "resvg_py"),
+    "agy-cli": (),
+    "codex-cli": (),
 }  # venv-worker: its libraries are in the model's own venv (checked when it loads)
 
 
@@ -102,6 +106,16 @@ def available():
 
     if not vectorise.binary():
         out["vectorise"] = out["vectorise"] + ["the potrace command (potrace 1.16)"]
+    from stratamodels.runtimes import subscription
+
+    for (
+        rt,
+        cli,
+    ) in (
+        subscription.CLIS.items()
+    ):  # signed in is not checked here: it would run the CLI (the call says so when it is not)
+        if not subscription.binary(cli):
+            out[rt] = out[rt] + [f"the {cli} command, signed in to the plan"]
     from stratamodels.runtimes import scenes
 
     if not scenes.binary():

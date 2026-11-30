@@ -333,14 +333,24 @@ class Allowances:
 
 
 # ---- the options for a role -------------------------------------------------------------------------------------------------------------
+SUBSCRIPTION_RUNTIMES = {
+    "agy-cli": "agy",
+    "codex-cli": "codex",
+}  # runtimes/subscription.py: a live CLI model spends its backend's allowance
+
+
 def _backend_of(cat, m):
     """A registry model's backend: the one its options name (`backend`), else the first of its keys (`keys`: a gemini-api model uses the free key
-    alone unless its keys name the paid one, and spends as its first), else its runtime (claude-api, nvidia-nim, gemini-api);
+    alone unless its keys name the paid one, and spends as its first), else its runtime (claude-api, nvidia-nim, gemini-api; agy-cli and codex-cli are the agy and codex backends);
     everything else runs here, on the GPU or, with no VRAM, the CPU."""
     opts = m.options or {}
     keys = opts.get("keys") or (["gemini-free"] if m.runtime == "gemini-api" else [])
     first = {"gemini": "gemini-api"}.get(keys[0], keys[0]) if keys else None
-    b = opts.get("backend") or (first if first in cat.backends else None) or m.runtime
+    b = (
+        opts.get("backend")
+        or (first if first in cat.backends else None)
+        or SUBSCRIPTION_RUNTIMES.get(m.runtime, m.runtime)
+    )
     if b in cat.backends and cat.backends[b].kind != "local":
         return b
     return "local-gpu" if m.vram_gb > 0 else "local-cpu"
