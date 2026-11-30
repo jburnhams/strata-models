@@ -180,11 +180,17 @@ answer is out by. Nobody tells the candidates how many voices there are, since a
   `--drafted-by` puts its name in the dataset's description. Private: the tape and the labels stay in the data directory.
 - The candidates (2026-11-30, from voice-research `spoken-speaker-recognition.md`): pyannote community-1 (baseline), DiariZen-Large-s80-v2,
   Nemotron 3 Diarization at its offline settings. Each engine is given the same 16 kHz mono WAV of the clip.
-- **First run (2026-11-30, `diarize-vhs-mix` 9f08de77ba18: 30 conversations, hiss cut from real tapes)**: pyannote community-1 DER 10.9 %
-  (clean 11.4, vhs 10.4; 3.9 s an item), DiariZen 11.7 % (clean 11.7, vhs 11.8; 6.7 s), DiariZen minus pyannote +0.9 points [-0.6, +2.3]
-  (paired bootstrap), under the 2-point bar, so the baseline stays. DiariZen misses more speech (8.9 % against 5.7) and pyannote confuses
-  more voices (4.5 % against 2.6). The simulated tape cost neither anything, so the real tape (`diarize-vhs`) decides. DiariZen ran at
-  `batch_size` 8 (its own 32 ran out of memory past about 93 s); Nemotron 3 waited for a NeMo that loads it (`setup_worker_venv.sh`).
+- **First run (2026-11-30, `diarize-vhs-mix` 9f08de77ba18: 30 conversations, hiss cut from real tapes, every item answered)**:
+
+  | candidate | DER | clean | vhs | confusion | s an item | minus pyannote, points [95 %] |
+  |---|---|---|---|---|---|---|
+  | pyannote community-1 | 10.9 % | 11.4 | 10.4 | 4.5 % | 3.9 | |
+  | DiariZen-Large v2 (batch 8) | 11.7 % | 11.7 | 11.8 | 2.6 % | 6.8 | +0.9 [-0.6, +2.3] |
+  | Nemotron 3 (offline) | 6.3 % | 5.5 | 7.0 | 0.0 % | 0.7 | -4.6 [-5.9, -3.4] |
+
+  Nemotron 3's gain is almost all confusion (it gives the speech it hears to the right voice) and holds on the simulated tape; the eval's
+  verdict is adopt, at about 1 GB of GPU. DiariZen is not told apart from pyannote. Read speech still: the role keeps pyannote until
+  `diarize-vhs` (a marked stretch of a real tape) agrees. DiariZen's own batch of 32 ran out of memory past about 93 s, hence `batch_size` 8.
 
 ## OCR: which cleanup and which reader on hard book pages
 `ocr-pages` (`evals/specs/ocr-pages.toml`, built by `scripts/evals/ocr_pages.py` from strata-scan or a folder of PNGs) is ten hard pages of
