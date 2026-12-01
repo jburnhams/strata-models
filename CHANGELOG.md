@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-01
 
+**Face capture metadata, embedding quality norm, native geometry and identity profile details (branch `face-metadata`)**
+Milestone 1 of longitudinal face composition: store capture typing and date precision on indexed pictures, pre-normalisation feature norms on embeddings (for AdaFace quality), native pixel size / inter-ocular distance on faces, and validated birth date, relatives and compose consent on global identities.
+- `src/stratamodels/db/models.py`, `migrations/20261201_385fb48b81d3_face_capture_metadata_and_embedding_norm.py`: `capture_type`, `taken_precision`, `taken_source` on `face_images`; `norm` on `face_embeddings`.
+- `src/stratamodels/faces/store.py`, `faces/api.py`: store and return capture metadata and embedding `norm`; `save_embeddings` for second-recogniser backfill; expose `width_px`, `height_px`, `iod_px` on faces via `strata_python.clients.faces.face_geometry`; validate `birth_date`, `birth_precision`, `birth_source`, `relatives` and `consent` on `POST/PATCH /api/identities` via `strata_python.clients.faces.validate_identity_fields`.
+- `web/src/faces.ts`, `web/src/components/PersonPage.tsx`: Details disclosure on each person's page using `PartialDateField` from `strata-react` for birth date, a relatives picker and a compose-consent toggle.
+- `tests/unit/test_faces_store.py`, `tests/unit/test_faces_api.py`, `web/tests/integration/Faces.test.tsx`, `web/tests/utils/faces.ts`.
+
 **Evals: the written-voice pilot's A5 redrafted with the person's layout; the judges look at spacing (branch `claude/project-thread-l0qkez`)**
 Jonathan: blank lines are a tell of his ("i tend to use blank lines a bit more to spread stuff out"); he chose to redo A5 in place (strata-voice's companion PR measures his layout and gives it to A5).
 - `evals/specs/writing-pilot-like.toml`, `writing-pilot-send.toml`: A5's params gain `drafted = "2026-12-01-layout"`, so its new drafts are new results and verdicts on the old ones stop counting; the `like` judges' criteria (`local`, `gemini-flash`, `closest`) name how a reply is spread out.

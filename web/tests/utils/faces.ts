@@ -60,9 +60,14 @@ export const faceHandlers = [
   http.get('/api/identities/:id', ({ params }) => { const p = faceMock.people.find(x => x.id === Number(params.id)); return p ? HttpResponse.json(p) : notFound('person') }),
   http.patch('/api/identities/:id', async ({ params, request }) => {
     const f = failing('rename'); if (f) return f
-    const b = (await request.json()) as { name: string }
-    faceMock.calls.push(`rename ${params.id} ${b.name}`)
-    faceMock.people = faceMock.people.map(p => (p.id === Number(params.id) ? { ...p, name: b.name } : p))
+    const b = (await request.json()) as { name?: string; fields?: Record<string, unknown> }
+    if (b.name !== undefined) faceMock.calls.push(`rename ${params.id} ${b.name}`)
+    if (b.fields !== undefined) faceMock.calls.push(`fields ${params.id} ${JSON.stringify(b.fields)}`)
+    faceMock.people = faceMock.people.map(p => {
+      if (p.id !== Number(params.id)) return p
+      const nextFields = b.fields ? Object.fromEntries(Object.entries({ ...p.fields, ...b.fields }).filter(([, v]) => v !== null)) : p.fields
+      return { ...p, ...(b.name !== undefined ? { name: b.name } : {}), fields: nextFields }
+    })
     return HttpResponse.json(faceMock.people.find(p => p.id === Number(params.id)))
   }),
   http.get('/api/identities/:id/review', async ({ params, request }) => {

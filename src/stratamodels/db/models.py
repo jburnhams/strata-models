@@ -356,6 +356,13 @@ class FaceImage(Base):
     taken_at: Mapped[float | None] = mapped_column(
         default=None
     )  # when the picture was taken, so a child's faces near the same date count most
+    capture_type: Mapped[str | None] = mapped_column(
+        sa.String(32), default=None
+    )  # born_digital | scan_print | scan_negative | rephotographed | video_frame | derivative | generated
+    taken_precision: Mapped[str | None] = mapped_column(
+        sa.String(16), default=None
+    )  # second | day | month | year | circa
+    taken_source: Mapped[str | None] = mapped_column(sa.String(16), default=None)  # exif | human | inferred
     medium: Mapped[str | None] = mapped_column(
         sa.String(1024), default=None
     )  # the kept copy, relative to the data folder
@@ -415,6 +422,9 @@ class FaceEmbedding(Base):
     vector: Mapped[list[float]] = mapped_column(Vector(512))
     created_at: Mapped[float]
     settings_hash: Mapped[str | None] = mapped_column(sa.String(32), default=None)
+    norm: Mapped[float | None] = mapped_column(
+        default=None
+    )  # pre-normalisation feature norm (AdaFace/MagFace quality Q)
 
 
 class Identity(Base):

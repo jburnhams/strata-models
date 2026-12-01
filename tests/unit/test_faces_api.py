@@ -378,3 +378,48 @@ def test_group_tracks_answers_groups_and_refuses_a_bad_request(client):
     assert body["hidden"] == []
     r = client.post("/api/faces/group-tracks", json=dict(app="strata-reels", tracks=[tracks[0], tracks[0]]))
     assert r.status_code == 400 and "key of its own" in r.json()["detail"]
+
+
+def test_capture_metadata_and_identity_profile_routes(client):
+    r = client.post(
+        "/api/faces/images",
+        json=dict(
+            app="archive",
+            ref="p:1",
+            model="fakeface",
+            capture_type="scan_print",
+            taken_precision="year",
+            taken_source="human",
+            faces=[
+                dict(bbox=[10, 20, 70, 90], det_score=0.95, kps=[[25, 40], [55, 40]], embedding=person(1), norm=21.0)
+            ],
+        ),
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert (body["capture_type"], body["taken_precision"], body["taken_source"]) == ("scan_print", "year", "human")
+    assert (body["faces"][0]["width_px"], body["faces"][0]["height_px"], body["faces"][0]["iod_px"]) == (
+        60.0,
+        70.0,
+        30.0,
+    )
+
+    bad_img = client.post(
+        "/api/faces/images",
+        json=dict(app="archive", ref="p:bad", model="fakeface", capture_type="unknown", faces=[]),
+    )
+    assert bad_img.status_code == 400
+
+    p = client.post("/api/identities", json=dict(name="Ada", fields=dict(birth_date="1985"))).json()
+    assert (p["fields"]["birth_date"], p["fields"]["birth_precision"]) == ("1985", "year")
+
+    patched = client.patch(
+        f"/api/identities/{p['id']}",
+        json=dict(fields=dict(birth_date="1985-06", birth_precision="circa", consent=dict(allow_compose=False))),
+    )
+    assert patched.status_code == 200
+    assert patched.json()["fields"]["birth_precision"] == "circa"
+    assert patched.json()["fields"]["consent"] == dict(allow_compose=False)
+
+    bad_patch = client.patch(f"/api/identities/{p['id']}", json=dict(fields=dict(birth_date="1985-13")))
+    assert bad_patch.status_code == 400

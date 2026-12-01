@@ -636,3 +636,74 @@ def test_group_tracks_suggests_a_known_person_only_when_most_nearest_faces_agree
     assert (got["hidden"], [g["tracks"] for g in got["groups"]]) == (["t5"], [["t6"]])
     with pytest.raises(ValueError, match="key of its own"):
         fs.group_tracks("buffalo_l", [track("a", 1), track("a", 2)])
+
+
+def test_capture_metadata_geometry_embedding_norm_and_identity_profile(fs):
+    from stratamodels.db.models import FaceEmbedding
+
+    f0 = dict(
+        face(1, x=10),
+        kps=[[20.0, 30.0], [50.0, 30.0], [35.0, 45.0], [24.0, 60.0], [46.0, 60.0]],
+        norm=24.5,
+    )
+    img = fs.save_image(
+        app="archive",
+        ref="scan:1",
+        faces=[f0],
+        model="buffalo_l",
+        capture_type="scan_print",
+        taken_precision="year",
+        taken_source="human",
+    )
+    assert (img["capture_type"], img["taken_precision"], img["taken_source"]) == ("scan_print", "year", "human")
+    got_f = img["faces"][0]
+    assert (got_f["width_px"], got_f["height_px"], got_f["iod_px"]) == (40.0, 50.0, 30.0)
+
+    # save_embeddings upserts a second recogniser embedding + norm by face_id
+    res = fs.save_embeddings(
+        model="adaface-ir101",
+        items=[dict(face_id=got_f["id"], embedding=face(2)["embedding"], norm=19.25)],
+        settings_hash="abc123",
+    )
+    assert res == dict(model="adaface-ir101", saved=1)
+    with fs.session() as s:
+        import sqlalchemy as sa
+
+        emb = s.scalar(
+            sa.select(FaceEmbedding).where(FaceEmbedding.face_id == got_f["id"], FaceEmbedding.model == "adaface-ir101")
+        )
+        assert emb is not None and emb.norm == pytest.approx(19.25)
+
+    for kw in [
+        dict(capture_type="bogus"),
+        dict(taken_precision="decade"),
+        dict(taken_source="guess"),
+    ]:
+        with pytest.raises(ValueError, match="invalid"):
+            fs.save_image(app="archive", ref="scan:bad", faces=[f0], model="buffalo_l", **kw)
+
+    # Identity profile validation (birth_date, relatives, consent)
+    sib = fs.create_identity(name="Sibling")["id"]
+    p = fs.create_identity(
+        name="Ada",
+        fields=dict(
+            birth_date="1985-06",
+            birth_source="human",
+            relatives=[dict(identity_id=sib, relation="sibling")],
+            consent=dict(allow_compose=True),
+        ),
+    )
+    assert p["fields"]["birth_date"] == "1985-06"
+    assert p["fields"]["birth_precision"] == "month"
+    assert p["fields"]["relatives"] == [dict(identity_id=sib, relation="sibling")]
+    assert p["fields"]["consent"] == dict(allow_compose=True)
+
+    p2 = fs.update_identity(p["id"], fields=dict(birth_date="1985", birth_precision="circa"))
+    assert (p2["fields"]["birth_date"], p2["fields"]["birth_precision"]) == ("1985", "circa")
+
+    # Clearing birth_date removes birth_precision too
+    p3 = fs.update_identity(p["id"], fields=dict(birth_date="", birth_precision=None))
+    assert "birth_date" not in p3["fields"] and "birth_precision" not in p3["fields"]
+
+    with pytest.raises(ValueError, match="out of range"):
+        fs.update_identity(p["id"], fields=dict(birth_date="1985-02-29"))

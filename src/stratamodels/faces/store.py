@@ -21,6 +21,13 @@ from typing import cast
 import numpy as np
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
+from strata_python.clients.faces import (
+    CAPTURE_TYPES,
+    DATE_PRECISIONS,
+    DATE_SOURCES,
+    face_geometry,
+    validate_identity_fields,
+)
 from strata_python.db.vectors import nearest
 
 from stratamodels.db.models import (
@@ -81,10 +88,14 @@ def iou(a, b):
 
 
 def face_row(f, state=None):
+    w_px, h_px, iod_px = face_geometry((f.x0, f.y0, f.x1, f.y1), f.kps)
     out = dict(
         id=f.id,
         image_id=f.image_id,
         box=[f.x0, f.y0, f.x1, f.y1],
+        width_px=w_px,
+        height_px=h_px,
+        iod_px=iod_px,
         det_score=f.det_score,
         kps=f.kps or [],
         pose=f.pose or [],
@@ -235,6 +246,9 @@ class FaceStore:
             width=img.width,
             height=img.height,
             taken_at=img.taken_at,
+            capture_type=img.capture_type,
+            taken_precision=img.taken_precision,
+            taken_source=img.taken_source,
             medium=img.medium,
             model=img.model,
             settings_hash=img.settings_hash,
@@ -285,16 +299,25 @@ class FaceStore:
         url=None,
         tags=(),
         taken_at=None,
+        capture_type=None,
+        taken_precision=None,
+        taken_source=None,
         width=0,
         height=0,
         medium=None,
     ):
         """Store one indexed picture and its faces. `faces` are the detector's faces: {bbox | box, det_score, kps?, pose?, embedding?,
-        found_by?}. Indexing the same (app, ref) again with another model adds that model's embeddings to the faces it finds again (the box
+        norm?, found_by?}. Indexing the same (app, ref) again with another model adds that model's embeddings to the faces it finds again (the box
         overlapping by IoU 0.5 or more), so decisions about them stand; faces it no longer finds stay if anyone decided about them."""
         app, ref = str(app)[:64], str(ref)[:512]
         if not app or not ref:
             raise ValueError("app and ref are needed")
+        if capture_type is not None and capture_type not in CAPTURE_TYPES:
+            raise ValueError(f"invalid capture_type {capture_type!r}: expected one of {CAPTURE_TYPES}")
+        if taken_precision is not None and taken_precision not in DATE_PRECISIONS:
+            raise ValueError(f"invalid taken_precision {taken_precision!r}: expected one of {DATE_PRECISIONS}")
+        if taken_source is not None and taken_source not in DATE_SOURCES:
+            raise ValueError(f"invalid taken_source {taken_source!r}: expected one of {DATE_SOURCES}")
         now = self.clock()
         with self.session() as s:
             img = s.scalar(sa.select(FaceImage).where(FaceImage.app == app, FaceImage.ref == ref))
@@ -304,6 +327,12 @@ class FaceStore:
             img.path, img.url = path or img.path, url or img.url
             img.width, img.height = int(width or img.width or 0), int(height or img.height or 0)
             img.taken_at = taken_at if taken_at is not None else img.taken_at
+            if capture_type is not None:
+                img.capture_type = capture_type
+            if taken_precision is not None:
+                img.taken_precision = taken_precision
+            if taken_source is not None:
+                img.taken_source = taken_source
             img.medium = medium or img.medium
             img.model, img.settings_hash = model, settings_hash
             s.flush()
@@ -344,6 +373,7 @@ class FaceStore:
                 s.flush()
                 kept.add(f.id)
                 if d.get("embedding") is not None:
+                    norm = float(d["norm"]) if d.get("norm") is not None else None
                     e = s.scalar(
                         sa.select(FaceEmbedding).where(FaceEmbedding.face_id == f.id, FaceEmbedding.model == model)
                     )
@@ -355,15 +385,53 @@ class FaceStore:
                                 vector=[float(v) for v in d["embedding"]],
                                 created_at=now,
                                 settings_hash=settings_hash,
+                                norm=norm,
                             )
                         )
                     else:
                         e.vector, e.settings_hash, e.created_at = [float(v) for v in d["embedding"]], settings_hash, now
+                        if norm is not None:
+                            e.norm = norm
             for f in old:
                 if f.id not in kept and f.id not in decided:
                     s.delete(f)
             s.commit()
             return self._image_dict(s, img)
+
+    def save_embeddings(self, *, model, items, settings_hash=None):
+        """Upsert embeddings (and optional quality `norm`) for existing faces by `face_id`, for backfilling a second
+        recogniser (such as `face-judge` AdaFace) without re-running detection. `items` are `{face_id, embedding, norm?}`."""
+        model = str(model)[:128]
+        if not model:
+            raise ValueError("model is required")
+        now = self.clock()
+        saved = 0
+        with self.session() as s:
+            for item in items:
+                fid = int(item["face_id"])
+                if s.get(Face, fid) is None:
+                    raise NotFound(f"no such face: {fid}")
+                vec = [float(v) for v in item["embedding"]]
+                norm = float(item["norm"]) if item.get("norm") is not None else None
+                e = s.scalar(sa.select(FaceEmbedding).where(FaceEmbedding.face_id == fid, FaceEmbedding.model == model))
+                if e is None:
+                    s.add(
+                        FaceEmbedding(
+                            face_id=fid,
+                            model=model,
+                            vector=vec,
+                            created_at=now,
+                            settings_hash=settings_hash,
+                            norm=norm,
+                        )
+                    )
+                else:
+                    e.vector, e.settings_hash, e.created_at = vec, settings_hash, now
+                    if norm is not None:
+                        e.norm = norm
+                saved += 1
+            s.commit()
+        return dict(model=model, saved=saved)
 
     def delete_images(self, *, ids=None, app=None, tag=None, dry_run=True):
         """Remove pictures from the store with everything hanging on them: their faces, embeddings, decisions (assignments) and hints. Pick
@@ -787,12 +855,13 @@ class FaceStore:
 
     def create_identity(self, name=None, fields=None, app=None, app_fields=None, app_ref=None):
         now = self.clock()
+        cleaned = validate_identity_fields(fields or {})
         with self.session() as s:
             row = Identity(
                 created_at=now,
                 updated_at=now,
                 name=(str(name).strip()[:300] or None) if name else None,
-                fields=dict(fields or {}),
+                fields=cleaned,
             )
             s.add(row)
             s.flush()
@@ -815,7 +884,7 @@ class FaceStore:
                         merged.pop(k, None)
                     else:
                         merged[k] = v
-                row.fields = merged
+                row.fields = validate_identity_fields(merged)
             row.updated_at = self.clock()
             s.commit()
             return self._identity_dict(s, row)

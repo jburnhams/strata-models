@@ -9,8 +9,8 @@
 import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { AsyncButton, BulkBar, Button, DataView, EmptyState, Field, Input, NumberField, PageHeader, SelectableGrid, TableSkeleton, TextLink, Thumbnail, UndoBar, format, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable } from 'strata-react'
-import { facesApi, personName, type Face, type Person } from '../faces'
+import { AsyncButton, BulkBar, Button, Checkbox, DataView, Disclosure, EmptyState, Field, Input, NativeSelect, NumberField, PageHeader, PartialDateField, SelectableGrid, TableSkeleton, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type PartialDatePrecision, type PartialDateValue } from 'strata-react'
+import { facesApi, personName, type Face, type Person, type Relation, type Relative } from '../faces'
 import { FaceInPhoto } from './FaceInPhoto'
 import { SourcePicker, useSource, withSource } from './SourcePicker'
 
@@ -27,6 +27,101 @@ function Rename({ person }: { person: Person }) {
         <Input value={name} onChange={e => { setName(e.target.value); save.clearFieldError('name') }} />
       </Field>
     </form>
+  )
+}
+
+const RELATIONS: Relation[] = ['sibling', 'twin', 'parent', 'child']
+
+function readBirth(fields: Record<string, unknown>): PartialDateValue {
+  const date = typeof fields.birth_date === 'string' ? fields.birth_date : ''
+  if (!date) return null
+  const rawPrec = typeof fields.birth_precision === 'string' ? fields.birth_precision : ''
+  const precision: PartialDatePrecision = rawPrec === 'day' || rawPrec === 'month' || rawPrec === 'year' || rawPrec === 'circa'
+    ? rawPrec
+    : date.length === 10 ? 'day' : date.length === 7 ? 'month' : 'year'
+  return { date, precision }
+}
+
+function readRelatives(fields: Record<string, unknown>): Relative[] {
+  if (!Array.isArray(fields.relatives)) return []
+  return fields.relatives.filter((r): r is Relative =>
+    typeof r === 'object' && r !== null && typeof (r as Relative).identity_id === 'number' && RELATIONS.includes((r as Relative).relation),
+  )
+}
+
+function readAllowCompose(fields: Record<string, unknown>): boolean {
+  const c = fields.consent
+  if (typeof c === 'object' && c !== null && typeof (c as { allow_compose?: unknown }).allow_compose === 'boolean') {
+    return (c as { allow_compose: boolean }).allow_compose
+  }
+  return true
+}
+
+function Profile({ person, people }: { person: Person; people: Person[] }) {
+  const qc = useQueryClient()
+  const [birth, setBirth] = useState<PartialDateValue>(() => readBirth(person.fields))
+  const [relatives, setRelatives] = useState<Relative[]>(() => readRelatives(person.fields))
+  const [allowCompose, setAllowCompose] = useState<boolean>(() => readAllowCompose(person.fields))
+  const [relId, setRelId] = useState<string>('')
+  const [relKind, setRelKind] = useState<Relation>('sibling')
+  const others = people.filter(o => o.id !== person.id)
+  const names = new Map(people.map(o => [o.id, o]))
+  const save = useAsyncAction(async () => {
+    await facesApi.updateFields(person.id, {
+      birth_date: birth?.date ?? null,
+      birth_precision: birth?.precision ?? null,
+      birth_source: birth ? 'human' : null,
+      relatives,
+      consent: { allow_compose: allowCompose },
+    })
+    await qc.invalidateQueries({ queryKey: ['faces'] })
+  })
+  const addRelative = () => {
+    const id = Number(relId)
+    if (!id || relatives.some(r => r.identity_id === id && r.relation === relKind)) return
+    setRelatives([...relatives, { identity_id: id, relation: relKind }])
+    setRelId('')
+  }
+  const summary = [
+    birth ? `Born ${formatPartialDate(birth)}` : null,
+    relatives.length ? format.count(relatives.length, 'relative') : null,
+    !allowCompose ? 'reference use off' : null,
+  ].filter(Boolean).join(' · ')
+  return (
+    <Disclosure summary={summary ? `Details (${summary})` : 'Details (birth date, relatives, consent)'}>
+      <form onSubmit={e => { e.preventDefault(); save.run() }} className="grid max-w-lg gap-4 pt-2">
+        <Field label="Birth date" hint="Year, month or exact day; tick Approximate if uncertain." error={save.error}>
+          <PartialDateField value={birth} onChange={setBirth} />
+        </Field>
+        <div className="grid gap-2">
+          <span className="type-label text-foreground">Relatives</span>
+          {relatives.length > 0 && (
+            <ul className="grid gap-1">
+              {relatives.map(r => (
+                <li key={`${r.identity_id}-${r.relation}`} className="flex items-center justify-between gap-2 type-body-sm">
+                  <span>{`${personName(names.get(r.identity_id), r.identity_id)} (${r.relation})`}</span>
+                  <Button type="button" size="sm" variant="ghost" onPress={() => setRelatives(relatives.filter(x => !(x.identity_id === r.identity_id && x.relation === r.relation)))}>Remove</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <NativeSelect aria-label="Relative person" value={relId} onChange={e => setRelId(e.target.value)} className="min-w-40 flex-1">
+              <option value="">Choose a person…</option>
+              {others.map(o => <option key={o.id} value={String(o.id)}>{personName(o)}</option>)}
+            </NativeSelect>
+            <NativeSelect aria-label="Relationship" value={relKind} onChange={e => setRelKind(e.target.value as Relation)}>
+              {RELATIONS.map(rel => <option key={rel} value={rel}>{rel}</option>)}
+            </NativeSelect>
+            <Button type="button" size="sm" disabled={!relId} onPress={addRelative}>Add relative</Button>
+          </div>
+        </div>
+        <Checkbox label="Allow using confirmed faces as enhancement references" checked={allowCompose} onCheckedChange={setAllowCompose} />
+        <div>
+          <AsyncButton type="submit" phase={save.phase} error={save.error} labels={{ idle: 'Save details', pending: 'Saving…', done: 'Saved' }} />
+        </div>
+      </form>
+    </Disclosure>
   )
 }
 
@@ -223,7 +318,12 @@ export default function PersonPage() {
       <PageHeader title={p ? personName(p) : 'Person'} scope={<TextLink to={withSource('/faces', source)}>Every person</TextLink>} finding={p ? { text: `${format.count(p.faces, 'face')} confirmed${p.suggested ? `, ${format.integer(p.suggested)} suggested` : ''}${apps.length ? `, named in ${apps.join(', ')}` : ''}.` } : undefined} />
       {open && <InPhoto open={open} setOpen={setOpen} names={names} />}
       <DataView state={person} isEmpty={() => false} skeleton={<TableSkeleton rows={1} columns={2} />} empty={<EmptyState title="No such person" />}>
-        {pp => <Rename key={pp.id} person={pp} />}
+        {pp => (
+          <div className="grid gap-4">
+            <Rename key={pp.id} person={pp} />
+            <Profile key={`profile-${pp.id}-${JSON.stringify(pp.fields)}`} person={pp} people={people.status === 'ready' ? people.data : []} />
+          </div>
+        )}
       </DataView>
       <DataView state={faces} isEmpty={f => f.length === 0} skeleton={<TableSkeleton rows={3} columns={6} />} empty={<EmptyState title="No faces confirmed yet">{p?.suggested ? 'Confirm the suggested faces below.' : <>Name a group of faces on <TextLink to="/faces?tab=groups">Unnamed groups</TextLink>.</>}</EmptyState>}>
         {f => (p ? (
