@@ -253,7 +253,7 @@ def save_dataset(engine, name, items, description="", folder=None):
     return write_dataset(name, clean, description=str(description or ""), folder=folder, engine=engine)
 
 
-def record_outputs(spec, engine, candidate_name, records, dataset=None):
+def record_outputs(spec, engine, candidate_name, records, dataset=None, return_keys=False):
     """Upsert externally computed outputs (e.g. multi-turn agent runs) into `eval_results` for `candidate_name`."""
     cand = next((c for c in spec.candidates if c.name == candidate_name), None)
     if cand is None:
@@ -289,35 +289,40 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None):
             run_s=run_s,
             load_s=load_s,
         )
+    derived_keys = [
+        result_key(spec, d, by_id[vals["item_id"]])
+        for d in spec.candidates
+        if cand.name in d.sources
+        for vals in by_key.values()
+    ]
+    from sqlalchemy import delete
+
     with session(engine) as s:
-        existing = {r.key: r for r in s.scalars(select(EvalResult).where(EvalResult.key.in_(list(by_key))))}
+        # Delete-and-reinsert (rather than mutating in place) invalidates any derived `from=` candidates whose source
+        # changed and advances `max(EvalResult.id)` so `summaries.signature()` detects replacements across all specs.
+        s.execute(delete(EvalResult).where(EvalResult.key.in_(list(by_key) + derived_keys)))
+        s.flush()
         for k, vals in by_key.items():
-            row = existing.get(k)
-            if row is not None:
-                row.created_at = now
-                row.output = vals["output"]
-                row.error = vals["error"]
-                row.run_s = vals["run_s"]
-                row.load_s = vals["load_s"]
-                row.job_id = None
-            else:
-                s.add(
-                    EvalResult(
-                        key=k,
-                        dataset=ds.name,
-                        item_id=vals["item_id"],
-                        role=spec.role,
-                        model=cand.model,
-                        created_at=now,
-                        output=vals["output"],
-                        error=vals["error"],
-                        run_s=vals["run_s"],
-                        load_s=vals["load_s"],
-                        job_id=None,
-                    )
+            s.add(
+                EvalResult(
+                    key=k,
+                    dataset=ds.name,
+                    item_id=vals["item_id"],
+                    role=spec.role,
+                    model=cand.model,
+                    created_at=now,
+                    output=vals["output"],
+                    error=vals["error"],
+                    run_s=vals["run_s"],
+                    load_s=vals["load_s"],
+                    job_id=None,
                 )
+            )
         s.commit()
-    return dict(experiment=spec.name, candidate=cand.name, recorded=len(by_key), total_items=len(ds.items))
+    summary = dict(experiment=spec.name, candidate=cand.name, recorded=len(by_key), total_items=len(ds.items))
+    if return_keys:
+        return summary, set(by_key) | set(derived_keys)
+    return summary
 
 
 def write_dataset(name, items, description="", folder=None, engine=None):
