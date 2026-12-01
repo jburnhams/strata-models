@@ -333,6 +333,48 @@ def _vowel_leak(item, output, error):
     return None if got is None else got[1]["vowel_leak"]
 
 
+def _one_sound(item, output, error):
+    """The clip is one sound, with no gap of 0.12 s or more in it (workers/phonics.py pieces): not "the sound ... mmm", nor a vowel, a hiss
+    and a vowel again. A syllable or a stretched word is one sound too: said as one, not in bits. A failed job fails it."""
+    if error:
+        return False if (item.get("input") or {}).get("sound") or (item.get("reference") or {}).get("ipa") else None
+    path = output.get("path") if isinstance(output, dict) else None
+    if not isinstance(path, str):
+        return None
+    m = _clip_measures(path)
+    return None if m is None else m["pieces"] == 1
+
+
+def _length_ok(item, output, error):
+    """The clip's sound (frames within 35 dB of its loudest) lasts as long as the item's reference asks (min_s, max_s), or for a phonics
+    sound as long as its kind should (workers/phonics.py LENGTHS): a held sound held, a stop short. A failed job fails it."""
+    ref, snd = item.get("reference") or {}, (item.get("input") or {}).get("sound")
+    lo, hi = ref.get("min_s"), ref.get("max_s")
+    if lo is None and hi is None and snd:
+        from stratamodels.workers import phonics
+
+        lo, hi = phonics.length_range(snd)
+    if lo is None and hi is None:
+        return None
+    if error:
+        return False
+    path = output.get("path") if isinstance(output, dict) else None
+    m = _clip_measures(path) if isinstance(path, str) else None
+    if m is None:
+        return None
+    return (lo is None or m["sound_s"] >= lo) and (hi is None or m["sound_s"] <= hi)
+
+
+def _clip_measures(path):
+    from stratamodels.workers import pacing, phonics
+
+    try:
+        x, sr = pacing.read_wav(path)
+    except (OSError, EOFError, ValueError):
+        return None
+    return phonics.measure(x, sr)
+
+
 def _fit_err(item, output, error):
     if error or not isinstance(output, dict) or not output.get("target_s"):
         return None
@@ -447,6 +489,116 @@ def _cut_f1(item, output, error):
         return 1.0  # one shot, and nothing claimed: right
     hit = match_cuts(ref, got, tol)
     return 2 * hit / (len(ref) + len(got))
+
+
+# ---- diarization (role diarize) -------------------------------------------------------------------------------------------------------------
+# An item's reference is the turns a person marked (or a builder made): `turns` [[start, end, speaker], ...] in the file's seconds, optional
+# `ignore` [[start, end], ...] (stretches nobody could label: not scored) and `collar_s` (default 0, as DiariZen, pyannote and Nemotron report).
+# Scored over the item's clip (input.clip, else 0 to the last reference or answered end) on a 10 ms grid, the way NIST md-eval and
+# pyannote.metrics count: per frame, missed = reference voices beyond the answered ones, false alarm = answered beyond the reference,
+# confusion = the rest that are not the voice the optimal one-to-one mapping (most frames together) pairs them with. Overlap is scored.
+
+DIAR_FRAME_S = 0.01
+
+
+def _diar_ref(item):
+    ref = item.get("reference") or {}
+    if ref.get("turns") is None:
+        return None
+    return (
+        [(float(a), float(b), str(s)) for a, b, s in ref["turns"]],
+        [(float(a), float(b)) for a, b in ref.get("ignore") or []],
+        float(ref.get("collar_s") or 0.0),
+    )
+
+
+def _diar_hyp(output):
+    return [
+        (float(t["start"]), float(t["end"]), str(t["speaker"]))
+        for t in (output or {}).get("turns") or []
+        if isinstance(t, dict) and {"start", "end", "speaker"} <= set(t)
+    ]
+
+
+def _activity(turns, t0, n):
+    """{voice: bool frames} over n frames from t0."""
+    names = sorted({s for _, _, s in turns})
+    m = np.zeros((n, len(names)), bool)
+    for a, b, s in turns:
+        i, j = max(0, int(round((a - t0) / DIAR_FRAME_S))), min(n, int(round((b - t0) / DIAR_FRAME_S)))
+        if j > i:
+            m[i:j, names.index(s)] = True
+    return m
+
+
+def _assign(cost):
+    """The one-to-one pairing of rows and columns with the most co-occurrence (Hungarian, scipy)."""
+    from scipy.optimize import linear_sum_assignment
+
+    return linear_sum_assignment(-cost) if cost.size else (np.array([], int), np.array([], int))
+
+
+@functools.lru_cache(maxsize=256)
+def _diar_counts_cached(key):
+    ref, ignore, collar, hyp, span = json.loads(key)
+    t0, t1 = span
+    n = max(0, int(round((t1 - t0) / DIAR_FRAME_S)))
+    R, H = _activity(ref, t0, n), _activity(hyp, t0, n)
+    keep = np.ones(n, bool)
+    for a, b in ignore:
+        keep[max(0, int(round((a - t0) / DIAR_FRAME_S))) : max(0, int(round((b - t0) / DIAR_FRAME_S)))] = False
+    if collar > 0:
+        for a, b, _ in ref:
+            for edge in (a, b):
+                keep[
+                    max(0, int(round((edge - collar - t0) / DIAR_FRAME_S))) : max(
+                        0, int(round((edge + collar - t0) / DIAR_FRAME_S))
+                    )
+                ] = False
+    R, H = R[keep], H[keep]
+    rows, cols = _assign(R.T.astype(np.int64) @ H.astype(np.int64))
+    nr, nh = R.sum(1), H.sum(1)
+    correct = (R[:, rows] & H[:, cols]).sum(1) if len(rows) else np.zeros(len(R), int)
+    total = float(nr.sum()) * DIAR_FRAME_S
+    miss = float(np.maximum(nr - nh, 0).sum()) * DIAR_FRAME_S
+    fa = float(np.maximum(nh - nr, 0).sum()) * DIAR_FRAME_S
+    conf = float((np.minimum(nr, nh) - correct).sum()) * DIAR_FRAME_S
+    return dict(total=total, miss=miss, fa=fa, conf=conf, n_ref=int(R.any(0).sum()), n_hyp=int(H.any(0).sum()))
+
+
+def diar_counts(item, output):
+    """Seconds of reference speech, missed, false alarm and confusion, and the voices each side has in the scored stretch; None without a
+    reference."""
+    got = _diar_ref(item)
+    if got is None:
+        return None
+    ref, ignore, collar = got
+    hyp = _diar_hyp(output)
+    clip = (item.get("input") or {}).get("clip")
+    span = [float(clip[0]), float(clip[1])] if clip else [0.0, max([b for _, b, _ in ref + hyp] or [0.0])]
+    return _diar_counts_cached(json.dumps([ref, ignore, collar, hyp, span]))
+
+
+def _der_part(part):
+    def score(item, output, error):
+        c = diar_counts(item, None if error else output)
+        if c is None:
+            return None
+        if error:
+            return (
+                (c["total"], c["total"]) if part in ("all", "miss") else (0.0, c["total"])
+            )  # a failed job heard nobody: all missed
+        num = dict(all=c["miss"] + c["fa"] + c["conf"], miss=c["miss"], fa=c["fa"], conf=c["conf"])[part]
+        return (num, c["total"])
+
+    return score
+
+
+def _speaker_count_err(item, output, error):
+    c = diar_counts(item, None if error else output)
+    if c is None:
+        return None
+    return float(c["n_ref"]) if error else float(abs(c["n_hyp"] - c["n_ref"]))
 
 
 # ---- face tracks (role face-tracks) --------------------------------------------------------------------------------------------------------
@@ -1509,6 +1661,46 @@ METRICS = {
             _cut_f1,
         ),
         Metric(
+            "der",
+            "ratio",
+            "lower",
+            "Diarization error rate: missed speech, false alarm and speaker confusion (after the best one-to-one mapping of voices) over the reference speech, overlap scored, no collar unless the item gives one",
+            "%",
+            _der_part("all"),
+        ),
+        Metric(
+            "der_miss",
+            "ratio",
+            "lower",
+            "Diarization: reference speech no answered voice covers (a failed job misses it all)",
+            "%",
+            _der_part("miss"),
+        ),
+        Metric(
+            "der_false",
+            "ratio",
+            "lower",
+            "Diarization: answered speech where the reference has none (or fewer voices)",
+            "%",
+            _der_part("fa"),
+        ),
+        Metric(
+            "der_confusion",
+            "ratio",
+            "lower",
+            "Diarization: speech given to the wrong voice after the best one-to-one mapping",
+            "%",
+            _der_part("conf"),
+        ),
+        Metric(
+            "speaker_count_err",
+            "mean",
+            "lower",
+            "Diarization: how many voices the answer is out by in the scored stretch (answered against marked)",
+            "voices",
+            _speaker_count_err,
+        ),
+        Metric(
             "id_f1",
             "mean",
             "higher",
@@ -1750,6 +1942,22 @@ METRICS = {
             "Share of a phonics sound's energy in frames that look like a vowel (voiced, mostly in 500 Hz to 3 kHz; workers/phonics.py)",
             "%",
             _vowel_leak,
+        ),
+        Metric(
+            "one_sound",
+            "binary",
+            "higher",
+            "The clip is one sound, with no gap of 0.12 s or more in it: not 'the sound ... mmm', nor a vowel, a hiss and a vowel again (workers/phonics.py pieces)",
+            "%",
+            _one_sound,
+        ),
+        Metric(
+            "length_ok",
+            "binary",
+            "higher",
+            "The sound lasts as long as it should: the item's min_s to max_s, or for a phonics sound by its kind (a held sound 0.3 to 2 s, a stop at most 0.3 s; workers/phonics.py LENGTHS)",
+            "%",
+            _length_ok,
         ),
         Metric(
             "fit_err",

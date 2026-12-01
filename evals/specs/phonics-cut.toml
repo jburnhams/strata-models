@@ -1,0 +1,60 @@
+name = "phonics-cut"
+question = "Does cutting a phonics sound from a carrier syllable ('shah' cut before the vowel, then held) work on every speech model, and for the vowels?"
+role = "speak"
+dataset = "phonics-sounds-44"    # scripts/evals/phonics_sounds.py --set sounds
+metrics = ["judged", "sound_pure", "vowel_leak", "one_sound", "length_ok", "failed"]
+judge = true
+
+[decision]
+primary = "judged"
+baseline = "kokoro-emma-cut"     # the speak role's `sound` today (PR #112): Kokoro says /Cɑː/, the sound is cut before the vowel and held 0.5 s
+min_effect = 0.1
+guards = { failed = 1.0 }
+
+# One technique, the cut (workers/phonics.py): the engine says the sound at the start of a syllable, where every model says it whole, and
+# the worker keeps what comes before the vowel; s, sh, f, th, h, z, v, m, n, ng, l, r are held by overlap-adding grains, a stop keeps its
+# burst. Kokoro takes the carrier in IPA; an engine with no IPA says `say`, the carrier spelled ("shah"). A vowel is said alone ("eee").
+# eval speak-consonants holds Kokoro's earlier variants (another carrier, a shorter hold) on the 25 consonants.
+
+[[judges]]
+name = "gemini-flash"
+kind = "audio"
+cli = "agy"                      # Google AI Pro via Antigravity: hears the files (the only audio judge that passed its test, see denoise-audio)
+model = "gemini-3.8-flash-low"
+pairs = "baseline"               # every candidate against the baseline, not every pair
+reference = false
+limit = 40
+criteria = "A child learning to read with synthetic phonics hears this one sound alone, to copy it. Better: it is exactly the sound asked for (the label gives its letters and a word it is heard in), said on its own: no letter name (ess, em), no vowel after a consonant (muh, suh), no other words or breaths; a sound that can be held (s, m, sh, f, ee, ar...) is held long and steady; a stop (p, t, k, b, d, g) is short and crisp; it sounds natural, like a teacher saying it, not buzzy, robotic, clipped or warbling. A wrong sound loses to a right one however clean it is."
+[[candidates]]
+name = "kokoro-emma-cut"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+note = "Kokoro, /Cɑː/ cut and held 0.5 s; a vowel in IPA alone"
+
+[[candidates]]
+name = "kokoro-emma-alone"
+model = "kokoro-v1"
+params = { voice = "bf_emma", carrier = "" }
+note = "the sound alone in IPA (PR #110): the vowel-after-a-consonant failure"
+
+[[candidates]]
+name = "kokoro-alice-cut"
+model = "kokoro-v1"
+params = { voice = "bf_alice" }
+note = "25 of 25 consonants passed sound_pure in speak-consonants"
+
+[[candidates]]
+name = "chatterbox-cut"
+model = "chatterbox"
+params = { exaggeration = 0.5, cfg_weight = 0.5 }
+note = "Chatterbox says 'shah', cut"
+
+[[candidates]]
+name = "qwen3-design-teacher-cut"
+model = "qwen3-tts-design"
+params = { instruct = "A British woman in her thirties, a primary school teacher, speaking slowly and clearly to a young child" }
+
+[[candidates]]
+name = "qwen3-ryan-cut"
+model = "qwen3-tts-custom"
+params = { voice = "Ryan" }

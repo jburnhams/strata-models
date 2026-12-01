@@ -21,8 +21,9 @@ longer pauses between words to that, and edge (default 0.05 s) is the silence ke
 Result: {path, duration_s, sample_rate, seconds, engine, voice, seed, speech_s, rate_wpm, max_pause_s, long_pauses}, and with a target
 {target_s, stretch, fit: ok | long | short (more than 5 % off), speed (Kokoro)}.
 
-Phonics sounds: sound (one sound in IPA, Kokoro only: /ʃ/, /m/, /iː/) gives it pure, with no vowel added ("mmm", not "muh"). A vowel is
-said as written (as `phonemes`). A consonant is said at the start of a carrier syllable (the sound then `carrier`, default "ɑː"), and
+Phonics sounds: sound (one sound in IPA: /ʃ/, /m/, /iː/) gives it pure, with no vowel added ("mmm", not "muh"). A vowel is
+said as written (as `phonemes`). An engine that takes no IPA needs say, the carrier spelled ("shah" for /ʃ/; for a vowel the vowel spelled,
+"eee"): it says that and the same cut is made. A consonant is said at the start of a carrier syllable (the sound then `carrier`, default "ɑː"), and
 workers/phonics.py cuts it from before the vowel: a sound that can be held (s, sh, f, th, h, z, v, m, n, ng, l, r) is lengthened to
 hold_s (default 0.5 s; 0 keeps it as said), a stop or affricate (p t k b d g, ch, j) keeps its burst alone, and w, y, x, qu stay as said.
 carrier = "" says the consonant alone, as `phonemes` does (Kokoro then adds a vowel: the baseline the cut is measured against). text is
@@ -339,8 +340,11 @@ def sound(p):
     snd = p.get("sound")
     if not isinstance(snd, str) or not snd.strip():
         raise ParamError("sound is one phonics sound in IPA")
-    if E["engine"] != "kokoro":
-        raise ParamError(f"sound: only the kokoro engine takes IPA, not {E['engine']!r}")
+    say = p.get("say")
+    if E["engine"] != "kokoro" and (not isinstance(say, str) or not say.strip()):
+        raise ParamError(
+            f"sound: the {E['engine']!r} engine takes no IPA: give say, the carrier spelled (shah for /ʃ/, the vowel spelled for a vowel)"
+        )
     if p.get("wpm") is not None or p.get("fit_s") is not None:
         raise ParamError("wpm and fit_s count syllables in text: a sound has none")
     snd, carrier = snd.strip(), p.get("carrier", "ɑː")
@@ -353,10 +357,15 @@ def sound(p):
     t0 = time.perf_counter()
     _seed(seed)
     said = snd if kind == "vowel" else snd + carrier.strip()
-    x, sr, voice, _ = speak(dict(p, text=said, phonemes=said))
+    if E["engine"] == "kokoro":
+        x, sr, voice, _ = speak(dict(p, text=said, phonemes=said))
+    else:  # a text-only engine says the carrier as spelled: the cut is the same
+        said = say.strip()
+        x, sr, voice, _ = speak(dict(p, text=said, phonemes=None))
     x = np.clip(x, -1, 1)
-    info = dict(ipa=snd, kind=kind, carrier=said if said != snd else None)
-    if said == snd:
+    alone = kind == "vowel" or said == snd  # a vowel, or a consonant asked for with no carrier: kept as said
+    info = dict(ipa=snd, kind=kind, carrier=None if alone else said)
+    if alone:
         x = pacing.tighten(x, sr, None, edge)
     else:
         try:

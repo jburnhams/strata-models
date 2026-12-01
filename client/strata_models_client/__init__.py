@@ -184,6 +184,16 @@ def shots(path, app, priority="normal", model=None, **params):
     return run("shot-boundaries", params, app, priority=priority, model=model)
 
 
+def diarize(path, app, priority="normal", model=None, **params):
+    """Who spoke when (role `diarize`): params clip ([start, end] seconds), num_speakers or min_speakers/max_speakers (when known),
+    min_turn_s, tracks (True: one FLAC per voice as well, the source's sound silenced outside that voice's turns, written under the service's
+    <data>/generated/<date>/: copy them from the paths in the answer), pad_s, fade_s.
+    Returns {turns: [{start, end, speaker}], speakers: [{id, seconds, turns, first}], speech_s, overlap_s, duration, tracks?: [{speaker,
+    path}], ...}; voices are anonymous (S1, S2, ... in order of first speech) and times are seconds in the file."""
+    params["path"] = os.path.abspath(path)
+    return run("diarize", params, app, priority=priority, model=model)
+
+
 def face_tracks(path, app, priority="normal", model=None, **params):
     """Faces in a video followed from frame to frame (role `face-tracks`): params clip ([start, end] seconds), cuts (seconds, from `shots`),
     fps, tracker (iou | iou-emb | byte), stills, still_gap_s, images, out_dir, max_side. Returns {tracks: [{id, shot, start, end, faces,
@@ -230,8 +240,9 @@ def role_settings(role):
 def speak(text, app, priority="normal", model=None, **params):
     """Speech from text (role `speak`): params voice (a preset name, or a reference recording's path for the cloning models), speed (1.0 = the
     model's own pace), instruct, language, seed, phonemes (Kokoro: IPA said as written, for a sound no word spells alone; `text` is then
-    its label), sound (Kokoro: one phonics sound in IPA, said pure with no vowel added, "mmm" not "muh": a consonant is cut from a
-    carrier syllable and held for hold_s, a stop keeps its burst; text is then its label). Without model and voice, the voice and settings the role's eval chose. Returns {path (a WAV on
+    its label), sound (one phonics sound in IPA, said pure with no vowel added, "mmm" not "muh": a consonant is cut from a
+    carrier syllable and held for hold_s, a stop keeps its burst; text is then its label; an engine with no IPA needs say, the carrier
+    spelled, "shah"). Without model and voice, the voice and settings the role's eval chose. Returns {path (a WAV on
     this machine, the service's copy: copy it if it must last), duration_s, sample_rate, seconds, engine, voice}."""
     if params.get("voice") and os.path.exists(str(params["voice"])):
         params["voice"] = os.path.abspath(params["voice"])

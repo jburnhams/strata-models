@@ -1,0 +1,98 @@
+name = "phonics-syllables"
+question = "Which technique says a syllable or a made-up word exactly as phonics reads it, and a word stretched as a teacher blends it ('mmmaaannn')?"
+role = "speak"
+dataset = "phonics-syllables-40" # scripts/evals/phonics_sounds.py --set syllables: 32 said (real, part-word and made-up), 8 stretched
+metrics = ["judged", "tts_wer", "one_sound", "length_ok", "failed"]
+judge = true
+
+[decision]
+primary = "judged"
+baseline = "kokoro-emma-text"    # the speak role's model given the spelling as it is
+min_effect = 0.1
+guards = { failed = 1.0 }
+
+# Techniques side by side, as each says the whole syllable (no cut): the spelling as text (stretched items: the hand-stretched spelling,
+# "mmmaaannn"); Kokoro fed the IPA (`phonemes`, held sounds marked ː for a stretched word: does Kokoro hold them?); a language model
+# rewriting the request (runtimes/presets/phonics-syllable-respell-v1) for Kokoro and for Qwen3-TTS; Chatterbox and Qwen3-TTS given the
+# spelling. Programmatic: tts_wer (Whisper hears the word as written; for a made-up word it often hears a real one, so read it beside
+# the judging), one_sound (said as one, no gap of 0.12 s: a stretched word that falls into bits fails) and length_ok (a said word 0.15 to
+# 1.2 s, a stretched one 1.2 to 4 s).
+
+[score]
+role = "transcribe"
+model = "whisper-large-v3-turbo"
+params = { language = "en", word_timestamps = false, beam_size = 5 }
+
+[[judges]]
+name = "gemini-flash"
+kind = "audio"
+cli = "agy"
+model = "gemini-3.8-flash-low"
+pairs = "baseline"
+reference = false
+limit = 40
+criteria = "A child learning to read with synthetic phonics hears this as a model to copy. The label says what to say (its spelling and IPA) and how: 'said' is one short word, read exactly as spelled the phonics way (a made-up word too: zog rhymes with dog, never read as letters or as a real word it looks like); 'stretched' is the word blended slowly as one unbroken sound, every sound that can be held drawn out and run into the next (mmmaaannn), with no gaps and no sound added or lost. Better: every sound right and in order, nothing added (no vowel after a final consonant, no extra syllable), said as one, natural, like a teacher; a wrong or missing sound loses to a right one however clean it is."
+
+[[candidates]]
+name = "kokoro-emma-text"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+without = ["phonemes"]
+note = "Kokoro reads the spelling through its own phonemizer"
+
+[[candidates]]
+name = "kokoro-emma-ipa"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+note = "Kokoro fed the IPA as written (phonemes): no guessing from the spelling"
+
+[[candidates]]
+name = "chatterbox-text"
+model = "chatterbox"
+params = { exaggeration = 0.5, cfg_weight = 0.5 }
+without = ["phonemes"]
+
+[[candidates]]
+name = "qwen3-design-text"
+model = "qwen3-tts-design"
+params = { instruct = "A British woman in her thirties, a primary school teacher, reading to a young child slowly and clearly" }
+without = ["phonemes"]
+
+[[candidates]]
+name = "haiku+kokoro"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+without = ["phonemes"]
+
+[[candidates.stages]]
+role = "text"
+model = "claude-haiku-5-5-api"
+params = { system_preset = "phonics-syllable-respell-v1", max_tokens = 2048, effort = "low", temperature = 0.0 }
+input = "{label}"
+into = "text"
+
+[[candidates]]
+name = "sonnet+kokoro"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+without = ["phonemes"]
+
+[[candidates.stages]]
+role = "text"
+model = "claude-sonnet-5-5-api"
+params = { system_preset = "phonics-syllable-respell-v1", max_tokens = 2048, effort = "low", temperature = 0.0 }
+input = "{label}"
+into = "text"
+
+[[candidates]]
+name = "sonnet+qwen3-design"
+model = "qwen3-tts-design"
+params = { instruct = "A British woman in her thirties, a primary school teacher, reading to a young child slowly and clearly" }
+without = ["phonemes"]
+
+[[candidates.stages]]
+role = "text"
+model = "claude-sonnet-5-5-api"
+params = { system_preset = "phonics-syllable-respell-v1", max_tokens = 2048, effort = "low", temperature = 0.0 }
+input = "{label}"
+into = "text"
