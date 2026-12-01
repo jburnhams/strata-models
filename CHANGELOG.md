@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-01
 
+**WP0 face-restoration oracle dataset builder (`scripts/evals/face_oracle.py`, branch `face-oracle-builder`)**
+Milestone 3 of longitudinal face composition (`visual-research/design/faces/experiments.md` Common Rules, F13–F15): adds a local-only oracle test-set builder for `strata-reels` people, with per-person readiness reporting and event-disjoint synthetic-VHS (`x4`/`x8`/`x16`) and real-VHS dataset export under gitignored `data/evals/`.
+- `scripts/evals/face_oracle.py` **new**: `readiness` and `build` subcommands; deterministic VHS degradation (`degrade_crop`), event-disjoint target/reference splitting (`split_targets_and_references`), `consent.allow_compose` enforcement, anonymous `p<id>` dataset tags, and optional `face-judge` embedding precomputation (`--embed`).
+- `tests/unit/test_face_oracle.py` **new**: unit tests for alignment, degradation determinism/monotonicity, event-disjoint splits, consent and sharpness filtering.
+
 **Role `face-judge` (AdaFace IR-101 WebFace12M), embedding backfill and D23 face identity eval metrics (branch `face-judge-role`)**
 Milestone 2 of longitudinal face composition (`visual-research/design/faces/system.md` D4, D17, D23): adds an untouched second face recogniser (AdaFace) that never steers selection or generation, returns pre-normalisation quality `norm` alongside 512-d embeddings, backfills confirmed faces in the face store, and exposes D23 identity metrics for evals.
 - `src/stratamodels/workers/face_judge.py` **new**: venv-worker loading `mk-minchul/AdaFace` (`ir_101`, WebFace12M); 5-point Umeyama similarity alignment to 112×112 BGR (or padded box fallback), AdaFace normalisation, batched inference returning `{embedding, norm}`.
