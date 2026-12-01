@@ -295,12 +295,14 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None, return_k
         if cand.name in d.sources
         for vals in by_key.values()
     ]
+    all_keys = list(by_key) + derived_keys
     from sqlalchemy import delete
 
     with session(engine) as s:
-        # Delete-and-reinsert (rather than mutating in place) invalidates any derived `from=` candidates whose source
-        # changed and advances `max(EvalResult.id)` so `summaries.signature()` detects replacements across all specs.
-        s.execute(delete(EvalResult).where(EvalResult.key.in_(list(by_key) + derived_keys)))
+        # Delete-and-reinsert invalidates derived `from=` candidates and stale human/model judgments referencing
+        # replaced keys, and advances `max(EvalResult.id)` across replacements.
+        s.execute(delete(EvalResult).where(EvalResult.key.in_(all_keys)))
+        s.execute(delete(EvalJudgment).where(or_(EvalJudgment.a_key.in_(all_keys), EvalJudgment.b_key.in_(all_keys))))
         s.flush()
         for k, vals in by_key.items():
             s.add(

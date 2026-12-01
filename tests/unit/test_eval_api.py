@@ -937,9 +937,12 @@ def test_http_push_dataset_spec_and_recorded_outputs(client):
     assert report.status_code == 200 and "# ext-exp" in report.text
     pair = client.get("/api/evals/ext-exp/pair").json()["pair"]
     assert pair is not None and pair["x"] != pair["y"]
+    assert client.post("/api/evals/ext-exp/judgments", json=dict(token=pair["token"], winner="x")).status_code == 201
+    wait_idle(client)
+    assert client.get("/api/evals/ext-exp").json()["judgments"]["n"] == 1
 
-    # Upserting an already-recorded item replaces it, advances max(id) so a second experiment on another dataset
-    # sharing the same result keys also sees the update, and invalidates any derived `from=` candidate outputs.
+    # Upserting an already-recorded item replaces it, invalidates stale judgments referencing replaced keys,
+    # and refreshes a second experiment on another dataset sharing the same result keys.
     assert (
         client.put("/api/evals/datasets/ext-demo-copy", json=dict(description="copy", items=items)).status_code == 200
     )
@@ -954,5 +957,7 @@ def test_http_push_dataset_spec_and_recorded_outputs(client):
     )
     assert r_upd.status_code == 200 and r_upd.json()["recorded"] == 6
     wait_idle(client)
-    assert client.get("/api/evals/ext-exp").json()["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0
+    updated_exp = client.get("/api/evals/ext-exp").json()
+    assert updated_exp["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0
+    assert "judgments" not in updated_exp
     assert client.get("/api/evals/ext-exp-copy").json()["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0
