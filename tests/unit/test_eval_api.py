@@ -948,6 +948,15 @@ def test_http_push_dataset_spec_and_recorded_outputs(client):
     wait_idle(client)
     assert client.get("/api/evals/ext-exp").json()["judgments"]["n"] == 1
 
+    # Retrying with identical outputs preserves existing judgments.
+    r_retry = client.put(
+        "/api/evals/ext-exp/outputs/arm-a",
+        json=dict(records=[dict(item_id=f"it{i}", output=dict(text="wrong words"), run_s=0.5) for i in range(6)]),
+    )
+    assert r_retry.status_code == 200
+    wait_idle(client)
+    assert client.get("/api/evals/ext-exp").json()["judgments"]["n"] == 1
+
     # Upserting an already-recorded item replaces it, invalidates stale judgments referencing replaced keys,
     # and refreshes a second experiment on another dataset sharing the same result keys.
     assert (

@@ -295,39 +295,50 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None, return_a
             run_s=run_s,
             load_s=load_s,
         )
-    replaced_keys = set(by_key)
-    derived_keys = set()
-    affected_experiments = {spec.name}
-    for other_name, other in list_specs(engine).items():
-        if isinstance(other, EvalError):
-            continue
-        if other.dataset == spec.dataset:
-            affected_experiments.add(other_name)
-        try:
-            ods = ds if other.dataset == spec.dataset else load_dataset(other.dataset, engine=engine)
-        except EvalError:
-            continue
-        by_cname = {oc.name: oc for oc in other.candidates}
-        for oc in other.candidates:
-            if not oc.sources:
-                if any(result_key(other, oc, it) in replaced_keys for it in ods.items):
-                    affected_experiments.add(other_name)
-                continue
-            for it in ods.items:
-                if any(src in by_cname and result_key(other, by_cname[src], it) in replaced_keys for src in oc.sources):
-                    derived_keys.add(result_key(other, oc, it))
-                    affected_experiments.add(other_name)
-
-    all_keys = list(replaced_keys | derived_keys)
     from sqlalchemy import delete
 
     with session(engine) as s:
-        # Delete-and-reinsert invalidates local & cross-experiment `from=` dependents and stale human/model judgments
-        # referencing replaced keys, and advances `max(EvalResult.id)` across replacements.
+        existing = {r.key: r for r in s.scalars(select(EvalResult).where(EvalResult.key.in_(list(by_key))))}
+        changed_keys = {
+            k
+            for k, vals in by_key.items()
+            if k not in existing or existing[k].output != vals["output"] or existing[k].error != vals["error"]
+        }
+        if not changed_keys:
+            summary = dict(experiment=spec.name, candidate=cand.name, recorded=len(by_key), total_items=len(ds.items))
+            return (summary, []) if return_affected else summary
+
+        derived_keys = set()
+        affected_experiments = {spec.name}
+        for other_name, other in list_specs(engine).items():
+            if isinstance(other, EvalError):
+                continue
+            if other.dataset == spec.dataset:
+                affected_experiments.add(other_name)
+            try:
+                ods = ds if other.dataset == spec.dataset else load_dataset(other.dataset, engine=engine)
+            except EvalError:
+                continue
+            by_cname = {oc.name: oc for oc in other.candidates}
+            for oc in other.candidates:
+                if not oc.sources:
+                    if any(result_key(other, oc, it) in changed_keys for it in ods.items):
+                        affected_experiments.add(other_name)
+                    continue
+                for it in ods.items:
+                    if any(
+                        src in by_cname and result_key(other, by_cname[src], it) in changed_keys for src in oc.sources
+                    ):
+                        derived_keys.add(result_key(other, oc, it))
+                        affected_experiments.add(other_name)
+
+        all_keys = list(changed_keys | derived_keys)
+        # Delete-and-reinsert only changed keys (preserving judgments/dependents on idempotent retries).
         s.execute(delete(EvalResult).where(EvalResult.key.in_(all_keys)))
         s.execute(delete(EvalJudgment).where(or_(EvalJudgment.a_key.in_(all_keys), EvalJudgment.b_key.in_(all_keys))))
         s.flush()
-        for k, vals in by_key.items():
+        for k in changed_keys:
+            vals = by_key[k]
             s.add(
                 EvalResult(
                     key=k,
