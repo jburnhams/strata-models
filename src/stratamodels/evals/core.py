@@ -250,6 +250,10 @@ def save_dataset(engine, name, items, description="", folder=None):
             raise EvalError(f'item {n}: "id" must be non-empty')
         if item_id in seen:
             raise EvalError(f"item {n}: id {item_id!r} twice")
+        if it.get("tags") is not None and not isinstance(it.get("tags"), dict):
+            raise EvalError(f'item {n}: "tags" must be an object or null')
+        if it.get("reference") is not None and not isinstance(it.get("reference"), dict):
+            raise EvalError(f'item {n}: "reference" must be an object or null')
         seen.add(item_id)
         clean.append({**it, "id": item_id})
     return write_dataset(name, clean, description=str(description or ""), folder=folder, engine=engine)

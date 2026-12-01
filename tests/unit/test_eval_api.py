@@ -869,6 +869,13 @@ def test_http_push_dataset_spec_and_recorded_outputs(client):
         ).status_code
         == 400
     )
+    assert (
+        client.put(
+            "/api/evals/datasets/ext-demo",
+            json=dict(items=[dict(id="a", input=dict(say="hi"), tags=123)]),
+        ).status_code
+        == 400
+    )
 
     items = [
         dict(id=f"it{i}", input=dict(say=f"hello {i}"), reference=dict(text=f"hello {i}"), tags=dict(kind="short"))
