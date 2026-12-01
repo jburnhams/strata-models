@@ -4,6 +4,15 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-01
 
+**Role `face-restore-blind` (C0 classical + C1 CodeFormer / GFPGAN v1.4) and eval F13 (branch `face-restore-blind`)**
+Milestone 4 of longitudinal face composition (`visual-research/design/faces/system.md` D15, D16, D25; `experiments.md` F13): adds honest C0 observed baselines (`passthrough`, `lanczos`, `denoise`) and C1 blind generative comparators (`codeformer` across fidelity `w` ∈ [0, 1], `gfpgan-v14`) with strict D15 `evidence_class` tagging (`observed` vs `synthesised`) and the F13 drift eval spec.
+- `src/stratamodels/workers/face_restore.py` **new**: venv-worker serving `classical`, `codeformer` and `gfpgan` engines.
+- `scripts/setup_worker_venv.sh`: `face-restore-blind` venv recipe (pinned `sczhou/CodeFormer`, `codeformer.pth`, `GFPGANv1.4.pth`).
+- `src/stratamodels/models.toml`: `[roles.face-restore-blind]` (defaults to C0 `face-restore-lanczos` until F13 decides) and `[models.face-restore-lanczos]`, `[models.codeformer]`, `[models.gfpgan-v14]`.
+- `evals/specs/face-restore-blind.toml` **new**: F13 eval comparing C0 baselines, CodeFormer `w` sweep and GFPGAN v1.4 scored with `face-judge` D23 identity metrics.
+- `pyproject.toml`, `uv.lock`: bump `strata-python>=0.2.38,<0.3`.
+- `tests/unit/test_face_restore_worker.py` **new**, `tests/gpu/test_real_runtimes.py`.
+
 **WP0 face-restoration oracle dataset builder (`scripts/evals/face_oracle.py`, branch `face-oracle-builder`)**
 Milestone 3 of longitudinal face composition (`visual-research/design/faces/experiments.md` Common Rules, F13–F15): adds a local-only oracle test-set builder for `strata-reels` people, with per-person readiness reporting and event-disjoint synthetic-VHS (`x4`/`x8`/`x16`) and real-VHS dataset export under gitignored `data/evals/`.
 - `scripts/evals/face_oracle.py` **new**: `readiness` and `build` subcommands; deterministic VHS degradation (`degrade_crop`), event-disjoint target/reference splitting (`split_targets_and_references`), `consent.allow_compose` enforcement, anonymous `p<id>` dataset tags, and optional `face-judge` embedding precomputation (`--embed`).

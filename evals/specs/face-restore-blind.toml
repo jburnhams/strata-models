@@ -1,0 +1,60 @@
+name = "face-restore-blind"
+question = "How far do blind face restorers (CodeFormer across w, GFPGAN v1.4) drift in identity compared to C0 classical baselines across x4/x8/x16 VHS degradations (F13)?"
+role = "face-restore-blind"
+dataset = "face-oracle-reels-synth"   # scripts/evals/face_oracle.py build --name face-oracle-reels --embed
+metrics = ["face_id_truth", "face_id_input", "face_id_copy", "face_sibling_margin", "failed"]
+
+[decision]
+primary = "face_id_truth"             # untouched AdaFace cosine to held-out sharp truth (D4, D23)
+baseline = "c0-lanczos"
+min_effect = 0.02
+guards = { failed = 1.0 }
+
+[score]
+role = "face-judge"
+with = { kps = "reference.kps" }      # 5-point landmarks in the 512x512 crop for Umeyama alignment
+
+[[candidates]]
+name = "c0-passthrough"
+model = "face-restore-lanczos"
+params = { mode = "passthrough" }
+
+[[candidates]]
+name = "c0-lanczos"
+model = "face-restore-lanczos"
+params = { mode = "lanczos" }
+
+[[candidates]]
+name = "c0-denoise"
+model = "face-restore-lanczos"
+params = { mode = "denoise" }
+
+[[candidates]]
+name = "codeformer-w000"
+model = "codeformer"
+params = { w = 0.0 }
+
+[[candidates]]
+name = "codeformer-w025"
+model = "codeformer"
+params = { w = 0.25 }
+
+[[candidates]]
+name = "codeformer-w050"
+model = "codeformer"
+params = { w = 0.5 }
+
+[[candidates]]
+name = "codeformer-w075"
+model = "codeformer"
+params = { w = 0.75 }
+
+[[candidates]]
+name = "codeformer-w100"
+model = "codeformer"
+params = { w = 1.0 }
+
+[[candidates]]
+name = "gfpgan-v14"
+model = "gfpgan-v14"
+params = { weight = 0.5 }
