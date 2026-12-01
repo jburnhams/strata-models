@@ -299,15 +299,23 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None, return_a
 
     with session(engine) as s:
         existing = {r.key: r for r in s.scalars(select(EvalResult).where(EvalResult.key.in_(list(by_key))))}
-        changed_keys = {
+        content_changed = {
             k
             for k, vals in by_key.items()
             if k not in existing or existing[k].output != vals["output"] or existing[k].error != vals["error"]
         }
-        if not changed_keys:
+        timing_changed = {
+            k
+            for k, vals in by_key.items()
+            if k in existing
+            and k not in content_changed
+            and (existing[k].run_s != vals["run_s"] or existing[k].load_s != vals["load_s"])
+        }
+        if not content_changed and not timing_changed:
             summary = dict(experiment=spec.name, candidate=cand.name, recorded=len(by_key), total_items=len(ds.items))
             return (summary, []) if return_affected else summary
 
+        touched_keys = content_changed | timing_changed
         derived_keys = set()
         affected_experiments = {spec.name}
         for other_name, other in list_specs(engine).items():
@@ -322,38 +330,46 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None, return_a
             by_cname = {oc.name: oc for oc in other.candidates}
             for oc in other.candidates:
                 if not oc.sources:
-                    if any(result_key(other, oc, it) in changed_keys for it in ods.items):
+                    if any(result_key(other, oc, it) in touched_keys for it in ods.items):
                         affected_experiments.add(other_name)
                     continue
                 for it in ods.items:
                     if any(
-                        src in by_cname and result_key(other, by_cname[src], it) in changed_keys for src in oc.sources
+                        src in by_cname and result_key(other, by_cname[src], it) in content_changed
+                        for src in oc.sources
                     ):
                         derived_keys.add(result_key(other, oc, it))
                         affected_experiments.add(other_name)
 
-        all_keys = list(changed_keys | derived_keys)
-        # Delete-and-reinsert only changed keys (preserving judgments/dependents on idempotent retries).
-        s.execute(delete(EvalResult).where(EvalResult.key.in_(all_keys)))
-        s.execute(delete(EvalJudgment).where(or_(EvalJudgment.a_key.in_(all_keys), EvalJudgment.b_key.in_(all_keys))))
-        s.flush()
-        for k in changed_keys:
-            vals = by_key[k]
-            s.add(
-                EvalResult(
-                    key=k,
-                    dataset=ds.name,
-                    item_id=vals["item_id"],
-                    role=spec.role,
-                    model=cand.model,
-                    created_at=now,
-                    output=vals["output"],
-                    error=vals["error"],
-                    run_s=vals["run_s"],
-                    load_s=vals["load_s"],
-                    job_id=None,
-                )
+        for k in timing_changed:
+            existing[k].run_s = by_key[k]["run_s"]
+            existing[k].load_s = by_key[k]["load_s"]
+
+        if content_changed:
+            all_keys = list(content_changed | derived_keys)
+            # Delete-and-reinsert only content-changed keys (preserving judgments/dependents on timing-only updates).
+            s.execute(delete(EvalResult).where(EvalResult.key.in_(all_keys)))
+            s.execute(
+                delete(EvalJudgment).where(or_(EvalJudgment.a_key.in_(all_keys), EvalJudgment.b_key.in_(all_keys)))
             )
+            s.flush()
+            for k in content_changed:
+                vals = by_key[k]
+                s.add(
+                    EvalResult(
+                        key=k,
+                        dataset=ds.name,
+                        item_id=vals["item_id"],
+                        role=spec.role,
+                        model=cand.model,
+                        created_at=now,
+                        output=vals["output"],
+                        error=vals["error"],
+                        run_s=vals["run_s"],
+                        load_s=vals["load_s"],
+                        job_id=None,
+                    )
+                )
         s.commit()
     summary = dict(experiment=spec.name, candidate=cand.name, recorded=len(by_key), total_items=len(ds.items))
     if return_affected:
