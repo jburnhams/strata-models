@@ -52,6 +52,7 @@ Since 2026-11-30 agy (Google AI Pro) and codex (ChatGPT Plus) are live runtimes,
 
 ```python
 from strata_python.clients import models as sm
+
 sm.run("judge-text", {"prompt": "...", "schema": {...}}, app="strata-voice", model="gemini-4-argon-agy")
 ```
 

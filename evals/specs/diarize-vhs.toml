@@ -1,0 +1,27 @@
+name = "diarize-vhs"
+question = "Which diarization model tells the voices on a real family tape apart best: children, crosstalk, laughter, someone behind the camera?"
+role = "diarize"
+dataset = "diarize-vhs"          # scripts/evals/marked_speakers.py: windows of one real tape whose turns a person marked by ear in Audacity; private, kept in the data directory
+metrics = ["der", "der_miss", "der_false", "der_confusion", "speaker_count_err", "latency_s", "failed"]
+
+# The decision for strata-reels. Same candidates and rule as diarize-vhs-mix (simulated, exact turns), which says how much of each model's
+# error here is the tape and how much the people. Stretches nobody could make out are marked `?` and not scored. If the marks were drafted
+# from one candidate's answer (the dataset's description says which), that candidate has a head start: read its lead with that in mind.
+[decision]
+primary = "der"
+baseline = "pyannote-community-1"
+min_effect = 0.02
+guards = { failed = 1.0, latency_s = 10.0 }
+
+[[candidates]]
+name = "pyannote-community-1"
+model = "pyannote-community-1"
+
+[[candidates]]
+name = "diarizen-large-v2"
+model = "diarizen-large-v2"
+
+[[candidates]]
+name = "nemotron-3"
+model = "nemotron-3-diarization"
+note = "offline settings (30.4 s chunks), its most accurate"

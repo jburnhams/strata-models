@@ -99,6 +99,10 @@ model = "tesseract-eng"                      # first pick (2026-11-13, for strat
 description = "Where a video cuts from one shot to the next, and its black stretches (home video and digitised VHS, for strata-reels)"
 model = "ffmpeg-scene-score"                 # the plain baseline (2026-11-23, for strata-reels): eval shots-spliced measures learned detectors against it
 
+[roles.diarize]
+description = "Who spoke when: each voice's stretches of a recording (anonymous S1, S2, ... in order of first speech, overlap kept), and on request one audio track per voice (strata-reels)"
+model = "pyannote-community-1"               # 2026-11-30: the licence-clean baseline until evals diarize-vhs-mix and diarize-vhs decide (DiariZen and Nemotron 3 are the rivals)
+
 [roles.face-tracks]
 description = "Faces in a video followed from frame to frame: one track per person per shot, with its span, boxes, embedding and best stills"
 model = "buffalo_l-tracks"                   # for strata-360 and strata-reels; fps and tracker chosen by eval face-tracks-home (2026-11-27: 10 fps, byte); still quality not yet
@@ -391,6 +395,36 @@ licence = "Apache-2.0"
 source = "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb"
 used_by = ["strata-360", "strata-voice"]
 options = { worker = "speaker", venv = "speaker" }
+
+[models.pyannote-community-1]
+runtime = "venv-worker"                      # workers/diarize.py in venv `diarize-pyannote` (scripts/setup_worker_venv.sh diarize-pyannote), 2026-11-30 for strata-reels
+name = "pyannote/speaker-diarization-community-1"
+roles = ["diarize"]
+vram_gb = 2.5                                # 2.3 GB at its peak on omarchy, 2026-11-30 (diarize-vhs-mix)
+licence = "CC-BY-4.0 (weights, gated: accept the conditions on Hugging Face, HF_TOKEN); pyannote.audio MIT"
+source = "https://huggingface.co/pyannote/speaker-diarization-community-1"
+used_by = []
+options = { worker = "diarize", venv = "diarize-pyannote", engine = "pyannote", timeout_s = 7200 }
+
+[models.diarizen-large-v2]
+runtime = "venv-worker"                      # workers/diarize.py in venv `diarize-diarizen` (torch 2.1 and DiariZen's own pyannote), 2026-11-30
+name = "BUT-FIT/diarizen-wavlm-large-s80-md-v2"
+roles = ["diarize"]
+vram_gb = 3.5                                # 3 GB at its peak with batch_size 8 on omarchy, 2026-11-30; its own 32 took more than 10 GB
+licence = "CC-BY-NC-4.0 (weights); code MIT: non-commercial, fine for a private archive"
+source = "https://github.com/BUTSpeechFIT/DiariZen (paper https://arxiv.org/abs/2409.09408)"
+used_by = []
+options = { worker = "diarize", venv = "diarize-diarizen", engine = "diarizen", batch_size = 8, timeout_s = 7200 }
+
+[models.nemotron-3-diarization]
+runtime = "venv-worker"                      # workers/diarize.py in venv `diarize-nemo` (nemo-toolkit[asr]), 2026-11-30
+name = "nvidia/Nemotron-3-Diarization"
+roles = ["diarize"]
+vram_gb = 2.0                                # not yet measured here (100M parameters; its card gives no memory figure)
+licence = "OpenMDW-1.1"
+source = "https://huggingface.co/nvidia/Nemotron-3-Diarization (paper https://arxiv.org/abs/2611.12246)"
+used_by = []
+options = { worker = "diarize", venv = "diarize-nemo", engine = "nemotron", latency = "offline", timeout_s = 7200 }
 
 [models.yolo11s-pose]
 runtime = "ultralytics"
