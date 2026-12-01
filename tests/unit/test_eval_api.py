@@ -937,3 +937,12 @@ def test_http_push_dataset_spec_and_recorded_outputs(client):
     assert report.status_code == 200 and "# ext-exp" in report.text
     pair = client.get("/api/evals/ext-exp/pair").json()["pair"]
     assert pair is not None and pair["x"] != pair["y"]
+
+    # Upserting an already-recorded item updates in place instead of hitting a unique-key error.
+    r_upd = client.put(
+        "/api/evals/ext-exp/outputs/arm-a",
+        json=dict(records=[dict(item_id=f"it{i}", output=dict(text=f"hello {i}"), run_s=0.3) for i in range(6)]),
+    )
+    assert r_upd.status_code == 200 and r_upd.json()["recorded"] == 6
+    wait_idle(client)
+    assert client.get("/api/evals/ext-exp").json()["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0

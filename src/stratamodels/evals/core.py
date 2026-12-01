@@ -263,7 +263,7 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None):
     if not isinstance(records, list) or not records:
         raise EvalError("records must be a non-empty list")
     now = time.time()
-    rows = []
+    by_key = {}
     for n, rec in enumerate(records, 1):
         if not isinstance(rec, dict) or "item_id" not in rec:
             raise EvalError(f'record {n}: needs "item_id"')
@@ -282,26 +282,42 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None):
         except (TypeError, ValueError) as e:
             raise EvalError(f"record {n} ({item_id}): run_s/load_s must be numeric: {e}") from None
         k = result_key(spec, cand, by_id[item_id])
-        rows.append(
-            EvalResult(
-                key=k,
-                dataset=ds.name,
-                item_id=item_id,
-                role=spec.role,
-                model=cand.model,
-                created_at=now,
-                output=out,
-                error=str(err) if err else None,
-                run_s=run_s,
-                load_s=load_s,
-                job_id=None,
-            )
+        by_key[k] = dict(
+            item_id=item_id,
+            output=out,
+            error=str(err) if err else None,
+            run_s=run_s,
+            load_s=load_s,
         )
     with session(engine) as s:
-        for row in rows:
-            s.merge(row)
+        existing = {r.key: r for r in s.scalars(select(EvalResult).where(EvalResult.key.in_(list(by_key))))}
+        for k, vals in by_key.items():
+            row = existing.get(k)
+            if row is not None:
+                row.created_at = now
+                row.output = vals["output"]
+                row.error = vals["error"]
+                row.run_s = vals["run_s"]
+                row.load_s = vals["load_s"]
+                row.job_id = None
+            else:
+                s.add(
+                    EvalResult(
+                        key=k,
+                        dataset=ds.name,
+                        item_id=vals["item_id"],
+                        role=spec.role,
+                        model=cand.model,
+                        created_at=now,
+                        output=vals["output"],
+                        error=vals["error"],
+                        run_s=vals["run_s"],
+                        load_s=vals["load_s"],
+                        job_id=None,
+                    )
+                )
         s.commit()
-    return dict(experiment=spec.name, candidate=cand.name, recorded=len(rows), total_items=len(ds.items))
+    return dict(experiment=spec.name, candidate=cand.name, recorded=len(by_key), total_items=len(ds.items))
 
 
 def write_dataset(name, items, description="", folder=None, engine=None):
