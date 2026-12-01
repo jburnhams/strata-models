@@ -517,3 +517,23 @@ class IdentityNotSame(Base):
     a: Mapped[int] = mapped_column(sa.ForeignKey("identities.id", ondelete="CASCADE"), primary_key=True)
     b: Mapped[int] = mapped_column(sa.ForeignKey("identities.id", ondelete="CASCADE"), primary_key=True)
     at: Mapped[float]
+
+
+class FaceAgeAssertion(Base):
+    """An append-only chronological age assertion or model guess on one face (visual-research D12).
+    Human confirmations (`source='human'`) always take precedence over model guesses (`source='model'`).
+    `age_years=None` on a newer human row clears an earlier confirmation."""
+
+    __tablename__ = "face_age_assertions"
+    __table_args__ = (sa.CheckConstraint("source in ('human','model')", name="age_source_valid"),)
+    id: Mapped[int] = mapped_column(primary_key=True, init=False)
+    face_id: Mapped[int] = mapped_column(sa.ForeignKey("faces.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(sa.String(16), default="human")
+    app: Mapped[str] = mapped_column(sa.String(64), default="strata-models")
+    at: Mapped[float] = mapped_column(default=0.0)
+    age_years: Mapped[float | None] = mapped_column(default=None)
+    age_min: Mapped[float | None] = mapped_column(default=None)
+    age_max: Mapped[float | None] = mapped_column(default=None)
+    model: Mapped[str | None] = mapped_column(sa.String(128), default=None)
+    confidence: Mapped[float | None] = mapped_column(default=None)
+    note: Mapped[str | None] = mapped_column(sa.String(500), default=None)

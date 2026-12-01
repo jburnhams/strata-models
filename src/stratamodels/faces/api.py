@@ -230,6 +230,22 @@ class ReferencesIn(BaseModel):
     strategy: str = "d17"
 
 
+class FaceAgeItemIn(BaseModel):
+    face_id: int
+    age_years: float | None = None
+    age_min: float | None = None
+    age_max: float | None = None
+    source: str = "human"
+    model: str | None = None
+    confidence: float | None = None
+    note: str | None = None
+
+
+class FaceAgesIn(BaseModel):
+    app: str = "strata-models"
+    items: list[FaceAgeItemIn]
+
+
 def faces_dir():
     return os.path.join(settings.data_dir(), "faces")
 
@@ -535,6 +551,14 @@ def mount(app, scheduler, store: FaceStore | None = None):
             )
         except ValueError as e:
             bad(e)
+
+    @app.post("/api/faces/ages")
+    def post_face_ages(b: FaceAgesIn):
+        try:
+            saved = fs.set_face_ages([it.model_dump() for it in b.items], app=b.app)
+        except ValueError as e:
+            bad(e)
+        return dict(saved=saved)
 
     @app.post("/api/faces/backfill-embeddings")
     def post_backfill_embeddings(b: BackfillIn):
