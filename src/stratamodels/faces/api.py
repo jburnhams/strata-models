@@ -56,6 +56,7 @@ ROLE = "faces"
 FIELDS = ["bbox", "kps", "det_score", "embedding", "pose"]
 MEDIUM_PX, MEDIUM_QUALITY = 1600, 80  # the kept copy: about 200 KB a photo as WebP (decided 2026-11-25)
 INDEX_TIMEOUT_S = 600
+PILLOW_EXTS = frozenset({".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"})
 
 
 class IndexIn(BaseModel):
@@ -536,11 +537,16 @@ def mount(app, scheduler, store: FaceStore | None = None):
             req_items = []
             valid_faces = []
             for row in chunk:
-                src = row["path"] if row["path"] and os.path.isfile(row["path"]) else None
+                orig = row["path"] if row["path"] and os.path.isfile(row["path"]) else None
+                # Worker venvs use plain Pillow (no libheif/LibRaw): fall back to the 1600 px WebP medium copy for HEIC/RAW originals.
+                orig_ok = orig is not None and os.path.splitext(orig)[1].lower() in PILLOW_EXTS
+                src = orig if orig_ok else None
                 if src is None and row["medium"]:
                     cand = os.path.join(settings.data_dir(), row["medium"])
                     if os.path.isfile(cand):
                         src = cand
+                if src is None and orig is not None:
+                    src = orig
                 if src is None:
                     skipped += 1
                     continue

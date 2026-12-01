@@ -455,3 +455,22 @@ def test_embeddings_upsert_and_backfill_routes(client, scheduler, tmp_path):
     # Dry-run backfill for role `faces` (`fakeface`) sees only fid2 pending
     dry = client.post("/api/faces/backfill-embeddings", json=dict(role="faces", model="fakeface", dry_run=True))
     assert dry.status_code == 200 and dry.json() == dict(model="fakeface", pending=1, saved=0, skipped=0, dry_run=True)
+
+    # Live backfill executes the job and saves the returned embedding + norm (and uses medium copy when original is gone)
+    os.remove(p)
+    called = []
+    orig_submit = scheduler.submit
+
+    def fake_submit(role, params, app_name, priority, model_key):
+        called.append(params)
+        return dict(id=999, status="done", result=dict(items=[dict(embedding=person(2), norm=19.8)]))
+
+    scheduler.submit = fake_submit
+    try:
+        live = client.post("/api/faces/backfill-embeddings", json=dict(role="faces", model="fakeface", dry_run=False))
+    finally:
+        scheduler.submit = orig_submit
+    assert live.status_code == 200 and live.json() == dict(
+        model="fakeface", pending=1, saved=1, skipped=0, dry_run=False
+    )
+    assert len(called) == 1 and called[0]["items"][0]["path"].endswith(".webp")

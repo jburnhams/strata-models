@@ -95,14 +95,20 @@ def to_tensor(crops):
 
 
 def read_bgr(path):
-    """Read an image EXIF-upright as an HxWx3 uint8 BGR numpy array."""
+    """Read an image EXIF-upright as an HxWx3 uint8 BGR numpy array (uses strata_python.images when available for
+    HEIC/AVIF/JXL/RAW, else Pillow)."""
     import numpy as np
     from PIL import Image, ImageOps
 
     try:
-        with Image.open(path) as im:
-            rgb = ImageOps.exif_transpose(im).convert("RGB")
-            arr = np.asarray(rgb, dtype=np.uint8)
+        try:
+            from strata_python import images as _sp_images  # type: ignore[import-not-found]
+
+            rgb = _sp_images.open_upright(path).convert("RGB")
+        except ImportError:
+            with Image.open(path) as im:
+                rgb = ImageOps.exif_transpose(im).convert("RGB")
+        arr = np.asarray(rgb, dtype=np.uint8)
     except (OSError, ValueError) as e:
         raise ParamError(f"could not read image {path!r}: {e}") from None
     return arr[:, :, ::-1].copy()
@@ -164,12 +170,23 @@ def embed_batch(crops):
 
 
 def _items(params):
-    unknown = set(params) - {"items", "out_dir"}
+    unknown = set(params) - {"items", "path", "kps", "box", "out_dir"}
     if unknown:
         raise ParamError(f"unknown params {sorted(unknown)}")
-    items = params.get("items")
+    if "items" in params:
+        items = params.get("items")
+    elif isinstance(params.get("path"), str):
+        # Single-path form sent by evals/core.py::score_params when `face-judge` is the [score] role.
+        it = dict(path=params["path"])
+        if params.get("kps") is not None:
+            it["kps"] = params["kps"]
+        if params.get("box") is not None:
+            it["box"] = params["box"]
+        items = [it]
+    else:
+        items = None
     if not isinstance(items, list) or not items:
-        raise ParamError("items is a non-empty list of {path, kps?, box?}")
+        raise ParamError("items is a non-empty list of {path, kps?, box?} (or a single path)")
     if len(items) > MAX_ITEMS:
         raise ParamError(f"{len(items)} items; at most {MAX_ITEMS} in one job")
     out = []
