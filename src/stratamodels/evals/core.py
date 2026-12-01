@@ -59,6 +59,9 @@ import hashlib
 import json
 import math
 import os
+import re
+import tempfile
+import threading
 import time
 import tomllib
 
@@ -229,19 +232,201 @@ def _file_dataset(name, folder=None):
     return Dataset(name, _h(raw, 12), items, desc)
 
 
+_SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$")
+
+
+def save_dataset(engine, name, items, description="", folder=None):
+    """Validate and upsert a dataset through the API (writing its .jsonl and importing into the DB)."""
+    if not isinstance(name, str) or not _SAFE_NAME.match(name) or name in (".", ".."):
+        raise EvalError(f"dataset name {name!r} must match [A-Za-z0-9][A-Za-z0-9._-]{{0,119}}")
+    if not isinstance(items, list) or not items:
+        raise EvalError(f"dataset {name!r} needs a non-empty list of items")
+    clean, seen = [], set()
+    for n, it in enumerate(items, 1):
+        if not isinstance(it, dict) or "id" not in it or not isinstance(it.get("input"), dict):
+            raise EvalError(f'item {n}: an item needs "id" and an "input" object')
+        item_id = str(it["id"]).strip()
+        if not item_id:
+            raise EvalError(f'item {n}: "id" must be non-empty')
+        if item_id in seen:
+            raise EvalError(f"item {n}: id {item_id!r} twice")
+        if it.get("tags") is not None and not isinstance(it.get("tags"), dict):
+            raise EvalError(f'item {n}: "tags" must be an object or null')
+        if it.get("reference") is not None and not isinstance(it.get("reference"), dict):
+            raise EvalError(f'item {n}: "reference" must be an object or null')
+        seen.add(item_id)
+        clean.append({**it, "id": item_id})
+    return write_dataset(name, clean, description=str(description or ""), folder=folder, engine=engine)
+
+
+def output_revision(spec, out):
+    """Content revision hash of an output as seen by blind judging (pipeline stripped, `[score]` view applied)."""
+    return _h(_canon(without_pipeline(scored_view(spec, out))), 16)
+
+
+def outputs_match_revisions(spec, ses, key_revs):
+    """Return True iff every `(result_key, expected_rev)` still exists in `eval_results` with matching content."""
+    keys = [k for k, _ in key_revs]
+    by_k = {r.key: r for r in ses.scalars(select(EvalResult).where(EvalResult.key.in_(keys)))}
+    for k, expected in key_revs:
+        row = by_k.get(k)
+        if row is None or row.output is None or output_revision(spec, row.output) != expected:
+            return False
+    return True
+
+
+def record_outputs(spec, engine, candidate_name, records, dataset=None, return_affected=False):
+    """Upsert externally computed outputs (e.g. multi-turn agent runs) into `eval_results` for `candidate_name`."""
+    cand = next((c for c in spec.candidates if c.name == candidate_name), None)
+    if cand is None:
+        raise EvalError(f"no candidate {candidate_name!r} in {spec.name!r}")
+    ds = dataset or load_dataset(spec.dataset, engine=engine)
+    by_id = {it["id"]: it for it in ds.items}
+    if not isinstance(records, list) or not records:
+        raise EvalError("records must be a non-empty list")
+    now = time.time()
+    by_key = {}
+    for n, rec in enumerate(records, 1):
+        if not isinstance(rec, dict) or "item_id" not in rec:
+            raise EvalError(f'record {n}: needs "item_id"')
+        item_id = str(rec["item_id"])
+        if item_id not in by_id:
+            raise EvalError(f"record {n}: unknown item_id {item_id!r} for dataset {ds.name!r}")
+        out = rec.get("output")
+        err = rec.get("error")
+        if out is None and not err:
+            raise EvalError(f'record {n} ({item_id}): provide either "output" or "error"')
+        if out is not None and not isinstance(out, dict):
+            raise EvalError(f'record {n} ({item_id}): "output" must be a JSON object')
+        try:
+            run_s = float(rec["run_s"]) if rec.get("run_s") is not None else None
+            load_s = float(rec["load_s"]) if rec.get("load_s") is not None else None
+        except (TypeError, ValueError) as e:
+            raise EvalError(f"record {n} ({item_id}): run_s/load_s must be numeric: {e}") from None
+        k = result_key(spec, cand, by_id[item_id])
+        by_key[k] = dict(
+            item_id=item_id,
+            output=out,
+            error=str(err) if err else None,
+            run_s=run_s,
+            load_s=load_s,
+        )
+    from sqlalchemy import delete
+
+    with session(engine) as s:
+        existing = {r.key: r for r in s.scalars(select(EvalResult).where(EvalResult.key.in_(list(by_key))))}
+        content_changed = {
+            k
+            for k, vals in by_key.items()
+            if k not in existing or existing[k].output != vals["output"] or existing[k].error != vals["error"]
+        }
+        timing_changed = {
+            k
+            for k, vals in by_key.items()
+            if k in existing
+            and k not in content_changed
+            and (existing[k].run_s != vals["run_s"] or existing[k].load_s != vals["load_s"])
+        }
+        if not content_changed and not timing_changed:
+            summary = dict(experiment=spec.name, candidate=cand.name, recorded=len(by_key), total_items=len(ds.items))
+            return (summary, []) if return_affected else summary
+
+        touched_keys = content_changed | timing_changed
+        derived_keys = set()
+        affected_experiments = {spec.name}
+        for other_name, other in list_specs(engine).items():
+            if isinstance(other, EvalError):
+                continue
+            if other.dataset == spec.dataset:
+                affected_experiments.add(other_name)
+            try:
+                ods = ds if other.dataset == spec.dataset else load_dataset(other.dataset, engine=engine)
+            except EvalError:
+                continue
+            by_cname = {oc.name: oc for oc in other.candidates}
+            for oc in other.candidates:
+                if not oc.sources:
+                    if any(result_key(other, oc, it) in touched_keys for it in ods.items):
+                        affected_experiments.add(other_name)
+                    continue
+                for it in ods.items:
+                    if any(
+                        src in by_cname and result_key(other, by_cname[src], it) in content_changed
+                        for src in oc.sources
+                    ):
+                        derived_keys.add(result_key(other, oc, it))
+                        affected_experiments.add(other_name)
+
+        for k in timing_changed:
+            existing[k].run_s = by_key[k]["run_s"]
+            existing[k].load_s = by_key[k]["load_s"]
+
+        if content_changed:
+            all_keys = list(content_changed | derived_keys)
+            # Delete-and-reinsert only content-changed keys (preserving judgments/dependents on timing-only updates).
+            s.execute(delete(EvalResult).where(EvalResult.key.in_(all_keys)))
+            s.execute(
+                delete(EvalJudgment).where(or_(EvalJudgment.a_key.in_(all_keys), EvalJudgment.b_key.in_(all_keys)))
+            )
+            s.flush()
+            for k in content_changed:
+                vals = by_key[k]
+                s.add(
+                    EvalResult(
+                        key=k,
+                        dataset=ds.name,
+                        item_id=vals["item_id"],
+                        role=spec.role,
+                        model=cand.model,
+                        created_at=now,
+                        output=vals["output"],
+                        error=vals["error"],
+                        run_s=vals["run_s"],
+                        load_s=vals["load_s"],
+                        job_id=None,
+                    )
+                )
+        s.commit()
+    summary = dict(experiment=spec.name, candidate=cand.name, recorded=len(by_key), total_items=len(ds.items))
+    if return_affected:
+        return summary, sorted(affected_experiments)
+    return summary
+
+
+_DS_LOCKS_GUARD = threading.Lock()
+_DS_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _dataset_lock(name: str) -> threading.Lock:
+    with _DS_LOCKS_GUARD:
+        lock = _DS_LOCKS.get(name)
+        if lock is None:
+            lock = threading.Lock()
+            _DS_LOCKS[name] = lock
+        return lock
+
+
 def write_dataset(name, items, description="", folder=None, engine=None):
     """Write a dataset (items as dicts) and return it loaded; `description` becomes its first, commented line. The .jsonl is written either way
     (the dataset builders in scripts/ run without the database); with an engine it goes into the tables too, else the service imports it when it
     next reads it."""
-    path = os.path.join(folder or datasets_dir(), f"{name}.jsonl")
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf8") as f:
-        for line in description.splitlines():
-            f.write(f"# {line}\n")
-        for it in items:
-            f.write(_canon(it) + "\n")
-    os.replace(tmp, path)
-    return load_dataset(name, folder, engine)
+    dest_dir = folder or datasets_dir()
+    os.makedirs(dest_dir, exist_ok=True)
+    path = os.path.join(dest_dir, f"{name}.jsonl")
+    with _dataset_lock(path):
+        fd, tmp = tempfile.mkstemp(dir=dest_dir, prefix=f".{name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf8") as f:
+                for line in description.splitlines():
+                    f.write(f"# {line}\n")
+                for it in items:
+                    f.write(_canon(it) + "\n")
+            os.replace(tmp, path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+        return load_dataset(name, folder, engine)
 
 
 def list_datasets(folder=None, engine=None):

@@ -1,7 +1,9 @@
 """The Evals part of the API (mounted by server/app.py):
 
 GET  /api/evals                              experiments (spec, how many outputs are in) and datasets
+PUT  /api/evals/datasets/{name}              {items, description?} upsert a versioned dataset (JSONL + DB)
 PUT  /api/evals/{name}/spec                  {spec as JSON, the TOML's fields} add or change an experiment in the database (its file no longer overwrites it)
+PUT  /api/evals/{name}/outputs/{candidate}   {records: [{item_id, output?, error?, run_s?, load_s?}]} upsert externally computed candidate outputs
 GET  /api/evals/{name}                       the analysis: every metric with its interval, comparisons with the baseline, the decision; kept in
                                              the database and worked out in the background (summary: computed_at, seconds, stale)
 POST /api/evals/{name}/run                   run what is missing, in the background, through the queue (batch); progress in GET .../status
@@ -216,6 +218,15 @@ def mount(app, scheduler):
                 e["outputs"] = sum(k in have for k in keys[e["name"]])
         return dict(experiments=out, datasets=C.list_datasets(engine=eng))
 
+    @app.put("/api/evals/datasets/{name}")
+    def put_dataset(name: str, d: dict):
+        try:
+            ds = C.save_dataset(engine(), name, d.get("items"), description=d.get("description", ""))
+        except C.EvalError as e:
+            raise HTTPException(400, str(e))
+        summaries.refresh_dataset(name, force=True)
+        return ds.to_json()
+
     @app.put("/api/evals/{name}/spec")
     def put_spec(name: str, d: dict):
         d = {**d, "name": name}
@@ -225,6 +236,17 @@ def mount(app, scheduler):
             raise HTTPException(400, str(e))
         summaries.refresh(name)
         return out
+
+    @app.put("/api/evals/{name}/outputs/{candidate}")
+    def put_outputs(name: str, candidate: str, d: dict):
+        s = spec_or_404(name)
+        try:
+            res, affected = C.record_outputs(s, engine(), candidate, d.get("records"), return_affected=True)
+        except C.EvalError as e:
+            raise HTTPException(400, str(e))
+        for exp_name in affected:
+            summaries.refresh(exp_name, force=True)
+        return res
 
     @app.get("/api/evals/{name}")
     def get_eval(name: str):
@@ -465,6 +487,8 @@ def mount(app, scheduler):
                         y=b,
                         xk=C.result_key(s, s.candidate(a), it),
                         yk=C.result_key(s, s.candidate(b), it),
+                        xr=C.output_revision(s, outs[a][i][0]),
+                        yr=C.output_revision(s, outs[b][i][0]),
                     )
                 ),
             ),
@@ -499,7 +523,12 @@ def mount(app, scheduler):
         if b.winner not in ("x", "y", "tie"):
             raise HTTPException(400, "winner is x, y or tie")
         win = d["x"] if b.winner == "x" else d["y"] if b.winner == "y" else "tie"
+        s = spec_or_404(name)
         with C.session(engine()) as ses:
+            if (d.get("xr") is not None or d.get("yr") is not None) and not C.outputs_match_revisions(
+                s, ses, ((d.get("xk"), d.get("xr")), (d.get("yk"), d.get("yr")))
+            ):
+                raise HTTPException(400, "this pair's outputs changed: load a new one")
             ses.add(
                 EvalJudgment(
                     experiment=name,
@@ -516,7 +545,6 @@ def mount(app, scheduler):
             )
             ses.commit()
         summaries.refresh(name)
-        s = spec_or_404(name)
         for j in s.judges:
             if j["auto"]:
                 start_judge(s, j["name"], only=(d["i"], d["x"], d["y"]))

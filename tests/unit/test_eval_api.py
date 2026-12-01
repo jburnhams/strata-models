@@ -856,3 +856,131 @@ into = "say"
     wait_run(client, "fake-pipe")
     cands = {c["name"]: c for c in client.get("/api/evals/fake-pipe/progress").json()["candidates"]}
     assert (cands["sampled"]["done"], cands["sampled"]["total"]) == (3, 3)
+
+
+def test_http_push_dataset_spec_and_recorded_outputs(client):
+    # Validation guards on PUT /api/evals/datasets/{name}.
+    assert client.put("/api/evals/datasets/..bad", json=dict(items=[])).status_code == 400
+    assert client.put("/api/evals/datasets/ext-demo", json=dict(items=[])).status_code == 400
+    assert (
+        client.put(
+            "/api/evals/datasets/ext-demo",
+            json=dict(items=[dict(id="a", input=dict(say="hi")), dict(id="a", input=dict(say="dup"))]),
+        ).status_code
+        == 400
+    )
+    assert (
+        client.put(
+            "/api/evals/datasets/ext-demo",
+            json=dict(items=[dict(id="a", input=dict(say="hi"), tags=123)]),
+        ).status_code
+        == 400
+    )
+
+    items = [
+        dict(id=f"it{i}", input=dict(say=f"hello {i}"), reference=dict(text=f"hello {i}"), tags=dict(kind="short"))
+        for i in range(6)
+    ]
+    ds = client.put("/api/evals/datasets/ext-demo", json=dict(description="pushed from external app", items=items))
+    assert ds.status_code == 200
+    assert ds.json()["name"] == "ext-demo" and ds.json()["n"] == 6
+
+    spec = {
+        "question": "Does arm-b beat arm-a on exact text?",
+        "role": "echo",
+        "dataset": "ext-demo",
+        "metrics": ["wer", "exact_match", "failed"],
+        "decision": {"primary": "wer", "baseline": "arm-a", "min_effect": 0.05},
+        "candidates": [
+            {"name": "arm-a", "model": "ext:arm-a"},
+            {"name": "arm-b", "model": "ext:arm-b"},
+        ],
+    }
+    sp = client.put("/api/evals/ext-exp/spec", json=spec)
+    assert sp.status_code == 200
+
+    # Validation guards on PUT /api/evals/{name}/outputs/{candidate}.
+    assert client.put("/api/evals/nope/outputs/arm-a", json=dict(records=[])).status_code == 404
+    assert (
+        client.put("/api/evals/ext-exp/outputs/nope", json=dict(records=[dict(item_id="it0", output={})])).status_code
+        == 400
+    )
+    assert client.put("/api/evals/ext-exp/outputs/arm-a", json=dict(records=[])).status_code == 400
+    assert (
+        client.put(
+            "/api/evals/ext-exp/outputs/arm-a",
+            json=dict(records=[dict(item_id="missing", output=dict(text="x"))]),
+        ).status_code
+        == 400
+    )
+    assert client.put("/api/evals/ext-exp/outputs/arm-a", json=dict(records=[dict(item_id="it0")])).status_code == 400
+    assert (
+        client.put(
+            "/api/evals/ext-exp/outputs/arm-a",
+            json=dict(records=[dict(item_id="it0", output=dict(text="x"), run_s="not-a-number")]),
+        ).status_code
+        == 400
+    )
+
+    # Push outputs for both candidates directly over HTTP (no filesystem writes or models.toml edits).
+    r_a = client.put(
+        "/api/evals/ext-exp/outputs/arm-a",
+        json=dict(records=[dict(item_id=f"it{i}", output=dict(text="wrong words"), run_s=0.5) for i in range(6)]),
+    )
+    assert r_a.status_code == 200 and r_a.json()["recorded"] == 6
+    r_b = client.put(
+        "/api/evals/ext-exp/outputs/arm-b",
+        json=dict(records=[dict(item_id=f"it{i}", output=dict(text=f"hello {i}"), run_s=0.4) for i in range(6)]),
+    )
+    assert r_b.status_code == 200 and r_b.json()["recorded"] == 6
+
+    wait_idle(client)
+    analysis = client.get("/api/evals/ext-exp").json()
+    assert analysis["dataset"]["compared"] == 6
+    by_cand = analysis["candidates"]
+    assert by_cand["arm-b"]["metrics"]["wer"]["value"] == 0.0
+    assert by_cand["arm-a"]["metrics"]["wer"]["value"] > 0.5
+    report = client.get("/api/evals/ext-exp/report")
+    assert report.status_code == 200 and "# ext-exp" in report.text
+    pair = client.get("/api/evals/ext-exp/pair").json()["pair"]
+    assert pair is not None and pair["x"] != pair["y"]
+    assert client.post("/api/evals/ext-exp/judgments", json=dict(token=pair["token"], winner="x")).status_code == 201
+    wait_idle(client)
+    assert client.get("/api/evals/ext-exp").json()["judgments"]["n"] == 1
+
+    # Retrying with identical outputs preserves existing judgments.
+    r_retry = client.put(
+        "/api/evals/ext-exp/outputs/arm-a",
+        json=dict(records=[dict(item_id=f"it{i}", output=dict(text="wrong words"), run_s=0.5) for i in range(6)]),
+    )
+    assert r_retry.status_code == 200
+    wait_idle(client)
+    assert client.get("/api/evals/ext-exp").json()["judgments"]["n"] == 1
+
+    # Upserting an already-recorded item replaces it, invalidates stale judgments referencing replaced keys,
+    # and refreshes a second experiment on another dataset sharing the same result keys.
+    assert (
+        client.put("/api/evals/datasets/ext-demo-copy", json=dict(description="copy", items=items)).status_code == 200
+    )
+    spec_copy = {**spec, "dataset": "ext-demo-copy"}
+    assert client.put("/api/evals/ext-exp-copy/spec", json=spec_copy).status_code == 200
+    wait_idle(client)
+    assert client.get("/api/evals/ext-exp-copy").json()["candidates"]["arm-a"]["metrics"]["wer"]["value"] > 0.5
+
+    # Fetch a second judging token before replacing arm-a; after replacement, that stale token must be rejected.
+    stale_pair = client.get("/api/evals/ext-exp/pair").json()["pair"]
+    assert stale_pair is not None
+
+    r_upd = client.put(
+        "/api/evals/ext-exp/outputs/arm-a",
+        json=dict(records=[dict(item_id=f"it{i}", output=dict(text=f"hello {i}"), run_s=0.3) for i in range(6)]),
+    )
+    assert r_upd.status_code == 200 and r_upd.json()["recorded"] == 6
+    assert (
+        client.post("/api/evals/ext-exp/judgments", json=dict(token=stale_pair["token"], winner="x")).status_code == 400
+    )
+    wait_idle(client)
+    updated_exp = client.get("/api/evals/ext-exp").json()
+    assert updated_exp["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0
+    assert "judgments" not in updated_exp
+    assert client.get("/api/evals/ext-exp-copy").json()["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0
