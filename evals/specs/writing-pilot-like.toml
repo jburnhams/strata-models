@@ -48,7 +48,7 @@ note = "about 35,000 words of the person's newest replies in the medium, no retr
 [[candidates]]
 name = "A5"
 model = "writing-pilot-v1"
-params = { arm = "A5" }
+params = { arm = "A5", drafted = "2026-12-01-layout" }  # redrafted in place with the measured layout (strata-voice, 2026-12-01): a new result key, so verdicts on the old drafts stop counting
 note = "A3 learnt: twenty archive replies with what each answered, the habits imitations missed, two imitations told apart"
 
 [[candidates]]
@@ -64,7 +64,7 @@ name = "local"
 kind = "text"
 pairs = "all"
 reference = false
-criteria = """Which reply sounds more like the person whose own past messages are the input's examples: their wording, sentence length, punctuation and capitals, greetings and sign-offs, humour and tone with this kind of recipient. Ignore which facts are mentioned."""
+criteria = """Which reply sounds more like the person whose own past messages are the input's examples: their wording, sentence length, punctuation and capitals, greetings and sign-offs, how the reply is spread out (line breaks, blank lines, paragraph length), humour and tone with this kind of recipient. Ignore which facts are mentioned."""
 
 # Gemini through agy (another family than the Claude drafts), on each pair right after the person judges it: the plan's allowance is spent
 # only where agreement with the person can be measured.
@@ -76,7 +76,7 @@ model = "gemini-3.8-flash-low"
 pairs = "judged"
 auto = true
 reference = false
-criteria = """Which reply sounds more like the person whose own past messages are the input's examples: their wording, sentence length, punctuation and capitals, greetings and sign-offs, humour and tone with this kind of recipient. Ignore which facts are mentioned."""
+criteria = """Which reply sounds more like the person whose own past messages are the input's examples: their wording, sentence length, punctuation and capitals, greetings and sign-offs, how the reply is spread out (line breaks, blank lines, paragraph length), humour and tone with this kind of recipient. Ignore which facts are mentioned."""
 
 # Closeness to the reply the person sent (Jonathan, 2026-11-30): shown the real reply as the reference, so R is left out. Cheap enough for
 # every pair (Claude's batch API), and every candidate it judges is Claude's, so it has no family of its own to prefer.
@@ -86,4 +86,4 @@ kind = "text"
 model = "claude-sonnet-5-5-api"
 pairs = "all"
 leave_out = ["R"]
-criteria = """Which reply is closer in style to the reference, the reply the person actually sent: wording, length, punctuation and capitals, greeting and sign-off, tone. Ignore which facts are mentioned: both replies were written to the same brief."""
+criteria = """Which reply is closer in style to the reference, the reply the person actually sent: wording, length, punctuation and capitals, greeting and sign-off, how it is spread out (line breaks, blank lines, paragraph length), tone. Ignore which facts are mentioned: both replies were written to the same brief."""

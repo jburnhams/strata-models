@@ -48,7 +48,7 @@ note = "about 35,000 words of the person's newest replies in the medium, no retr
 [[candidates]]
 name = "A5"
 model = "writing-pilot-v1"
-params = { arm = "A5" }
+params = { arm = "A5", drafted = "2026-12-01-layout" }  # redrafted in place with the measured layout (strata-voice, 2026-12-01): a new result key, so verdicts on the old drafts stop counting
 note = "A3 learnt: twenty archive replies with what each answered, the habits imitations missed, two imitations told apart"
 
 [[candidates]]
