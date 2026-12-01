@@ -476,10 +476,17 @@ describe('Faces: one source at a time', () => {
     expect(preserved).toMatchObject({ birth_date: '1985', birth_precision: 'circa', birth_source: 'inferred', consent: { allow_compose: false } })
   })
   it('filters people missing a DOB and saves a DOB inline from the People table', async () => {
-    faceMock.people = faceMock.people.map(p => (p.id === 1 ? { ...p, fields: { birth_date: '1988', birth_precision: 'year' } } : p))
+    faceMock.people = faceMock.people.map(p =>
+      p.id === 1
+        ? { ...p, fields: { birth_date: '1988-04-12', relatives: [{ identity_id: 2, relation: 'sibling' }] } }
+        : p,
+    )
     const { user } = setup(<App />, { route: '/faces' })
     const grid = await screen.findByRole('grid', { name: 'People' })
-    expect(within(grid).getByText('1988')).toBeInTheDocument()
+    expect(within(grid).getByText(/1988/)).toBeInTheDocument()
+
+    await user.click(within(grid).getByRole('columnheader', { name: 'Born' }))
+    await user.click(within(grid).getByRole('columnheader', { name: 'Relatives' }))
 
     await user.click(screen.getByRole('checkbox', { name: 'Missing DOB only' }))
     expect(within(grid).queryByText('Ada')).not.toBeInTheDocument()
@@ -487,31 +494,42 @@ describe('Faces: one source at a time', () => {
 
     await user.click(within(grid).getAllByRole('button', { name: 'Set DOB' })[0])
     const form = screen.getByRole('form', { name: /Set birth date for/ })
-    await user.type(within(form).getByLabelText(/Birth date/), '1992-04')
-    await user.click(within(form).getByRole('button', { name: 'Save DOB' }))
+    await user.click(within(form).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('form', { name: /Set birth date for/ })).not.toBeInTheDocument()
+
+    await user.click(within(grid).getAllByRole('button', { name: 'Set DOB' })[0])
+    const form2 = screen.getByRole('form', { name: /Set birth date for/ })
+    await user.type(within(form2).getByLabelText(/Birth date/), '1992-04')
+    await user.click(within(form2).getByRole('button', { name: 'Save DOB' }))
     await waitFor(() => expect(faceMock.calls.some(c => c.startsWith('fields '))).toBe(true))
   })
   it('groups confirmed faces by age band or decade and confirms age in bulk', async () => {
     faceMock.faces[1] = [
-      { ...faceMock.faces[1][0], taken_at: 900_000_000, age_band: '6-12', implied_age_years: 8.2 },
-      { ...faceMock.faces[1][1], taken_at: 1_700_000_000, age_band: '20-39', implied_age_years: 33.5 },
+      { ...faceMock.faces[1][0], id: 101, taken_at: 900_000_000, age_band: '6-12', implied_age_years: 8.2 },
+      { ...faceMock.faces[1][1], id: 102, taken_at: 910_000_000, age_band: '6-12', age_years: 9, age_source: 'human' },
+      { ...faceMock.faces[1][0], id: 103, taken_at: 1_700_000_000, age_band: '20-39', age_years: 33, age_source: 'model' },
+      { ...faceMock.faces[1][1], id: 104, taken_at: 1_710_000_000 },
+      { ...faceMock.faces[1][0], id: 105 },
     ]
     const { user } = setup(<App />, { route: '/faces/people/1' })
     await screen.findByRole('grid', { name: 'Faces of Ada' })
+    expect(screen.getByText('Age 9 ✓')).toBeInTheDocument()
+    expect(screen.getByText('~Age 33')).toBeInTheDocument()
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Group faces by' }), 'age')
-    expect(screen.getByRole('heading', { name: 'Ages 6-12 (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Ages 6-12 (2)' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Ages 20-39 (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Undated (2)' })).toBeInTheDocument()
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Group faces by' }), 'decade')
-    expect(screen.getByRole('heading', { name: '1990s (1)' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '2020s (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '1990s (2)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '2020s (2)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Undated (1)' })).toBeInTheDocument()
 
-    const firstId = faceMock.faces[1][0].id
-    await user.click(within(screen.getByRole('row', { name: `Face ${firstId}` })).getByRole('checkbox'))
+    await user.click(within(screen.getByRole('row', { name: 'Face 101' })).getByRole('checkbox'))
     const ageInput = screen.getByLabelText('Confirm age')
     await user.type(ageInput, '9')
     await user.click(screen.getByRole('button', { name: 'Set age' }))
-    await waitFor(() => expect(faceMock.calls).toContain(`ages ${firstId}=9 by strata-models`))
+    await waitFor(() => expect(faceMock.calls).toContain('ages 101=9 by strata-models'))
   })
 })

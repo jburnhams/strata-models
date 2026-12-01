@@ -975,10 +975,12 @@ class FaceStore:
             return self._identity_dict(s, row, app)
 
     def _latest_ages(self, s: Session, face_ids):
-        """Latest age assertion per face id: newest `source='human'` row wins over any `source='model'` guess."""
+        """Latest effective age assertion per face id: newest `source='human'` row wins when non-null; if the latest
+        human confirmation was cleared (`age_years is None`), fall back to the newest `source='model'` estimate."""
         if not face_ids:
             return {}
-        best: dict[int, FaceAgeAssertion] = {}
+        human: dict[int, FaceAgeAssertion] = {}
+        model: dict[int, FaceAgeAssertion] = {}
         for part in _chunks(list({int(fid) for fid in face_ids})):
             rows = s.scalars(
                 sa.select(FaceAgeAssertion)
@@ -986,9 +988,22 @@ class FaceStore:
                 .order_by(FaceAgeAssertion.at, FaceAgeAssertion.id)
             ).all()
             for r in rows:
-                prev = best.get(r.face_id)
-                if prev is None or (prev.source == "model" and r.source == "human") or prev.source == r.source:
-                    best[r.face_id] = r
+                if r.source == "human":
+                    human[r.face_id] = r
+                elif r.source == "model":
+                    model[r.face_id] = r
+        best: dict[int, FaceAgeAssertion] = {}
+        for fid in set(human) | set(model):
+            h = human.get(fid)
+            m = model.get(fid)
+            if h is not None and h.age_years is not None:
+                best[fid] = h
+            elif m is not None and m.age_years is not None:
+                best[fid] = m
+            elif h is not None:
+                best[fid] = h
+            elif m is not None:
+                best[fid] = m
         return best
 
     def set_face_ages(self, items, *, app="strata-models"):

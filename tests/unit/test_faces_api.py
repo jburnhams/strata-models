@@ -557,14 +557,47 @@ def test_face_age_assertions_and_enriched_faces_of(client):
     f3 = client.get(f"/api/identities/{who}/faces").json()["items"][0]
     assert (f3["age_years"], f3["age_source"], f3["age_band"]) == (15.0, "human", "13-19")
 
-    # Clearing with age_years=None falls back to DOB-implied age
+    # Clearing with age_years=None falls back to model estimate (and DOB-implied age for effective_age_years)
     client.post(
         "/api/faces/ages",
         json=dict(app="strata-models", items=[dict(face_id=fid, age_years=None, source="human")]),
     )
     f4 = client.get(f"/api/identities/{who}/faces").json()["items"][0]
-    assert f4["age_years"] is None
+    assert (f4["age_years"], f4["age_source"]) == (8.0, "model")
+    assert f4["effective_age_years"] == f4["implied_age_years"]
     assert f4["age_band"] == "6-12"
+
+    # For an undated face (no DOB-implied age), clearing a human confirmation restores the model estimate
+    img_nodate = client.post(
+        "/api/faces/images",
+        json=dict(
+            app="archive",
+            ref="p:age_nodate",
+            model="fakeface",
+            faces=[dict(bbox=[10, 20, 70, 90], det_score=0.95, embedding=person(2))],
+        ),
+    ).json()
+    fid_nd = img_nodate["faces"][0]["id"]
+    client.post("/api/faces/assign", json=dict(face_ids=[fid_nd], identity_id=who, app="archive"))
+    client.post(
+        "/api/faces/ages",
+        json=dict(app="eval", items=[dict(face_id=fid_nd, age_years=10.0, source="model", model="mivolo")]),
+    )
+    client.post(
+        "/api/faces/ages",
+        json=dict(app="strata-models", items=[dict(face_id=fid_nd, age_years=15.0, source="human")]),
+    )
+    client.post(
+        "/api/faces/ages",
+        json=dict(app="strata-models", items=[dict(face_id=fid_nd, age_years=None, source="human")]),
+    )
+    f_nd = next(f for f in client.get(f"/api/identities/{who}/faces").json()["items"] if f["id"] == fid_nd)
+    assert (f_nd["age_years"], f_nd["age_source"], f_nd["effective_age_years"], f_nd["age_band"]) == (
+        10.0,
+        "model",
+        10.0,
+        "6-12",
+    )
 
     # Validation errors
     assert (
