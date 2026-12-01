@@ -574,3 +574,21 @@ def test_one_sound_and_length_ok(tmp_path):
         ok(dict(id="x", input=dict(text="hi")), held, None) is None
         and one(dict(id="x", input={}), None, "boom") is None
     )
+
+
+def test_face_identity_metrics_from_judge_embeddings():
+    item = dict(
+        reference=dict(
+            truth_embedding=[0.8, 0.6],
+            ref_embeddings=[[1.0, 0.0], [0.0, 1.0]],
+            sibling_embeddings=[[0.6, 0.8]],
+            degraded_embedding=[0.0, 1.0],
+        )
+    )
+    out = dict(scored=dict(result=dict(items=[dict(embedding=[1.0, 0.0], norm=23.0)])))
+    assert M.METRICS["face_id_truth"].score(item, out, None) == pytest.approx(0.8)
+    assert M.METRICS["face_id_copy"].score(item, out, None) == pytest.approx(1.0)
+    assert M.METRICS["face_sibling_margin"].score(item, out, None) == pytest.approx(0.2)
+    assert M.METRICS["face_id_input"].score(item, out, None) == pytest.approx(0.6)
+    assert M.METRICS["face_id_truth"].score(item, None, "boom") is None
+    assert M.METRICS["face_id_truth"].score({}, out, None) is None

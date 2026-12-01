@@ -192,6 +192,28 @@ class NotSameIn(BaseModel):
     b: int
 
 
+class EmbeddingItemIn(BaseModel):
+    face_id: int
+    embedding: list[float]
+    norm: float | None = None
+
+
+class EmbeddingsIn(BaseModel):
+    model: str
+    items: list[EmbeddingItemIn]
+    settings_hash: str | None = None
+
+
+class BackfillIn(BaseModel):
+    role: str = "face-judge"
+    model: str | None = None
+    app: str = "strata-models"
+    status: str | None = "confirmed"
+    limit: int = 500
+    batch_size: int = 64
+    dry_run: bool = False
+
+
 def faces_dir():
     return os.path.join(settings.data_dir(), "faces")
 
@@ -486,6 +508,77 @@ def mount(app, scheduler, store: FaceStore | None = None):
             return dict(batch=fs.assign(b.face_ids, b.identity_id, b.app, b.status, b.source, b.confidence, b.note))
         except ValueError as e:
             bad(e)
+
+    @app.post("/api/faces/embeddings")
+    def post_embeddings(b: EmbeddingsIn):
+        try:
+            return fs.save_embeddings(
+                model=b.model,
+                items=[it.model_dump() for it in b.items],
+                settings_hash=b.settings_hash,
+            )
+        except ValueError as e:
+            bad(e)
+
+    @app.post("/api/faces/backfill-embeddings")
+    def post_backfill_embeddings(b: BackfillIn):
+        try:
+            m = s.registry.resolve(b.role, b.model, b.app)
+        except ValueError as e:
+            bad(e)
+        todo = fs.faces_missing_embedding(m.key, status=b.status, limit=b.limit)
+        if b.dry_run or not todo:
+            return dict(model=m.key, pending=len(todo), saved=0, skipped=0, dry_run=b.dry_run)
+        saved = skipped = 0
+        batch_size = max(1, min(int(b.batch_size), 500))
+        for start in range(0, len(todo), batch_size):
+            chunk = todo[start : start + batch_size]
+            req_items = []
+            valid_faces = []
+            for row in chunk:
+                src = row["path"] if row["path"] and os.path.isfile(row["path"]) else None
+                if src is None and row["medium"]:
+                    cand = os.path.join(settings.data_dir(), row["medium"])
+                    if os.path.isfile(cand):
+                        src = cand
+                if src is None:
+                    skipped += 1
+                    continue
+                # Scale original-pixel kps/box when falling back to the 1600 px medium copy; skip if original size unknown.
+                use_orig = src == row["path"]
+                scale = 1.0
+                if not use_orig:
+                    orig_w = int(row.get("width") or 0)
+                    med_w, _ = picture_size(src)
+                    if orig_w <= 0 or med_w <= 0:
+                        skipped += 1
+                        continue
+                    scale = med_w / orig_w
+                it: dict[str, Any] = dict(path=src)
+                if row["kps"]:
+                    it["kps"] = [[float(p[0]) * scale, float(p[1]) * scale] for p in row["kps"]]
+                if row["box"]:
+                    it["box"] = [float(v) * scale for v in row["box"]]
+                req_items.append(it)
+                valid_faces.append(row["face_id"])
+            if not req_items:
+                continue
+            j = s.submit(b.role, dict(items=req_items), b.app, "low", m.key)
+            end = time.monotonic() + INDEX_TIMEOUT_S
+            while j["status"] not in ("done", "failed", "cancelled") and time.monotonic() < end:
+                time.sleep(0.05)
+                j = s.store.get(j["id"])
+            if j["status"] != "done":
+                raise HTTPException(502, j.get("error") or f"{b.role} job {j['status']}")
+            res = (j.get("result") or {}).get("items") or []
+            if len(res) != len(valid_faces):
+                raise HTTPException(502, f"{b.role} returned {len(res)} items for {len(valid_faces)} faces")
+            to_save = [
+                dict(face_id=fid, embedding=r["embedding"], norm=r.get("norm"))
+                for fid, r in zip(valid_faces, res, strict=True)
+            ]
+            saved += fs.save_embeddings(model=m.key, items=to_save, settings_hash=m.settings_hash)["saved"]
+        return dict(model=m.key, pending=len(todo), saved=saved, skipped=skipped, dry_run=False)
 
     @app.post("/api/faces/batches/{batch_id:int}/undo")
     def post_undo(batch_id: int):

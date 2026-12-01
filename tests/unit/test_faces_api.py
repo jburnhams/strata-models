@@ -423,3 +423,35 @@ def test_capture_metadata_and_identity_profile_routes(client):
 
     bad_patch = client.patch(f"/api/identities/{p['id']}", json=dict(fields=dict(birth_date="1985-13")))
     assert bad_patch.status_code == 400
+
+
+def test_embeddings_upsert_and_backfill_routes(client, scheduler, tmp_path):
+    p = picture(tmp_path, "f.jpg", 200, 200)
+    # Import two faces under another model so `fakeface` is missing on both
+    imp = client.post(
+        "/api/faces/images",
+        json=dict(
+            app="archive",
+            ref="r:emb",
+            path=p,
+            model="other-model",
+            faces=[
+                dict(bbox=[10, 10, 80, 90], det_score=0.95, embedding=person(1)),
+                dict(bbox=[100, 10, 170, 90], det_score=0.95, embedding=person(2)),
+            ],
+        ),
+    ).json()
+    fid1, fid2 = imp["faces"][0]["id"], imp["faces"][1]["id"]
+    who = client.post("/api/identities", json=dict(name="Ada")).json()["id"]
+    client.post("/api/faces/assign", json=dict(face_ids=[fid1, fid2], identity_id=who, app="archive"))
+
+    # Upsert one face's embedding via POST /api/faces/embeddings
+    r = client.post(
+        "/api/faces/embeddings",
+        json=dict(model="fakeface", items=[dict(face_id=fid1, embedding=person(1), norm=23.4)], settings_hash="s1"),
+    )
+    assert r.status_code == 200 and r.json() == dict(model="fakeface", saved=1)
+
+    # Dry-run backfill for role `faces` (`fakeface`) sees only fid2 pending
+    dry = client.post("/api/faces/backfill-embeddings", json=dict(role="faces", model="fakeface", dry_run=True))
+    assert dry.status_code == 200 and dry.json() == dict(model="fakeface", pending=1, saved=0, skipped=0, dry_run=True)

@@ -32,6 +32,7 @@ case $name in
   # transnetv2-pytorch's ffmpeg-python, pandas and tqdm come along unused
   shots) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch transnetv2-pytorch==1.0.5 scenedetect==0.7.3 opencv-python-headless numpy" ;;
   speaker) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* speechbrain>=1.0.2,<2 numpy" ;;   # workers/speaker.py (ECAPA, role speaker-embedding); weights into <models>/speechbrain on first load; torchaudio pinned with torch as for dfn; SpeechBrain from 1.0.2 (earlier ones pass huggingface_hub a use_auth_token it no longer takes)
+  face-judge) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* numpy pillow opencv-python-headless gdown" ;;   # workers/face_judge.py (AdaFace IR-101 WebFace12M, role face-judge)
   audio-quality) pkgs="--index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu torch==2.8.* torchaudio==2.8.* onnxruntime pesq pystoi numpy scipy soundfile" ;;   # CPU only
   # workers/diarize.py (role diarize), one venv per engine because they pin different torches and pyannotes. Weights come from Hugging Face
   # into HF_HOME (<models>/hf) on first load; community-1 is gated (accept its conditions; the worker takes HF_TOKEN, else the token
@@ -88,6 +89,13 @@ case $name in
     ;;
   diarize-nemo)
     VIRTUAL_ENV=$venv uv pip install $pkgs "nemo-toolkit[asr] @ git+https://github.com/NVIDIA-NeMo/Speech@9ed722a2e806c61834899e63be540dfa2460b030"   # main, 2026-11-30
+    ;;
+  face-judge)
+    src=$models/src/adaface; checkout https://github.com/mk-minchul/AdaFace "$src" c60eaa786a42c03444f3df7096dbaf9d57ae010d
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    mkdir -p "$models/adaface"
+    ckpt=$models/adaface/adaface_ir101_webface12m.ckpt
+    [ -f "$ckpt" ] || "$venv/bin/gdown" 1dswnavflETcnAuplZj1IOKKP0eM8ITgT -O "$ckpt"
     ;;
   *) VIRTUAL_ENV=$venv uv pip install $pkgs ;;
 esac

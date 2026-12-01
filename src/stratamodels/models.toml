@@ -15,6 +15,10 @@
 description = "Find faces, their landmarks and an ArcFace identity embedding"
 model = "buffalo_l"
 
+[roles.face-judge]
+description = "Untouched judge face embeddings and pre-normalisation quality norms ({items: [{path, kps?, box?}]}); never steers selection or generation"
+model = "adaface-ir101-webface12m"
+
 [roles.transcribe]
 description = "Speech to text with word timings"
 model = "whisper-large-v3-turbo"             # eval transcribe-en, 2026-11-09: WER 1.8 % against large-v3's 3.6 % on LibriSpeech, twice as fast (docs repo: tech/code/strata-models/evals/)
@@ -395,6 +399,16 @@ licence = "Apache-2.0"
 source = "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb"
 used_by = ["strata-360", "strata-voice"]
 options = { worker = "speaker", venv = "speaker" }
+
+[models.adaface-ir101-webface12m]
+runtime = "venv-worker"                      # workers/face_judge.py in venv `face-judge` (scripts/setup_worker_venv.sh face-judge), 2026-12-01 for face composition evals & quality Q
+name = "adaface-ir101-webface12m"
+roles = ["face-judge"]
+vram_gb = 0.8
+licence = "MIT (code); WebFace12M research-only weights (private use only)"
+source = "https://github.com/mk-minchul/AdaFace"
+used_by = ["strata-models", "strata-reels"]
+options = { worker = "face_judge", venv = "face-judge", arch = "ir_101", checkpoint = "adaface/adaface_ir101_webface12m.ckpt" }
 
 [models.pyannote-community-1]
 runtime = "venv-worker"                      # workers/diarize.py in venv `diarize-pyannote` (scripts/setup_worker_venv.sh diarize-pyannote), 2026-11-30 for strata-reels

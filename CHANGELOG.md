@@ -4,6 +4,15 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-01
 
+**Role `face-judge` (AdaFace IR-101 WebFace12M), embedding backfill and D23 face identity eval metrics (branch `face-judge-role`)**
+Milestone 2 of longitudinal face composition (`visual-research/design/faces/system.md` D4, D17, D23): adds an untouched second face recogniser (AdaFace) that never steers selection or generation, returns pre-normalisation quality `norm` alongside 512-d embeddings, backfills confirmed faces in the face store, and exposes D23 identity metrics for evals.
+- `src/stratamodels/workers/face_judge.py` **new**: venv-worker loading `mk-minchul/AdaFace` (`ir_101`, WebFace12M); 5-point Umeyama similarity alignment to 112×112 BGR (or padded box fallback), AdaFace normalisation, batched inference returning `{embedding, norm}`.
+- `scripts/setup_worker_venv.sh`: `face-judge` venv recipe (clones `mk-minchul/AdaFace` at pinned commit, downloads `adaface_ir101_webface12m.ckpt`).
+- `src/stratamodels/models.toml`: `[roles.face-judge]` and `[models.adaface-ir101-webface12m]`.
+- `src/stratamodels/faces/store.py`, `faces/api.py`: `faces_missing_embedding`, `POST /api/faces/embeddings`, `POST /api/faces/backfill-embeddings` (scales `kps`/`box` when falling back to the medium copy).
+- `src/stratamodels/evals/metrics.py`: `face_id_truth`, `face_id_copy`, `face_sibling_margin`, `face_id_input` delegating to `strata_python.clients.faces.face_identity_metrics`.
+- `tests/unit/test_face_judge_worker.py` **new**, `tests/unit/test_faces_api.py`, `tests/unit/test_eval_metrics.py`.
+
 **Face capture metadata, embedding quality norm, native geometry and identity profile details (branch `face-metadata`)**
 Milestone 1 of longitudinal face composition: store capture typing and date precision on indexed pictures, pre-normalisation feature norms on embeddings (for AdaFace quality), native pixel size / inter-ocular distance on faces, and validated birth date, relatives and compose consent on global identities.
 - `src/stratamodels/db/models.py`, `migrations/20261201_385fb48b81d3_face_capture_metadata_and_embedding_norm.py`: `capture_type`, `taken_precision`, `taken_source` on `face_images`; `norm` on `face_embeddings`.
