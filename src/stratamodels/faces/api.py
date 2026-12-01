@@ -65,6 +65,9 @@ class IndexIn(BaseModel):
     url: str | None = None
     tags: list[str] = Field(default_factory=list)
     taken_at: float | None = None
+    capture_type: str | None = None
+    taken_precision: str | None = None
+    taken_source: str | None = None
     priority: str = "low"
     det_thresh: float | None = None
     force: bool = False
@@ -278,6 +281,9 @@ def mount(app, scheduler, store: FaceStore | None = None):
                     url=b.url,
                     tags=b.tags,
                     taken_at=b.taken_at,
+                    capture_type=b.capture_type,
+                    taken_precision=b.taken_precision,
+                    taken_source=b.taken_source,
                     width=w,
                     height=h,
                     medium=medium,
@@ -290,20 +296,26 @@ def mount(app, scheduler, store: FaceStore | None = None):
         except ValueError as e:
             bad(e)
         r, key, sh = detect(b.path, b.app, b.priority, b.det_thresh, b.model)
-        return fs.save_image(
-            app=b.app,
-            ref=b.ref,
-            faces=r.get("faces") or [],
-            model=key,
-            settings_hash=detection_hash(sh, b.det_thresh),
-            path=b.path,
-            url=b.url,
-            tags=b.tags,
-            taken_at=b.taken_at,
-            width=r.get("width") or 0,
-            height=r.get("height") or 0,
-            medium=medium_copy(b.path),
-        )
+        try:
+            return fs.save_image(
+                app=b.app,
+                ref=b.ref,
+                faces=r.get("faces") or [],
+                model=key,
+                settings_hash=detection_hash(sh, b.det_thresh),
+                path=b.path,
+                url=b.url,
+                tags=b.tags,
+                taken_at=b.taken_at,
+                capture_type=b.capture_type,
+                taken_precision=b.taken_precision,
+                taken_source=b.taken_source,
+                width=r.get("width") or 0,
+                height=r.get("height") or 0,
+                medium=medium_copy(b.path),
+            )
+        except ValueError as e:
+            bad(e)
 
     @app.get("/api/faces/images")
     def get_images(
@@ -553,7 +565,10 @@ def mount(app, scheduler, store: FaceStore | None = None):
 
     @app.patch("/api/identities/{identity_id:int}")
     def patch_identity(identity_id: int, b: IdentityPatch):
-        return fs.update_identity(identity_id, b.name, b.fields)
+        try:
+            return fs.update_identity(identity_id, b.name, b.fields)
+        except ValueError as e:
+            bad(e)
 
     @app.put("/api/identities/{identity_id:int}/apps/{app_name}")
     def put_app_fields(identity_id: int, app_name: str, b: AppFieldsIn):

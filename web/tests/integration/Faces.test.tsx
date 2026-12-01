@@ -434,4 +434,45 @@ describe('Faces: one source at a time', () => {
     setup(<App />, { route: '/faces?tab=groups&source=nursery' })
     expect(await screen.findByText('Every face from nursery has been decided')).toBeInTheDocument()
   })
+  it('saves a person\'s birth date, relative and compose consent, and loads existing details', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1' })
+    await user.click(await screen.findByRole('button', { name: /Details/ }))
+    const birth = screen.getByLabelText('Birth date')
+    await user.type(birth, '1985-06')
+    await user.click(screen.getByRole('checkbox', { name: 'Approximate' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Relative person' }), '2')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Relationship' }), 'sibling')
+    await user.click(screen.getByRole('button', { name: 'Add relative' }))
+    await user.click(screen.getByRole('checkbox', { name: /Allow using confirmed faces/ }))
+    await user.click(screen.getByRole('button', { name: 'Save details' }))
+    await waitFor(() => expect(faceMock.calls.some(c => c.startsWith('fields 1 '))).toBe(true))
+    const sent = JSON.parse(faceMock.calls.find(c => c.startsWith('fields 1 '))!.slice('fields 1 '.length))
+    expect(sent).toMatchObject({
+      birth_date: '1985-06',
+      birth_precision: 'circa',
+      birth_source: 'human',
+      relatives: [{ identity_id: 2, relation: 'sibling' }],
+      consent: { allow_compose: false },
+    })
+
+    // Re-open with persisted details, verify summary + remove relative + clear birth date
+    const second = setup(<App />, { route: '/faces/people/1' })
+    await second.user.click(await second.findByRole('button', { name: /Born c\. 1985-06.*1\srelative.*reference use off/ }))
+    await second.user.click(second.getByRole('button', { name: 'Remove' }))
+    await second.user.clear(second.getByLabelText('Birth date'))
+    await second.user.click(second.getByRole('button', { name: 'Save details' }))
+    await waitFor(() => expect(faceMock.calls.filter(c => c.startsWith('fields 1 ')).length).toBe(2))
+    const cleared = JSON.parse(faceMock.calls.filter(c => c.startsWith('fields 1 '))[1].slice('fields 1 '.length))
+    expect(cleared).toMatchObject({ birth_date: null, relatives: [], consent: { allow_compose: false } })
+  })
+  it('preserves an inferred birth source when editing unrelated details', async () => {
+    faceMock.people = faceMock.people.map(p => (p.id === 1 ? { ...p, fields: { birth_date: '1985', birth_precision: 'circa', birth_source: 'inferred' } } : p))
+    const { user } = setup(<App />, { route: '/faces/people/1' })
+    await user.click(await screen.findByRole('button', { name: /Born c\. 1985/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Allow using confirmed faces/ }))
+    await user.click(screen.getByRole('button', { name: 'Save details' }))
+    await waitFor(() => expect(faceMock.calls.some(c => c.startsWith('fields 1 '))).toBe(true))
+    const preserved = JSON.parse(faceMock.calls.find(c => c.startsWith('fields 1 '))!.slice('fields 1 '.length))
+    expect(preserved).toMatchObject({ birth_date: '1985', birth_precision: 'circa', birth_source: 'inferred', consent: { allow_compose: false } })
+  })
 })

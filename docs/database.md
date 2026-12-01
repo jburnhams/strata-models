@@ -32,11 +32,14 @@ start, so the live schema changes when matching code is deployed.
 One face store for every app (design, survey and decisions: the face database proposal of 2026-11-25). Code: `faces/store.py` (the store),
 `faces/api.py` (the routes, listed in its docstring); apps call it through `strata_python.clients.faces`.
 
-- **A picture** (`face_images`) is one per `app` + `ref` (the app's own id), with the path or URL of the original and `medium`, a 1600 px WebP
-  copy kept under the data folder so a face can still be shown in its picture when the original is out of reach. Crops are cut on demand and
-  cached (`faces/crops`), from the original when it is readable, else from the copy.
+- **A picture** (`face_images`) is one per `app` + `ref` (the app's own id), with the path or URL of the original, optional capture metadata
+  (`capture_type`: `born_digital`, `scan_print`, `scan_negative`, `rephotographed`, `video_frame`, `derivative`, `generated`; `taken_at`
+  with `taken_precision` and `taken_source`), and `medium`, a 1600 px WebP copy kept under the data folder so a face can still be shown in
+  its picture when the original is out of reach. Crops are cut on demand and cached (`faces/crops`), from the original when it is readable,
+  else from the copy.
   Any format strata-python's `images` reads is a picture: JPEG, PNG, WebP, AVIF, TIFF, HEIC/HEIF, JPEG XL and camera raw files
   (developed by LibRaw), always turned by their EXIF orientation, so `width` and `height` and every box are in the upright picture's pixels.
+  Face responses also report computed native pixel geometry (`width_px`, `height_px`, `iod_px` from the eye landmarks).
 - **Tags** (`face_image_tags`): every picture carries its app's name and any tags the app gave. A tag marked `opt_in` in `face_tags` (a sensitive
   set, such as a nursery's) is left out of every search and clustering unless the caller names it in `include`. With `share_named` (owner,
   2026-11-28) its faces a person confirmed for someone are still searched everywhere, so a family tape's named faces help recognise those
@@ -54,11 +57,15 @@ One face store for every app (design, survey and decisions: the face database pr
   faces, embeddings, decisions and hints, and their kept copy when no other picture uses it (cached crops stay until the cache is cleared).
   The bulk form counts first (`dry_run` is the default) and says how many confirmed faces would go; it needs at least one of ids, app and
   tag, all of which must match. For pictures an eval or a trial put in, under their own app or tag.
-- **Embeddings** (`face_embeddings`) are per face and model: indexing again with another model keeps the faces (matched by box overlap, IoU 0.5)
-  and their decisions, and adds the new model's embedding. Searches compare only one model's embeddings.
-- **People** (`identities`) are global; `identity_app_metadata` holds an app's own fields and its id for the person, which override the global
-  fields when that app reads them. A merge points `merged_into` at the surviving person and is undone with an unmerge; nothing merges by itself:
-  `merge-suggestions` ranks pairs whose centroids are close, minus pairs marked `identity_not_same`.
+- **Embeddings** (`face_embeddings`) are per face and model (with optional pre-normalisation feature `norm` for quality scoring such as
+  AdaFace): indexing again with another model keeps the faces (matched by box overlap, IoU 0.5) and their decisions, and adds the new
+  model's embedding; `FaceStore.save_embeddings` backfills another model by `face_id` without re-running detection. Searches compare only
+  one model's embeddings.
+- **People** (`identities`) are global; `fields` holds validated shared profile data (`birth_date`, `birth_precision`, `birth_source`,
+  `relatives` as `[{identity_id, relation}]`, `consent.allow_compose`) alongside any app-specific keys, and `identity_app_metadata` holds
+  an app's own fields and its id for the person, which override the global fields when that app reads them. A merge points `merged_into` at
+  the surviving person and is undone with an unmerge; nothing merges by itself: `merge-suggestions` ranks pairs whose centroids are close,
+  minus pairs marked `identity_not_same`.
 - **Decisions** (`face_assignments`) are append-only, grouped in `face_batches`; a face's newest decision whose batch is not undone wins, so any
   batch is undone in one step.
 - **One global layer of decisions** (owner, 2026-11-26): a confirmation counts for every app, with its app kept as the source; there is no

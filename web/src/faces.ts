@@ -5,8 +5,10 @@ import { withBase } from './api'
 
 export const APP = 'strata-models'
 
-export interface Face { id: number; image_id: number; box: [number, number, number, number]; det_score: number; found_by: string; identity_id: number | null; status: 'confirmed' | 'rejected' | 'suggested' | null }
-export interface FaceImage { id: number; app: string; ref: string; path: string | null; width: number | null; height: number | null; taken_at: number | null; medium: string | null; tags: string[]; faces: Face[] }
+export type Relation = 'sibling' | 'twin' | 'parent' | 'child'
+export interface Relative { identity_id: number; relation: Relation }
+export interface Face { id: number; image_id: number; box: [number, number, number, number]; width_px?: number; height_px?: number; iod_px?: number | null; det_score: number; found_by: string; identity_id: number | null; status: 'confirmed' | 'rejected' | 'suggested' | null }
+export interface FaceImage { id: number; app: string; ref: string; path: string | null; width: number | null; height: number | null; taken_at: number | null; capture_type?: string | null; taken_precision?: string | null; taken_source?: string | null; medium: string | null; tags: string[]; faces: Face[] }
 export interface Person { id: number; name: string | null; fields: Record<string, unknown>; apps: Record<string, { app_ref: string | null; fields: Record<string, unknown> }>; merged_into: number | null; merged: number[]; faces: number; suggested: number }
 /** The next round of a person's suggested faces, most certain first: `distance` to their model, built from their confirmed faces
  * (`basis` confirmed) or, before 3 are confirmed, from the tightest group of their suggestions (`basis` group). */
@@ -43,6 +45,7 @@ export const facesApi = {
   /** The next round of a person's suggestions (`limit` most certain), or with `minLikeness` every one at least that alike. */
   review: (id: number, limit = 48, minLikeness?: number, source = '') => call<Review>('GET', `/api/identities/${id}/review?limit=${limit}${minLikeness === undefined ? '' : `&min_likeness=${minLikeness}`}${src(source)}`),
   rename: (id: number, name: string) => call<Person>('PATCH', `/api/identities/${id}`, { name }),
+  updateFields: (id: number, fields: Record<string, unknown>) => call<Person>('PATCH', `/api/identities/${id}`, { fields }),
   create: (name: string) => call<Person>('POST', '/api/identities', { name }),
   /** One decision on some faces: theirs (`confirmed`), not theirs (`rejected` with the person), or not a face at all (`rejected`, nobody). */
   assign: (faceIds: number[], identityId: number | null, status: 'confirmed' | 'rejected' = 'confirmed') => call<{ batch: number }>('POST', '/api/faces/assign', { face_ids: faceIds, identity_id: identityId, app: APP, status }),
