@@ -253,7 +253,7 @@ def save_dataset(engine, name, items, description="", folder=None):
     return write_dataset(name, clean, description=str(description or ""), folder=folder, engine=engine)
 
 
-def record_outputs(spec, engine, candidate_name, records, dataset=None, return_keys=False):
+def record_outputs(spec, engine, candidate_name, records, dataset=None, return_affected=False):
     """Upsert externally computed outputs (e.g. multi-turn agent runs) into `eval_results` for `candidate_name`."""
     cand = next((c for c in spec.candidates if c.name == candidate_name), None)
     if cand is None:
@@ -289,18 +289,35 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None, return_k
             run_s=run_s,
             load_s=load_s,
         )
-    derived_keys = [
-        result_key(spec, d, by_id[vals["item_id"]])
-        for d in spec.candidates
-        if cand.name in d.sources
-        for vals in by_key.values()
-    ]
-    all_keys = list(by_key) + derived_keys
+    replaced_keys = set(by_key)
+    derived_keys = set()
+    affected_experiments = {spec.name}
+    for other_name, other in list_specs(engine).items():
+        if isinstance(other, EvalError):
+            continue
+        if other.dataset == spec.dataset:
+            affected_experiments.add(other_name)
+        try:
+            ods = ds if other.dataset == spec.dataset else load_dataset(other.dataset, engine=engine)
+        except EvalError:
+            continue
+        by_cname = {oc.name: oc for oc in other.candidates}
+        for oc in other.candidates:
+            if not oc.sources:
+                if any(result_key(other, oc, it) in replaced_keys for it in ods.items):
+                    affected_experiments.add(other_name)
+                continue
+            for it in ods.items:
+                if any(src in by_cname and result_key(other, by_cname[src], it) in replaced_keys for src in oc.sources):
+                    derived_keys.add(result_key(other, oc, it))
+                    affected_experiments.add(other_name)
+
+    all_keys = list(replaced_keys | derived_keys)
     from sqlalchemy import delete
 
     with session(engine) as s:
-        # Delete-and-reinsert invalidates derived `from=` candidates and stale human/model judgments referencing
-        # replaced keys, and advances `max(EvalResult.id)` across replacements.
+        # Delete-and-reinsert invalidates local & cross-experiment `from=` dependents and stale human/model judgments
+        # referencing replaced keys, and advances `max(EvalResult.id)` across replacements.
         s.execute(delete(EvalResult).where(EvalResult.key.in_(all_keys)))
         s.execute(delete(EvalJudgment).where(or_(EvalJudgment.a_key.in_(all_keys), EvalJudgment.b_key.in_(all_keys))))
         s.flush()
@@ -322,8 +339,8 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None, return_k
             )
         s.commit()
     summary = dict(experiment=spec.name, candidate=cand.name, recorded=len(by_key), total_items=len(ds.items))
-    if return_keys:
-        return summary, set(by_key) | set(derived_keys)
+    if return_affected:
+        return summary, sorted(affected_experiments)
     return summary
 
 

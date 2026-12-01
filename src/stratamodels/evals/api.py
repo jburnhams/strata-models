@@ -240,23 +240,12 @@ def mount(app, scheduler):
     @app.put("/api/evals/{name}/outputs/{candidate}")
     def put_outputs(name: str, candidate: str, d: dict):
         s = spec_or_404(name)
-        eng = engine()
         try:
-            res, affected_keys = C.record_outputs(s, eng, candidate, d.get("records"), return_keys=True)
+            res, affected = C.record_outputs(s, engine(), candidate, d.get("records"), return_affected=True)
         except C.EvalError as e:
             raise HTTPException(400, str(e))
-        for other_name, other in C.list_specs(eng).items():
-            if isinstance(other, C.EvalError):
-                continue
-            if other.dataset == s.dataset:
-                summaries.refresh(other_name, force=True)
-                continue
-            try:
-                ods = C.load_dataset(other.dataset, engine=eng)
-            except C.EvalError:
-                continue
-            if any(C.result_key(other, oc, it) in affected_keys for oc in other.candidates for it in ods.items):
-                summaries.refresh(other_name, force=True)
+        for exp_name in affected:
+            summaries.refresh(exp_name, force=True)
         return res
 
     @app.get("/api/evals/{name}")
