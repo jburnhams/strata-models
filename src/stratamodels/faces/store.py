@@ -441,21 +441,36 @@ class FaceStore:
         model = str(model)[:128]
         if not model:
             raise ValueError("model is required")
+        cap = max(1, min(int(limit), 5000))
         with self.session() as s:
             has_model = sa.select(FaceEmbedding.face_id).where(FaceEmbedding.model == model)
-            rows = list(
-                s.execute(
-                    sa.select(Face, FaceImage)
-                    .join(FaceImage, Face.image_id == FaceImage.id)
-                    .where(~Face.id.in_(has_model), Face.id > int(after))
-                    .order_by(Face.id)
-                )
-            )
             if status is not None:
-                state = self._current(s, [f.id for f, _ in rows])
-                rows = [(f, img) for f, img in rows if (st := state.get(f.id)) is not None and st.status == status]
+                state = self._current(s)
+                want = sorted(fid for fid, st in state.items() if st.status == status and fid > int(after))
+                rows = []
+                for part in _chunks(want):
+                    rows.extend(
+                        s.execute(
+                            sa.select(Face, FaceImage)
+                            .join(FaceImage, Face.image_id == FaceImage.id)
+                            .where(Face.id.in_(part), ~Face.id.in_(has_model))
+                            .order_by(Face.id)
+                        )
+                    )
+                    if len(rows) >= cap:
+                        break
+            else:
+                rows = list(
+                    s.execute(
+                        sa.select(Face, FaceImage)
+                        .join(FaceImage, Face.image_id == FaceImage.id)
+                        .where(~Face.id.in_(has_model), Face.id > int(after))
+                        .order_by(Face.id)
+                        .limit(cap)
+                    )
+                )
             out = []
-            for f, img in rows[: max(1, min(int(limit), 5000))]:
+            for f, img in rows[:cap]:
                 out.append(
                     dict(
                         face_id=f.id,
