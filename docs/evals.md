@@ -111,10 +111,12 @@ person's writing and stay in the data folder.
   tab never shows it.
 - Named pairs: the five preregistered contrasts (A3-A1, A3-A2, A4-A3, A1-A0, A3-R), 150 pairs per experiment, and since 2026-11-30
   the learnt arm A5 (strata-voice `writing pilot learn`) against A3 and against R, 60 more. Export A5 before this spec runs it: the
-  recorded model has no A5 output until then.
+  recorded model has no A5 output until then. On 2026-12-01 A5 was redrafted in place with the person's measured layout (blank lines
+  were a tell): its candidate gained the param `drafted`, which the recorded runtime ignores but the result key includes, so the new
+  drafts are new results and verdicts on the old ones stop counting. A later redraft changes `drafted` again.
 - Judges: `local` (the judge-text role's model, every pair, free) on both; on `like`, Gemini Flash through agy on each pair the person
   judges (another family than the Claude drafts), and `closest` (Jonathan, 2026-11-30): shown the real reply as the reference and asked
-  which draft is closer in style, with R left out. All but `closest` have the reference hidden, which would give R away.
+  which draft is closer in style, with R left out. All but `closest` have the reference hidden, which would give R away. The `like` judges' criteria name spacing (line breaks, blank lines, paragraph length) since 2026-12-01, so they judge every pair again.
 
 ## Pipelines: a step before the candidate
 A candidate can run **stages** before its own job (`[[candidates.stages]]`: role, optional model, params, `input` template over the item's

@@ -2,6 +2,13 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-01
+
+**Evals: the written-voice pilot's A5 redrafted with the person's layout; the judges look at spacing (branch `claude/project-thread-l0qkez`)**
+Jonathan: blank lines are a tell of his ("i tend to use blank lines a bit more to spread stuff out"); he chose to redo A5 in place (strata-voice's companion PR measures his layout and gives it to A5).
+- `evals/specs/writing-pilot-like.toml`, `writing-pilot-send.toml`: A5's params gain `drafted = "2026-12-01-layout"`, so its new drafts are new results and verdicts on the old ones stop counting; the `like` judges' criteria (`local`, `gemini-flash`, `closest`) name how a reply is spread out.
+- `docs/evals.md`: why A5 carries `drafted`, and that the `like` judges judge again.
+
 ## 2026-11-30
 
 **Phonics sounds, syllables and stretched words: four evals, one per technique (branch `claude/project-thread-3mhxib`)**
