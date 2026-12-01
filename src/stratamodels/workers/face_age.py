@@ -335,18 +335,9 @@ def _run_mivolo(bgr, box, tta: int, use_body: bool) -> tuple[list[float], str | 
     return ages, gender
 
 
-def run(params: dict) -> dict:
+def _score_one(bgr, box, kps, tta: int, use_body: bool) -> dict[str, object]:
     import numpy as np
 
-    path = params.get("path")
-    if not isinstance(path, str) or not path:
-        raise ParamError("path is required")
-    box = params.get("box")
-    kps = params.get("kps")
-    tta = int(params.get("tta") or 1)
-    use_body = bool(params.get("use_body", False))
-
-    bgr = _read_bgr(path)
     engine = str(M["engine"])
     if engine == "insightface":
         ages, gender = _run_insightface(bgr, box, tta)
@@ -363,12 +354,51 @@ def run(params: dict) -> dict:
         "age": round(age, 3),
         "age_std": round(age_std, 3),
         "ages": [round(a, 3) for a in ages],
-        "model": str(M["model_key"]),
-        "engine": engine,
-        "device": str(M["device"]),
     }
     if gender is not None:
         out["gender"] = gender
+    return out
+
+
+def run(params: dict) -> dict:
+    engine = str(M["engine"])
+    default_tta = int(params.get("tta") or 1)
+    default_body = bool(params.get("use_body", False))
+
+    items = params.get("items")
+    if items is not None:
+        if not isinstance(items, list) or len(items) > 500:
+            raise ParamError("items must be a list of at most 500 entries")
+        cache: dict[str, object] = {}
+        results = []
+        for it in items:
+            if not isinstance(it, dict) or not isinstance(it.get("path"), str) or not it["path"]:
+                raise ParamError("each item requires a non-empty path")
+            p = it["path"]
+            if p not in cache:
+                cache[p] = _read_bgr(p)
+            results.append(
+                _score_one(
+                    cache[p],
+                    it.get("box"),
+                    it.get("kps"),
+                    int(it.get("tta") or default_tta),
+                    bool(it.get("use_body", default_body)),
+                )
+            )
+        return {
+            "items": results,
+            "model": str(M["model_key"]),
+            "engine": engine,
+            "device": str(M["device"]),
+        }
+
+    path = params.get("path")
+    if not isinstance(path, str) or not path:
+        raise ParamError("path is required")
+    bgr = _read_bgr(path)
+    out = _score_one(bgr, params.get("box"), params.get("kps"), default_tta, default_body)
+    out.update({"model": str(M["model_key"]), "engine": engine, "device": str(M["device"])})
     return out
 
 

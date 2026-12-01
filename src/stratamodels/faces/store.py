@@ -1054,6 +1054,102 @@ class FaceStore:
             s.commit()
             return len(validated)
 
+    def faces_missing_age(
+        self,
+        *,
+        identity_id: int | None = None,
+        face_ids: list[int] | None = None,
+        status: str | None = "confirmed",
+        include_dated: bool = False,
+        force: bool = False,
+        limit: int = 200,
+    ):
+        """Faces needing a model age estimate, ordered by detection quality (or explicit `face_ids`).
+        Skips faces that already have a non-null age assertion (unless `force=True`) or a DOB-implied age
+        (unless `include_dated=True`). Safe for large Postgres archives (chunked queries)."""
+        cap = max(1, min(int(limit), 2000))
+        with self.session() as s:
+            birth_by_ident: dict[int, str | None] = {}
+            target_ids: list[int]
+            state_map = {}
+
+            if face_ids is not None:
+                target_ids = list(dict.fromkeys(int(fid) for fid in face_ids))[:cap]
+                if not target_ids:
+                    return []
+                state_map = self._current(s, target_ids)
+            elif identity_id is not None:
+                root = self._root(s, identity_id)
+                ident = s.get(Identity, root)
+                if ident is None:
+                    raise NotFound(f"no such person: {identity_id}")
+                raw_b = (ident.fields or {}).get("birth_date")
+                birth_by_ident[root] = raw_b if isinstance(raw_b, str) else None
+                state_map = self._current(s)
+                target_ids = [
+                    a.face_id
+                    for a in state_map.values()
+                    if a.identity_id == root and (status is None or a.status == status)
+                ]
+                if not target_ids:
+                    return []
+            else:
+                state_map = self._current(s)
+                target_ids = [a.face_id for a in state_map.values() if status is None or a.status == status]
+                if not target_ids:
+                    return []
+
+            # Preload birth dates for any identities referenced by target faces when include_dated=False.
+            if not include_dated:
+                need_idents = {
+                    a.identity_id
+                    for fid in target_ids
+                    if (a := state_map.get(fid)) is not None and a.identity_id is not None
+                } - set(birth_by_ident)
+                for part in _chunks(list(need_idents)):
+                    for ident_row in s.scalars(sa.select(Identity).where(Identity.id.in_(part))).all():
+                        raw_b = (ident_row.fields or {}).get("birth_date")
+                        birth_by_ident[ident_row.id] = raw_b if isinstance(raw_b, str) else None
+
+            existing_ages = {} if force else self._latest_ages(s, target_ids)
+            rows_all: list[tuple[Face, FaceImage]] = []
+            for part in _chunks(target_ids):
+                rows_all.extend(
+                    s.execute(
+                        sa.select(Face, FaceImage)
+                        .join(FaceImage, Face.image_id == FaceImage.id)
+                        .where(Face.id.in_(part))
+                    ).all()
+                )
+            rows_all.sort(key=lambda pair: (-float(pair[0].det_score or 0.0), pair[0].id))
+
+            out = []
+            for f, img in rows_all:
+                if len(out) >= cap:
+                    break
+                if not force:
+                    a_row = existing_ages.get(f.id)
+                    if a_row is not None and a_row.age_years is not None:
+                        continue
+                if not include_dated:
+                    st = state_map.get(f.id)
+                    b_str = birth_by_ident.get(st.identity_id) if st is not None and st.identity_id else None
+                    if age_at(b_str, img.taken_at) is not None:
+                        continue
+                out.append(
+                    dict(
+                        face_id=f.id,
+                        image_id=img.id,
+                        path=img.path,
+                        medium=img.medium,
+                        width=img.width,
+                        height=img.height,
+                        box=[f.x0, f.y0, f.x1, f.y1],
+                        kps=f.kps or [],
+                    )
+                )
+            return out
+
     def faces_of(self, identity_id, status="confirmed", limit=500, offset=0):
         """The faces assigned to a person (and to anyone merged into them) whose current state is `status`, best detected first; `offset`
         skips that many (pages of a long list). Enriched with image capture date (`taken_at`) and chronological age fields."""
