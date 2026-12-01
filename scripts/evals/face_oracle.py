@@ -164,6 +164,17 @@ def split_targets_and_references(
     return targets, refs
 
 
+def filter_disjoint_references(target: dict[str, Any], ref_entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep only references that do not share `image_id` or calendar `day_key` with `target`."""
+    t_img = int(target["image_id"])
+    t_day = day_key(target.get("taken_at"), t_img)
+    return [
+        r
+        for r in ref_entries
+        if int(r["image_id"]) != t_img and day_key(r.get("taken_at"), int(r["image_id"])) != t_day
+    ]
+
+
 def _allow_compose(identity: dict[str, Any]) -> bool:
     fields = identity.get("fields") or {}
     consent = fields.get("consent") or {}
@@ -400,6 +411,9 @@ def cmd_build(args: argparse.Namespace) -> None:
             vhs_faces.sort(key=lambda x: (float(x.get("det_score") or 0.0), -int(x["id"])), reverse=True)
             held_out_truth = save_crop(targets[0], os.path.join(person_tag, "targets"), f"f{targets[0]['id']}")
             for vf in vhs_faces[: args.vhs_per_person]:
+                vhs_refs = filter_disjoint_references(vf, ref_entries)
+                if not vhs_refs:
+                    continue
                 vp = save_crop(vf, os.path.join(person_tag, "vhs"), f"f{vf['id']}")
                 vhs_items.append(
                     {
@@ -408,7 +422,7 @@ def cmd_build(args: argparse.Namespace) -> None:
                             "path": vp,
                             "person_id": person_tag,
                             "taken_at": vf.get("taken_at"),
-                            "references": ref_entries,
+                            "references": vhs_refs,
                         },
                         "reference": {
                             "truth_path": held_out_truth,
@@ -432,8 +446,8 @@ def cmd_build(args: argparse.Namespace) -> None:
                 ref = it["reference"]
                 inp = it["input"]
                 ref["truth_embedding"] = embs.get(ref["truth_path"])
-                ref["input_embedding"] = embs.get(inp["path"])
-                ref["reference_embeddings"] = [embs[r["path"]] for r in inp["references"] if r["path"] in embs]
+                ref["degraded_embedding"] = embs.get(inp["path"])
+                ref["ref_embeddings"] = [embs[r["path"]] for r in inp["references"] if r["path"] in embs]
                 sib_embs: list[list[float]] = []
                 for sid_str in ref.get("sibling_ids") or []:
                     sid = int(sid_str[1:])

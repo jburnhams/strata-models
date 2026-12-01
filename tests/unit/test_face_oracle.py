@@ -82,6 +82,12 @@ def test_split_targets_and_references_is_event_disjoint():
     t_empty, r_empty = m.split_targets_and_references(faces[:2])
     assert t_empty == [] and r_empty == []
 
+    # filter_disjoint_references excludes same-day and same-image references for the real-VHS arm
+    vhs_target = {"id": 99, "image_id": 200, "taken_at": t0 + 1800}
+    disjoint = m.filter_disjoint_references(vhs_target, faces)
+    assert all(m.day_key(r["taken_at"], r["image_id"]) != m.day_key(vhs_target["taken_at"], 200) for r in disjoint)
+    assert [r["id"] for r in disjoint] == [3, 4, 5, 6, 7]
+
 
 def test_consent_and_is_sharp_face_helpers():
     m = _load_module()
