@@ -311,7 +311,23 @@ def test_sound_refused(kokoro, tmp_path, params, says):
     assert kokoro.calls == []
 
 
-def test_only_kokoro_takes_a_sound(monkeypatch, tmp_path):
+def test_an_engine_without_ipa_needs_the_carrier_spelled(monkeypatch, tmp_path):
     monkeypatch.setattr(T, "E", dict(engine="qwen3-custom", name="Qwen", options={}, m=object()))
-    with pytest.raises(ParamError, match="only the kokoro engine"):
+    with pytest.raises(ParamError, match="give say, the carrier spelled"):
         T.run(dict(sound="s", out_dir=str(tmp_path)))
+
+
+def test_an_engine_without_ipa_says_the_spelled_carrier_and_cuts_it(sampled, tmp_path):
+    from sounds import carrier, hiss, vowel
+
+    m = sampled("chatterbox")
+    m._say = lambda kw: (m.calls.append(kw), carrier(hiss(0.12), vowel(0.25)))[1]
+    r = T.run(dict(text="/ʃ/ (sh)", sound="ʃ", say="shah", out_dir=str(tmp_path)))
+    assert m.calls[0]["text"] == "shah" and r["engine"] == "chatterbox"
+    assert r["sound"]["carrier"] == "shah" and r["sound"]["held_s"] == 0.5 and r["high"] > 0.9 and r["pieces"] == 1
+
+
+def test_a_vowel_on_an_engine_without_ipa_is_said_as_spelled(sampled, tmp_path):
+    m = sampled("qwen3-design")
+    r = T.run(dict(sound="iː", say="eee", instruct="a teacher", out_dir=str(tmp_path)))
+    assert m.calls[0]["text"] == "eee" and r["sound"] == dict(ipa="iː", kind="vowel", carrier=None)

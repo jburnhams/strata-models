@@ -1,0 +1,84 @@
+name = "phonics-engines"
+question = "Which text-to-speech model says a phonics sound best on its own ('mmm', 'shhh', 'eee') when it is given the sound spelled in letters?"
+role = "speak"
+dataset = "phonics-sounds-44"    # scripts/evals/phonics_sounds.py --set sounds: the 44 sounds of Letters and Sounds (25 consonants, 19 vowels)
+metrics = ["judged", "sound_pure", "vowel_leak", "one_sound", "length_ok", "rtf", "failed"]
+judge = true                     # listen, blind: is it the sound, alone, held where it should be, natural?
+
+[decision]
+primary = "judged"               # share of blind pairs won against Kokoro given the same spelling (a tie is half)
+baseline = "kokoro-emma"
+min_effect = 0.1
+guards = { failed = 1.0 }
+
+# One technique, the engine: every candidate is given the same text, the hand-made spelling in the item's `text` ("sss", "mmm", "eee",
+# "p": workers/phonics.py SPELLINGS), and `sound` is left out so no engine cuts anything. Whether a model rewriting the request does better
+# than that table is eval phonics-respell; cutting a carrier is phonics-cut; the best of each meet in a final comparison.
+# Kokoro said a lone consonant in IPA as about 20 ms of it and then a vowel (#110); the sampled models (Chatterbox, Qwen3-TTS) learnt from
+# far more varied speech, interjections such as "shhh" and "mmm" among it, which is the reason to try them.
+# Programmatic checks (workers/phonics.py, the same code that cuts): sound_pure (no vowel in a consonant, a hiss that hisses...), vowel_leak,
+# one_sound (no "the sound ... mmm", no vowel-hiss-vowel) and length_ok (a held sound 0.3 to 2 s, a stop at most 0.3 s).
+
+[[judges]]
+name = "gemini-flash"
+kind = "audio"
+cli = "agy"                      # Google AI Pro via Antigravity: hears the files (the only audio judge that passed its test, see denoise-audio)
+model = "gemini-3.8-flash-low"
+pairs = "baseline"               # every candidate against the baseline, not every pair
+reference = false
+limit = 40
+criteria = "A child learning to read with synthetic phonics hears this one sound alone, to copy it. Better: it is exactly the sound asked for (the label gives its letters and a word it is heard in), said on its own: no letter name (ess, em), no vowel after a consonant (muh, suh), no other words or breaths; a sound that can be held (s, m, sh, f, ee, ar...) is held long and steady; a stop (p, t, k, b, d, g) is short and crisp; it sounds natural, like a teacher saying it, not buzzy, robotic, clipped or warbling. A wrong sound loses to a right one however clean it is."
+[[candidates]]
+name = "kokoro-emma"
+model = "kokoro-v1"
+params = { voice = "bf_emma" }
+without = ["sound"]
+note = "the speak role's model today, British female voice, given the spelling"
+
+[[candidates]]
+name = "kokoro-alice"
+model = "kokoro-v1"
+params = { voice = "bf_alice" }
+without = ["sound"]
+
+[[candidates]]
+name = "chatterbox"
+model = "chatterbox"
+params = { exaggeration = 0.5, cfg_weight = 0.5 }
+without = ["sound"]
+note = "Chatterbox's built-in voice"
+
+[[candidates]]
+name = "chatterbox-calm"
+model = "chatterbox"
+params = { exaggeration = 0.35, cfg_weight = 0.3 }
+without = ["sound"]
+note = "Resemble's advice for slower, steadier delivery"
+
+[[candidates]]
+name = "qwen3-design-teacher"
+model = "qwen3-tts-design"
+params = { instruct = "A British woman in her thirties, a primary school teacher, saying a single phonics sound slowly and clearly to a young child" }
+without = ["sound"]
+note = "the voice described in words"
+
+[[candidates]]
+name = "qwen3-ryan-teacher"
+model = "qwen3-tts-custom"
+params = { voice = "Ryan", instruct = "Say only this one sound, slowly and clearly, like a phonics teacher; no words around it" }
+without = ["sound"]
+note = "a preset speaker told how to say it"
+
+[[candidates]]
+name = "qwen3-ryan"
+model = "qwen3-tts-custom"
+params = { voice = "Ryan" }
+without = ["sound"]
+note = "the same speaker with no instruction: does the instruction help?"
+
+[[candidates]]
+name = "person"
+model = "phonics-person"
+params = {}
+judge = false
+note = "a person's own recordings (scripts/evals/phonics_sounds.py --recordings): the metrics' reference; fails until recordings exist"

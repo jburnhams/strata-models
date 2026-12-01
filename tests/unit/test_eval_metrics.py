@@ -516,6 +516,7 @@ def test_der_counts_missed_false_and_confused_speech_after_the_best_mapping():
     assert M.METRICS["der"].score(item, out, None) == pytest.approx((2.5, 10.0))
     assert M.METRICS["der_miss"].score(item, out, None) == pytest.approx((1.0, 10.0))
     assert M.METRICS["der_false"].score(item, out, None) == pytest.approx((0.0, 10.0))
+
     assert M.METRICS["der_confusion"].score(item, out, None) == pytest.approx((1.5, 10.0))
     assert M.METRICS["speaker_count_err"].score(item, out, None) == 0.0
 
@@ -548,3 +549,28 @@ def test_a_failed_diarization_missed_everything_and_an_item_without_turns_is_not
     assert M.METRICS["der"].score(dict(input={}, reference={}), _turns((0, 1, "S1")), None) is None
     no_clip = dict(input=dict(path="a.wav"), reference=dict(turns=[[0, 2, "a"]]))
     assert M.METRICS["der_false"].score(no_clip, _turns((0, 3, "S1")), None) == pytest.approx((1.0, 2.0))
+
+
+# ---- phonics: one_sound, length_ok (workers/phonics.py measures the clip) ---------------------------------------------------------------
+def test_one_sound_and_length_ok(tmp_path):
+    import numpy as np
+    import soundfile as sf
+    from sounds import SR, carrier, hum, silence, vowel
+
+    def wav(name, x):
+        p = str(tmp_path / f"{name}.wav")
+        sf.write(p, x, SR, subtype="PCM_16")
+        return dict(path=p)
+
+    held, short = wav("held", carrier(hum(0.5))), wav("short", carrier(hum(0.1)))
+    two = wav("two", np.concatenate([vowel(0.3), silence(0.3), hum(0.5)]))
+    m = dict(id="m", input=dict(sound="m"), reference=dict(sound="m"))
+    one, ok = M.METRICS["one_sound"].score, M.METRICS["length_ok"].score
+    assert one(m, held, None) is True and one(m, two, None) is False and one(m, None, "boom") is False
+    assert ok(m, held, None) is True and ok(m, short, None) is False and ok(m, None, "boom") is False
+    syl = dict(id="s", input=dict(text="mmmaaannn"), reference=dict(ipa="mæn", min_s=1.0))
+    assert ok(syl, held, None) is False and one(syl, held, None) is True
+    assert (
+        ok(dict(id="x", input=dict(text="hi")), held, None) is None
+        and one(dict(id="x", input={}), None, "boom") is None
+    )

@@ -63,6 +63,97 @@ KINDS = dict(CONSONANTS.values())
 HELD = {"hiss", "buzz", "nasal", "liquid"}
 VOWELS = set("aeiouəɪʊɛæɑɒɔʌɜɐ")
 
+# The 19 vowel sounds of Phases 2 and 3 (the five short vowels, the long vowels and diphthongs, and er), in the order taught: with the
+# 25 consonants, the 44 sounds of Letters and Sounds. IPA as Kokoro's British voices take it (ɛ for the e of egg, əʊ for the oa of boat).
+VOWEL_SOUNDS = {
+    "a": "æ",
+    "e": "ɛ",
+    "i": "ɪ",
+    "o": "ɒ",
+    "u": "ʌ",
+    "ai": "eɪ",
+    "ee": "iː",
+    "igh": "aɪ",
+    "oa": "əʊ",
+    "oo (look)": "ʊ",
+    "oo (moon)": "uː",
+    "ar": "ɑː",
+    "or": "ɔː",
+    "ur": "ɜː",
+    "ow": "aʊ",
+    "oi": "ɔɪ",
+    "ear": "ɪə",
+    "air": "eə",
+    "er": "ə",
+}
+
+# For the evals (scripts/evals/phonics_sounds.py) and a rewriting model: per sound (by its letters) a word it starts or is heard in,
+# `spell`: how a person would write the sound for a text-to-speech model that takes only text, long sounds drawn out ("mmm", "shhh",
+# "eee": the hand-made table the rewriting models are measured against), and `say`: a syllable spelled with the sound then "ah", the
+# carrier a text-only engine says for `sound` to be cut from (Kokoro takes the carrier as IPA instead). The two th sounds and the oo
+# sounds have one spelling each way: a table cannot tell them apart, which is one reason to ask a model.
+SPELLINGS = {
+    "s": ("sun", "sss", "sah"),
+    "t": ("tap", "t", "tah"),
+    "p": ("pan", "p", "pah"),
+    "n": ("net", "nnn", "nah"),
+    "m": ("man", "mmm", "mah"),
+    "d": ("dog", "d", "dah"),
+    "g": ("got", "g", "gah"),
+    "c/k/ck": ("cat", "k", "kah"),
+    "r": ("rat", "rrr", "rah"),
+    "h": ("hat", "hhh", "hah"),
+    "b": ("bag", "b", "bah"),
+    "f/ff": ("fan", "fff", "fah"),
+    "l/ll": ("leg", "lll", "lah"),
+    "j": ("jam", "j", "jah"),
+    "v": ("van", "vvv", "vah"),
+    "w": ("wet", "w", "wah"),
+    "x": ("box", "ks", "ksah"),
+    "y": ("yes", "y", "yah"),
+    "z/zz": ("zip", "zzz", "zah"),
+    "qu": ("queen", "kw", "kwah"),
+    "ch": ("chip", "ch", "chah"),
+    "sh": ("ship", "shhh", "shah"),
+    "th (thin)": ("thin", "thhh", "thah"),
+    "th (then)": ("then", "thhh", "thah"),
+    "ng": ("ring", "ng", "ngah"),
+    "a": ("ant", "a", "a"),
+    "e": ("egg", "eh", "eh"),
+    "i": ("ink", "ih", "ih"),
+    "o": ("on", "o", "o"),
+    "u": ("up", "uh", "uh"),
+    "ai": ("rain", "ay", "ay"),
+    "ee": ("feet", "eee", "eee"),
+    "igh": ("night", "eye", "eye"),
+    "oa": ("boat", "oh", "oh"),
+    "oo (look)": ("look", "oo", "oo"),
+    "oo (moon)": ("moon", "ooo", "ooo"),
+    "ar": ("farm", "ahh", "ahh"),
+    "or": ("fork", "aww", "aww"),
+    "ur": ("hurt", "err", "err"),
+    "ow": ("cow", "ow", "ow"),
+    "oi": ("coin", "oy", "oy"),
+    "ear": ("hear", "ear", "ear"),
+    "air": ("hair", "air", "air"),
+    "er": ("letter", "uh", "uh"),
+}
+
+# How long each kind of sound should last on its own (seconds, the frames within 35 dB of its loudest): a held sound long enough to hear
+# as held, a stop short, a vowel as long as a person says it (short vowels short, long vowels and diphthongs longer). The evals' `length_ok`
+# reads these from each item's reference.
+LENGTHS = {
+    "hiss": (0.3, 2.0),
+    "buzz": (0.3, 2.0),
+    "nasal": (0.3, 2.0),
+    "liquid": (0.3, 2.0),
+    "stop": (0.01, 0.3),
+    "affricate": (0.01, 0.35),
+    "brief": (0.03, 0.45),
+    "short vowel": (0.08, 0.6),
+    "long vowel": (0.2, 2.0),
+}
+
 
 def kind(sound):
     """How a sound is said: a kind from CONSONANTS, "vowel" for a sound with a vowel in it (said as it is), or "other" for a consonant not
@@ -71,6 +162,16 @@ def kind(sound):
     if s in KINDS:
         return KINDS[s]
     return "vowel" if any(c in VOWELS for c in s) else "other"
+
+
+def length_range(sound):
+    """(shortest, longest) seconds `sound` should last said on its own (LENGTHS): a vowel of one short symbol (æ, ɪ, ə) is a short vowel, a
+    long one (iː) or a diphthong (aɪ) a long vowel; a consonant by its kind."""
+    k = kind(sound)
+    if k == "vowel":
+        s = sound.replace("ˈ", "").strip()
+        return LENGTHS["short vowel" if len(s) == 1 else "long vowel"]
+    return LENGTHS.get(k, LENGTHS["brief"])
 
 
 def bands(x, sr):
@@ -257,11 +358,22 @@ def cut(x, sr, sound, hold_s=0.5, seed=0):
     return fade(y, sr, fin=0.005, fout=0.02), info
 
 
+def pieces(on, gap_s=0.12):
+    """How many separate sounds a clip holds: runs of sounding frames (`on`, one per HOP_S) apart by a gap of at least gap_s. A sound said on
+    its own is one; "the sound ... mmm", or a vowel, a hiss and a vowel again, are more. The gap is longer than a stop's closure inside a
+    syllable (about 0.1 s), shorter than a pause between words."""
+    idx = np.flatnonzero(on)
+    if not len(idx):
+        return 0
+    return 1 + int(np.sum(np.diff(idx) > round(gap_s / HOP_S)))
+
+
 def measure(x, sr):
-    """{sound_s, high, low, voiced, vowel_leak} of a sound clip (see the module doc); the sound is the frames within 35 dB of its loudest."""
+    """{sound_s, high, low, voiced, vowel_leak, pieces} of a sound clip (see the module doc); the sound is the frames within 35 dB of its
+    loudest."""
     x = np.asarray(x, np.float64)
     if not len(x) or not np.abs(x).max():
-        return dict(sound_s=0.0, high=0.0, low=0.0, voiced=0.0, vowel_leak=0.0)
+        return dict(sound_s=0.0, high=0.0, low=0.0, voiced=0.0, vowel_leak=0.0, pieces=0)
     _, f, fr = bands(x, sr)
     h, w = int(sr * HOP_S), int(sr * WIN_S)
     tot = f.sum(1) + 1e-12
@@ -277,6 +389,7 @@ def measure(x, sr):
         low=round(float(lo[on].sum() / tot[on].sum()), 3),
         voiced=round(float(voiced.sum() / max(on.sum(), 1)), 3),
         vowel_leak=round(float(tot[vowel].sum() / tot[on].sum()), 3),
+        pieces=pieces(on),
     )
 
 
