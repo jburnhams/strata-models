@@ -434,6 +434,42 @@ class FaceStore:
             s.commit()
         return dict(model=model, saved=saved)
 
+    def faces_missing_embedding(self, model, *, status="confirmed", after=0, limit=500):
+        """Faces lacking an embedding for `model` (default: confirmed faces only), ordered by face id (`Face.id > after`
+        for cursor paging past permanently skipped faces), with the picture path/medium, size, box and landmarks needed
+        to run a second recogniser (`face-judge`)."""
+        model = str(model)[:128]
+        if not model:
+            raise ValueError("model is required")
+        with self.session() as s:
+            has_model = sa.select(FaceEmbedding.face_id).where(FaceEmbedding.model == model)
+            rows = list(
+                s.execute(
+                    sa.select(Face, FaceImage)
+                    .join(FaceImage, Face.image_id == FaceImage.id)
+                    .where(~Face.id.in_(has_model), Face.id > int(after))
+                    .order_by(Face.id)
+                )
+            )
+            if status is not None:
+                state = self._current(s, [f.id for f, _ in rows])
+                rows = [(f, img) for f, img in rows if (st := state.get(f.id)) is not None and st.status == status]
+            out = []
+            for f, img in rows[: max(1, min(int(limit), 5000))]:
+                out.append(
+                    dict(
+                        face_id=f.id,
+                        image_id=img.id,
+                        path=img.path,
+                        medium=img.medium,
+                        width=img.width,
+                        height=img.height,
+                        box=[f.x0, f.y0, f.x1, f.y1],
+                        kps=f.kps or [],
+                    )
+                )
+            return out
+
     def delete_images(self, *, ids=None, app=None, tag=None, dry_run=True):
         """Remove pictures from the store with everything hanging on them: their faces, embeddings, decisions (assignments) and hints. Pick
         them by `ids`, `app`, `tag` (pictures matching every one given; `ids=[]` matches none); at least one is needed, so nothing removes the whole store.

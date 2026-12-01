@@ -1230,6 +1230,38 @@ def _page_ink_all(item, output, error):
     return INK.ink_f1(scan, got, tol_px=max(1, round(dpi / 250)), mask=mask)["f1"]
 
 
+# ---- face composition (D23 untouched-judge identity metrics) ---------------------------------------------------------------------------
+def _face_id_metric(field):
+    def score(item, output, error):
+        from strata_python.clients.faces import face_identity_metrics
+
+        ref = item.get("reference") or {}
+        truth = ref.get("truth_embedding")
+        if not truth or error or not isinstance(output, dict):
+            return None
+        scored = output.get("scored") or {}
+        scored_res = scored.get("result") if isinstance(scored, dict) else None
+        pred = None
+        if isinstance(scored_res, dict) and isinstance(scored_res.get("items"), list) and scored_res["items"]:
+            pred = scored_res["items"][0].get("embedding")
+        pred = pred or output.get("judge_embedding") or output.get("embedding")
+        if not pred:
+            return None
+        try:
+            m = face_identity_metrics(
+                pred,
+                truth,
+                refs=ref.get("ref_embeddings") or (),
+                siblings=ref.get("sibling_embeddings") or (),
+                degraded=ref.get("degraded_embedding"),
+            )
+        except ValueError:
+            return None
+        return getattr(m, field)
+
+    return score
+
+
 # ---- fonts (role font-match) ----------------------------------------------------------------------------------------------------------
 @functools.lru_cache(maxsize=256)
 def _scan_ink(image, ocr):
@@ -2052,6 +2084,38 @@ METRICS = {
         ),
         Metric("vec_kb", "mean", "lower", "Size of the SVG", "KB", _vec.size_kb),
         Metric("vec_nodes", "mean", "lower", "Path commands in the SVG: what an editor would move", "", _vec.nodes),
+        Metric(
+            "face_id_truth",
+            "mean",
+            "higher",
+            "Untouched judge (AdaFace) cosine similarity between output and held-out sharp ground truth",
+            "",
+            _face_id_metric("id_truth"),
+        ),
+        Metric(
+            "face_id_copy",
+            "mean",
+            "lower",
+            "Untouched judge max cosine similarity to conditioning references (copy-paste check)",
+            "",
+            _face_id_metric("id_copy"),
+        ),
+        Metric(
+            "face_sibling_margin",
+            "mean",
+            "higher",
+            "Untouched judge margin of ground-truth similarity over the nearest same-sex relative",
+            "",
+            _face_id_metric("sibling_margin"),
+        ),
+        Metric(
+            "face_id_input",
+            "mean",
+            "higher",
+            "Untouched judge cosine similarity of the degraded input to ground truth (the floor)",
+            "",
+            _face_id_metric("id_input"),
+        ),
         Metric(
             "judged",
             "judged",
