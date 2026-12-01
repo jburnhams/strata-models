@@ -19,6 +19,10 @@ model = "buffalo_l"
 description = "Untouched judge face embeddings and pre-normalisation quality norms ({items: [{path, kps?, box?}]}); never steers selection or generation"
 model = "adaface-ir101-webface12m"
 
+[roles.face-restore-blind]
+description = "Blind single-face restoration baselines (C0 classical observed, C1 CodeFormer / GFPGAN synthesised) with honest D15 evidence class"
+model = "face-restore-lanczos"                 # honest C0 observed baseline until eval face-restore-blind (F13) measures drift curves
+
 [roles.transcribe]
 description = "Speech to text with word timings"
 model = "whisper-large-v3-turbo"             # eval transcribe-en, 2026-11-09: WER 1.8 % against large-v3's 3.6 % on LibriSpeech, twice as fast (docs repo: tech/code/strata-models/evals/)
@@ -409,6 +413,36 @@ licence = "MIT (code); WebFace12M research-only weights (private use only)"
 source = "https://github.com/mk-minchul/AdaFace"
 used_by = ["strata-models", "strata-reels"]
 options = { worker = "face_judge", venv = "face-judge", arch = "ir_101", checkpoint = "adaface/adaface_ir101_webface12m.ckpt" }
+
+[models.face-restore-lanczos]
+runtime = "venv-worker"                      # workers/face_restore.py (C0 classical observed baselines: passthrough, lanczos, denoise)
+name = "face-restore-lanczos"
+roles = ["face-restore-blind"]
+vram_gb = 0.0
+licence = "MIT (Pillow)"
+source = "https://python-pillow.org/"
+used_by = ["strata-models"]
+options = { worker = "face_restore", venv = "face-restore-blind", engine = "classical", model_name = "face-restore-lanczos" }
+
+[models.codeformer]
+runtime = "venv-worker"                      # workers/face_restore.py (C1 blind comparator: fidelity knob w in [0, 1], always D15 synthesised)
+name = "CodeFormer"
+roles = ["face-restore-blind"]
+vram_gb = 2.0
+licence = "NTU S-Lab License 1.0 (non-commercial private use only)"
+source = "https://github.com/sczhou/CodeFormer"
+used_by = ["strata-models"]
+options = { worker = "face_restore", venv = "face-restore-blind", engine = "codeformer", model_name = "codeformer", repo = "~/models/src/codeformer", checkpoint = "~/models/face-restore/codeformer.pth" }
+
+[models.gfpgan-v14]
+runtime = "venv-worker"                      # workers/face_restore.py (C1 blind comparator: GFPGAN v1.4 clean arch, always D15 synthesised)
+name = "GFPGAN v1.4"
+roles = ["face-restore-blind"]
+vram_gb = 2.0
+licence = "Apache-2.0 + NVIDIA/DFDNet non-commercial (private use only)"
+source = "https://github.com/TencentARC/GFPGAN"
+used_by = ["strata-models"]
+options = { worker = "face_restore", venv = "face-restore-blind", engine = "gfpgan", model_name = "gfpgan-v14", checkpoint = "~/models/face-restore/GFPGANv1.4.pth" }
 
 [models.pyannote-community-1]
 runtime = "venv-worker"                      # workers/diarize.py in venv `diarize-pyannote` (scripts/setup_worker_venv.sh diarize-pyannote), 2026-11-30 for strata-reels
