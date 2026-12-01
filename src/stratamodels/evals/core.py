@@ -60,6 +60,8 @@ import json
 import math
 import os
 import re
+import tempfile
+import threading
 import time
 import tomllib
 
@@ -344,19 +346,40 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None, return_a
     return summary
 
 
+_DS_LOCKS_GUARD = threading.Lock()
+_DS_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _dataset_lock(name: str) -> threading.Lock:
+    with _DS_LOCKS_GUARD:
+        lock = _DS_LOCKS.get(name)
+        if lock is None:
+            lock = threading.Lock()
+            _DS_LOCKS[name] = lock
+        return lock
+
+
 def write_dataset(name, items, description="", folder=None, engine=None):
     """Write a dataset (items as dicts) and return it loaded; `description` becomes its first, commented line. The .jsonl is written either way
     (the dataset builders in scripts/ run without the database); with an engine it goes into the tables too, else the service imports it when it
     next reads it."""
-    path = os.path.join(folder or datasets_dir(), f"{name}.jsonl")
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf8") as f:
-        for line in description.splitlines():
-            f.write(f"# {line}\n")
-        for it in items:
-            f.write(_canon(it) + "\n")
-    os.replace(tmp, path)
-    return load_dataset(name, folder, engine)
+    dest_dir = folder or datasets_dir()
+    os.makedirs(dest_dir, exist_ok=True)
+    path = os.path.join(dest_dir, f"{name}.jsonl")
+    with _dataset_lock(path):
+        fd, tmp = tempfile.mkstemp(dir=dest_dir, prefix=f".{name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf8") as f:
+                for line in description.splitlines():
+                    f.write(f"# {line}\n")
+                for it in items:
+                    f.write(_canon(it) + "\n")
+            os.replace(tmp, path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+        return load_dataset(name, folder, engine)
 
 
 def list_datasets(folder=None, engine=None):
