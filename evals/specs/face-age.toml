@@ -1,0 +1,41 @@
+name = "face-age"
+question = "Which dedicated open-weight age model (MiVOLO v2, FAHR-FaceAge, InsightFace genderage) achieves the lowest chronological age MAE and bias across F7 age bands and face sizes?"
+role = "face-age"
+dataset = "face-age-archive"   # scripts/evals/face_age_dataset.py build --name face-age-archive
+metrics = ["age_mae", "age_bias", "age_within_3", "age_within_5", "age_tta_std", "latency_s", "failed"]
+
+[decision]
+primary = "age_mae"
+baseline = "insightface-genderage"
+min_effect = 0.5
+guards = { failed = 1.0 }
+
+[[candidates]]
+name = "insightface-genderage"
+model = "insightface-genderage"
+params = { tta = 1 }
+
+[[candidates]]
+name = "fahr-faceage"
+model = "fahr-faceage"
+params = { tta = 1 }
+
+[[candidates]]
+name = "fahr-faceage-tta5"
+model = "fahr-faceage"
+params = { tta = 5 }
+
+[[candidates]]
+name = "mivolo-v2-face"
+model = "mivolo-v2"
+params = { tta = 1, use_body = false }
+
+[[candidates]]
+name = "mivolo-v2-face-body"
+model = "mivolo-v2"
+params = { tta = 1, use_body = true }
+
+[[candidates]]
+name = "mivolo-v2-tta5"
+model = "mivolo-v2"
+params = { tta = 5, use_body = false }

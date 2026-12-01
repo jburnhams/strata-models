@@ -1405,3 +1405,38 @@ licence = "Apache-2.0"
 source = "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF"
 used_by = []
 options = { model = "nomic-ai/nomic-embed-text-v1.5-GGUF:nomic-embed-text-v1.5.Q8_0.gguf", ctx = 2048, query_prefix = "search_query: ", doc_prefix = "search_document: " }
+
+# ---- facial age estimation (visual-research D9, F7) ---------------------------------------------------------------------------------------
+[roles.face-age]
+description = "Dedicated chronological facial age estimation (years) for age-band grouping, photo dating and reference selection (visual-research F7 / D9)"
+model = "mivolo-v2"
+
+[models.insightface-genderage]
+runtime = "venv-worker"
+name = "InsightFace buffalo_l genderage.onnx"
+roles = ["face-age"]
+vram_gb = 0.2
+licence = "Non-commercial research (InsightFace buffalo_l)"
+source = "https://github.com/deepinsight/insightface"
+used_by = []
+options = { worker = "face_age", venv = "face-age", engine = "insightface", weights = "insightface/models/buffalo_l/genderage.onnx" }
+
+[models.fahr-faceage]
+runtime = "venv-worker"
+name = "FAHR-FaceAge (WebFace42M ViT-B/16)"
+roles = ["face-age"]
+vram_gb = 0.8
+licence = "Apache-2.0 code, CC BY-NC-SA 4.0 weights"
+source = "https://huggingface.co/fridolin22/FAHR-Face"
+used_by = []
+options = { worker = "face_age", venv = "face-age", engine = "fahr", weights = "face-age/fahr_faceage.pth" }
+
+[models.mivolo-v2]
+runtime = "venv-worker"
+name = "MiVOLO v2 (384x384 fp16)"
+roles = ["face-age"]
+vram_gb = 1.0
+licence = "CC BY-NC 4.0"
+source = "https://huggingface.co/iitolstykh/mivolo_v2"
+used_by = []
+options = { worker = "face_age", venv = "face-age", engine = "mivolo", repo = "iitolstykh/mivolo_v2" }

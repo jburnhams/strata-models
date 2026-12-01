@@ -410,6 +410,40 @@ def best_face(item, output, min_iou=0.3):
     return best[1] if best[0] >= min_iou else None
 
 
+def _face_age_error(item, output, error):
+    """Signed error (predicted_age - true_age) in years, or None if missing/failed."""
+    if error or not isinstance(output, dict):
+        return None
+    pred = output.get("age")
+    truth = (item.get("reference") or {}).get("age")
+    if pred is None or truth is None:
+        return None
+    return float(pred) - float(truth)
+
+
+def _age_mae(item, output, error):
+    err = _face_age_error(item, output, error)
+    return None if err is None else abs(err)
+
+
+def _age_bias(item, output, error):
+    return _face_age_error(item, output, error)
+
+
+def _age_within(tol: float):
+    def _score(item, output, error):
+        err = _face_age_error(item, output, error)
+        return None if err is None else abs(err) <= tol
+
+    return _score
+
+
+def _age_tta_std(item, output, error):
+    if error or not isinstance(output, dict) or output.get("age_std") is None:
+        return None
+    return float(output["age_std"])
+
+
 def _face_found(item, output, error):
     if (item.get("reference") or {}).get("box") is None:
         return None
@@ -2115,6 +2149,46 @@ METRICS = {
             "Untouched judge cosine similarity of the degraded input to ground truth (the floor)",
             "",
             _face_id_metric("id_input"),
+        ),
+        Metric(
+            "age_mae",
+            "mean",
+            "lower",
+            "Mean absolute error of predicted chronological age against DOB + capture-date ground truth",
+            "y",
+            _age_mae,
+        ),
+        Metric(
+            "age_bias",
+            "mean",
+            "lower",
+            "Mean signed age error (predicted minus true years; positive = predicts older, negative = predicts younger)",
+            "y",
+            _age_bias,
+        ),
+        Metric(
+            "age_within_3",
+            "binary",
+            "higher",
+            "Share of faces predicted within 3 years of chronological age",
+            "%",
+            _age_within(3.0),
+        ),
+        Metric(
+            "age_within_5",
+            "binary",
+            "higher",
+            "Share of faces predicted within 5 years of chronological age",
+            "%",
+            _age_within(5.0),
+        ),
+        Metric(
+            "age_tta_std",
+            "mean",
+            "lower",
+            "Standard deviation of predicted age across test-time augmentations",
+            "y",
+            _age_tta_std,
         ),
         Metric(
             "judged",
