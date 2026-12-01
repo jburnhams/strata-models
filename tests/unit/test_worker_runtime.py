@@ -214,6 +214,17 @@ def test_a_worker_gets_its_own_cuda_libraries_and_none_of_the_services(tmp_path,
     worker.load(m, str(tmp_path), popen=popen)
     path = seen["env"]["LD_LIBRARY_PATH"].split(os.pathsep)
     assert path[0] == str(lib) and service_lib not in path and "/opt/other/.venv-like/lib" in path
+    assert "OMP_NUM_THREADS" not in seen["env"] or seen["env"]["OMP_NUM_THREADS"] == os.environ.get("OMP_NUM_THREADS")
+    m = Model(
+        key="w",
+        runtime="venv-worker",
+        name="w",
+        roles=("r",),
+        vram_gb=0,
+        options=dict(worker="tts", venv=str(venv), cpu_threads=8),
+    )
+    worker.load(m, str(tmp_path), popen=popen)
+    assert seen["env"]["OMP_NUM_THREADS"] == seen["env"]["MKL_NUM_THREADS"] == "8"
 
 
 def test_a_model_sets_how_long_a_job_may_run(env):

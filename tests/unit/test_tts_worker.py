@@ -317,6 +317,38 @@ def test_an_engine_without_ipa_needs_the_carrier_spelled(monkeypatch, tmp_path):
         T.run(dict(sound="s", out_dir=str(tmp_path)))
 
 
+def test_kokoro_can_be_held_to_a_number_of_cpu_threads():
+    class K:
+        def __init__(self, *files):
+            self.files = files
+
+        @classmethod
+        def from_session(cls, sess, voices):
+            k = cls.__new__(cls)
+            k.sess, k.files = sess, (voices,)
+            return k
+
+    class Rt:
+        class SessionOptions:
+            intra_op_num_threads = inter_op_num_threads = 0
+
+        @staticmethod
+        def InferenceSession(path, sess_options, providers):
+            return SimpleNamespace(path=path, so=sess_options, providers=providers)
+
+    assert T.kokoro_model(K, ["m.onnx", "v.bin"], None).files == (
+        "m.onnx",
+        "v.bin",
+    )  # no cap: kokoro-onnx's own session
+    k = T.kokoro_model(K, ["m.onnx", "v.bin"], 8, rt=Rt)
+    assert (
+        k.sess.path == "m.onnx"
+        and k.sess.so.intra_op_num_threads == 8
+        and k.sess.so.inter_op_num_threads == 1
+        and k.files == ("v.bin",)
+    )
+
+
 def test_an_engine_without_ipa_says_the_spelled_carrier_and_cuts_it(sampled, tmp_path):
     from sounds import carrier, hiss, vowel
 
