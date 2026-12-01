@@ -24,8 +24,6 @@ from __future__ import annotations
 import datetime
 import json
 import os
-import shutil
-import subprocess
 import sys
 import tempfile
 import time
@@ -90,12 +88,54 @@ def load(model: dict[str, Any], models_dir: str) -> None:
         raise RuntimeError(
             f"ReF-LDM VQGAN checkpoint not found at {vqgan} — run scripts/setup_worker_venv.sh face-restore-ref"
         )
+    import torch
+    from omegaconf import OmegaConf  # type: ignore[import-not-found]
+
+    # CompVis latent-diffusion (used by ReF-LDM) imports rank_zero_only from
+    # pytorch_lightning.utilities.distributed, which moved to utilities.rank_zero in Lightning 2.x.
+    if "pytorch_lightning.utilities.distributed" not in sys.modules:
+        try:
+            import pytorch_lightning.utilities.rank_zero as _pl_rz  # type: ignore[import-not-found]
+
+            sys.modules["pytorch_lightning.utilities.distributed"] = _pl_rz
+        except ImportError:
+            pass
+
+    if repo not in sys.path:
+        sys.path.insert(0, repo)
+    from ldm.models.diffusion.ddim import DDIMSampler  # type: ignore[import-not-found]
+    from ldm.util import instantiate_from_config  # type: ignore[import-not-found]
+
+    device_str = str(opts.get("device") or ("cuda" if torch.cuda.is_available() else "cpu"))
+    device = torch.device(device_str)
+    cfg_path = _resolve_asset(models_dir, opts.get("config"), os.path.join(repo, "configs", "refldm.yaml"))
+    model_config = OmegaConf.load(cfg_path)
+    model_config.model.params.first_stage_config.params.ckpt_path = vqgan
+    for k in ("ckpt_path", "perceptual_loss_config"):
+        model_config.model.params.pop(k, None)
+    # ReF-LDM's vqgan.ckpt and refldm.ckpt are PyTorch Lightning checkpoints containing non-tensor metadata;
+    # PyTorch 2.6+ defaults torch.load to weights_only=True, which rejects Lightning checkpoints.
+    _orig_torch_load = torch.load
+
+    def _compat_load(*args: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("weights_only", False)
+        return _orig_torch_load(*args, **kwargs)
+
+    torch.load = _compat_load
+    try:
+        net = instantiate_from_config(model_config.model)
+        net.load_state_dict(_compat_load(ckpt, map_location=device), strict=False)
+    finally:
+        torch.load = _orig_torch_load
+    net.to(device)
+    net.eval()
+    sampler = DDIMSampler(net, print_tqdm=False, schedule=str(opts.get("schedule") or "uniform_trailing"))
     M.update(
         engine="ref-ldm",
-        repo=repo,
-        ckpt=ckpt,
-        vqgan=vqgan,
-        device=str(opts.get("device") or "cuda"),
+        net=net,
+        sampler=sampler,
+        device=device_str,
+        torch_device=device,
         name=str(opts.get("model_name") or model.get("name") or "ref-ldm"),
     )
 
@@ -217,66 +257,55 @@ def _restore_c5_blend(degraded: Image.Image, refs: list[dict[str, Any]]) -> Imag
     return Image.fromarray(shifted, mode="RGB").filter(ImageFilter.UnsharpMask(radius=1.5, percent=90, threshold=3))
 
 
+def _pil_to_norm_tensor(im: Image.Image):
+    import torch
+
+    arr = np.asarray(im.convert("RGB").resize((512, 512), Image.Resampling.LANCZOS), dtype=np.float32)
+    arr = np.ascontiguousarray(arr.transpose(2, 0, 1))
+    return torch.from_numpy(arr) / 127.5 - 1.0
+
+
 def _restore_ref_ldm(
-    input_path: str,
+    degraded: Image.Image,
     refs: list[dict[str, Any]],
     *,
     steps: int,
     seed: int,
-    runner=None,
+    cfg_scale: float = 1.5,
 ) -> Image.Image:
-    run_fn = runner or subprocess.run
-    repo = str(M["repo"])
-    ckpt = str(M["ckpt"])
-    vqgan = str(M["vqgan"])
-    with tempfile.TemporaryDirectory(prefix="refldm-") as work:
-        lq_dir = os.path.join(work, "lq")
-        ref_dir = os.path.join(work, "refs")
-        out_dir = os.path.join(work, "out")
-        os.makedirs(lq_dir)
-        os.makedirs(ref_dir)
-        os.makedirs(out_dir)
+    import torch
 
-        lq_png = os.path.join(lq_dir, "target.png")
-        _open_rgb(input_path).resize((512, 512), Image.Resampling.LANCZOS).save(lq_png, format="PNG")
-        ref_pngs: list[str] = []
-        for idx, r in enumerate(refs):
-            rp = os.path.join(ref_dir, f"ref_{idx:02d}.png")
-            _open_rgb(str(r["path"])).resize((512, 512), Image.Resampling.LANCZOS).save(rp, format="PNG")
-            ref_pngs.append(rp)
+    net = M["net"]
+    sampler = M["sampler"]
+    device = M["torch_device"]
+    latent_shape = [net.model.diffusion_model.out_channels, net.image_size, net.image_size]
+    torch.manual_seed(int(seed))
+    x_t = torch.randn([1, *latent_shape], device=device)
 
-        cmd = [
-            sys.executable,
-            os.path.join(repo, "inference.py"),
-            "--ddim_step",
-            str(int(steps)),
-            "--lq_path",
-            lq_png,
-            "--ref_paths",
-            *ref_pngs,
-            "--save_dir",
-            out_dir,
-            "--ckpt",
-            ckpt,
-            "--vqgan_ckpt",
-            vqgan,
-            "--seed",
-            str(int(seed)),
-        ]
-        res = run_fn(cmd, cwd=repo, capture_output=True, text=True)
-        if res.returncode != 0:
-            err = (res.stderr or res.stdout or "").strip()[-800:]
-            raise RuntimeError(f"ReF-LDM inference failed (code {res.returncode}): {err}")
-        produced = [
-            os.path.join(root, f)
-            for root, _, files in os.walk(out_dir)
-            for f in sorted(files)
-            if f.lower().endswith((".png", ".jpg", ".jpeg"))
-        ]
-        if not produced:
-            raise RuntimeError("ReF-LDM produced no output image")
-        with Image.open(produced[0]) as im:
-            return im.convert("RGB").copy()
+    with torch.no_grad():
+        lq_t = _pil_to_norm_tensor(degraded)
+        ref_t = torch.cat([_pil_to_norm_tensor(_open_rgb(str(r["path"]))) for r in refs], dim=-1)
+        cond = {"lq_image": lq_t.unsqueeze(0).to(device), "ref_image": ref_t.unsqueeze(0).to(device)}
+        cond = net.get_learned_conditioning(cond)
+        uc = None
+        if cfg_scale != 1.0:
+            uc = {k: v.detach().clone() for k, v in cond.items()}
+            uc["ref_image"] = uc["ref_image"] * 0
+        with net.ema_scope():
+            out_latent, _ = sampler.sample(
+                S=int(steps),
+                unconditional_guidance_scale=float(cfg_scale),
+                conditioning=cond,
+                unconditional_conditioning=uc,
+                shape=latent_shape,
+                x_T=x_t,
+                batch_size=1,
+                verbose=False,
+            )
+        out_img = net.decode_first_stage(out_latent)
+        out_np = ((out_img + 1.0) / 2.0).clamp(0.0, 1.0).squeeze(0).float().cpu().numpy()
+    rgb = (out_np * 255.0).round().clip(0, 255).astype(np.uint8).transpose(1, 2, 0)
+    return Image.fromarray(rgb, mode="RGB")
 
 
 def _out_path(params: dict[str, Any]) -> str:
@@ -314,7 +343,8 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         if steps < 1 or steps > 200:
             raise ParamError(f"steps must be in [1, 200], got {steps}")
         seed = int(params.get("seed") if params.get("seed") is not None else 42)
-        restored = _restore_ref_ldm(path, refs, steps=steps, seed=seed)
+        cfg_scale = float(params.get("cfg") if params.get("cfg") is not None else 1.5)
+        restored = _restore_ref_ldm(degraded, refs, steps=steps, seed=seed, cfg_scale=cfg_scale)
     else:
         raise RuntimeError(f"unknown engine loaded: {engine!r}")
 
@@ -331,8 +361,6 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         model_name=str(M.get("name") or engine),
         engine=engine,
     )
-    # Keep shutil imported for future atomic copy hooks if needed
-    _ = shutil
     return {
         "path": out_file,
         "evidence_class": "identity_supported",

@@ -74,17 +74,125 @@ def test_c5_blend_evidence_mask_and_c2pa_provenance(tmp_path):
             w.run(bad)
 
 
-def test_ref_ldm_asset_resolution_and_subprocess_invocation(tmp_path, monkeypatch):
+def test_ref_ldm_asset_resolution_and_inprocess_inference(tmp_path, monkeypatch):
+    import contextlib
+
+    import numpy as np
+
     w = _load_worker()
     models_dir = tmp_path / "models"
     repo = models_dir / "src" / "ref-ldm"
-    repo.mkdir(parents=True)
-    (repo / "inference.py").write_text("# stub\n")
+    (repo / "configs").mkdir(parents=True)
+    (repo / "configs" / "refldm.yaml").write_text("model: {}\n")
     ckpt = models_dir / "face-restore" / "refldm.ckpt"
     vqgan = models_dir / "face-restore" / "vqgan.ckpt"
     ckpt.parent.mkdir(parents=True, exist_ok=True)
     ckpt.write_bytes(b"ckpt")
     vqgan.write_bytes(b"vqgan")
+
+    class FakeTensor:
+        def __init__(self, a):
+            self._a = np.asarray(a, dtype=np.float32)
+
+        def __truediv__(self, other):
+            return FakeTensor(self._a / other)
+
+        def __sub__(self, other):
+            return FakeTensor(self._a - other)
+
+        def __add__(self, other):
+            return FakeTensor(self._a + other)
+
+        def __mul__(self, other):
+            return FakeTensor(self._a * other)
+
+        def unsqueeze(self, axis):
+            return FakeTensor(np.expand_dims(self._a, axis=axis))
+
+        def squeeze(self, axis=0):
+            return FakeTensor(np.squeeze(self._a, axis=axis))
+
+        def to(self, _dev):
+            return self
+
+        def detach(self):
+            return self
+
+        def clone(self):
+            return FakeTensor(self._a.copy())
+
+        def clamp(self, lo, hi):
+            return FakeTensor(np.clip(self._a, lo, hi))
+
+        def float(self):
+            return self
+
+        def cpu(self):
+            return self
+
+        def numpy(self):
+            return self._a
+
+    class FakeNet:
+        image_size = 4
+        model = types.SimpleNamespace(diffusion_model=types.SimpleNamespace(out_channels=3))
+
+        def load_state_dict(self, state, strict=False):
+            self.state = (state, strict)
+
+        def to(self, _dev):
+            return self
+
+        def eval(self):
+            return self
+
+        def get_learned_conditioning(self, c):
+            return c
+
+        @contextlib.contextmanager
+        def ema_scope(self):
+            yield
+
+        def decode_first_stage(self, _latent):
+            return FakeTensor(np.zeros((1, 3, 512, 512), dtype=np.float32))
+
+    seen_steps = []
+
+    class FakeSampler:
+        def __init__(self, net, print_tqdm=False, schedule="uniform_trailing"):
+            self.net = net
+
+        def sample(self, S=50, **_kw):
+            seen_steps.append(S)
+            return FakeTensor(np.zeros((1, 3, 4, 4), dtype=np.float32)), None
+
+    fake_torch = types.SimpleNamespace(
+        cuda=types.SimpleNamespace(is_available=lambda: False),
+        device=lambda d: d,
+        load=lambda _p, map_location="cpu", weights_only=False: {"k": 1},
+        manual_seed=lambda _s: None,
+        randn=lambda shape, device=None: FakeTensor(np.zeros(shape, dtype=np.float32)),
+        from_numpy=lambda arr: FakeTensor(arr),
+        cat=lambda ts, dim=-1: FakeTensor(np.concatenate([t._a for t in ts], axis=dim)),
+        no_grad=lambda: contextlib.nullcontext(),
+    )
+    fake_cfg = types.SimpleNamespace(
+        model=types.SimpleNamespace(
+            params=types.SimpleNamespace(
+                first_stage_config=types.SimpleNamespace(params=types.SimpleNamespace(ckpt_path="")),
+                pop=lambda _k, _d=None: None,
+            )
+        )
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monkeypatch.setitem(
+        sys.modules, "omegaconf", types.SimpleNamespace(OmegaConf=types.SimpleNamespace(load=lambda _p: fake_cfg))
+    )
+    monkeypatch.setitem(sys.modules, "ldm", types.ModuleType("ldm"))
+    monkeypatch.setitem(sys.modules, "ldm.util", types.SimpleNamespace(instantiate_from_config=lambda _m: FakeNet()))
+    monkeypatch.setitem(sys.modules, "ldm.models", types.ModuleType("ldm.models"))
+    monkeypatch.setitem(sys.modules, "ldm.models.diffusion", types.ModuleType("ldm.models.diffusion"))
+    monkeypatch.setitem(sys.modules, "ldm.models.diffusion.ddim", types.SimpleNamespace(DDIMSampler=FakeSampler))
 
     w.load(
         {
@@ -94,6 +202,7 @@ def test_ref_ldm_asset_resolution_and_subprocess_invocation(tmp_path, monkeypatc
                 "repo": "src/ref-ldm",
                 "checkpoint": "face-restore/refldm.ckpt",
                 "vqgan": "face-restore/vqgan.ckpt",
+                "device": "cpu",
             },
         },
         str(models_dir),
@@ -104,19 +213,8 @@ def test_ref_ldm_asset_resolution_and_subprocess_invocation(tmp_path, monkeypatc
     Image.new("RGB", (512, 512), (80, 80, 80)).save(lq)
     Image.new("RGB", (512, 512), (120, 120, 120)).save(ref)
 
-    seen_cmds = []
-
-    def fake_run(cmd, cwd=None, capture_output=True, text=True):
-        seen_cmds.append((cmd, cwd))
-        save_dir = cmd[cmd.index("--save_dir") + 1]
-        Image.new("RGB", (512, 512), (110, 110, 110)).save(os.path.join(save_dir, "restored.png"))
-        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
-
-    monkeypatch.setattr(w.subprocess, "run", fake_run)
     res = w.run({"path": str(lq), "references": [str(ref)], "steps": 25, "seed": 7, "out_dir": str(tmp_path / "o")})
     assert res["engine"] == "ref-ldm"
     assert res["evidence_class"] == "identity_supported"
     assert os.path.isfile(res["path"])
-    assert len(seen_cmds) == 1
-    assert "--ddim_step" in seen_cmds[0][0] and "25" in seen_cmds[0][0]
-    assert seen_cmds[0][1] == str(repo)
+    assert seen_steps == [25]
