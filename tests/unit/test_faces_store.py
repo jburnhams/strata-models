@@ -674,6 +674,16 @@ def test_capture_metadata_geometry_embedding_norm_and_identity_profile(fs):
         )
         assert emb is not None and emb.norm == pytest.approx(19.25)
 
+    # Replacing an embedding without a norm clears the old norm
+    fs.save_embeddings(model="adaface-ir101", items=[dict(face_id=got_f["id"], embedding=face(3)["embedding"])])
+    with fs.session() as s:
+        import sqlalchemy as sa
+
+        emb2 = s.scalar(
+            sa.select(FaceEmbedding).where(FaceEmbedding.face_id == got_f["id"], FaceEmbedding.model == "adaface-ir101")
+        )
+        assert emb2 is not None and emb2.norm is None
+
     for kw in [
         dict(capture_type="bogus"),
         dict(taken_precision="decade"),

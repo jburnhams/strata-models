@@ -389,9 +389,12 @@ class FaceStore:
                             )
                         )
                     else:
-                        e.vector, e.settings_hash, e.created_at = [float(v) for v in d["embedding"]], settings_hash, now
-                        if norm is not None:
-                            e.norm = norm
+                        e.vector, e.settings_hash, e.created_at, e.norm = (
+                            [float(v) for v in d["embedding"]],
+                            settings_hash,
+                            now,
+                            norm,
+                        )
             for f in old:
                 if f.id not in kept and f.id not in decided:
                     s.delete(f)
@@ -426,9 +429,7 @@ class FaceStore:
                         )
                     )
                 else:
-                    e.vector, e.settings_hash, e.created_at = vec, settings_hash, now
-                    if norm is not None:
-                        e.norm = norm
+                    e.vector, e.settings_hash, e.created_at, e.norm = vec, settings_hash, now, norm
                 saved += 1
             s.commit()
         return dict(model=model, saved=saved)

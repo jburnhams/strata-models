@@ -59,7 +59,9 @@ function readAllowCompose(fields: Record<string, unknown>): boolean {
 
 function Profile({ person, people }: { person: Person; people: Person[] }) {
   const qc = useQueryClient()
-  const [birth, setBirth] = useState<PartialDateValue>(() => readBirth(person.fields))
+  const initialBirth = readBirth(person.fields)
+  const initialBirthSource = typeof person.fields.birth_source === 'string' ? person.fields.birth_source : null
+  const [birth, setBirth] = useState<PartialDateValue>(() => initialBirth)
   const [relatives, setRelatives] = useState<Relative[]>(() => readRelatives(person.fields))
   const [allowCompose, setAllowCompose] = useState<boolean>(() => readAllowCompose(person.fields))
   const [relId, setRelId] = useState<string>('')
@@ -67,10 +69,12 @@ function Profile({ person, people }: { person: Person; people: Person[] }) {
   const others = people.filter(o => o.id !== person.id)
   const names = new Map(people.map(o => [o.id, o]))
   const save = useAsyncAction(async () => {
+    const birthUnchanged = birth?.date === initialBirth?.date && birth?.precision === initialBirth?.precision
+    const birthSource = !birth ? null : birthUnchanged ? initialBirthSource : 'human'
     await facesApi.updateFields(person.id, {
       birth_date: birth?.date ?? null,
       birth_precision: birth?.precision ?? null,
-      birth_source: birth ? 'human' : null,
+      birth_source: birthSource,
       relatives,
       consent: { allow_compose: allowCompose },
     })
