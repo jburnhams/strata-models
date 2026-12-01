@@ -4,6 +4,9 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-30
 
+**Phonics evals: the Claude respellers get room to answer (branch `claude/project-thread-3mhxib`)**
+The first live run of phonics-respell and phonics-syllables failed 30 to 70 % of the Haiku and Sonnet rewrites with an empty answer (finish max_tokens): 64 tokens left no room once the model reasoned first. The Claude stages now ask max_tokens 2048 at effort low; the local Qwen3.5 and Gemma 4 stages, which never failed, keep 64.
+
 **Diarize: what the first run on the GPU machine found (branch `claude/project-thread-8xtijk`, #185)**
 The evals ran on omarchy: pyannote community-1 10.9 % DER and DiariZen 11.7 % on `diarize-vhs-mix`, so the baseline stays; DiariZen ran out of memory in the worker and Nemotron 3 did not load.
 - `src/stratamodels/workers/diarize.py`: DiariZen scores `options.batch_size` windows at once (default 8; its config's 32 took more than 10 GB past a 93 s clip, 8 peaks near 3 GB). `hf_token()`: HF_TOKEN, else the token a `hf auth login` saved (the runtime moves HF_HOME, which hid it), set for every engine's downloads.
