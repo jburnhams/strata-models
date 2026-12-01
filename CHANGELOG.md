@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-01
 
+**Bump `strata-react` to `2.1.22` for `PartialDateField` keyboard input fix (branch `bump-strata-react-2-1-22`)**
+Upgrades `web/` from `strata-react@2.1.19` to `2.1.22`, picking up the removal of `inputMode="numeric"` on `PartialDateField` so mobile keyboards can enter hyphens (`YYYY-MM`, `YYYY-MM-DD`).
+- `web/package.json`, `web/package-lock.json`, `src/stratamodels/server/static/`.
+
 **Faces DOB quick entry, age-band/decade grouping and bulk age confirmation (branch `faces-dob-age-ui`)**
 Phase 1 of longitudinal age management: makes entering birth dates fast on `/faces` and adds append-only per-face age assertions (`human` or `model`) plus age-band / decade grouping and bulk age confirmation on `/faces/people/:id`.
 - `src/stratamodels/db/models.py`, `migrations/20261201_7bf350176ce7_face_age_assertions.py` **new**: append-only `face_age_assertions` table.
