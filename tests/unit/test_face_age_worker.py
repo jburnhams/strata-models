@@ -257,6 +257,9 @@ def test_face_age_eval_metrics():
     assert M.METRICS["age_within_3"].score(item, out_far, None) is False
     assert M.METRICS["age_within_5"].score(item, out_far, None) is False
 
-    # Failed jobs return None for accuracy metrics
+    # Failed jobs return None for mean MAE, False for binary tolerance metrics when ground truth exists,
+    # and None when ground truth is absent.
     assert M.METRICS["age_mae"].score(item, None, "boom") is None
-    assert M.METRICS["age_within_3"].score(item, None, "boom") is None
+    assert M.METRICS["age_within_3"].score(item, None, "boom") is False
+    assert M.METRICS["age_within_5"].score(item, None, "boom") is False
+    assert M.METRICS["age_within_3"].score({}, None, "boom") is None

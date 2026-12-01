@@ -434,8 +434,10 @@ def _age_abs_bias_dataset(items, outputs):
 
 def _age_within(tol: float):
     def _score(item, output, error):
+        if (item.get("reference") or {}).get("age") is None:
+            return None
         err = _face_age_error(item, output, error)
-        return None if err is None else abs(err) <= tol
+        return False if err is None else abs(err) <= tol
 
     return _score
 
