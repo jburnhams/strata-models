@@ -851,3 +851,21 @@ def test_face_restore_ref_real_runtime(key, tmp_path):
     assert os.path.isfile(out["path"]) and os.path.isfile(again["path"])
     assert out["evidence_class"] == "identity_supported"
     assert os.path.isfile(out["evidence_mask"]) and os.path.isfile(out["provenance_path"])
+
+
+@pytest.mark.parametrize("key", ["insightface-genderage", "fahr-faceage", "mivolo-v2"])
+def test_face_age_real_runtime(key, tmp_path):
+    """Exercise the real `face-age` venv-worker load/run/unload protocol across all three F7 engines."""
+    if not os.path.isdir(os.path.join(MODELS, "venvs", "face-age")):
+        pytest.skip("needs the face-age worker venv (scripts/setup_worker_venv.sh face-age)")
+    from PIL import Image
+
+    src = str(tmp_path / "face.png")
+    Image.new("RGB", (256, 256), (160, 125, 105)).save(src)
+    out, again = measure(
+        Registry.load().resolve("face-age", key),
+        dict(path=src, box=[32, 32, 224, 224], tta=1),
+    )
+    assert 0.0 <= float(out["age"]) <= 120.0
+    assert out["age"] == again["age"]
+    assert out["model"] == key

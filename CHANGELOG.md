@@ -8,8 +8,8 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 Implements visual-research F7 / D9 dedicated chronological facial age estimation and benchmarks three open-weight models on local archive faces with DOB + capture dates (digital + Xmas 1989 VHS): `mivolo-v2` wins across every age band, source, and face size (`3.15–3.17 y` MAE vs `6.26–6.36 y` FAHR-FaceAge and `13.43 y` InsightFace genderage).
 - `src/stratamodels/workers/face_age.py` **new**: venv-worker serving `insightface`, `fahr`, and `mivolo` engines with optional 5-pass TTA spread (`age_std`) and estimated upper-body crop (`use_body`).
 - `scripts/setup_worker_venv.sh`, `src/stratamodels/models.toml`: `face-age` venv recipe, `[roles.face-age]` (default `mivolo-v2`), `[models.insightface-genderage]`, `[models.fahr-faceage]`, `[models.mivolo-v2]`.
-- `src/stratamodels/evals/metrics.py`, `evals/specs/face-age.toml` **new**, `scripts/evals/face_age_dataset.py` **new**: F7 metrics (`age_mae`, `age_bias`, `age_within_3`, `age_within_5`, `age_tta_std`), eval spec, and local stratified dataset builder.
-- `tests/unit/test_face_age_worker.py` **new**.
+- `src/stratamodels/evals/metrics.py`, `evals/specs/face-age.toml` **new**, `scripts/evals/face_age_dataset.py` **new**: F7 metrics (`age_mae`, `age_abs_bias`, `age_within_3`, `age_within_5`, `age_tta_std`), eval spec, and local stratified dataset builder.
+- `tests/unit/test_face_age_worker.py` **new**, `tests/gpu/test_real_runtimes.py`.
 
 **Bump `strata-react` to `2.1.22` for `PartialDateField` keyboard input fix (branch `bump-strata-react-2-1-22`)**
 Upgrades `web/` from `strata-react@2.1.19` to `2.1.22`, picking up the removal of `inputMode="numeric"` on `PartialDateField` so mobile keyboards can enter hyphens (`YYYY-MM`, `YYYY-MM-DD`).

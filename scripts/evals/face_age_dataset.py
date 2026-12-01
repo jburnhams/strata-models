@@ -93,8 +93,8 @@ def collect_candidates(
             if float(f.get("det_score") or 0.0) < min_det:
                 continue
             age = f.get("implied_age_years")
-            band = f.get("age_band")
             taken = f.get("taken_at")
+            band = None if age is None else age_band(float(age))
             if age is None or band is None or taken is None:
                 if app_dates:
                     undated_faces.append(f)
@@ -110,7 +110,7 @@ def collect_candidates(
             if not path or not os.path.isfile(path):
                 continue
             iod = f.get("iod_px")
-            band = str(f["age_band"])
+            band = str(age_band(float(f["implied_age_years"])))
             by_band[band][pid].append(
                 {
                     "id": f"f{f['id']}",

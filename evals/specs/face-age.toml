@@ -2,7 +2,7 @@ name = "face-age"
 question = "Which dedicated open-weight age model (MiVOLO v2, FAHR-FaceAge, InsightFace genderage) achieves the lowest chronological age MAE and bias across F7 age bands and face sizes?"
 role = "face-age"
 dataset = "face-age-archive"   # scripts/evals/face_age_dataset.py build --name face-age-archive
-metrics = ["age_mae", "age_bias", "age_within_3", "age_within_5", "age_tta_std", "latency_s", "failed"]
+metrics = ["age_mae", "age_abs_bias", "age_within_3", "age_within_5", "age_tta_std", "latency_s", "failed"]
 
 [decision]
 primary = "age_mae"

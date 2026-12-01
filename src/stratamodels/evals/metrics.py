@@ -426,8 +426,10 @@ def _age_mae(item, output, error):
     return None if err is None else abs(err)
 
 
-def _age_bias(item, output, error):
-    return _face_age_error(item, output, error)
+def _age_abs_bias_dataset(items, outputs):
+    errs = [_face_age_error(it, o, e) for it, (o, e) in zip(items, outputs)]
+    errs = [v for v in errs if v is not None]
+    return float("nan") if not errs else abs(float(np.mean(errs)))
 
 
 def _age_within(tol: float):
@@ -2159,12 +2161,12 @@ METRICS = {
             _age_mae,
         ),
         Metric(
-            "age_bias",
-            "mean",
+            "age_abs_bias",
+            "dataset",
             "lower",
-            "Mean signed age error (predicted minus true years; positive = predicts older, negative = predicts younger)",
+            "Magnitude of aggregate signed age bias |mean(predicted - true)| in years (closer to 0 is better)",
             "y",
-            _age_bias,
+            dataset=_age_abs_bias_dataset,
         ),
         Metric(
             "age_within_3",
