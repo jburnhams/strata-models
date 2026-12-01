@@ -2,7 +2,7 @@
 // groups, one possible duplicate and two tags, plus msw handlers for every face endpoint the app calls. Writes are recorded in `faceMock.calls` and change the state, so a test
 // sees what a person would after the request.
 import { http, HttpResponse } from 'msw'
-import type { Face, FaceImage, Group, Person, Suggestion, Tag } from '../../src/faces'
+import type { Face, FaceImage, Group, Person, ReferencePack, ReferencePose, Suggestion, Tag } from '../../src/faces'
 
 const person = (o: Partial<Person>): Person => ({ id: 1, name: 'Ada', fields: {}, apps: {}, merged_into: null, merged: [], faces: 0, suggested: 0, ...o })
 const face = (o: Partial<Face>): Face => ({ id: 11, image_id: 100, box: [100, 100, 300, 340], det_score: 0.9, found_by: 'detector', identity_id: null, status: null, ...o })
@@ -23,6 +23,7 @@ const initial = () => ({
   groups: [{ faces: [31, 32, 33], size: 3 }, { faces: [41, 42], size: 2 }] as Group[],
   suggestions: [{ a: 1, b: 3, distance: 0.3, apps_a: ['bright-horizons'], apps_b: ['strata-360'] }] as Suggestion[],
   tags: [{ tag: 'bright-horizons', images: 40, opt_in: false, share_named: false, note: '' }, { tag: 'nursery', images: 5, opt_in: true, share_named: false, note: 'children' }, { tag: 'face-tracks-eval', images: 9, opt_in: false, share_named: false, note: '' }] as Tag[],
+  packs: {} as Record<number, ReferencePack[]>,
   calls: [] as string[],
   fail: null as string | null, // the path of a write that answers 500
   hold: null as Promise<void> | null, // a review from one source waits for this, to see the screen between sources
@@ -94,6 +95,59 @@ export const faceHandlers = [
     faceMock.calls.push(`merge ${params.id} into ${b.into} by ${b.app}`)
     faceMock.suggestions = []
     return HttpResponse.json(faceMock.people.find(p => p.id === b.into))
+  }),
+  http.get('/api/identities/:id/reference-packs', ({ params }) => {
+    return HttpResponse.json({ items: faceMock.packs[Number(params.id)] ?? [] })
+  }),
+  http.post('/api/identities/:id/reference-packs', async ({ params, request }) => {
+    const id = Number(params.id)
+    const b = (await request.json()) as { target_age: number; gender?: string | null; poses?: ReferencePose[] }
+    const poses: ReferencePose[] = b.poses ?? ['front', 'left_30', 'right_30', 'left_45', 'right_45']
+    const pack: ReferencePack = {
+      id: `pack_${String((faceMock.packs[id]?.length ?? 0) + 1).padStart(12, '0')}`,
+      identity_id: id,
+      target_age: b.target_age,
+      gender: b.gender ?? null,
+      pinned: false,
+      evidence_class: 'synthesised',
+      model: 'instantid-sdxl',
+      created_at: 1_764_600_000,
+      conditioning_refs: [{ face_id: 11, age_years: 34 }],
+      slots: poses.map((pose, idx) => ({
+        pose,
+        target_yaw: pose === 'front' ? 0 : pose.startsWith('left') ? -30 : 30,
+        job_id: `job-${idx}`,
+        status: 'done',
+        detected_yaw: pose === 'front' ? 1.0 : pose.startsWith('left') ? -24.0 : 27.0,
+        seconds: 26.5,
+        seed: 42 + idx,
+        error: null,
+        portrait_url: `/api/identities/${id}/reference-packs/pack_000000000001/images/${pose}?variant=portrait`,
+        crop_url: `/api/identities/${id}/reference-packs/pack_000000000001/images/${pose}?variant=crop`,
+      })),
+    }
+    faceMock.packs[id] = [pack, ...(faceMock.packs[id] ?? [])]
+    faceMock.calls.push(`generate-pack ${id} age=${b.target_age} poses=${poses.join(',')}`)
+    return HttpResponse.json(pack, { status: 201 })
+  }),
+  http.patch('/api/identities/:id/reference-packs/:packId', async ({ params, request }) => {
+    const id = Number(params.id)
+    const b = (await request.json()) as { pinned?: boolean }
+    faceMock.packs[id] = (faceMock.packs[id] ?? []).map(p => (p.id === params.packId ? { ...p, pinned: b.pinned ?? p.pinned } : p))
+    faceMock.calls.push(`pin-pack ${id} ${params.packId} ${b.pinned}`)
+    return HttpResponse.json((faceMock.packs[id] ?? []).find(p => p.id === params.packId))
+  }),
+  http.post('/api/identities/:id/reference-packs/:packId/regenerate', async ({ params, request }) => {
+    const id = Number(params.id)
+    const b = (await request.json()) as { pose: ReferencePose }
+    faceMock.calls.push(`regen-pack ${id} ${params.packId} ${b.pose}`)
+    return HttpResponse.json((faceMock.packs[id] ?? []).find(p => p.id === params.packId))
+  }),
+  http.delete('/api/identities/:id/reference-packs/:packId', ({ params }) => {
+    const id = Number(params.id)
+    faceMock.packs[id] = (faceMock.packs[id] ?? []).filter(p => p.id !== params.packId)
+    faceMock.calls.push(`delete-pack ${id} ${params.packId}`)
+    return HttpResponse.json({ deleted: true })
   }),
   http.post('/api/faces/assign', async ({ request }) => {
     const f = failing('assign'); if (f) return f

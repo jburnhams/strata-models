@@ -230,6 +230,25 @@ class ReferencesIn(BaseModel):
     strategy: str = "d17"
 
 
+class ReferencePackCreateIn(BaseModel):
+    target_age: float
+    gender: str | None = None
+    poses: list[str] | None = None
+    seed: int | None = None
+    controlnet_scale: float = 0.85
+    steps: int = 20
+    model: str | None = None
+
+
+class ReferencePackPatchIn(BaseModel):
+    pinned: bool | None = None
+
+
+class ReferencePackRegenerateIn(BaseModel):
+    pose: str
+    seed: int | None = None
+
+
 class FaceAgeItemIn(BaseModel):
     face_id: int
     age_years: float | None = None
@@ -764,5 +783,78 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.post("/api/identities/{identity_id:int}/unmerge")
     def post_unmerge(identity_id: int):
         return fs.unmerge(identity_id)
+
+    @app.get("/api/identities/{identity_id:int}/reference-packs")
+    def get_reference_packs(identity_id: int):
+        from stratamodels.faces import packs as face_packs
+
+        fs.identity(identity_id)
+        return dict(items=face_packs.list_packs(identity_id, s.store))
+
+    @app.post("/api/identities/{identity_id:int}/reference-packs", status_code=201)
+    def post_reference_pack(identity_id: int, b: ReferencePackCreateIn):
+        from stratamodels.faces import packs as face_packs
+
+        try:
+            return face_packs.create_pack(
+                fs,
+                s,
+                identity_id,
+                target_age=b.target_age,
+                gender=b.gender,
+                poses=b.poses,
+                seed=b.seed,
+                controlnet_scale=b.controlnet_scale,
+                steps=b.steps,
+                model=b.model,
+            )
+        except ValueError as e:
+            bad(e)
+
+    @app.patch("/api/identities/{identity_id:int}/reference-packs/{pack_id}")
+    def patch_reference_pack(identity_id: int, pack_id: str, b: ReferencePackPatchIn):
+        from stratamodels.faces import packs as face_packs
+
+        try:
+            return face_packs.patch_pack(identity_id, pack_id, s.store, pinned=b.pinned)
+        except ValueError as e:
+            bad(e)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+
+    @app.post("/api/identities/{identity_id:int}/reference-packs/{pack_id}/regenerate")
+    def post_regenerate_pack_slot(identity_id: int, pack_id: str, b: ReferencePackRegenerateIn):
+        from stratamodels.faces import packs as face_packs
+
+        try:
+            return face_packs.regenerate_slot(s, identity_id, pack_id, pose=b.pose, seed=b.seed)
+        except ValueError as e:
+            bad(e)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+
+    @app.delete("/api/identities/{identity_id:int}/reference-packs/{pack_id}")
+    def delete_reference_pack(identity_id: int, pack_id: str):
+        from stratamodels.faces import packs as face_packs
+
+        try:
+            deleted = face_packs.delete_pack(identity_id, pack_id)
+        except ValueError as e:
+            bad(e)
+        if not deleted:
+            raise HTTPException(404, f"reference pack {pack_id!r} not found")
+        return dict(deleted=True)
+
+    @app.get("/api/identities/{identity_id:int}/reference-packs/{pack_id}/images/{pose}")
+    def get_reference_pack_image(identity_id: int, pack_id: str, pose: str, variant: str = "portrait"):
+        from stratamodels.faces import packs as face_packs
+
+        try:
+            path = face_packs.slot_image_path(identity_id, pack_id, pose, variant=variant)
+        except ValueError as e:
+            bad(e)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
 
     return fs

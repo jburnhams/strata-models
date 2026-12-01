@@ -532,4 +532,25 @@ describe('Faces: one source at a time', () => {
     await user.click(screen.getByRole('button', { name: 'Set age' }))
     await waitFor(() => expect(faceMock.calls).toContain('ages 101=9 by strata-models'))
   })
+  it('generates, approves, retries and deletes target-age reference packs on a person page', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1' })
+    await screen.findByRole('heading', { name: 'Target-age reference portraits' })
+    const ageInput = screen.getByLabelText('Target age (years)')
+    await user.type(ageInput, '35')
+    await user.click(screen.getByRole('button', { name: 'Generate references' }))
+    await waitFor(() => expect(faceMock.calls).toContain('generate-pack 1 age=35 poses=front,left_30,right_30,left_45,right_45'))
+    expect(await screen.findByText('Age 35')).toBeInTheDocument()
+    expect(screen.getByText('Yaw +1.0°')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Approve for video' }))
+    await waitFor(() => expect(faceMock.calls).toContain('pin-pack 1 pack_000000000001 true'))
+    expect(await screen.findByText('Approved for video')).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'Retry' })[0])
+    await waitFor(() => expect(faceMock.calls).toContain('regen-pack 1 pack_000000000001 front'))
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(faceMock.calls).toContain('delete-pack 1 pack_000000000001'))
+    await waitFor(() => expect(screen.queryByText('Age 35')).not.toBeInTheDocument())
+  })
 })

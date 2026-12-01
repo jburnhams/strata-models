@@ -87,6 +87,44 @@ export const facesApi = {
     call<unknown>('PUT', `/api/faces/tags/${encodeURIComponent(tag)}`, shareNamed === undefined ? { opt_in: optIn } : { opt_in: optIn, share_named: shareNamed }),
   cropUrl: (faceId: number, px = 192) => withBase(`/api/faces/${faceId}/crop?px=${px}`),
   pictureUrl: (imageId: number) => withBase(`/api/faces/images/${imageId}/picture`),
+  referencePacks: (id: number) => call<{ items: ReferencePack[] }>('GET', `/api/identities/${id}/reference-packs`).then(r => r.items),
+  generateReferencePack: (id: number, body: { target_age: number; gender?: string | null; poses?: ReferencePose[]; seed?: number | null }) =>
+    call<ReferencePack>('POST', `/api/identities/${id}/reference-packs`, body),
+  setReferencePackPinned: (id: number, packId: string, pinned: boolean) =>
+    call<ReferencePack>('PATCH', `/api/identities/${id}/reference-packs/${encodeURIComponent(packId)}`, { pinned }),
+  regenerateReferencePackSlot: (id: number, packId: string, pose: ReferencePose) =>
+    call<ReferencePack>('POST', `/api/identities/${id}/reference-packs/${encodeURIComponent(packId)}/regenerate`, { pose }),
+  deleteReferencePack: (id: number, packId: string) =>
+    call<{ deleted: boolean }>('DELETE', `/api/identities/${id}/reference-packs/${encodeURIComponent(packId)}`),
+  packImageUrl: (url: string) => withBase(url),
+}
+
+export type ReferencePose = 'front' | 'left_30' | 'right_30' | 'left_45' | 'right_45'
+
+export type ReferencePackSlot = {
+  pose: ReferencePose
+  target_yaw: number
+  job_id: string | null
+  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+  detected_yaw: number | null
+  seconds: number | null
+  seed: number | null
+  error: string | null
+  portrait_url: string | null
+  crop_url: string | null
+}
+
+export type ReferencePack = {
+  id: string
+  identity_id: number
+  target_age: number
+  gender: string | null
+  pinned: boolean
+  evidence_class: 'synthesised'
+  model: string | null
+  created_at: number | null
+  conditioning_refs: { face_id: number; age_years: number | null }[]
+  slots: ReferencePackSlot[]
 }
 
 /** A person's name as a sentence uses it: an unnamed person is still someone ("Person 12"). */
