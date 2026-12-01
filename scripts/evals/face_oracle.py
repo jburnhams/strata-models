@@ -228,38 +228,51 @@ def collect_people(
 
 
 def fetch_sharp_faces(
-    identity_id: int, image_cache: dict[int, dict[str, Any]], *, min_iod: float, min_width: float
+    identity_id: int,
+    image_cache: dict[int, dict[str, Any]],
+    *,
+    min_iod: float,
+    min_width: float,
+    page_size: int = 500,
 ) -> list[dict[str, Any]]:
-    """Fetch confirmed sharp non-VHS faces with existing local files for `identity_id`."""
-    raw_faces = sm.request("GET", f"/api/identities/{identity_id}/faces?limit=500").get("items") or []
+    """Fetch confirmed sharp non-VHS faces with existing local files for `identity_id` across all pages."""
     sharp: list[dict[str, Any]] = []
-    for f in raw_faces:
-        if not is_sharp_face(f, min_iod=min_iod, min_width=min_width):
-            continue
-        img_id = int(f["image_id"])
-        img = image_cache.get(img_id)
-        if img is None:
-            img = sm.request("GET", f"/api/faces/images/{img_id}")
-            image_cache[img_id] = img
-        tags = set(img.get("tags") or [])
-        if tags & EXCLUDED_REF_TAGS:
-            continue
-        path = img.get("path")
-        if not isinstance(path, str) or not os.path.isfile(path):
-            continue
-        sharp.append(
-            {
-                "id": int(f["id"]),
-                "image_id": img_id,
-                "path": path,
-                "taken_at": img.get("taken_at"),
-                "box": list(f["box"]),
-                "kps": list(f.get("kps") or []),
-                "iod_px": f.get("iod_px"),
-                "width_px": f.get("width_px"),
-                "det_score": f.get("det_score"),
-            }
+    offset = 0
+    while True:
+        raw_faces = (
+            sm.request("GET", f"/api/identities/{identity_id}/faces?limit={page_size}&offset={offset}").get("items")
+            or []
         )
+        for f in raw_faces:
+            if not is_sharp_face(f, min_iod=min_iod, min_width=min_width):
+                continue
+            img_id = int(f["image_id"])
+            img = image_cache.get(img_id)
+            if img is None:
+                img = sm.request("GET", f"/api/faces/images/{img_id}")
+                image_cache[img_id] = img
+            tags = set(img.get("tags") or [])
+            if tags & EXCLUDED_REF_TAGS:
+                continue
+            path = img.get("path")
+            if not isinstance(path, str) or not os.path.isfile(path):
+                continue
+            sharp.append(
+                {
+                    "id": int(f["id"]),
+                    "image_id": img_id,
+                    "path": path,
+                    "taken_at": img.get("taken_at"),
+                    "box": list(f["box"]),
+                    "kps": list(f.get("kps") or []),
+                    "iod_px": f.get("iod_px"),
+                    "width_px": f.get("width_px"),
+                    "det_score": f.get("det_score"),
+                }
+            )
+        if len(raw_faces) < page_size:
+            break
+        offset += len(raw_faces)
     return sharp
 
 

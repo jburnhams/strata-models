@@ -108,3 +108,26 @@ def test_consent_and_is_sharp_face_helpers():
             }
         }
     ) == [3, 5]
+
+
+def test_fetch_sharp_faces_paginates_past_first_page(tmp_path, monkeypatch):
+    m = _load_module()
+    p1 = tmp_path / "vhs.png"
+    p2 = tmp_path / "sharp.png"
+    p1.write_bytes(b"x")
+    p2.write_bytes(b"x")
+
+    pages = {
+        "/api/identities/7/faces?limit=1&offset=0": {
+            "items": [{"id": 1, "image_id": 10, "box": [0, 0, 100, 100], "iod_px": 50.0, "det_score": 0.9}]
+        },
+        "/api/identities/7/faces?limit=1&offset=1": {
+            "items": [{"id": 2, "image_id": 20, "box": [0, 0, 120, 120], "iod_px": 60.0, "det_score": 0.8}]
+        },
+        "/api/identities/7/faces?limit=1&offset=2": {"items": []},
+        "/api/faces/images/10": {"id": 10, "path": str(p1), "tags": ["strata-reels"], "taken_at": 1000.0},
+        "/api/faces/images/20": {"id": 20, "path": str(p2), "tags": ["immich"], "taken_at": 2000.0},
+    }
+    monkeypatch.setattr(m.sm, "request", lambda _meth, path: pages[path])
+    sharp = m.fetch_sharp_faces(7, {}, min_iod=40.0, min_width=96.0, page_size=1)
+    assert [f["id"] for f in sharp] == [2]
