@@ -116,6 +116,15 @@ def _save_head_crop(src_path: str, box: list[float] | None, dst_path: Path) -> b
     return True
 
 
+def _check_compose_consent(fs: Any, identity_id: int) -> dict[str, Any]:
+    ident = fs.identity(identity_id)
+    fields = ident.get("fields") or {}
+    consent = fields.get("consent") if isinstance(fields.get("consent"), dict) else {}
+    if consent.get("allow_compose") is False:
+        raise ValueError("reference generation is disabled for this person (allow_compose is false)")
+    return ident
+
+
 def _pick_conditioning_refs(
     fs: Any,
     identity_id: int,
@@ -124,86 +133,81 @@ def _pick_conditioning_refs(
     *,
     max_refs: int = 4,
 ) -> list[dict[str, Any]]:
-    """Select up to `max_refs` confirmed sharp faces closest to `target_age` and write padded head-and-shoulders
-    crops inside `refs_dir` so multi-person archive photos never confuse InstantID."""
-    ident = fs.identity(identity_id)
+    """Select up to `max_refs` eligible confirmed sharp faces closest to `target_age` via D17 `select_references()`
+    (preserving consent, capture-type, and opt-in tag exclusions) and write padded head-and-shoulders crops inside
+    `refs_dir` so multi-person archive photos never confuse InstantID."""
+    ident = _check_compose_consent(fs, identity_id)
     fields = ident.get("fields") or {}
-    consent = fields.get("consent") if isinstance(fields.get("consent"), dict) else {}
-    if consent.get("allow_compose") is False:
-        raise ValueError("reference generation is disabled for this person (allow_compose is false)")
-
     birth_ts = _parse_birth_timestamp(fields.get("birth_date"))
     target_ts = (birth_ts + float(target_age) * 365.2425 * 86400.0) if birth_ts is not None else None
 
-    chosen_ids: list[int] = []
-    if target_ts is not None:
-        sel = face_select.select_references(
-            fs,
-            identity_id,
-            target_taken_at=target_ts,
-            k=max_refs,
-            max_age_gap_years=None,
-            strategy="d17",
-        )
-        chosen_ids = [int(it["face_id"]) for it in (sel.get("items") or [])]
+    sel = face_select.select_references(
+        fs,
+        identity_id,
+        target_taken_at=target_ts,
+        k=max(max_refs * 3, 12),
+        max_age_gap_years=None,
+        strategy="d17",
+    )
+    if sel.get("allowed") is False:
+        raise ValueError(str(sel.get("reason") or "reference generation is disabled for this person"))
+    selected_refs = list(sel.get("references") or [])
+    if not selected_refs:
+        raise ValueError("this person has no eligible confirmed faces yet")
 
     faces = fs.faces_of(identity_id, status="confirmed", limit=500, offset=0)
-    if not faces:
-        raise ValueError("this person has no confirmed faces yet")
     by_id = {int(f["id"]): f for f in faces}
-
-    # Build ordered candidate list: D17 picks first, then remaining confirmed faces sorted by age proximity + sharpness
-    ordered: list[dict[str, Any]] = [by_id[fid] for fid in chosen_ids if fid in by_id]
-    seen = {int(f["id"]) for f in ordered}
-
-    def _age_of(f: dict[str, Any]) -> float | None:
-        if f.get("implied_age_years") is not None:
-            return float(f["implied_age_years"])
-        if f.get("age_years") is not None:
-            return float(f["age_years"])
-        return None
-
-    def _rank(f: dict[str, Any]) -> tuple[float, float, float]:
-        a = _age_of(f)
-        gap = abs(a - target_age) if a is not None else 999.0
-        iod = float(f.get("iod_px") or 0.0)
-        det = float(f.get("det_score") or 0.0)
-        return (gap, -iod, -det)
-
-    for f in sorted((x for x in faces if int(x["id"]) not in seen), key=_rank):
-        ordered.append(f)
 
     out: list[dict[str, Any]] = []
     img_cache: dict[int, dict[str, Any]] = {}
-    for f in ordered:
-        fid = int(f["id"])
+    for ref in selected_refs:
+        fid = int(ref["face_id"])
+        f = by_id.get(fid)
+        if f is None:
+            continue
         iid = int(f["image_id"])
         if iid not in img_cache:
             img_cache[iid] = fs.image(iid)
         img = img_cache[iid]
-        src = img.get("path")
-        if not src or not os.path.isfile(str(src)):
+        orig = img.get("path")
+        use_orig = bool(orig and os.path.isfile(str(orig)))
+        src = str(orig) if use_orig else None
+        box = f.get("box")
+        if src is None:
             med = img.get("medium")
             cand = os.path.join(settings.data_dir(), str(med)) if med else None
-            src = cand if cand and os.path.isfile(cand) else None
-        if not src:
-            continue
+            if not cand or not os.path.isfile(cand):
+                continue
+            src = cand
+            # Scale original-pixel box coordinates to the downscaled medium copy so cropping stays on the target person
+            if box and len(box) >= 4:
+                orig_w = int(img.get("width") or 0)
+                if orig_w <= 0:
+                    continue
+                try:
+                    med_w = _open_upright(src).size[0]
+                except (OSError, ValueError):
+                    continue
+                if med_w <= 0:
+                    continue
+                scale = med_w / orig_w
+                box = [float(v) * scale for v in box[:4]]
         dst = refs_dir / f"ref_{fid}.jpg"
-        if not _save_head_crop(str(src), f.get("box"), dst):
+        if not _save_head_crop(src, box, dst):
             continue
-        age_y = _age_of(f)
+        age_y = f.get("implied_age_years") if f.get("implied_age_years") is not None else f.get("age_years")
         out.append(
             {
                 "face_id": fid,
                 "image_id": iid,
                 "path": str(dst),
-                "age_years": round(age_y, 2) if age_y is not None else None,
+                "age_years": round(float(age_y), 2) if age_y is not None else None,
             }
         )
         if len(out) >= max_refs:
             break
     if not out:
-        raise ValueError("no readable confirmed face images found for this person")
+        raise ValueError("no readable eligible confirmed face images found for this person")
     return out
 
 
@@ -391,6 +395,7 @@ def patch_pack(identity_id: int, pack_id: str, job_store: Any, *, pinned: bool |
 
 
 def regenerate_slot(
+    fs: Any,
     scheduler: Any,
     identity_id: int,
     pack_id: str,
@@ -400,6 +405,7 @@ def regenerate_slot(
 ) -> dict[str, Any]:
     if pose not in POSE_YAW:
         raise ValueError(f"unknown pose {pose!r}")
+    _check_compose_consent(fs, identity_id)
     pdir = _pack_dir(identity_id, pack_id)
     data = _read_manifest(pdir)
     if data is None:

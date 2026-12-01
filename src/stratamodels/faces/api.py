@@ -827,7 +827,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
         from stratamodels.faces import packs as face_packs
 
         try:
-            return face_packs.regenerate_slot(s, identity_id, pack_id, pose=b.pose, seed=b.seed)
+            return face_packs.regenerate_slot(fs, s, identity_id, pack_id, pose=b.pose, seed=b.seed)
         except ValueError as e:
             bad(e)
         except KeyError as e:

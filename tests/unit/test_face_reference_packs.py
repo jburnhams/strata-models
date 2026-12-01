@@ -59,7 +59,7 @@ class _FakeFaceStore:
         ]
 
     def image(self, image_id: int) -> dict:
-        return {"id": image_id, "path": self._img_path, "medium": None}
+        return {"id": image_id, "path": self._img_path, "medium": None, "width": 400, "height": 400}
 
 
 def test_create_hydrate_pin_regenerate_delete_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -69,7 +69,11 @@ def test_create_hydrate_pin_regenerate_delete_pack(tmp_path: Path, monkeypatch: 
 
     fs = _FakeFaceStore(src)
     sched = _FakeScheduler()
-    monkeypatch.setattr(face_packs.face_select, "select_references", lambda *_a, **_kw: {"items": [{"face_id": 11}]})
+    monkeypatch.setattr(
+        face_packs.face_select,
+        "select_references",
+        lambda *_a, **_kw: {"allowed": True, "references": [{"face_id": 11}]},
+    )
 
     pack = face_packs.create_pack(
         fs,
@@ -107,16 +111,63 @@ def test_create_hydrate_pin_regenerate_delete_pack(tmp_path: Path, monkeypatch: 
     pinned = face_packs.patch_pack(1, pack["id"], sched.store, pinned=True)
     assert pinned["pinned"] is True
 
-    # Regenerate a single slot
-    regen = face_packs.regenerate_slot(sched, 1, pack["id"], pose="front", seed=999)
+    # Regenerate a single slot (rechecks consent)
+    regen = face_packs.regenerate_slot(fs, sched, 1, pack["id"], pose="front", seed=999)
     assert len(sched.submitted) == 3
     assert regen["slots"][0]["seed"] == 999
     assert regen["slots"][0]["status"] == "queued"
+
+    # Consent revoked after pack creation blocks regeneration
+    fs._allow = False
+    with pytest.raises(ValueError, match="allow_compose"):
+        face_packs.regenerate_slot(fs, sched, 1, pack["id"], pose="front", seed=1000)
 
     # Delete
     assert face_packs.delete_pack(1, pack["id"]) is True
     assert face_packs.delete_pack(1, pack["id"]) is False
     assert face_packs.list_packs(1, sched.store) == []
+
+
+def test_medium_copy_scales_box_and_excludes_ineligible(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "data_dir", lambda: str(tmp_path))
+    med = tmp_path / "medium.jpg"
+    Image.new("RGB", (200, 200), (140, 120, 110)).save(med, format="JPEG")
+
+    class _MedStore(_FakeFaceStore):
+        def image(self, image_id: int) -> dict:
+            # Original missing; medium is half width (200 vs 400)
+            return {
+                "id": image_id,
+                "path": str(tmp_path / "gone.jpg"),
+                "medium": "medium.jpg",
+                "width": 400,
+                "height": 400,
+            }
+
+    sched = _FakeScheduler()
+    captured_boxes: list[list[float] | None] = []
+    orig_crop = face_packs._save_head_crop
+
+    def _spy(src: str, box: list[float] | None, dst: Path) -> bool:
+        captured_boxes.append(box)
+        return orig_crop(src, box, dst)
+
+    monkeypatch.setattr(face_packs, "_save_head_crop", _spy)
+    monkeypatch.setattr(
+        face_packs.face_select,
+        "select_references",
+        lambda *_a, **_kw: {"allowed": True, "references": [{"face_id": 11}]},
+    )
+    face_packs.create_pack(_MedStore(med), sched, 1, target_age=35.0, poses=["front"])
+    # Original box [40, 40, 200, 220] scaled by 200/400 = 0.5 -> [20, 20, 100, 110]
+    assert captured_boxes == [[20.0, 20.0, 100.0, 110.0]]
+
+    # When selector returns no eligible references, fallback does NOT bypass eligibility
+    monkeypatch.setattr(
+        face_packs.face_select, "select_references", lambda *_a, **_kw: {"allowed": True, "references": []}
+    )
+    with pytest.raises(ValueError, match="no eligible confirmed faces"):
+        face_packs.create_pack(_MedStore(med), sched, 1, target_age=35.0, poses=["front"])
 
 
 def test_pack_validation_and_consent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
