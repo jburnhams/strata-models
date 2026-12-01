@@ -205,12 +205,15 @@ def _items(params):
 
 def run(params):
     items = _items(params)
-    decoded = {}
-    crops = []
-    for path, kps, box in items:
-        if path not in decoded:
-            decoded[path] = read_bgr(path)
-        crops.append(align_face(decoded[path], kps=kps, box=box))
+    by_path = {}
+    for idx, (path, kps, box) in enumerate(items):
+        by_path.setdefault(path, []).append((idx, kps, box))
+    crops = [None] * len(items)
+    for path, group in by_path.items():
+        bgr = read_bgr(path)
+        for idx, kps, box in group:
+            crops[idx] = align_face(bgr, kps=kps, box=box)
+        del bgr
     results = []
     for start in range(0, len(crops), BATCH):
         for emb, norm in embed_batch(crops[start : start + BATCH]):

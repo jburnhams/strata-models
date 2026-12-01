@@ -94,6 +94,23 @@ def test_run_validates_params_and_batches_embeddings(tmp_path, monkeypatch):
     single = w.run({"path": str(p), "box": [30, 30, 130, 130]})
     assert single["dim"] == 4 and len(single["items"]) == 1
 
+    # Interleaved paths decode each file once and preserve original item order
+    p2 = tmp_path / "b.png"
+    Image.new("RGB", (160, 160), (200, 40, 20)).save(p2)
+    reads = []
+    real_read = w.read_bgr
+
+    def _counting_read(path):
+        reads.append(path)
+        return real_read(path)
+
+    monkeypatch.setattr(w, "read_bgr", _counting_read)
+    monkeypatch.setattr(w, "embed_batch", lambda batch: [([float(c[0, 0, 0])], 1.0) for c in batch])
+    interleaved = w.run({"items": [{"path": str(p)}, {"path": str(p2)}, {"path": str(p)}]})
+    assert len(reads) == 2
+    vals = [it["embedding"][0] for it in interleaved["items"]]
+    assert vals[0] == vals[2] and vals[0] != vals[1]
+
     from protocol import ParamError
 
     for bad in [
