@@ -31,8 +31,9 @@ def test_face_age_crop_align_and_tta_helpers(tmp_path):
 
     from stratamodels.workers import face_age
 
-    assert face_age._resolve_path(None, "/m", "a/b.pth") == "/m/a/b.pth"
-    assert face_age._resolve_path("/abs/x.pth", "/m", "a/b.pth") == "/abs/x.pth"
+    assert face_age._resolve_path(None, str(tmp_path), "a/b.pth") == os.path.join(str(tmp_path), "a/b.pth")
+    abs_p = os.path.abspath(str(tmp_path / "x.pth"))
+    assert face_age._resolve_path(abs_p, str(tmp_path), "a/b.pth") == abs_p
 
     p = _sample_img(tmp_path)
     bgr = face_age._read_bgr(p)
