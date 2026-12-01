@@ -91,11 +91,17 @@ def restore_classical(img: Image.Image, *, mode: str = "lanczos", size: int = 51
     return blended.filter(ImageFilter.UnsharpMask(radius=1.2, percent=60, threshold=4))
 
 
-def _load_codeformer(opts: dict[str, object]) -> None:
+def _resolve_asset(models_dir: str, rel_or_abs: object, default_rel: str) -> str:
+    raw = os.path.expanduser(str(rel_or_abs or default_rel))
+    return raw if os.path.isabs(raw) else os.path.join(models_dir, raw)
+
+
+def _load_codeformer(model: dict[str, object], models_dir: str) -> None:
     import torch
 
-    repo = os.path.expanduser(str(opts.get("repo") or "~/models/src/codeformer"))
-    ckpt = os.path.expanduser(str(opts.get("checkpoint") or "~/models/face-restore/codeformer.pth"))
+    opts = model.get("options") if isinstance(model.get("options"), dict) else {}
+    repo = _resolve_asset(models_dir, opts.get("repo"), os.path.join("src", "codeformer"))
+    ckpt = _resolve_asset(models_dir, opts.get("checkpoint"), os.path.join("face-restore", "codeformer.pth"))
     if not os.path.isdir(repo):
         raise RuntimeError(
             f"CodeFormer source not found at {repo} — run scripts/setup_worker_venv.sh face-restore-blind"
@@ -120,13 +126,19 @@ def _load_codeformer(opts: dict[str, object]) -> None:
     weights = state.get("params_ema", state.get("params", state)) if isinstance(state, dict) else state
     net.load_state_dict(weights, strict=True)
     net.eval().to(device)
-    M.update(engine="codeformer", net=net, device=device, name=str(opts.get("model_name") or "codeformer"))
+    M.update(
+        engine="codeformer",
+        net=net,
+        device=device,
+        name=str(opts.get("model_name") or model.get("name") or "codeformer"),
+    )
 
 
-def _load_gfpgan(opts: dict[str, object]) -> None:
+def _load_gfpgan(model: dict[str, object], models_dir: str) -> None:
     import torch
 
-    ckpt = os.path.expanduser(str(opts.get("checkpoint") or "~/models/face-restore/GFPGANv1.4.pth"))
+    opts = model.get("options") if isinstance(model.get("options"), dict) else {}
+    ckpt = _resolve_asset(models_dir, opts.get("checkpoint"), os.path.join("face-restore", "GFPGANv1.4.pth"))
     if not os.path.isfile(ckpt):
         raise RuntimeError(
             f"GFPGAN checkpoint not found at {ckpt} — run scripts/setup_worker_venv.sh face-restore-blind"
@@ -142,17 +154,27 @@ def _load_gfpgan(opts: dict[str, object]) -> None:
         bg_upsampler=None,
         device=torch.device(device),
     )
-    M.update(engine="gfpgan", restorer=restorer, device=device, name=str(opts.get("model_name") or "gfpgan-v14"))
+    M.update(
+        engine="gfpgan",
+        restorer=restorer,
+        device=device,
+        name=str(opts.get("model_name") or model.get("name") or "gfpgan-v14"),
+    )
 
 
-def load(opts: dict[str, object]) -> None:
+def load(model: dict[str, object], models_dir: str) -> None:
+    opts = model.get("options") if isinstance(model.get("options"), dict) else {}
     engine = str(opts.get("engine") or "classical")
     if engine == "classical":
-        M.update(engine="classical", device="cpu", name=str(opts.get("model_name") or "face-restore-lanczos"))
+        M.update(
+            engine="classical",
+            device="cpu",
+            name=str(opts.get("model_name") or model.get("name") or "face-restore-lanczos"),
+        )
     elif engine == "codeformer":
-        _load_codeformer(opts)
+        _load_codeformer(model, models_dir)
     elif engine == "gfpgan":
-        _load_gfpgan(opts)
+        _load_gfpgan(model, models_dir)
     else:
         raise RuntimeError(f"unknown face-restore engine: {engine!r}")
 

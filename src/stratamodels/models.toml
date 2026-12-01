@@ -432,7 +432,7 @@ vram_gb = 2.0
 licence = "NTU S-Lab License 1.0 (non-commercial private use only)"
 source = "https://github.com/sczhou/CodeFormer"
 used_by = ["strata-models"]
-options = { worker = "face_restore", venv = "face-restore-blind", engine = "codeformer", model_name = "codeformer", repo = "~/models/src/codeformer", checkpoint = "~/models/face-restore/codeformer.pth" }
+options = { worker = "face_restore", venv = "face-restore-blind", engine = "codeformer", model_name = "codeformer", repo = "src/codeformer", checkpoint = "face-restore/codeformer.pth" }
 
 [models.gfpgan-v14]
 runtime = "venv-worker"                      # workers/face_restore.py (C1 blind comparator: GFPGAN v1.4 clean arch, always D15 synthesised)
@@ -442,7 +442,7 @@ vram_gb = 2.0
 licence = "Apache-2.0 + NVIDIA/DFDNet non-commercial (private use only)"
 source = "https://github.com/TencentARC/GFPGAN"
 used_by = ["strata-models"]
-options = { worker = "face_restore", venv = "face-restore-blind", engine = "gfpgan", model_name = "gfpgan-v14", checkpoint = "~/models/face-restore/GFPGANv1.4.pth" }
+options = { worker = "face_restore", venv = "face-restore-blind", engine = "gfpgan", model_name = "gfpgan-v14", checkpoint = "face-restore/GFPGANv1.4.pth" }
 
 [models.pyannote-community-1]
 runtime = "venv-worker"                      # workers/diarize.py in venv `diarize-pyannote` (scripts/setup_worker_venv.sh diarize-pyannote), 2026-11-30 for strata-reels

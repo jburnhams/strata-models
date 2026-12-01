@@ -28,7 +28,7 @@ def _load_worker():
 
 def test_classical_modes_and_param_validation(tmp_path):
     w = _load_worker()
-    w.load({"engine": "classical", "model_name": "face-restore-lanczos"})
+    w.load({"name": "face-restore-lanczos", "options": {"engine": "classical"}}, str(tmp_path))
 
     src = tmp_path / "in.png"
     Image.new("RGB", (128, 128), (120, 80, 60)).save(src)
@@ -117,8 +117,9 @@ def test_codeformer_and_gfpgan_with_fake_models(tmp_path, monkeypatch):
     )
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
 
-    # CodeFormer fake repo + checkpoint
-    repo = tmp_path / "codeformer_repo"
+    # CodeFormer fake repo + checkpoint resolved relative to models_dir
+    models_dir = tmp_path / "models"
+    repo = models_dir / "src" / "codeformer"
     (repo / "basicsr" / "archs").mkdir(parents=True)
     (repo / "basicsr" / "__init__.py").write_text("")
     (repo / "basicsr" / "archs" / "__init__.py").write_text("")
@@ -132,10 +133,22 @@ def test_codeformer_and_gfpgan_with_fake_models(tmp_path, monkeypatch):
         "        self.last_w = w\n"
         "        return (x,)\n"
     )
-    cf_ckpt = tmp_path / "codeformer.pth"
+    cf_ckpt = models_dir / "face-restore" / "codeformer.pth"
+    cf_ckpt.parent.mkdir(parents=True, exist_ok=True)
     cf_ckpt.write_bytes(b"ckpt")
 
-    w.load({"engine": "codeformer", "repo": str(repo), "checkpoint": str(cf_ckpt), "device": "cpu"})
+    w.load(
+        {
+            "name": "CodeFormer",
+            "options": {
+                "engine": "codeformer",
+                "repo": "src/codeformer",
+                "checkpoint": "face-restore/codeformer.pth",
+                "device": "cpu",
+            },
+        },
+        str(models_dir),
+    )
     cf_out = tmp_path / "cf.png"
     res_cf = w.run({"path": str(src), "out": str(cf_out), "w": 0.75})
     assert res_cf["evidence_class"] == "synthesised"
@@ -148,7 +161,7 @@ def test_codeformer_and_gfpgan_with_fake_models(tmp_path, monkeypatch):
     with pytest.raises(ParamError, match="must be in"):
         w.run({"path": str(src), "w": 1.5})
 
-    # GFPGAN fake module + checkpoint
+    # GFPGAN fake module + checkpoint resolved relative to models_dir
     class FakeGFPGANer:
         def __init__(self, **kw):
             self.kw = kw
@@ -158,10 +171,16 @@ def test_codeformer_and_gfpgan_with_fake_models(tmp_path, monkeypatch):
             return [bgr], [bgr], bgr
 
     monkeypatch.setitem(sys.modules, "gfpgan", types.SimpleNamespace(GFPGANer=FakeGFPGANer))
-    gfp_ckpt = tmp_path / "GFPGANv1.4.pth"
+    gfp_ckpt = models_dir / "face-restore" / "GFPGANv1.4.pth"
     gfp_ckpt.write_bytes(b"ckpt")
 
-    w.load({"engine": "gfpgan", "checkpoint": str(gfp_ckpt), "device": "cpu"})
+    w.load(
+        {
+            "name": "GFPGAN v1.4",
+            "options": {"engine": "gfpgan", "checkpoint": "face-restore/GFPGANv1.4.pth", "device": "cpu"},
+        },
+        str(models_dir),
+    )
     gfp_out = tmp_path / "gfp.png"
     res_gfp = w.run({"path": str(src), "out": str(gfp_out), "weight": 0.4})
     assert res_gfp["evidence_class"] == "synthesised"
@@ -170,4 +189,4 @@ def test_codeformer_and_gfpgan_with_fake_models(tmp_path, monkeypatch):
     assert os.path.isfile(gfp_out)
 
     with pytest.raises(RuntimeError, match="unknown face-restore engine"):
-        w.load({"engine": "nope"})
+        w.load({"options": {"engine": "nope"}}, str(models_dir))

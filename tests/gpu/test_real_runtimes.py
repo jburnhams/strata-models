@@ -806,3 +806,28 @@ def test_diarize_on_the_gpu(key, tmp_path):
     assert len(out["tracks"]) == len(out["speakers"]) and all(os.path.isfile(t["path"]) for t in out["tracks"])
     assert again["turns"] == turns  # the same answer twice: no state kept between jobs
     print(f"{key}: {len(out['speakers'])} voices, {len(turns)} turns, {out['overlap_s']} s overlap, {out['seconds']} s")
+
+
+@pytest.mark.parametrize(
+    ("key", "expected_class"),
+    [
+        ("face-restore-lanczos", "observed"),
+        ("codeformer", "synthesised"),
+        ("gfpgan-v14", "synthesised"),
+    ],
+)
+def test_face_restore_blind_real_runtime(key, expected_class, tmp_path):
+    """Exercise the real `face-restore-blind` venv-worker load/run/unload protocol on a 512x512 face crop."""
+    if not os.path.isdir(os.path.join(MODELS, "venvs", "face-restore-blind")):
+        pytest.skip("needs the face-restore-blind worker venv (scripts/setup_worker_venv.sh face-restore-blind)")
+    from PIL import Image
+
+    src = str(tmp_path / "crop.png")
+    Image.new("RGB", (512, 512), (140, 110, 95)).save(src)
+    out, again = measure(
+        Registry.load().resolve("face-restore-blind", key),
+        dict(path=src, out_dir=str(tmp_path)),
+    )
+    assert os.path.isfile(out["path"]) and os.path.isfile(again["path"])
+    assert out["evidence_class"] == expected_class
+    assert (out["width"], out["height"]) == (512, 512)
