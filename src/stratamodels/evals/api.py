@@ -1,7 +1,9 @@
 """The Evals part of the API (mounted by server/app.py):
 
 GET  /api/evals                              experiments (spec, how many outputs are in) and datasets
+PUT  /api/evals/datasets/{name}              {items, description?} upsert a versioned dataset (JSONL + DB)
 PUT  /api/evals/{name}/spec                  {spec as JSON, the TOML's fields} add or change an experiment in the database (its file no longer overwrites it)
+PUT  /api/evals/{name}/outputs/{candidate}   {records: [{item_id, output?, error?, run_s?, load_s?}]} upsert externally computed candidate outputs
 GET  /api/evals/{name}                       the analysis: every metric with its interval, comparisons with the baseline, the decision; kept in
                                              the database and worked out in the background (summary: computed_at, seconds, stale)
 POST /api/evals/{name}/run                   run what is missing, in the background, through the queue (batch); progress in GET .../status
@@ -216,6 +218,15 @@ def mount(app, scheduler):
                 e["outputs"] = sum(k in have for k in keys[e["name"]])
         return dict(experiments=out, datasets=C.list_datasets(engine=eng))
 
+    @app.put("/api/evals/datasets/{name}")
+    def put_dataset(name: str, d: dict):
+        try:
+            ds = C.save_dataset(engine(), name, d.get("items"), description=d.get("description", ""))
+        except C.EvalError as e:
+            raise HTTPException(400, str(e))
+        summaries.refresh_dataset(name, force=True)
+        return ds.to_json()
+
     @app.put("/api/evals/{name}/spec")
     def put_spec(name: str, d: dict):
         d = {**d, "name": name}
@@ -225,6 +236,16 @@ def mount(app, scheduler):
             raise HTTPException(400, str(e))
         summaries.refresh(name)
         return out
+
+    @app.put("/api/evals/{name}/outputs/{candidate}")
+    def put_outputs(name: str, candidate: str, d: dict):
+        s = spec_or_404(name)
+        try:
+            res = C.record_outputs(s, engine(), candidate, d.get("records"))
+        except C.EvalError as e:
+            raise HTTPException(400, str(e))
+        summaries.refresh_dataset(s.dataset, force=True)
+        return res
 
     @app.get("/api/evals/{name}")
     def get_eval(name: str):

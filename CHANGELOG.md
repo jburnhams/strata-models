@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-01
 
+**HTTP push endpoints for external app eval datasets and recorded outputs (branch `feat/evals-http-push`)**
+Lets external apps (`strata-agent`, `strata-voice`, `strata-scan`, etc.) publish versioned eval datasets and pre-computed / multi-turn candidate outputs over HTTP without touching `<data>/` or `models.toml`, immediately unlocking paired stats, Markdown write-ups, and blind judging.
+- `src/stratamodels/evals/core.py`: added `save_dataset()` (safe-name and item validation backed by `write_dataset`) and `record_outputs()` (upserting `EvalResult` rows keyed by `result_key`).
+- `src/stratamodels/evals/api.py`: added `PUT /api/evals/datasets/{name}` and `PUT /api/evals/{name}/outputs/{candidate}` with automatic summary refresh.
+- `tests/unit/test_eval_api.py`, `docs/evals.md`.
+
 **Role `face-age` (MiVOLO v2, FAHR-FaceAge, InsightFace genderage) and F7 age-estimation eval (branch `face-age-eval`)**
 Implements visual-research F7 / D9 dedicated chronological facial age estimation and benchmarks three open-weight models on local archive faces with DOB + capture dates (digital + Xmas 1989 VHS): `mivolo-v2` wins across every age band, source, and face size (`3.15–3.17 y` MAE vs `6.26–6.36 y` FAHR-FaceAge and `13.43 y` InsightFace genderage).
 - `src/stratamodels/workers/face_age.py` **new**: venv-worker serving `insightface`, `fahr`, and `mivolo` engines with optional 5-pass TTA spread (`age_std`) and estimated upper-body crop (`use_body`).

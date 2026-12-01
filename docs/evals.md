@@ -325,6 +325,7 @@ files of any export of the same books; who labelled and why a kind was hard are 
   (minutes a picture on the GPU for a few hundred paths, where an engraving has tens of thousands of strokes).
 
 ## Rules of thumb
+- **External apps pushing evals over HTTP**: apps with multi-turn or app-local pipelines (`strata-agent`, `strata-voice`, etc.) can upsert datasets via `PUT /api/evals/datasets/{name}`, specs via `PUT /api/evals/{name}/spec`, and pre-computed candidate outputs via `PUT /api/evals/{name}/outputs/{candidate}` without touching `<data>/` or `models.toml`; analysis, reports, and blind judging work immediately.
 - Compare on the same items, always; never compare numbers from two datasets or two dataset versions.
 - One primary metric. Others are guards or context; they do not decide.
 - A difference whose interval includes zero is "no clear difference", not "slightly better".

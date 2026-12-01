@@ -59,6 +59,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 import tomllib
 
@@ -227,6 +228,80 @@ def _file_dataset(name, folder=None):
     if not items:
         raise EvalError(f"dataset {name!r} has no items")
     return Dataset(name, _h(raw, 12), items, desc)
+
+
+_SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$")
+
+
+def save_dataset(engine, name, items, description="", folder=None):
+    """Validate and upsert a dataset through the API (writing its .jsonl and importing into the DB)."""
+    if not isinstance(name, str) or not _SAFE_NAME.match(name) or name in (".", ".."):
+        raise EvalError(f"dataset name {name!r} must match [A-Za-z0-9][A-Za-z0-9._-]{{0,119}}")
+    if not isinstance(items, list) or not items:
+        raise EvalError(f"dataset {name!r} needs a non-empty list of items")
+    clean, seen = [], set()
+    for n, it in enumerate(items, 1):
+        if not isinstance(it, dict) or "id" not in it or not isinstance(it.get("input"), dict):
+            raise EvalError(f'item {n}: an item needs "id" and an "input" object')
+        item_id = str(it["id"]).strip()
+        if not item_id:
+            raise EvalError(f'item {n}: "id" must be non-empty')
+        if item_id in seen:
+            raise EvalError(f"item {n}: id {item_id!r} twice")
+        seen.add(item_id)
+        clean.append({**it, "id": item_id})
+    return write_dataset(name, clean, description=str(description or ""), folder=folder, engine=engine)
+
+
+def record_outputs(spec, engine, candidate_name, records, dataset=None):
+    """Upsert externally computed outputs (e.g. multi-turn agent runs) into `eval_results` for `candidate_name`."""
+    cand = next((c for c in spec.candidates if c.name == candidate_name), None)
+    if cand is None:
+        raise EvalError(f"no candidate {candidate_name!r} in {spec.name!r}")
+    ds = dataset or load_dataset(spec.dataset, engine=engine)
+    by_id = {it["id"]: it for it in ds.items}
+    if not isinstance(records, list) or not records:
+        raise EvalError("records must be a non-empty list")
+    now = time.time()
+    rows = []
+    for n, rec in enumerate(records, 1):
+        if not isinstance(rec, dict) or "item_id" not in rec:
+            raise EvalError(f'record {n}: needs "item_id"')
+        item_id = str(rec["item_id"])
+        if item_id not in by_id:
+            raise EvalError(f"record {n}: unknown item_id {item_id!r} for dataset {ds.name!r}")
+        out = rec.get("output")
+        err = rec.get("error")
+        if out is None and not err:
+            raise EvalError(f'record {n} ({item_id}): provide either "output" or "error"')
+        if out is not None and not isinstance(out, dict):
+            raise EvalError(f'record {n} ({item_id}): "output" must be a JSON object')
+        try:
+            run_s = float(rec["run_s"]) if rec.get("run_s") is not None else None
+            load_s = float(rec["load_s"]) if rec.get("load_s") is not None else None
+        except (TypeError, ValueError) as e:
+            raise EvalError(f"record {n} ({item_id}): run_s/load_s must be numeric: {e}") from None
+        k = result_key(spec, cand, by_id[item_id])
+        rows.append(
+            EvalResult(
+                key=k,
+                dataset=ds.name,
+                item_id=item_id,
+                role=spec.role,
+                model=cand.model,
+                created_at=now,
+                output=out,
+                error=str(err) if err else None,
+                run_s=run_s,
+                load_s=load_s,
+                job_id=None,
+            )
+        )
+    with session(engine) as s:
+        for row in rows:
+            s.merge(row)
+        s.commit()
+    return dict(experiment=spec.name, candidate=cand.name, recorded=len(rows), total_items=len(ds.items))
 
 
 def write_dataset(name, items, description="", folder=None, engine=None):
