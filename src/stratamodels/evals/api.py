@@ -523,6 +523,7 @@ def mount(app, scheduler):
         if b.winner not in ("x", "y", "tie"):
             raise HTTPException(400, "winner is x, y or tie")
         win = d["x"] if b.winner == "x" else d["y"] if b.winner == "y" else "tie"
+        s = spec_or_404(name)
         with C.session(engine()) as ses:
             if d.get("xr") is not None or d.get("yr") is not None:
                 by_k = {
@@ -534,7 +535,7 @@ def mount(app, scheduler):
                     if (
                         row is None
                         or row.output is None
-                        or C._h(C._canon(C.without_pipeline(row.output)), 16) != d.get(rev_field)
+                        or C._h(C._canon(C.without_pipeline(C.scored_view(s, row.output))), 16) != d.get(rev_field)
                     ):
                         raise HTTPException(400, "this pair's outputs changed: load a new one")
             ses.add(
@@ -553,7 +554,6 @@ def mount(app, scheduler):
             )
             ses.commit()
         summaries.refresh(name)
-        s = spec_or_404(name)
         for j in s.judges:
             if j["auto"]:
                 start_judge(s, j["name"], only=(d["i"], d["x"], d["y"]))
