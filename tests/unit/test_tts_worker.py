@@ -347,8 +347,8 @@ def test_kokoro_can_be_held_to_a_number_of_cpu_threads():
         and k.sess.so.inter_op_num_threads == 1
         and k.files == ("v.bin",)
     )
-    
-    
+
+
 def test_an_engine_without_ipa_says_the_spelled_carrier_and_cuts_it(sampled, tmp_path):
     from sounds import carrier, hiss, vowel
 
