@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-01
 
+**Fix `faces_missing_embedding` Postgres bind-parameter limit on large archives (branch `fix-backfill-pg-params`)**
+On archives with >65,535 faces, `faces_missing_embedding` passed every face ID into `_current(s, face_ids)` and exceeded Postgres's 65,535 bind-parameter limit.
+- `src/stratamodels/faces/store.py`: compute status from `_current(s)` and query chunked IDs up to `limit` (and apply SQL `.limit(cap)` when `status is None`).
+
 **C4 reference selector (`POST /api/identities/{id}/references`), `face-restore-ref` (ReF-LDM) and evals F14/F15 (branch `face-restore-ref`)**
 Milestone 5 of longitudinal face composition (`visual-research/design/faces/system.md` D15–D17, D24–D25; `experiments.md` F14, F15): adds verified, consent-checked, event-deduplicated reference selection ranked by AdaFace quality `norm` × native `iod_px` × age kernel × pose diversity, the `face-restore-ref` ReF-LDM + C5-blend worker emitting D15 evidence masks and D24 C2PA provenance sidecars, and evals F14/F15.
 - `src/stratamodels/faces/select.py` **new**, `faces/api.py`: `select_references()` and `POST /api/identities/{id}/references`.
