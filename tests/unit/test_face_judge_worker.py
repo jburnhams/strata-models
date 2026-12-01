@@ -117,17 +117,6 @@ def test_load_and_embed_batch_with_fake_model(tmp_path, monkeypatch):
     import types
 
     w = _load_worker()
-    with pytest.raises(RuntimeError, match="AdaFace repo not found"):
-        w.load({"key": "adaface", "options": {}}, str(tmp_path))
-
-    repo = tmp_path / "src" / "adaface"
-    repo.mkdir(parents=True)
-    with pytest.raises(RuntimeError, match="AdaFace checkpoint not found"):
-        w.load({"key": "adaface", "options": {}}, str(tmp_path))
-
-    ckpt = tmp_path / "adaface" / "adaface_ir101_webface12m.ckpt"
-    ckpt.parent.mkdir(parents=True)
-    ckpt.write_bytes(b"stub")
 
     class FakeArr:
         def __init__(self, a):
@@ -162,10 +151,6 @@ def test_load_and_embed_batch_with_fake_model(tmp_path, monkeypatch):
             n = x._a.shape[0]
             return FakeArr([[3.0, 4.0]] * n), FakeArr([[21.5]] * n)
 
-    fake_net_mod = types.ModuleType("net")
-    fake_net_mod.build_model = lambda _arch: FakeNet()  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "net", fake_net_mod)
-
     class _NoGrad:
         def __enter__(self):
             return None
@@ -179,6 +164,22 @@ def test_load_and_embed_batch_with_fake_model(tmp_path, monkeypatch):
     fake_torch.from_numpy = lambda a: FakeArr(a)  # type: ignore[attr-defined]
     fake_torch.no_grad = lambda: _NoGrad()  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    fake_net_mod = types.ModuleType("net")
+    fake_net_mod.build_model = lambda _arch: FakeNet()  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "net", fake_net_mod)
+
+    with pytest.raises(RuntimeError, match="AdaFace repo not found"):
+        w.load({"key": "adaface", "options": {}}, str(tmp_path))
+
+    repo = tmp_path / "src" / "adaface"
+    repo.mkdir(parents=True)
+    with pytest.raises(RuntimeError, match="AdaFace checkpoint not found"):
+        w.load({"key": "adaface", "options": {}}, str(tmp_path))
+
+    ckpt = tmp_path / "adaface" / "adaface_ir101_webface12m.ckpt"
+    ckpt.parent.mkdir(parents=True)
+    ckpt.write_bytes(b"stub")
 
     info = w.load({"key": "adaface-ir101", "options": {"arch": "ir_101"}}, str(tmp_path))
     assert info == {"device": "cpu", "arch": "ir_101"}

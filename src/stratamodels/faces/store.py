@@ -434,9 +434,10 @@ class FaceStore:
             s.commit()
         return dict(model=model, saved=saved)
 
-    def faces_missing_embedding(self, model, *, status="confirmed", limit=500):
-        """Faces lacking an embedding for `model` (default: confirmed faces only), ordered by face id, with the picture
-        path/medium, box and landmarks needed to run a second recogniser (`face-judge`)."""
+    def faces_missing_embedding(self, model, *, status="confirmed", after=0, limit=500):
+        """Faces lacking an embedding for `model` (default: confirmed faces only), ordered by face id (`Face.id > after`
+        for cursor paging past permanently skipped faces), with the picture path/medium, size, box and landmarks needed
+        to run a second recogniser (`face-judge`)."""
         model = str(model)[:128]
         if not model:
             raise ValueError("model is required")
@@ -446,7 +447,7 @@ class FaceStore:
                 s.execute(
                     sa.select(Face, FaceImage)
                     .join(FaceImage, Face.image_id == FaceImage.id)
-                    .where(~Face.id.in_(has_model))
+                    .where(~Face.id.in_(has_model), Face.id > int(after))
                     .order_by(Face.id)
                 )
             )

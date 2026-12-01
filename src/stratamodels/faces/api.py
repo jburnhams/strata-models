@@ -210,6 +210,7 @@ class BackfillIn(BaseModel):
     model: str | None = None
     app: str = "strata-models"
     status: str | None = "confirmed"
+    after: int = 0
     limit: int = 500
     batch_size: int = 64
     dry_run: bool = False
@@ -527,9 +528,10 @@ def mount(app, scheduler, store: FaceStore | None = None):
             m = s.registry.resolve(b.role, b.model, b.app)
         except ValueError as e:
             bad(e)
-        todo = fs.faces_missing_embedding(m.key, status=b.status, limit=b.limit)
+        todo = fs.faces_missing_embedding(m.key, status=b.status, after=b.after, limit=b.limit)
+        next_after = todo[-1]["face_id"] if todo else None
         if b.dry_run or not todo:
-            return dict(model=m.key, pending=len(todo), saved=0, skipped=0, dry_run=b.dry_run)
+            return dict(model=m.key, pending=len(todo), saved=0, skipped=0, next_after=next_after, dry_run=b.dry_run)
         saved = skipped = 0
         batch_size = max(1, min(int(b.batch_size), 500))
         for start in range(0, len(todo), batch_size):
@@ -584,7 +586,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
                 for fid, r in zip(valid_faces, res, strict=True)
             ]
             saved += fs.save_embeddings(model=m.key, items=to_save, settings_hash=m.settings_hash)["saved"]
-        return dict(model=m.key, pending=len(todo), saved=saved, skipped=skipped, dry_run=False)
+        return dict(model=m.key, pending=len(todo), saved=saved, skipped=skipped, next_after=next_after, dry_run=False)
 
     @app.post("/api/faces/batches/{batch_id:int}/undo")
     def post_undo(batch_id: int):

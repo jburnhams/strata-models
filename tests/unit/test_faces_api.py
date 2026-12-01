@@ -452,9 +452,18 @@ def test_embeddings_upsert_and_backfill_routes(client, scheduler, tmp_path):
     )
     assert r.status_code == 200 and r.json() == dict(model="fakeface", saved=1)
 
-    # Dry-run backfill for role `faces` (`fakeface`) sees only fid2 pending
+    # Dry-run backfill for role `faces` (`fakeface`) sees only fid2 pending, with next_after cursor
     dry = client.post("/api/faces/backfill-embeddings", json=dict(role="faces", model="fakeface", dry_run=True))
-    assert dry.status_code == 200 and dry.json() == dict(model="fakeface", pending=1, saved=0, skipped=0, dry_run=True)
+    assert dry.status_code == 200 and dry.json() == dict(
+        model="fakeface", pending=1, saved=0, skipped=0, next_after=fid2, dry_run=True
+    )
+    # Cursor paging past fid2 sees nothing left
+    past = client.post(
+        "/api/faces/backfill-embeddings", json=dict(role="faces", model="fakeface", after=fid2, dry_run=True)
+    )
+    assert past.status_code == 200 and past.json() == dict(
+        model="fakeface", pending=0, saved=0, skipped=0, next_after=None, dry_run=True
+    )
 
     # Live backfill executes the job and saves the returned embedding + norm (and uses medium copy when original is gone)
     os.remove(p)
@@ -471,6 +480,6 @@ def test_embeddings_upsert_and_backfill_routes(client, scheduler, tmp_path):
     finally:
         scheduler.submit = orig_submit
     assert live.status_code == 200 and live.json() == dict(
-        model="fakeface", pending=1, saved=1, skipped=0, dry_run=False
+        model="fakeface", pending=1, saved=1, skipped=0, next_after=fid2, dry_run=False
     )
     assert len(called) == 1 and called[0]["items"][0]["path"].endswith(".webp")
