@@ -61,6 +61,17 @@ def test_c5_blend_evidence_mask_and_c2pa_provenance(tmp_path):
     assert prov["c2pa"]["action"] == "c2pa.created"
     assert len(prov["c2pa"]["ingredients"]) == 2  # degraded input + 1 ref
 
+    # _open_ref_crop crops full-photo references around `box` instead of resizing the whole background
+    full = Image.new("RGB", (400, 400), (0, 0, 0))
+    for y in range(250, 350):
+        for x in range(250, 350):
+            full.putpixel((x, y), (200, 100, 50))
+    full_path = tmp_path / "group.png"
+    full.save(full_path)
+    cropped = w._open_ref_crop({"path": str(full_path), "box": [250, 250, 350, 350]}, size=64, pad=1.0)
+    assert cropped.size == (64, 64)
+    assert cropped.getpixel((32, 32)) == (200, 100, 50)
+
     from protocol import ParamError
 
     for bad in [

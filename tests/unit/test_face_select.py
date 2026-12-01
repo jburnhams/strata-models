@@ -107,6 +107,18 @@ def test_select_references_consent_dedup_quality_age_and_pose():
     # Child age kernel decays faster than adult kernel
     assert face_select.age_kernel(5.0, is_child=True) < face_select.age_kernel(5.0, is_child=False)
 
+    # Opt-in tag: hidden by default, but honoured when explicitly requested via `tags` (not just `include`)
+    _img_priv, f_priv = _add_face(fs, "priv", taken_at=t_target + 3 * day, iod=80.0, tags=["private-optin"])
+    fs.assign([f_priv], pid, app="immich", status="confirmed")
+    fs.set_tag("private-optin", opt_in=True, share_named=False)
+    assert f_priv not in [
+        r["face_id"] for r in face_select.select_references(fs, pid, target_taken_at=t_target)["references"]
+    ]
+    assert [
+        r["face_id"]
+        for r in face_select.select_references(fs, pid, target_taken_at=t_target, tags=["private-optin"])["references"]
+    ] == [f_priv]
+
     # Consent gate: allow_compose=False returns allowed=False and no references
     fs.update_identity(pid, fields={"consent": {"allow_compose": False}})
     denied = face_select.select_references(fs, pid, target_taken_at=t_target)

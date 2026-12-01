@@ -205,10 +205,11 @@ def select_references(
         ).all():
             img_tags[int(iid)].add(str(tag))
 
+        allowed_opt_in = inc_tags | (want_tags or set())
         opt_in_hidden = {
             str(t.tag)
             for t in s.scalars(sa.select(FaceTag).where(FaceTag.opt_in.is_(True))).all()
-            if not t.share_named and str(t.tag) not in inc_tags
+            if not t.share_named and str(t.tag) not in allowed_opt_in
         }
 
         # Fetch AdaFace quality norms when backfilled

@@ -176,6 +176,26 @@ def _open_rgb(path: str) -> Image.Image:
             raise ParamError(f"could not read image {path}: {e}") from e
 
 
+def _open_ref_crop(ref: dict[str, Any], size: int = 512, pad: float = 1.6) -> Image.Image:
+    """Open a reference image, cropping a padded square around `ref['box']` when supplied (e.g. full-photo references
+    from `POST /api/identities/{id}/references`), or resizing directly for already-cropped path-only references."""
+    im = _open_rgb(str(ref["path"]))
+    box = ref.get("box")
+    if isinstance(box, list | tuple) and len(box) == 4:
+        w, h = im.size
+        x0, y0, x1, y1 = (float(v) for v in box)
+        cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        side = max(x1 - x0, y1 - y0, 1.0) * pad
+        half = side / 2.0
+        left = max(0, int(round(cx - half)))
+        top = max(0, int(round(cy - half)))
+        right = min(w, int(round(cx + half)))
+        bottom = min(h, int(round(cy + half)))
+        if right > left and bottom > top:
+            im = im.crop((left, top, right, bottom))
+    return im.resize((size, size), Image.Resampling.LANCZOS)
+
+
 def compute_evidence_mask(degraded: Image.Image, restored: Image.Image) -> Image.Image:
     """D15 per-pixel evidence class mask (grayscale PNG):
     255 = observed (low residual from degraded input),
@@ -244,7 +264,7 @@ def _restore_c5_blend(degraded: Image.Image, refs: list[dict[str, Any]]) -> Imag
     ref_means = []
     weights = []
     for r in refs:
-        rim = _open_rgb(str(r["path"])).resize((512, 512), Image.Resampling.LANCZOS)
+        rim = _open_ref_crop(r)
         rarr = np.asarray(rim, dtype=np.float32)
         ref_means.append(np.mean(rarr, axis=(0, 1)))
         weights.append(float(r.get("weight") or 1.0))
@@ -284,7 +304,7 @@ def _restore_ref_ldm(
 
     with torch.no_grad():
         lq_t = _pil_to_norm_tensor(degraded)
-        ref_t = torch.cat([_pil_to_norm_tensor(_open_rgb(str(r["path"]))) for r in refs], dim=-1)
+        ref_t = torch.cat([_pil_to_norm_tensor(_open_ref_crop(r)) for r in refs], dim=-1)
         cond = {"lq_image": lq_t.unsqueeze(0).to(device), "ref_image": ref_t.unsqueeze(0).to(device)}
         cond = net.get_learned_conditioning(cond)
         uc = None
