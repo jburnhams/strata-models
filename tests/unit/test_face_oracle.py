@@ -131,3 +131,19 @@ def test_fetch_sharp_faces_paginates_past_first_page(tmp_path, monkeypatch):
     monkeypatch.setattr(m.sm, "request", lambda _meth, path: pages[path])
     sharp = m.fetch_sharp_faces(7, {}, min_iod=40.0, min_width=96.0, page_size=1)
     assert [f["id"] for f in sharp] == [2]
+
+    # Custom exclude_tags drops matching footage tags as well
+    pages["/api/faces/images/20"]["tags"] = ["custom-vhs"]
+    assert (
+        m.fetch_sharp_faces(
+            7, {}, min_iod=40.0, min_width=96.0, exclude_tags=m.EXCLUDED_REF_TAGS | {"custom-vhs"}, page_size=1
+        )
+        == []
+    )
+
+    # transform_kps maps original landmarks into 512x512 crop coordinates
+    bounds = m.crop_bounds(400, 400, [100, 100, 200, 200], pad=1.0)
+    assert bounds == (100, 100, 200, 200)
+    mapped = m.transform_kps([[100, 100], [200, 100], [150, 150], [125, 175], [175, 175]], bounds, size=200)
+    assert mapped == [[0.0, 0.0], [200.0, 0.0], [100.0, 100.0], [50.0, 150.0], [150.0, 150.0]]
+    assert m.transform_kps(None, bounds) is None

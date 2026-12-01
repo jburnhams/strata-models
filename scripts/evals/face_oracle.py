@@ -62,10 +62,8 @@ def is_sharp_face(
     return width is not None and float(width) >= min_width
 
 
-def align_crop(img: Image.Image, box: list[float], size: int = CROP_SIZE, pad: float = CROP_PAD) -> Image.Image:
-    """Extract a square upright RGB face crop padded by `pad` around `box` (`[x0, y0, x1, y1]`) and resized to `size`."""
-    rgb = img.convert("RGB")
-    w, h = rgb.size
+def crop_bounds(w: int, h: int, box: list[float], pad: float = CROP_PAD) -> tuple[int, int, int, int]:
+    """Square padded crop bounds `(left, top, right, bottom)` clamped to `(w, h)`."""
     x0, y0, x1, y1 = [float(v) for v in box]
     cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
     side = max(x1 - x0, y1 - y0, 1.0) * pad
@@ -74,7 +72,32 @@ def align_crop(img: Image.Image, box: list[float], size: int = CROP_SIZE, pad: f
     top = max(0, int(round(cy - half)))
     right = min(w, int(round(cx + half)))
     bottom = min(h, int(round(cy + half)))
-    crop = rgb if right <= left or bottom <= top else rgb.crop((left, top, right, bottom))
+    if right <= left or bottom <= top:
+        return 0, 0, w, h
+    return left, top, right, bottom
+
+
+def transform_kps(
+    kps: list[list[float]] | None,
+    bounds: tuple[int, int, int, int],
+    size: int = CROP_SIZE,
+) -> list[list[float]] | None:
+    """Map 5-point landmarks from original image pixels into the resized `(size, size)` crop."""
+    if not kps or len(kps) != 5:
+        return None
+    left, top, right, bottom = bounds
+    cw = max(1, right - left)
+    ch = max(1, bottom - top)
+    sx = size / cw
+    sy = size / ch
+    return [[(float(x) - left) * sx, (float(y) - top) * sy] for x, y in kps]
+
+
+def align_crop(img: Image.Image, box: list[float], size: int = CROP_SIZE, pad: float = CROP_PAD) -> Image.Image:
+    """Extract a square upright RGB face crop padded by `pad` around `box` (`[x0, y0, x1, y1]`) and resized to `size`."""
+    rgb = img.convert("RGB")
+    bounds = crop_bounds(rgb.size[0], rgb.size[1], box, pad=pad)
+    crop = rgb.crop(bounds)
     return crop.resize((size, size), Image.Resampling.LANCZOS)
 
 
@@ -233,6 +256,7 @@ def fetch_sharp_faces(
     *,
     min_iod: float,
     min_width: float,
+    exclude_tags: frozenset[str] = EXCLUDED_REF_TAGS,
     page_size: int = 500,
 ) -> list[dict[str, Any]]:
     """Fetch confirmed sharp non-VHS faces with existing local files for `identity_id` across all pages."""
@@ -252,7 +276,7 @@ def fetch_sharp_faces(
                 img = sm.request("GET", f"/api/faces/images/{img_id}")
                 image_cache[img_id] = img
             tags = set(img.get("tags") or [])
-            if tags & EXCLUDED_REF_TAGS:
+            if tags & exclude_tags:
                 continue
             path = img.get("path")
             if not isinstance(path, str) or not os.path.isfile(path):
@@ -278,6 +302,7 @@ def fetch_sharp_faces(
 
 def cmd_readiness(args: argparse.Namespace) -> None:
     ids, vhs_by_id = collect_people(args.tag, all_people=args.all_people, limit_people=args.limit_people)
+    excl = EXCLUDED_REF_TAGS | ({args.tag} if args.tag else set())
     image_cache: dict[int, dict[str, Any]] = {}
     header = f"{'person':<10} {'vhs':>5} {'sharp':>6} {'days':>5} {'birth':>6} {'sibs':>5} {'compose':>8}"
     if args.show_names:
@@ -287,7 +312,7 @@ def cmd_readiness(args: argparse.Namespace) -> None:
     ready_synth = ready_vhs = 0
     for pid in ids:
         ident = sm.request("GET", f"/api/identities/{pid}")
-        sharp = fetch_sharp_faces(pid, image_cache, min_iod=args.min_iod, min_width=args.min_width)
+        sharp = fetch_sharp_faces(pid, image_cache, min_iod=args.min_iod, min_width=args.min_width, exclude_tags=excl)
         days = len({day_key(f.get("taken_at"), int(f["image_id"])) for f in sharp})
         has_bd = bool((ident.get("fields") or {}).get("birth_date"))
         sibs = len(_sibling_ids(ident))
@@ -304,15 +329,16 @@ def cmd_readiness(args: argparse.Namespace) -> None:
     print(f"\nTotal: {len(ids)} people | ready for synthetic arm: {ready_synth} | ready for real-VHS arm: {ready_vhs}")
 
 
-def _embed_paths(paths: list[str]) -> dict[str, list[float]]:
-    if not paths:
+def _embed_paths(path_kps: dict[str, list[list[float]] | None]) -> dict[str, list[float]]:
+    if not path_kps:
         return {}
-    unique = list(dict.fromkeys(paths))
+    entries = list(path_kps.items())
     out: dict[str, list[float]] = {}
-    for start in range(0, len(unique), 64):
-        chunk = unique[start : start + 64]
-        ans = sm.FaceJudgeAnswer.from_json(sm.face_judge([{"path": p} for p in chunk], app="face-oracle"))
-        for p, item in zip(chunk, ans.items, strict=True):
+    for start in range(0, len(entries), 64):
+        chunk = entries[start : start + 64]
+        req_items = [{"path": p, **({"kps": k} if k else {})} for p, k in chunk]
+        ans = sm.FaceJudgeAnswer.from_json(sm.face_judge(req_items, app="face-oracle"))
+        for (p, _), item in zip(chunk, ans.items, strict=True):
             out[p] = item.embedding
     return out
 
@@ -320,6 +346,7 @@ def _embed_paths(paths: list[str]) -> dict[str, list[float]]:
 def cmd_build(args: argparse.Namespace) -> None:
     scales = [int(s) for s in args.scales.split(",") if s.strip()]
     ids, vhs_by_id = collect_people(args.tag, all_people=args.all_people, limit_people=args.limit_people)
+    excl = EXCLUDED_REF_TAGS | ({args.tag} if args.tag else set())
     image_cache: dict[int, dict[str, Any]] = {}
     crop_root = os.path.join(os.path.dirname(C.datasets_dir()), "face-oracle", args.name)
     os.makedirs(crop_root, exist_ok=True)
@@ -333,21 +360,27 @@ def cmd_build(args: argparse.Namespace) -> None:
         identities[pid] = ident
         if not _allow_compose(ident):
             continue
-        sharp_by_id[pid] = fetch_sharp_faces(pid, image_cache, min_iod=args.min_iod, min_width=args.min_width)
+        sharp_by_id[pid] = fetch_sharp_faces(
+            pid, image_cache, min_iod=args.min_iod, min_width=args.min_width, exclude_tags=excl
+        )
 
     synth_items: list[dict[str, Any]] = []
     vhs_items: list[dict[str, Any]] = []
-    all_crop_paths: list[str] = []
+    crop_kps_by_path: dict[str, list[list[float]] | None] = {}
 
-    def save_crop(face: dict[str, Any], subdir: str, label: str) -> str:
+    def save_crop(face: dict[str, Any], subdir: str, label: str) -> tuple[str, list[list[float]] | None]:
         folder = os.path.join(crop_root, subdir)
         os.makedirs(folder, exist_ok=True)
         out_path = os.path.abspath(os.path.join(folder, f"{label}.png"))
+        im = _open_image(str(face["path"]))
+        bounds = crop_bounds(im.size[0], im.size[1], face["box"])
+        ckps = transform_kps(face.get("kps"), bounds)
         if not os.path.isfile(out_path):
-            crop = align_crop(_open_image(str(face["path"])), face["box"])
-            crop.save(out_path, format="PNG")
-        all_crop_paths.append(out_path)
-        return out_path
+            im.convert("RGB").crop(bounds).resize((CROP_SIZE, CROP_SIZE), Image.Resampling.LANCZOS).save(
+                out_path, format="PNG"
+            )
+        crop_kps_by_path[out_path] = ckps
+        return out_path, ckps
 
     for pid in ids:
         ident = identities[pid]
@@ -366,7 +399,7 @@ def cmd_build(args: argparse.Namespace) -> None:
         ref_entries: list[dict[str, Any]] = []
         ref_paths: list[str] = []
         for r in refs:
-            rp = save_crop(r, os.path.join(person_tag, "refs"), f"f{r['id']}")
+            rp, rkps = save_crop(r, os.path.join(person_tag, "refs"), f"f{r['id']}")
             ref_paths.append(rp)
             ref_entries.append(
                 {
@@ -375,13 +408,14 @@ def cmd_build(args: argparse.Namespace) -> None:
                     "image_id": int(r["image_id"]),
                     "taken_at": r.get("taken_at"),
                     "iod_px": r.get("iod_px"),
+                    "kps": rkps,
                 }
             )
         refs_paths_by_id[pid] = ref_paths
 
         # Synthetic arm
         for t in targets:
-            tp = save_crop(t, os.path.join(person_tag, "targets"), f"f{t['id']}")
+            tp, tkps = save_crop(t, os.path.join(person_tag, "targets"), f"f{t['id']}")
             t_img = Image.open(tp).convert("RGB")
             for sc in scales:
                 deg_dir = os.path.join(crop_root, person_tag, f"x{sc}")
@@ -389,7 +423,7 @@ def cmd_build(args: argparse.Namespace) -> None:
                 deg_path = os.path.abspath(os.path.join(deg_dir, f"f{t['id']}.png"))
                 if not os.path.isfile(deg_path):
                     degrade_crop(t_img, sc, seed=_seed_for(pid, t["id"], sc)).save(deg_path, format="PNG")
-                all_crop_paths.append(deg_path)
+                crop_kps_by_path[deg_path] = tkps
                 synth_items.append(
                     {
                         "id": f"{person_tag}-f{t['id']}-x{sc}",
@@ -398,12 +432,14 @@ def cmd_build(args: argparse.Namespace) -> None:
                             "scale": sc,
                             "person_id": person_tag,
                             "taken_at": t.get("taken_at"),
+                            "kps": tkps,
                             "references": ref_entries,
                         },
                         "reference": {
                             "truth_path": tp,
                             "person_id": person_tag,
                             "taken_at": t.get("taken_at"),
+                            "kps": tkps,
                             "sibling_ids": [f"p{s}" for s in sib_ids],
                         },
                         "tags": {
@@ -422,12 +458,12 @@ def cmd_build(args: argparse.Namespace) -> None:
         ]
         if vhs_faces:
             vhs_faces.sort(key=lambda x: (float(x.get("det_score") or 0.0), -int(x["id"])), reverse=True)
-            held_out_truth = save_crop(targets[0], os.path.join(person_tag, "targets"), f"f{targets[0]['id']}")
+            held_out_truth, _ = save_crop(targets[0], os.path.join(person_tag, "targets"), f"f{targets[0]['id']}")
             for vf in vhs_faces[: args.vhs_per_person]:
                 vhs_refs = filter_disjoint_references(vf, ref_entries)
                 if not vhs_refs:
                     continue
-                vp = save_crop(vf, os.path.join(person_tag, "vhs"), f"f{vf['id']}")
+                vp, vkps = save_crop(vf, os.path.join(person_tag, "vhs"), f"f{vf['id']}")
                 vhs_items.append(
                     {
                         "id": f"{person_tag}-vhs-f{vf['id']}",
@@ -435,12 +471,14 @@ def cmd_build(args: argparse.Namespace) -> None:
                             "path": vp,
                             "person_id": person_tag,
                             "taken_at": vf.get("taken_at"),
+                            "kps": vkps,
                             "references": vhs_refs,
                         },
                         "reference": {
                             "truth_path": held_out_truth,
                             "person_id": person_tag,
                             "taken_at": vf.get("taken_at"),
+                            "kps": vkps,
                             "sibling_ids": [f"p{s}" for s in sib_ids],
                         },
                         "tags": {
@@ -453,7 +491,7 @@ def cmd_build(args: argparse.Namespace) -> None:
                 )
 
     if args.embed and (synth_items or vhs_items):
-        embs = _embed_paths(all_crop_paths)
+        embs = _embed_paths(crop_kps_by_path)
         for dataset in (synth_items, vhs_items):
             for it in dataset:
                 ref = it["reference"]
