@@ -491,6 +491,40 @@ def cmd_build(args: argparse.Namespace) -> None:
                 )
 
     if args.embed and (synth_items or vhs_items):
+        # Fetch consent-eligible sibling reference crops independently of whether those siblings appear in the footage
+        needed_sibs = {
+            int(s[1:])
+            for ds_items in (synth_items, vhs_items)
+            for it in ds_items
+            for s in (it["reference"].get("sibling_ids") or [])
+        } - set(refs_paths_by_id)
+        for sid in sorted(needed_sibs):
+            sib_ident = identities.get(sid) or sm.request("GET", f"/api/identities/{sid}")
+            if not _allow_compose(sib_ident):
+                continue
+            sib_sharp = sharp_by_id.get(sid)
+            if sib_sharp is None:
+                sib_sharp = fetch_sharp_faces(
+                    sid, image_cache, min_iod=args.min_iod, min_width=args.min_width, exclude_tags=excl
+                )
+            if not sib_sharp:
+                continue
+            by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
+            for sf in sib_sharp:
+                by_day[day_key(sf.get("taken_at"), int(sf["image_id"]))].append(sf)
+            best_sib = [
+                max(g, key=lambda x: (float(x.get("iod_px") or 0.0), float(x.get("det_score") or 0.0), -int(x["id"])))
+                for g in by_day.values()
+            ]
+            best_sib.sort(
+                key=lambda x: (float(x.get("iod_px") or 0.0), float(x.get("det_score") or 0.0), -int(x["id"])),
+                reverse=True,
+            )
+            refs_paths_by_id[sid] = [
+                save_crop(sf, os.path.join(f"p{sid}", "refs"), f"f{sf['id']}")[0]
+                for sf in best_sib[: args.refs_per_person]
+            ]
+
         embs = _embed_paths(crop_kps_by_path)
         for dataset in (synth_items, vhs_items):
             for it in dataset:
