@@ -1,0 +1,30 @@
+name = "face-restore-sibling"
+question = "How far does reference-guided restoration preserve the target's sibling margin across real VHS footage and x4/x8/x16 degradations (F15, Gate 3)?"
+role = "face-restore-ref"
+dataset = "face-oracle-reels-vhs"     # scripts/evals/face_oracle.py build --name face-oracle-reels --embed
+metrics = ["face_sibling_margin", "face_id_truth", "face_id_copy", "face_id_input", "failed"]
+
+[decision]
+primary = "face_sibling_margin"
+baseline = "c5-blend-5"
+min_effect = 0.02
+guards = { failed = 1.0 }
+
+[score]
+role = "face-judge"
+with = { kps = "reference.kps" }
+
+[[candidates]]
+name = "c5-blend-5"
+model = "face-restore-c5-blend"
+params = { max_refs = 5 }
+
+[[candidates]]
+name = "ref-ldm-1"
+model = "ref-ldm"
+params = { max_refs = 1, steps = 50, seed = 42 }
+
+[[candidates]]
+name = "ref-ldm-5"
+model = "ref-ldm"
+params = { max_refs = 5, steps = 50, seed = 42 }

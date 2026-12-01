@@ -23,6 +23,10 @@ model = "adaface-ir101-webface12m"
 description = "Blind single-face restoration baselines (C0 classical observed, C1 CodeFormer / GFPGAN synthesised) with honest D15 evidence class"
 model = "face-restore-lanczos"                 # honest C0 observed baseline until eval face-restore-blind (F13) measures drift curves
 
+[roles.face-restore-ref]
+description = "Reference-guided face restoration (C2/C3 ReF-LDM, C5 reference-aware blend) with D15 evidence masks and D24 C2PA provenance sidecars"
+model = "ref-ldm"                              # NeurIPS 2024 ReF-LDM (~3 GB VRAM with ~5 verified references from POST /api/identities/{id}/references)
+
 [roles.transcribe]
 description = "Speech to text with word timings"
 model = "whisper-large-v3-turbo"             # eval transcribe-en, 2026-11-09: WER 1.8 % against large-v3's 3.6 % on LibriSpeech, twice as fast (docs repo: tech/code/strata-models/evals/)
@@ -443,6 +447,26 @@ licence = "Apache-2.0 + NVIDIA/DFDNet non-commercial (private use only)"
 source = "https://github.com/TencentARC/GFPGAN"
 used_by = ["strata-models"]
 options = { worker = "face_restore", venv = "face-restore-blind", engine = "gfpgan", model_name = "gfpgan-v14", checkpoint = "face-restore/GFPGANv1.4.pth" }
+
+[models.ref-ldm]
+runtime = "venv-worker"                      # workers/face_restore_ref.py (C2/C3 ReF-LDM in venv `face-restore-ref`, ~3 GB VRAM with ~5 refs)
+name = "ReF-LDM"
+roles = ["face-restore-ref"]
+vram_gb = 3.5
+licence = "Non-commercial research only (private family archive use only)"
+source = "https://github.com/ChiWeiHsiao/ref-ldm"
+used_by = ["strata-models", "strata-reels"]
+options = { worker = "face_restore_ref", venv = "face-restore-ref", engine = "ref-ldm", model_name = "ref-ldm", repo = "src/ref-ldm", checkpoint = "face-restore/refldm.ckpt", vqgan = "face-restore/vqgan.ckpt" }
+
+[models.face-restore-c5-blend]
+runtime = "venv-worker"                      # workers/face_restore_ref.py (CPU reference-aware baseline with D15 mask + D24 C2PA sidecar)
+name = "face-restore-c5-blend"
+roles = ["face-restore-ref"]
+vram_gb = 0.0
+licence = "MIT (Pillow)"
+source = "https://python-pillow.org/"
+used_by = ["strata-models"]
+options = { worker = "face_restore_ref", venv = "face-restore-ref", engine = "c5-blend", model_name = "face-restore-c5-blend" }
 
 [models.pyannote-community-1]
 runtime = "venv-worker"                      # workers/diarize.py in venv `diarize-pyannote` (scripts/setup_worker_venv.sh diarize-pyannote), 2026-11-30 for strata-reels

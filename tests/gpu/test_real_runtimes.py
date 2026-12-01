@@ -831,3 +831,23 @@ def test_face_restore_blind_real_runtime(key, expected_class, tmp_path):
     assert os.path.isfile(out["path"]) and os.path.isfile(again["path"])
     assert out["evidence_class"] == expected_class
     assert (out["width"], out["height"]) == (512, 512)
+
+
+@pytest.mark.parametrize("key", ["face-restore-c5-blend", "ref-ldm"])
+def test_face_restore_ref_real_runtime(key, tmp_path):
+    """Exercise the real `face-restore-ref` venv-worker load/run/unload protocol with D15 mask + D24 C2PA sidecar."""
+    if not os.path.isdir(os.path.join(MODELS, "venvs", "face-restore-ref")):
+        pytest.skip("needs the face-restore-ref worker venv (scripts/setup_worker_venv.sh face-restore-ref)")
+    from PIL import Image
+
+    lq = str(tmp_path / "lq.png")
+    ref = str(tmp_path / "ref.png")
+    Image.new("RGB", (512, 512), (100, 90, 85)).save(lq)
+    Image.new("RGB", (512, 512), (140, 115, 100)).save(ref)
+    out, again = measure(
+        Registry.load().resolve("face-restore-ref", key),
+        dict(path=lq, references=[ref], steps=10, out_dir=str(tmp_path)),
+    )
+    assert os.path.isfile(out["path"]) and os.path.isfile(again["path"])
+    assert out["evidence_class"] == "identity_supported"
+    assert os.path.isfile(out["evidence_mask"]) and os.path.isfile(out["provenance_path"])

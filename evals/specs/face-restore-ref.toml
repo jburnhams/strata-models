@@ -1,0 +1,35 @@
+name = "face-restore-ref"
+question = "How many verified references (1, 3, 5) does ReF-LDM need to beat C5 reference-aware blend and blind restorers on held-out identity without copy-pasting (F14)?"
+role = "face-restore-ref"
+dataset = "face-oracle-reels-synth"   # scripts/evals/face_oracle.py build --name face-oracle-reels --embed
+metrics = ["face_id_truth", "face_id_copy", "face_sibling_margin", "face_id_input", "failed"]
+
+[decision]
+primary = "face_id_truth"
+baseline = "c5-blend-5"
+min_effect = 0.03
+guards = { failed = 1.0 }
+
+[score]
+role = "face-judge"
+with = { kps = "reference.kps" }
+
+[[candidates]]
+name = "c5-blend-5"
+model = "face-restore-c5-blend"
+params = { max_refs = 5 }
+
+[[candidates]]
+name = "ref-ldm-1"
+model = "ref-ldm"
+params = { max_refs = 1, steps = 50, seed = 42 }
+
+[[candidates]]
+name = "ref-ldm-3"
+model = "ref-ldm"
+params = { max_refs = 3, steps = 50, seed = 42 }
+
+[[candidates]]
+name = "ref-ldm-5"
+model = "ref-ldm"
+params = { max_refs = 5, steps = 50, seed = 42 }

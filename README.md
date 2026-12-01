@@ -48,6 +48,7 @@ Weights live in `~/models` (`./strata-models set models_dir ...`). The launcher 
 | `faces` | insightface `buffalo_l` (SCRFD, ArcFace, 3D landmarks) | 0.6 GB, 0.05 s a photo once loaded |
 | `face-judge` | AdaFace IR-101 WebFace12M (`workers/face_judge.py`, venv `face-judge`): untouched evaluation recogniser returning 512-d embeddings and pre-normalisation quality `norm` | 0.8 GB |
 | `face-restore-blind` | Blind face restoration baselines (`workers/face_restore.py`, venv `face-restore-blind`): C0 classical observed (`passthrough`/`lanczos`/`denoise`) and C1 synthesised comparators (CodeFormer, GFPGAN v1.4) | 0–2.0 GB |
+| `face-restore-ref` | Reference-guided face restoration (`workers/face_restore_ref.py`, venv `face-restore-ref`): ReF-LDM + C5 blend with D15 evidence masks and D24 C2PA provenance sidecars | 0–3.5 GB |
 | `transcribe` | Whisper large-v3-turbo (faster-whisper, float16, in its own CUDA 12 worker venv) | 2.0 GB, 0.4 s for 11 s of speech |
 | `transcribe-fast` | Whisper small | 0.6 GB, 0.3 s for 11 s |
 | `denoise-audio` | DeepFilterNet3 capped at 18 dB with strata-360's speech finish and -14 LUFS (its `audio_clean`), in its own worker venv; MossFormer2, MossFormerGAN, FRCRN, Resemble Enhance, noisereduce and afftdn as eval candidates | not yet measured here |
