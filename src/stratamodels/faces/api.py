@@ -216,6 +216,20 @@ class BackfillIn(BaseModel):
     dry_run: bool = False
 
 
+class ReferencesIn(BaseModel):
+    target_taken_at: float | None = None
+    k: int = 5
+    max_age_gap_years: float | None = None
+    min_iod_px: float | None = None
+    min_norm: float | None = None
+    exclude_image_ids: list[int] = Field(default_factory=list)
+    exclude_refs: list[str] = Field(default_factory=list)
+    exclude_day_window_s: float | None = None
+    tags: list[str] | None = None
+    include: list[str] = Field(default_factory=list)
+    strategy: str = "d17"
+
+
 def faces_dir():
     return os.path.join(settings.data_dir(), "faces")
 
@@ -681,6 +695,30 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.get("/api/identities/{identity_id:int}/faces")
     def get_identity_faces(identity_id: int, status: str = "confirmed", limit: int = 500, offset: int = 0):
         return dict(items=fs.faces_of(identity_id, status, limit, offset))
+
+    @app.post("/api/identities/{identity_id:int}/references")
+    def post_identity_references(identity_id: int, b: ReferencesIn):
+        from stratamodels.faces import select as face_select
+
+        if b.strategy not in ("d17", "nearest_date", "farthest_point"):
+            bad(f"unknown strategy {b.strategy!r}")
+        if b.k < 0 or b.k > 50:
+            bad("k must be in [0, 50]")
+        return face_select.select_references(
+            fs,
+            identity_id,
+            target_taken_at=b.target_taken_at,
+            k=b.k,
+            max_age_gap_years=b.max_age_gap_years,
+            min_iod_px=b.min_iod_px,
+            min_norm=b.min_norm,
+            exclude_image_ids=b.exclude_image_ids,
+            exclude_refs=b.exclude_refs,
+            exclude_day_window_s=b.exclude_day_window_s,
+            tags=b.tags,
+            include=b.include,
+            strategy=b.strategy,
+        )
 
     @app.get("/api/identities/{identity_id:int}/review")
     def get_review(

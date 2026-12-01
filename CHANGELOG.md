@@ -4,6 +4,14 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-01
 
+**C4 reference selector (`POST /api/identities/{id}/references`), `face-restore-ref` (ReF-LDM) and evals F14/F15 (branch `face-restore-ref`)**
+Milestone 5 of longitudinal face composition (`visual-research/design/faces/system.md` D15–D17, D24–D25; `experiments.md` F14, F15): adds verified, consent-checked, event-deduplicated reference selection ranked by AdaFace quality `norm` × native `iod_px` × age kernel × pose diversity, the `face-restore-ref` ReF-LDM + C5-blend worker emitting D15 evidence masks and D24 C2PA provenance sidecars, and evals F14/F15.
+- `src/stratamodels/faces/select.py` **new**, `faces/api.py`: `select_references()` and `POST /api/identities/{id}/references`.
+- `src/stratamodels/workers/face_restore_ref.py` **new**: venv-worker serving `ref-ldm` and `c5-blend` with `compute_evidence_mask` and `write_provenance_sidecar`.
+- `scripts/setup_worker_venv.sh`, `src/stratamodels/models.toml`, `README.md`: `face-restore-ref` venv recipe, `[roles.face-restore-ref]`, `[models.ref-ldm]`, `[models.face-restore-c5-blend]`.
+- `evals/specs/face-restore-ref.toml` **new** (F14), `evals/specs/face-restore-sibling.toml` **new** (F15).
+- `tests/unit/test_face_select.py` **new**, `tests/unit/test_face_restore_ref_worker.py` **new**, `tests/gpu/test_real_runtimes.py`.
+
 **Role `face-restore-blind` (C0 classical + C1 CodeFormer / GFPGAN v1.4) and eval F13 (branch `face-restore-blind`)**
 Milestone 4 of longitudinal face composition (`visual-research/design/faces/system.md` D15, D16, D25; `experiments.md` F13): adds honest C0 observed baselines (`passthrough`, `lanczos`, `denoise`) and C1 blind generative comparators (`codeformer` across fidelity `w` ∈ [0, 1], `gfpgan-v14`) with strict D15 `evidence_class` tagging (`observed` vs `synthesised`) and the F13 drift eval spec.
 - `src/stratamodels/workers/face_restore.py` **new**: venv-worker serving `classical`, `codeformer` and `gfpgan` engines.

@@ -34,6 +34,7 @@ case $name in
   speaker) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* speechbrain>=1.0.2,<2 numpy" ;;   # workers/speaker.py (ECAPA, role speaker-embedding); weights into <models>/speechbrain on first load; torchaudio pinned with torch as for dfn; SpeechBrain from 1.0.2 (earlier ones pass huggingface_hub a use_auth_token it no longer takes)
   face-judge) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* numpy pillow opencv-python-headless gdown" ;;   # workers/face_judge.py (AdaFace IR-101 WebFace12M, role face-judge)
   face-restore-blind) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless scipy pyyaml tqdm lmdb lpips gfpgan" ;;   # workers/face_restore.py (CodeFormer + GFPGAN v1.4, role face-restore-blind)
+  face-restore-ref) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless omegaconf einops pytorch-lightning tqdm taming-transformers-rom1504" ;;   # workers/face_restore_ref.py (ReF-LDM, role face-restore-ref)
   audio-quality) pkgs="--index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu torch==2.8.* torchaudio==2.8.* onnxruntime pesq pystoi numpy scipy soundfile" ;;   # CPU only
   # workers/diarize.py (role diarize), one venv per engine because they pin different torches and pyannotes. Weights come from Hugging Face
   # into HF_HOME (<models>/hf) on first load; community-1 is gated (accept its conditions; the worker takes HF_TOKEN, else the token
@@ -125,6 +126,13 @@ PY
     d=$models/face-restore; mkdir -p "$d"
     fetch https://github.com/sczhou/CodeFormer/releases/download/v0.1.0/codeformer.pth "$d/codeformer.pth"
     fetch https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.4.pth "$d/GFPGANv1.4.pth"
+    ;;
+  face-restore-ref)
+    src=$models/src/ref-ldm; checkout https://github.com/ChiWeiHsiao/ref-ldm "$src" af6690c19fdc6421802fd7996510bcfef259bfd1
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    d=$models/face-restore; mkdir -p "$d"
+    fetch https://github.com/ChiWeiHsiao/ref-ldm/releases/download/1.0.0/refldm.ckpt "$d/refldm.ckpt"
+    fetch https://github.com/ChiWeiHsiao/ref-ldm/releases/download/1.0.0/vqgan.ckpt "$d/vqgan.ckpt"
     ;;
   *) VIRTUAL_ENV=$venv uv pip install $pkgs ;;
 esac
