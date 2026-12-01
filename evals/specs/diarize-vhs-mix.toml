@@ -1,0 +1,29 @@
+name = "diarize-vhs-mix"
+question = "Which diarization model tells voices apart best in conversations whose turns are known exactly, heard clean and through a simulated VHS soundtrack?"
+role = "diarize"
+dataset = "diarize-vhs-mix"      # scripts/evals/diarize_mix.py: 30 conversations of 2-5 LibriSpeech readers (CC BY 4.0), each clean and through a simulated VHS track
+metrics = ["der", "der_miss", "der_false", "der_confusion", "speaker_count_err", "latency_s", "failed"]
+
+# Asked 2026-11-30 for strata-reels (a tape's soundtrack split by speaker). The three are the open models voice-research's
+# spoken-speaker-recognition.md picked: pyannote community-1 (what WhisperX calls, licence-clean: the baseline), DiariZen (the best open
+# model on published sets) and Nemotron 3 Diarization (September 2026, end to end, up to 8 voices). Read the `vhs` items apart from the
+# `clean` ones (tags.channel): the gap is what the tape costs each model. No collar and overlap scored, as their papers report. Nobody is
+# told how many voices there are: an archive does not know. This set is read speech; `diarize-vhs` (a real tape) decides.
+[decision]
+primary = "der"
+baseline = "pyannote-community-1"
+min_effect = 0.02                # two points of DER
+guards = { failed = 1.0, latency_s = 10.0 }
+
+[[candidates]]
+name = "pyannote-community-1"
+model = "pyannote-community-1"
+
+[[candidates]]
+name = "diarizen-large-v2"
+model = "diarizen-large-v2"
+
+[[candidates]]
+name = "nemotron-3"
+model = "nemotron-3-diarization"
+note = "offline settings (30.4 s chunks), its most accurate"
