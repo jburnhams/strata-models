@@ -259,6 +259,22 @@ def save_dataset(engine, name, items, description="", folder=None):
     return write_dataset(name, clean, description=str(description or ""), folder=folder, engine=engine)
 
 
+def output_revision(spec, out):
+    """Content revision hash of an output as seen by blind judging (pipeline stripped, `[score]` view applied)."""
+    return _h(_canon(without_pipeline(scored_view(spec, out))), 16)
+
+
+def outputs_match_revisions(spec, ses, key_revs):
+    """Return True iff every `(result_key, expected_rev)` still exists in `eval_results` with matching content."""
+    keys = [k for k, _ in key_revs]
+    by_k = {r.key: r for r in ses.scalars(select(EvalResult).where(EvalResult.key.in_(keys)))}
+    for k, expected in key_revs:
+        row = by_k.get(k)
+        if row is None or row.output is None or output_revision(spec, row.output) != expected:
+            return False
+    return True
+
+
 def record_outputs(spec, engine, candidate_name, records, dataset=None, return_affected=False):
     """Upsert externally computed outputs (e.g. multi-turn agent runs) into `eval_results` for `candidate_name`."""
     cand = next((c for c in spec.candidates if c.name == candidate_name), None)
