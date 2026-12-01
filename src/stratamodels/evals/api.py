@@ -44,7 +44,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from stratamodels.db.models import EvalJudgment
+from stratamodels.db.models import EvalJudgment, EvalResult
 from stratamodels.evals import core as C
 from stratamodels.evals import metrics as M
 from stratamodels.evals import report as R
@@ -487,6 +487,8 @@ def mount(app, scheduler):
                         y=b,
                         xk=C.result_key(s, s.candidate(a), it),
                         yk=C.result_key(s, s.candidate(b), it),
+                        xr=C._h(C._canon(C.without_pipeline(outs[a][i][0])), 16),
+                        yr=C._h(C._canon(C.without_pipeline(outs[b][i][0])), 16),
                     )
                 ),
             ),
@@ -522,6 +524,19 @@ def mount(app, scheduler):
             raise HTTPException(400, "winner is x, y or tie")
         win = d["x"] if b.winner == "x" else d["y"] if b.winner == "y" else "tie"
         with C.session(engine()) as ses:
+            if d.get("xr") is not None or d.get("yr") is not None:
+                by_k = {
+                    r.key: r
+                    for r in ses.scalars(select(EvalResult).where(EvalResult.key.in_([d.get("xk"), d.get("yk")])))
+                }
+                for key_field, rev_field in (("xk", "xr"), ("yk", "yr")):
+                    row = by_k.get(d.get(key_field))
+                    if (
+                        row is None
+                        or row.output is None
+                        or C._h(C._canon(C.without_pipeline(row.output)), 16) != d.get(rev_field)
+                    ):
+                        raise HTTPException(400, "this pair's outputs changed: load a new one")
             ses.add(
                 EvalJudgment(
                     experiment=name,

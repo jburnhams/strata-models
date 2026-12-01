@@ -967,11 +967,18 @@ def test_http_push_dataset_spec_and_recorded_outputs(client):
     wait_idle(client)
     assert client.get("/api/evals/ext-exp-copy").json()["candidates"]["arm-a"]["metrics"]["wer"]["value"] > 0.5
 
+    # Fetch a second judging token before replacing arm-a; after replacement, that stale token must be rejected.
+    stale_pair = client.get("/api/evals/ext-exp/pair").json()["pair"]
+    assert stale_pair is not None
+
     r_upd = client.put(
         "/api/evals/ext-exp/outputs/arm-a",
         json=dict(records=[dict(item_id=f"it{i}", output=dict(text=f"hello {i}"), run_s=0.3) for i in range(6)]),
     )
     assert r_upd.status_code == 200 and r_upd.json()["recorded"] == 6
+    assert (
+        client.post("/api/evals/ext-exp/judgments", json=dict(token=stale_pair["token"], winner="x")).status_code == 400
+    )
     wait_idle(client)
     updated_exp = client.get("/api/evals/ext-exp").json()
     assert updated_exp["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0
