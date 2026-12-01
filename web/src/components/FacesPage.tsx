@@ -6,8 +6,8 @@
 // an app names them. Every decision commits after an Undo window (useUndoable), and every one can be undone later through the store.
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { AsyncButton, BulkBar, Button, DataTable, DataView, EmptyState, Field, Input, NativeSelect, PageHeader, SelectableGrid, Status, Switch, TableSkeleton, Tabs, TextLink, Thumbnail, UndoBar, format, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type Column } from 'strata-react'
-import { facesApi, personName, type Group, type Person, type Suggestion, type Tag } from '../faces'
+import { AsyncButton, BulkBar, Button, Checkbox, DataTable, DataView, EmptyState, Field, Input, NativeSelect, PageHeader, PartialDateField, SelectableGrid, Status, Switch, TableSkeleton, Tabs, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type Column, type PartialDateValue } from 'strata-react'
+import { facesApi, personName, readBirth, type Group, type Person, type Suggestion, type Tag } from '../faces'
 import { SourcePicker, useSource, withSource } from './SourcePicker'
 
 const tabs = [
@@ -22,27 +22,77 @@ const byName = (a: Person, b: Person) => personName(a).localeCompare(personName(
 const crop = (faceId: number) => <Thumbnail src={facesApi.cropUrl(faceId)} alt="" missing="No picture" className="size-full" />
 
 // ---- people --------------------------------------------------------------------------------------------------------------------------------
-const peopleColumns = (source: string): Column<Person>[] => [
+const birthKey = (p: Person) => readBirth(p.fields)?.date ?? ''
+const relativeCount = (p: Person) => (Array.isArray(p.fields.relatives) ? p.fields.relatives.length : 0)
+
+const peopleColumns = (source: string, onEditDob: (p: Person) => void): Column<Person>[] => [
   { key: 'name', header: 'Person', cell: p => <TextLink to={withSource(`/faces/people/${p.id}`, source)}>{personName(p)}</TextLink>, sort: byName },
   { key: 'faces', header: 'Faces', numeric: true, cell: p => format.integer(p.faces), sort: (a, b) => a.faces - b.faces },
   { key: 'suggested', header: 'Suggested', numeric: true, cell: p => (p.suggested ? format.integer(p.suggested) : format.missing), sort: (a, b) => a.suggested - b.suggested },
+  {
+    key: 'born',
+    header: 'Born',
+    sort: (a, b) => birthKey(a).localeCompare(birthKey(b)),
+    cell: p => {
+      const b = readBirth(p.fields)
+      return (
+        <span className="inline-flex items-center gap-2">
+          <span>{b ? formatPartialDate(b) : format.missing}</span>
+          <Button size="sm" variant="ghost" onPress={() => onEditDob(p)}>{b ? 'Edit' : 'Set DOB'}</Button>
+        </span>
+      )
+    },
+  },
+  { key: 'relatives', header: 'Relatives', numeric: true, cell: p => (relativeCount(p) ? format.integer(relativeCount(p)) : format.missing), sort: (a, b) => relativeCount(a) - relativeCount(b) },
   { key: 'apps', header: 'Named in', cell: p => Object.keys(p.apps).sort().join(', ') || format.missing },
 ]
+
+function QuickDobEditor({ person, onClose }: { person: Person; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [birth, setBirth] = useState<PartialDateValue>(() => readBirth(person.fields))
+  const save = useAsyncAction(async () => {
+    await facesApi.updateFields(person.id, {
+      birth_date: birth?.date ?? null,
+      birth_precision: birth?.precision ?? null,
+      birth_source: birth ? 'human' : null,
+    })
+    await qc.invalidateQueries({ queryKey: ['faces'] })
+    onClose()
+  })
+  return (
+    <form
+      onSubmit={e => { e.preventDefault(); save.run() }}
+      aria-label={`Set birth date for ${personName(person)}`}
+      className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-muted/40 p-3"
+    >
+      <Field label={`Birth date — ${personName(person)}`} hint="Year, month or exact day; tick Approximate if uncertain." error={save.error}>
+        <PartialDateField value={birth} onChange={setBirth} />
+      </Field>
+      <AsyncButton type="submit" variant="default" phase={save.phase} error={save.error} labels={{ idle: 'Save DOB', pending: 'Saving…', done: 'Saved' }} />
+      <Button type="button" variant="ghost" onPress={onClose}>Cancel</Button>
+    </form>
+  )
+}
 
 function People() {
   const [q, setQ] = useSearchParam<string>('q', { default: '' })
   const [text, setText] = useState(q)
+  const [missingDob, setMissingDob] = useState(false)
+  const [editing, setEditing] = useState<Person | null>(null)
   useEffect(() => { const t = setTimeout(() => setQ(text.trim() || null), 250); return () => clearTimeout(t) }, [text, setQ])
   const [source] = useSource()
   const load = useLoad({ queryKey: ['faces', 'people', q, source], queryFn: () => facesApi.people(q, source) })
+  const filterPeople = (all: Person[]) => (missingDob ? all.filter(p => !readBirth(p.fields)) : all)
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Find a person" className="max-w-sm"><Input type="search" value={text} onChange={e => setText(e.target.value)} /></Field>
         <SourcePicker />
+        <Checkbox label="Missing DOB only" checked={missingDob} onCheckedChange={setMissingDob} />
       </div>
-      <DataView state={load} isEmpty={p => p.length === 0} skeleton={<TableSkeleton rows={6} columns={3} />} empty={<EmptyState title={q ? `Nobody called “${q}”` : source ? `Nobody has faces from ${source}` : 'Nobody is named yet'}>{q ? 'Try part of the name.' : <>Name a group of faces on <TextLink to={withSource('/faces?tab=groups', source)}>Unnamed groups</TextLink>.</>}</EmptyState>}>
-        {p => <DataTable caption={source ? `People with faces from ${source}` : 'People'} columns={peopleColumns(source)} rows={[...p].sort((a, b) => b.faces - a.faces || b.suggested - a.suggested || byName(a, b))} rowKey={x => String(x.id)} sortParam="sort" />}
+      {editing && <QuickDobEditor key={editing.id} person={editing} onClose={() => setEditing(null)} />}
+      <DataView state={load} isEmpty={p => filterPeople(p).length === 0} skeleton={<TableSkeleton rows={6} columns={5} />} empty={<EmptyState title={missingDob ? 'Everyone here has a birth date' : q ? `Nobody called “${q}”` : source ? `Nobody has faces from ${source}` : 'Nobody is named yet'}>{missingDob ? 'Untick “Missing DOB only” to see everyone.' : q ? 'Try part of the name.' : <>Name a group of faces on <TextLink to={withSource('/faces?tab=groups', source)}>Unnamed groups</TextLink>.</>}</EmptyState>}>
+        {p => <DataTable caption={source ? `People with faces from ${source}` : 'People'} columns={peopleColumns(source, setEditing)} rows={[...filterPeople(p)].sort((a, b) => b.faces - a.faces || b.suggested - a.suggested || byName(a, b))} rowKey={x => String(x.id)} sortParam="sort" />}
       </DataView>
     </div>
   )

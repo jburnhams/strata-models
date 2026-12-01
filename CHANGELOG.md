@@ -4,6 +4,14 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-01
 
+**Faces DOB quick entry, age-band/decade grouping and bulk age confirmation (branch `faces-dob-age-ui`)**
+Phase 1 of longitudinal age management: makes entering birth dates fast on `/faces` and adds append-only per-face age assertions (`human` or `model`) plus age-band / decade grouping and bulk age confirmation on `/faces/people/:id`.
+- `src/stratamodels/db/models.py`, `migrations/20261201_7bf350176ce7_face_age_assertions.py` **new**: append-only `face_age_assertions` table.
+- `src/stratamodels/faces/store.py`, `faces/api.py`: `set_face_ages()`, `POST /api/faces/ages`, and enriched `faces_of` (`taken_at`, `taken_precision`, `capture_type`, `age_years`, `age_source`, `age_model`, `implied_age_years`, `effective_age_years`, `age_band`).
+- `web/src/faces.ts`, `web/src/components/FacesPage.tsx`, `web/src/components/PersonPage.tsx`: `Born` & `Relatives` columns, "Missing DOB only" filter, inline `Set DOB` editor using `PartialDateField`, `Group faces by` (`Best detected` / `Age band` / `Decade`), tile age/year captions, and bulk `Confirm age` in `BulkBar`.
+- `pyproject.toml`, `uv.lock`: bump `strata-python>=0.2.39,<0.3`.
+- `tests/unit/test_faces_api.py`, `web/tests/integration/Faces.test.tsx`.
+
 **Fix `faces_missing_embedding` Postgres bind-parameter limit on large archives (branch `fix-backfill-pg-params`)**
 On archives with >65,535 faces, `faces_missing_embedding` passed every face ID into `_current(s, face_ids)` and exceeded Postgres's 65,535 bind-parameter limit.
 - `src/stratamodels/faces/store.py`: compute status from `_current(s)` and query chunked IDs up to `limit` (and apply SQL `.limit(cap)` when `status is None`).

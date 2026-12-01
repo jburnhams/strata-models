@@ -105,6 +105,18 @@ export const faceHandlers = [
     faceMock.groups = faceMock.groups.map(g => ({ faces: g.faces.filter(x => !b.face_ids.includes(x)), size: g.faces.filter(x => !b.face_ids.includes(x)).length })).filter(g => g.size > 0)
     return HttpResponse.json({ batch: 9 })
   }),
+  http.post('/api/faces/ages', async ({ request }) => {
+    const b = (await request.json()) as { app: string; items: { face_id: number; age_years: number | null; source?: 'human' | 'model' }[] }
+    faceMock.calls.push(`ages ${b.items.map(it => `${it.face_id}=${it.age_years}`).join(',')} by ${b.app}`)
+    for (const it of b.items) {
+      for (const k of Object.keys(faceMock.faces)) {
+        faceMock.faces[Number(k)] = faceMock.faces[Number(k)].map(f =>
+          f.id === it.face_id ? { ...f, age_years: it.age_years, age_source: it.source ?? 'human', effective_age_years: it.age_years } : f,
+        )
+      }
+    }
+    return HttpResponse.json({ saved: b.items.length })
+  }),
   http.post('/api/faces/cluster', async ({ request }) => {
     const b = (await request.json()) as { app: string; suggested?: boolean; tags?: string[] }
     faceMock.calls.push(`cluster by ${b.app}${b.suggested === false ? ' without suggested' : ''}${b.tags ? ` from ${b.tags.join(',')}` : ''}`)

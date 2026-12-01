@@ -1,13 +1,36 @@
 // The face store's API (src/stratamodels/faces/api.py, docs/database.md#faces) as the web app uses it: people, their faces, the groups
 // nobody has named, the pairs of people that look like one person, and the opt-in tags. Everything the app writes is in the app's own name
 // (APP), so a decision made here is told apart from one an app made.
+import type { PartialDatePrecision, PartialDateValue } from 'strata-react'
 import { withBase } from './api'
 
 export const APP = 'strata-models'
 
 export type Relation = 'sibling' | 'twin' | 'parent' | 'child'
 export interface Relative { identity_id: number; relation: Relation }
-export interface Face { id: number; image_id: number; box: [number, number, number, number]; width_px?: number; height_px?: number; iod_px?: number | null; det_score: number; found_by: string; identity_id: number | null; status: 'confirmed' | 'rejected' | 'suggested' | null }
+export interface Face {
+  id: number
+  image_id: number
+  box: [number, number, number, number]
+  width_px?: number
+  height_px?: number
+  iod_px?: number | null
+  det_score: number
+  found_by: string
+  identity_id: number | null
+  status: 'confirmed' | 'rejected' | 'suggested' | null
+  taken_at?: number | null
+  taken_precision?: string | null
+  capture_type?: string | null
+  age_years?: number | null
+  age_min?: number | null
+  age_max?: number | null
+  age_source?: 'human' | 'model' | null
+  age_model?: string | null
+  implied_age_years?: number | null
+  effective_age_years?: number | null
+  age_band?: string | null
+}
 export interface FaceImage { id: number; app: string; ref: string; path: string | null; width: number | null; height: number | null; taken_at: number | null; capture_type?: string | null; taken_precision?: string | null; taken_source?: string | null; medium: string | null; tags: string[]; faces: Face[] }
 export interface Person { id: number; name: string | null; fields: Record<string, unknown>; apps: Record<string, { app_ref: string | null; fields: Record<string, unknown> }>; merged_into: number | null; merged: number[]; faces: number; suggested: number }
 /** The next round of a person's suggested faces, most certain first: `distance` to their model, built from their confirmed faces
@@ -49,6 +72,9 @@ export const facesApi = {
   create: (name: string) => call<Person>('POST', '/api/identities', { name }),
   /** One decision on some faces: theirs (`confirmed`), not theirs (`rejected` with the person), or not a face at all (`rejected`, nobody). */
   assign: (faceIds: number[], identityId: number | null, status: 'confirmed' | 'rejected' = 'confirmed') => call<{ batch: number }>('POST', '/api/faces/assign', { face_ids: faceIds, identity_id: identityId, app: APP, status }),
+  /** Record append-only human age confirmations or model guesses on existing faces. */
+  setAges: (items: { face_id: number; age_years: number | null; age_min?: number | null; age_max?: number | null; source?: 'human' | 'model'; note?: string | null }[]) =>
+    call<{ saved: number }>('POST', '/api/faces/ages', { app: APP, items }),
   face: (id: number) => call<Face>('GET', `/api/faces/${id}`),
   image: (id: number) => call<FaceImage>('GET', `/api/faces/images/${id}`),
   /** Faces nobody has decided about, grouped; faces waiting on a suggestion are decided on their person's page, so they are left out. */
@@ -65,3 +91,14 @@ export const facesApi = {
 
 /** A person's name as a sentence uses it: an unnamed person is still someone ("Person 12"). */
 export const personName = (p: Pick<Person, 'id' | 'name'> | undefined, id?: number) => p?.name || `Person ${p?.id ?? id}`
+
+/** Read a `PartialDateValue` (`birth_date` + `birth_precision`) from a person's `fields`. */
+export function readBirth(fields: Record<string, unknown>): PartialDateValue {
+  const date = typeof fields.birth_date === 'string' ? fields.birth_date : ''
+  if (!date) return null
+  const rawPrec = typeof fields.birth_precision === 'string' ? fields.birth_precision : ''
+  const precision: PartialDatePrecision = rawPrec === 'day' || rawPrec === 'month' || rawPrec === 'year' || rawPrec === 'circa'
+    ? rawPrec
+    : date.length === 10 ? 'day' : date.length === 7 ? 'month' : 'year'
+  return { date, precision }
+}

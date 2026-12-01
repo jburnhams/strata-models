@@ -9,8 +9,8 @@
 import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { AsyncButton, BulkBar, Button, Checkbox, DataView, Disclosure, EmptyState, Field, Input, NativeSelect, NumberField, PageHeader, PartialDateField, SelectableGrid, TableSkeleton, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type PartialDatePrecision, type PartialDateValue } from 'strata-react'
-import { facesApi, personName, type Face, type Person, type Relation, type Relative } from '../faces'
+import { AsyncButton, BulkBar, Button, Checkbox, DataView, Disclosure, EmptyState, Field, Input, NativeSelect, NumberField, PageHeader, PartialDateField, SelectableGrid, TableSkeleton, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type PartialDateValue } from 'strata-react'
+import { facesApi, personName, readBirth, type Face, type Person, type Relation, type Relative } from '../faces'
 import { FaceInPhoto } from './FaceInPhoto'
 import { SourcePicker, useSource, withSource } from './SourcePicker'
 
@@ -31,16 +31,6 @@ function Rename({ person }: { person: Person }) {
 }
 
 const RELATIONS: Relation[] = ['sibling', 'twin', 'parent', 'child']
-
-function readBirth(fields: Record<string, unknown>): PartialDateValue {
-  const date = typeof fields.birth_date === 'string' ? fields.birth_date : ''
-  if (!date) return null
-  const rawPrec = typeof fields.birth_precision === 'string' ? fields.birth_precision : ''
-  const precision: PartialDatePrecision = rawPrec === 'day' || rawPrec === 'month' || rawPrec === 'year' || rawPrec === 'circa'
-    ? rawPrec
-    : date.length === 10 ? 'day' : date.length === 7 ? 'month' : 'year'
-  return { date, precision }
-}
 
 function readRelatives(fields: Record<string, unknown>): Relative[] {
   if (!Array.isArray(fields.relatives)) return []
@@ -140,12 +130,64 @@ function InPhoto({ open, setOpen, names }: Open & { names: Map<number, Person> }
   )
 }
 
+const AGE_BAND_ORDER = ['0-5', '6-12', '13-19', '20-39', '40-59', '60+', 'Undated'] as const
+type GroupBy = 'best' | 'age' | 'decade'
+
+function faceDetail(f: Face): string {
+  if (f.age_source === 'human' && f.age_years != null) return `Age ${Math.round(f.age_years)} ✓`
+  if (f.implied_age_years != null) return `Age ${Math.round(f.implied_age_years)}`
+  if (f.age_source === 'model' && f.age_years != null) return `~Age ${Math.round(f.age_years)}`
+  if (f.taken_at != null) return String(new Date(f.taken_at * 1000).getUTCFullYear())
+  return ''
+}
+
+function decadeOf(f: Face): string {
+  if (f.taken_at == null) return 'Undated'
+  const y = new Date(f.taken_at * 1000).getUTCFullYear()
+  return `${Math.floor(y / 10) * 10}s`
+}
+
+function groupFaces(faces: Face[], by: GroupBy): { key: string; label: string; rows: Face[] }[] {
+  if (by === 'best') return [{ key: 'all', label: '', rows: faces }]
+  const buckets = new Map<string, Face[]>()
+  for (const f of faces) {
+    const k = by === 'age' ? (f.age_band ?? 'Undated') : decadeOf(f)
+    const list = buckets.get(k)
+    if (list) list.push(f)
+    else buckets.set(k, [f])
+  }
+  const keys = [...buckets.keys()].sort((a, b) => {
+    if (by === 'age') return AGE_BAND_ORDER.indexOf(a as typeof AGE_BAND_ORDER[number]) - AGE_BAND_ORDER.indexOf(b as typeof AGE_BAND_ORDER[number])
+    if (a === 'Undated') return 1
+    if (b === 'Undated') return -1
+    return a.localeCompare(b)
+  })
+  return keys.map(k => ({
+    key: k,
+    label: by === 'age' && k !== 'Undated' ? `Ages ${k}` : k,
+    rows: buckets.get(k) ?? [],
+  }))
+}
+
 function Faces({ person, faces, open, setOpen }: Open & { person: Person; faces: Face[] }) {
   const qc = useQueryClient()
   const who = personName(person)
   const undoable = useUndoable()
+  const [groupBy, setGroupBy] = useState<GroupBy>('best')
+  const [confirmAge, setConfirmAge] = useState('')
+  const parsedAge = confirmAge.trim() === '' ? null : Number(confirmAge)
+  const validAge = parsedAge !== null && Number.isFinite(parsedAge) && parsedAge >= 0 && parsedAge <= 120
   const shown = faces.filter(f => !undoable.isRemoved(String(f.id)))
   const selection = useSelection(shown, f => String(f.id))
+  const saveAge = useAsyncAction(async () => {
+    if (!validAge || parsedAge === null) return
+    const ids = selection.selectedRows.map(f => f.id)
+    if (!ids.length) return
+    await facesApi.setAges(ids.map(face_id => ({ face_id, age_years: parsedAge, source: 'human' })))
+    selection.clear()
+    setConfirmAge('')
+    await qc.invalidateQueries({ queryKey: ['faces'] })
+  })
   const takeOff = () => {
     const ids = selection.selectedRows.map(f => f.id)
     const n = format.count(ids.length, 'face')
@@ -156,17 +198,59 @@ function Faces({ person, faces, open, setOpen }: Open & { person: Person; faces:
       commit: async () => { await facesApi.assign(ids, person.id, 'rejected'); await qc.invalidateQueries({ queryKey: ['faces'] }) },
     })
   }
+  const groups = groupFaces(shown, groupBy)
   return (
     <div className="grid gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <Field label="Group faces by" className="max-w-xs">
+          <NativeSelect value={groupBy} onChange={e => setGroupBy(e.target.value as GroupBy)}>
+            <option value="best">Best detected</option>
+            <option value="age">Age band</option>
+            <option value="decade">Decade</option>
+          </NativeSelect>
+        </Field>
+      </div>
       <BulkBar count={selection.count} noun="face" onClear={selection.clear}>
         {selection.count === 1 && <Button onPress={() => setOpen(String(selection.selectedRows[0].id))}>Show in its photo</Button>}
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Confirm age" className="w-28">
+            <Input
+              type="number"
+              min={0}
+              max={120}
+              step={1}
+              placeholder="yrs"
+              value={confirmAge}
+              onChange={e => setConfirmAge(e.target.value)}
+            />
+          </Field>
+          <AsyncButton
+            variant="ghost"
+            disabled={!validAge}
+            phase={saveAge.phase}
+            error={saveAge.error}
+            onPress={() => saveAge.run()}
+            labels={{ idle: 'Set age', pending: 'Saving…', done: 'Saved' }}
+          />
+        </div>
         <Button variant="default" onPress={takeOff}>{`Not ${who} (${format.integer(selection.count)})`}</Button>
       </BulkBar>
-      <SelectableGrid
-        label={`Faces of ${who}`} rows={shown} rowKey={f => String(f.id)} selection={{ ...selection, rowLabel: f => `Face ${f.id}` }} selectionBehavior="replace"
-        renderImage={f => <Thumbnail src={facesApi.cropUrl(f.id)} alt="" missing="No picture" className="size-full" />}
-        onAction={f => setOpen(String(f.id))} tileSize="sm"
-      />
+      {groups.map(g => (
+        <section key={g.key} aria-label={g.label || `Faces of ${who}`} className="grid gap-3">
+          {g.label && <h3 className="type-heading">{`${g.label} (${format.integer(g.rows.length)})`}</h3>}
+          <SelectableGrid
+            label={g.label ? `${g.label} — ${who}` : `Faces of ${who}`}
+            rows={g.rows}
+            rowKey={f => String(f.id)}
+            selection={{ ...selection, rowLabel: f => `Face ${f.id}` }}
+            selectionBehavior="replace"
+            renderImage={f => <Thumbnail src={facesApi.cropUrl(f.id)} alt="" missing="No picture" className="size-full" />}
+            detail={f => faceDetail(f) || undefined}
+            onAction={f => setOpen(String(f.id))}
+            tileSize="sm"
+          />
+        </section>
+      ))}
       <UndoBar undoable={undoable} />
     </div>
   )

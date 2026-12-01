@@ -22,9 +22,12 @@ import numpy as np
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 from strata_python.clients.faces import (
+    AGE_SOURCES,
     CAPTURE_TYPES,
     DATE_PRECISIONS,
     DATE_SOURCES,
+    age_at,
+    age_band,
     face_geometry,
     validate_identity_fields,
 )
@@ -32,6 +35,7 @@ from strata_python.db.vectors import nearest
 
 from stratamodels.db.models import (
     Face,
+    FaceAgeAssertion,
     FaceAssignment,
     FaceBatch,
     FaceEmbedding,
@@ -970,25 +974,125 @@ class FaceStore:
             s.commit()
             return self._identity_dict(s, row, app)
 
+    def _latest_ages(self, s: Session, face_ids):
+        """Latest age assertion per face id: newest `source='human'` row wins over any `source='model'` guess."""
+        if not face_ids:
+            return {}
+        best: dict[int, FaceAgeAssertion] = {}
+        for part in _chunks(list({int(fid) for fid in face_ids})):
+            rows = s.scalars(
+                sa.select(FaceAgeAssertion)
+                .where(FaceAgeAssertion.face_id.in_(part))
+                .order_by(FaceAgeAssertion.at, FaceAgeAssertion.id)
+            ).all()
+            for r in rows:
+                prev = best.get(r.face_id)
+                if prev is None or (prev.source == "model" and r.source == "human") or prev.source == r.source:
+                    best[r.face_id] = r
+        return best
+
+    def set_face_ages(self, items, *, app="strata-models"):
+        """Record append-only age assertions or model guesses on existing faces (D12).
+        Each item is `{face_id, age_years?, age_min?, age_max?, source?: 'human'|'model', model?, confidence?, note?}`."""
+        if not items:
+            return 0
+        now = self.clock()
+        app_str = str(app or "strata-models")[:64]
+        validated = []
+        for it in items:
+            fid = int(it["face_id"])
+            source = str(it.get("source") or "human")
+            if source not in AGE_SOURCES:
+                raise ValueError(f"unknown age source {source!r}; expected one of {AGE_SOURCES}")
+            age_years = None if it.get("age_years") is None else float(it["age_years"])
+            age_min = None if it.get("age_min") is None else float(it["age_min"])
+            age_max = None if it.get("age_max") is None else float(it["age_max"])
+            for label, val in (("age_years", age_years), ("age_min", age_min), ("age_max", age_max)):
+                if val is not None and not (0.0 <= val <= 120.0):
+                    raise ValueError(f"{label} must be in [0, 120], got {val}")
+            if age_min is not None and age_max is not None and age_min > age_max:
+                raise ValueError(f"age_min ({age_min}) must be <= age_max ({age_max})")
+            validated.append(
+                dict(
+                    face_id=fid,
+                    source=source,
+                    app=app_str,
+                    at=now,
+                    age_years=age_years,
+                    age_min=age_min,
+                    age_max=age_max,
+                    model=None if it.get("model") is None else str(it["model"])[:128],
+                    confidence=None if it.get("confidence") is None else float(it["confidence"]),
+                    note=None if it.get("note") is None else str(it["note"])[:500],
+                )
+            )
+        with self.session() as s:
+            fids = list({v["face_id"] for v in validated})
+            found: set[int] = set()
+            for part in _chunks(fids):
+                found.update(s.scalars(sa.select(Face.id).where(Face.id.in_(part))).all())
+            missing = sorted(set(fids) - found)
+            if missing:
+                raise NotFound(f"no such face: {missing[0]}")
+            for v in validated:
+                s.add(FaceAgeAssertion(**v))
+            s.commit()
+            return len(validated)
+
     def faces_of(self, identity_id, status="confirmed", limit=500, offset=0):
         """The faces assigned to a person (and to anyone merged into them) whose current state is `status`, best detected first; `offset`
-        skips that many (pages of a long list)."""
+        skips that many (pages of a long list). Enriched with image capture date (`taken_at`) and chronological age fields."""
         with self.session() as s:
             root = self._root(s, identity_id)
-            if s.get(Identity, root) is None:
+            ident = s.get(Identity, root)
+            if ident is None:
                 raise NotFound(f"no such person: {identity_id}")
+            birth_date = (ident.fields or {}).get("birth_date")
+            birth_str = birth_date if isinstance(birth_date, str) else None
             ids = [a.face_id for a in self._current(s).values() if a.identity_id == root and a.status == status]
-            faces = list(
-                s.scalars(
-                    sa.select(Face)
+            if not ids:
+                return []
+            rows = list(
+                s.execute(
+                    sa.select(Face, FaceImage)
+                    .join(FaceImage, Face.image_id == FaceImage.id)
                     .where(Face.id.in_(ids))
                     .order_by(Face.det_score.desc(), Face.id)
                     .offset(max(0, int(offset)))
                     .limit(max(1, min(int(limit), 5000)))
                 )
             )
-            state = self._current(s, [f.id for f in faces])
-            return [face_row(f, state.get(f.id)) for f in faces]
+            fids = [f.id for f, _ in rows]
+            state = self._current(s, fids)
+            ages = self._latest_ages(s, fids)
+            out = []
+            for f, img in rows:
+                d = face_row(f, state.get(f.id))
+                a = ages.get(f.id)
+                implied = age_at(birth_str, img.taken_at)
+                if a is not None and a.source == "human" and a.age_years is not None:
+                    eff = a.age_years
+                elif implied is not None:
+                    eff = implied
+                elif a is not None and a.age_years is not None:
+                    eff = a.age_years
+                else:
+                    eff = None
+                d.update(
+                    taken_at=img.taken_at,
+                    taken_precision=img.taken_precision,
+                    capture_type=img.capture_type,
+                    age_years=a.age_years if a is not None else None,
+                    age_min=a.age_min if a is not None else None,
+                    age_max=a.age_max if a is not None else None,
+                    age_source=a.source if a is not None else None,
+                    age_model=a.model if a is not None else None,
+                    implied_age_years=implied,
+                    effective_age_years=eff,
+                    age_band=age_band(eff),
+                )
+                out.append(d)
+            return out
 
     def review(
         self,

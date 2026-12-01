@@ -483,3 +483,108 @@ def test_embeddings_upsert_and_backfill_routes(client, scheduler, tmp_path):
         model="fakeface", pending=1, saved=1, skipped=0, next_after=fid2, dry_run=False
     )
     assert len(called) == 1 and called[0]["items"][0]["path"].endswith(".webp")
+
+
+def test_face_age_assertions_and_enriched_faces_of(client):
+    import datetime
+
+    t_2002 = datetime.datetime(2002, 7, 1, tzinfo=datetime.UTC).timestamp()
+    img = client.post(
+        "/api/faces/images",
+        json=dict(
+            app="archive",
+            ref="p:age1",
+            model="fakeface",
+            taken_at=t_2002,
+            taken_precision="year",
+            capture_type="scan_print",
+            faces=[dict(bbox=[10, 20, 70, 90], det_score=0.95, embedding=person(1))],
+        ),
+    ).json()
+    fid = img["faces"][0]["id"]
+    who = client.post(
+        "/api/identities",
+        json=dict(name="Ada", fields=dict(birth_date="1995-06-15", birth_precision="day")),
+    ).json()["id"]
+    client.post("/api/faces/assign", json=dict(face_ids=[fid], identity_id=who, app="archive"))
+
+    # Before any assertion, faces_of exposes taken_at + implied_age_years + age_band from DOB
+    items = client.get(f"/api/identities/{who}/faces").json()["items"]
+    assert len(items) == 1
+    f0 = items[0]
+    assert f0["taken_at"] == t_2002
+    assert f0["taken_precision"] == "year"
+    assert f0["capture_type"] == "scan_print"
+    assert 7.0 <= f0["implied_age_years"] < 7.1
+    assert f0["effective_age_years"] == f0["implied_age_years"]
+    assert f0["age_band"] == "6-12"
+    assert f0["age_years"] is None
+
+    # Model assertion is recorded, but human confirmation takes precedence over model
+    r = client.post(
+        "/api/faces/ages",
+        json=dict(
+            app="eval",
+            items=[dict(face_id=fid, age_years=14.0, age_min=12.0, age_max=16.0, source="model", model="mivolo")],
+        ),
+    )
+    assert r.status_code == 200 and r.json() == dict(saved=1)
+    f1 = client.get(f"/api/identities/{who}/faces").json()["items"][0]
+    assert (f1["age_years"], f1["age_source"], f1["age_model"]) == (14.0, "model", "mivolo")
+    # DOB-implied age still takes precedence over model estimate for effective_age_years
+    assert f1["effective_age_years"] == f1["implied_age_years"]
+    assert f1["age_band"] == "6-12"
+
+    # Human confirmation overrides DOB-implied age
+    r = client.post(
+        "/api/faces/ages",
+        json=dict(app="strata-models", items=[dict(face_id=fid, age_years=15.0, source="human")]),
+    )
+    assert r.status_code == 200 and r.json() == dict(saved=1)
+    f2 = client.get(f"/api/identities/{who}/faces").json()["items"][0]
+    assert (f2["age_years"], f2["age_source"], f2["effective_age_years"], f2["age_band"]) == (
+        15.0,
+        "human",
+        15.0,
+        "13-19",
+    )
+
+    # A subsequent model estimate does not override the human confirmation
+    client.post(
+        "/api/faces/ages",
+        json=dict(app="eval", items=[dict(face_id=fid, age_years=8.0, source="model", model="mivolo")]),
+    )
+    f3 = client.get(f"/api/identities/{who}/faces").json()["items"][0]
+    assert (f3["age_years"], f3["age_source"], f3["age_band"]) == (15.0, "human", "13-19")
+
+    # Clearing with age_years=None falls back to DOB-implied age
+    client.post(
+        "/api/faces/ages",
+        json=dict(app="strata-models", items=[dict(face_id=fid, age_years=None, source="human")]),
+    )
+    f4 = client.get(f"/api/identities/{who}/faces").json()["items"][0]
+    assert f4["age_years"] is None
+    assert f4["age_band"] == "6-12"
+
+    # Validation errors
+    assert (
+        client.post(
+            "/api/faces/ages",
+            json=dict(app="strata-models", items=[dict(face_id=fid, age_years=-1.0, source="human")]),
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/faces/ages",
+            json=dict(app="strata-models", items=[dict(face_id=fid, age_years=10.0, source="magic")]),
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/faces/ages",
+            json=dict(app="strata-models", items=[dict(face_id=999999, age_years=10.0, source="human")]),
+        ).status_code
+        == 404
+    )
