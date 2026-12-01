@@ -35,6 +35,7 @@ case $name in
   face-judge) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* numpy pillow opencv-python-headless gdown" ;;   # workers/face_judge.py (AdaFace IR-101 WebFace12M, role face-judge)
   face-restore-blind) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless scipy pyyaml tqdm lmdb lpips gfpgan" ;;   # workers/face_restore.py (CodeFormer + GFPGAN v1.4, role face-restore-blind)
   face-restore-ref) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless omegaconf einops pytorch-lightning tqdm taming-transformers-rom1504" ;;   # workers/face_restore_ref.py (ReF-LDM, role face-restore-ref)
+  face-age) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* transformers==4.51.* timm==0.8.13.dev0 accelerate huggingface-hub onnxruntime opencv-python-headless pillow numpy scipy setuptools<81 strata-python[images]" ;;   # workers/face_age.py (MiVOLO v2, FAHR-FaceAge, InsightFace genderage; role face-age)
   audio-quality) pkgs="--index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu torch==2.8.* torchaudio==2.8.* onnxruntime pesq pystoi numpy scipy soundfile" ;;   # CPU only
   # workers/diarize.py (role diarize), one venv per engine because they pin different torches and pyannotes. Weights come from Hugging Face
   # into HF_HOME (<models>/hf) on first load; community-1 is gated (accept its conditions; the worker takes HF_TOKEN, else the token
@@ -133,6 +134,12 @@ PY
     d=$models/face-restore; mkdir -p "$d"
     fetch https://github.com/ChiWeiHsiao/ref-ldm/releases/download/1.0.0/refldm.ckpt "$d/refldm.ckpt"
     fetch https://github.com/ChiWeiHsiao/ref-ldm/releases/download/1.0.0/vqgan.ckpt "$d/vqgan.ckpt"
+    ;;
+  face-age)
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    VIRTUAL_ENV=$venv uv pip install --no-build-isolation --no-deps "git+https://github.com/WildChlamydia/MiVOLO.git@37475e3f8818b5f22448003feec3e64b01bfb188"
+    d=$models/face-age; mkdir -p "$d"
+    fetch https://huggingface.co/fridolin22/FAHR-Face/resolve/main/fahr_faceage.pth "$d/fahr_faceage.pth"
     ;;
   *) VIRTUAL_ENV=$venv uv pip install $pkgs ;;
 esac
