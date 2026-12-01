@@ -1440,3 +1440,48 @@ licence = "CC BY-NC 4.0"
 source = "https://huggingface.co/iitolstykh/mivolo_v2"
 used_by = []
 options = { worker = "face_age", venv = "face-age", engine = "mivolo", repo = "iitolstykh/mivolo_v2" }
+
+# ---- identity-conditioned portrait generation (visual-research D20, F18) ------------------------------------------------------------------
+[roles.face-generate]
+description = "Identity-conditioned target-age portrait generation (C8: InstantID, PhotoMaker v2, IP-Adapter FaceID) for building clean reference packs (visual-research F18 / D20)"
+model = "instantid-sdxl"                         # eval face-generate (F18), 2026-12-01: InstantID won decisively (AdaFace 0.563 near / 0.436 cross-decade, M_CP 0.155, sibling margin 0.436, mivolo-v2 2.42y MAE) vs PhotoMaker v2 (0.356) and IP-Adapter FaceID (0.276)
+
+[models.face-gen-nearest-ref]
+runtime = "venv-worker"
+name = "Nearest-age reference copy (D23 baseline)"
+roles = ["face-generate"]
+vram_gb = 0.0
+licence = "MIT (Pillow)"
+source = "https://python-pillow.org/"
+used_by = []
+options = { worker = "face_generate", venv = "face-generate", engine = "nearest-ref" }
+
+[models.ip-adapter-faceid-sd15]
+runtime = "venv-worker"
+name = "IP-Adapter FaceID Plus v2 (SD 1.5 Realistic Vision v4)"
+roles = ["face-generate"]
+vram_gb = 4.5
+licence = "Apache-2.0 code, InsightFace non-commercial weights (private family archive use only)"
+source = "https://huggingface.co/h94/IP-Adapter-FaceID"
+used_by = []
+options = { worker = "face_generate", venv = "face-generate", engine = "ip-adapter-faceid", base_model = "SG161222/Realistic_Vision_V4.0_noVAE", vae_model = "stabilityai/sd-vae-ft-mse", ip_ckpt = "face-generate/ip-adapter-faceid-plusv2_sd15.bin", lora_ckpt = "face-generate/ip-adapter-faceid-plusv2_sd15_lora.safetensors", repo = "src/ip-adapter" }
+
+[models.photomaker-v2]
+runtime = "venv-worker"
+name = "PhotoMaker v2 (SDXL RealVisXL v4, stacked multi-ref)"
+roles = ["face-generate"]
+vram_gb = 8.5
+licence = "Apache-2.0 code, InsightFace non-commercial weights (private family archive use only)"
+source = "https://huggingface.co/TencentARC/PhotoMaker-V2"
+used_by = []
+options = { worker = "face_generate", venv = "face-generate", engine = "photomaker-v2", base_model = "SG161222/RealVisXL_V4.0", pm_ckpt = "face-generate/photomaker-v2.bin", repo = "src/photomaker" }
+
+[models.instantid-sdxl]
+runtime = "venv-worker"
+name = "InstantID (SDXL RealVisXL v4, ControlNet + IP-Adapter)"
+roles = ["face-generate"]
+vram_gb = 9.5
+licence = "Apache-2.0 code, research-only checkpoints (private family archive use only)"
+source = "https://huggingface.co/InstantX/InstantID"
+used_by = []
+options = { worker = "face_generate", venv = "face-generate", engine = "instantid", base_model = "SG161222/RealVisXL_V4.0", controlnet_repo = "InstantX/InstantID", controlnet_subfolder = "ControlNetModel", ip_ckpt = "face-generate/instantid-ip-adapter.bin", repo = "src/instantid" }

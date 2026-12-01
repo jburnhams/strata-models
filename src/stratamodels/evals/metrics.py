@@ -1285,17 +1285,94 @@ def _face_id_metric(field):
         pred = pred or output.get("judge_embedding") or output.get("embedding")
         if not pred:
             return None
+        ref_embs = (
+            ref.get("cross_ref_embeddings")
+            if output.get("ref_mode") == "cross_age" and ref.get("cross_ref_embeddings")
+            else ref.get("ref_embeddings")
+        ) or ()
         try:
             m = face_identity_metrics(
                 pred,
                 truth,
-                refs=ref.get("ref_embeddings") or (),
+                refs=ref_embs,
                 siblings=ref.get("sibling_embeddings") or (),
                 degraded=ref.get("degraded_embedding"),
             )
         except ValueError:
             return None
         return getattr(m, field)
+
+    return score
+
+
+def _face_copy_paste(item, output, error):
+    """WithAnyone Eq. 2 copy-paste metric M_CP = (theta_gt - theta_gr) / theta_tr on AdaFace embedding angles.
+    +1.0 = pure copy of a conditioning reference; 0.0 = equidistant to truth and reference; <0 = closer to truth."""
+    ref = item.get("reference") or {}
+    truth = ref.get("truth_embedding")
+    if not truth or error or not isinstance(output, dict):
+        return None
+    refs = (
+        ref.get("cross_ref_embeddings")
+        if output.get("ref_mode") == "cross_age" and ref.get("cross_ref_embeddings")
+        else ref.get("ref_embeddings")
+    ) or ()
+    if not refs:
+        return None
+    scored = output.get("scored") or {}
+    scored_res = scored.get("result") if isinstance(scored, dict) else None
+    pred = None
+    if isinstance(scored_res, dict) and isinstance(scored_res.get("items"), list) and scored_res["items"]:
+        pred = scored_res["items"][0].get("embedding")
+    pred = pred or output.get("judge_embedding") or output.get("embedding")
+    if not pred:
+        return None
+    g = np.asarray(pred, dtype=np.float64)
+    t = np.asarray(truth, dtype=np.float64)
+    gn, tn = float(np.linalg.norm(g)), float(np.linalg.norm(t))
+    if gn < 1e-12 or tn < 1e-12:
+        return None
+    g, t = g / gn, t / tn
+    theta_gt = float(np.arccos(np.clip(float(np.dot(g, t)), -1.0, 1.0)))
+    best_r = None
+    best_theta_gr = None
+    for r_raw in refs:
+        r = np.asarray(r_raw, dtype=np.float64)
+        rn = float(np.linalg.norm(r))
+        if rn < 1e-12:
+            continue
+        r = r / rn
+        th = float(np.arccos(np.clip(float(np.dot(g, r)), -1.0, 1.0)))
+        if best_theta_gr is None or th < best_theta_gr:
+            best_theta_gr = th
+            best_r = r
+    if best_r is None or best_theta_gr is None:
+        return None
+    theta_tr = float(np.arccos(np.clip(float(np.dot(t, best_r)), -1.0, 1.0)))
+    if theta_tr < 1e-6:
+        return None
+    return (theta_gt - best_theta_gr) / theta_tr
+
+
+def _face_pose_yaw_mae(item, output, error):
+    """Absolute error (degrees) between generated face 3D yaw (`output.detected_yaw`) and requested `reference.target_yaw`."""
+    if error or not isinstance(output, dict):
+        return None
+    target = (item.get("reference") or {}).get("target_yaw")
+    if target is None:
+        target = (item.get("input") or {}).get("target_yaw")
+    pred = output.get("detected_yaw")
+    if target is None or pred is None:
+        return None
+    return abs(float(pred) - float(target))
+
+
+def _face_pose_within(tol: float):
+    def score(item, output, error):
+        err = _face_pose_yaw_mae(item, output, error)
+        if err is None:
+            return False if (error or isinstance(output, dict)) else None
+        return err <= tol
 
     return score
 
@@ -2137,6 +2214,30 @@ METRICS = {
             "Untouched judge max cosine similarity to conditioning references (copy-paste check)",
             "",
             _face_id_metric("id_copy"),
+        ),
+        Metric(
+            "face_copy_paste",
+            "mean",
+            "lower",
+            "WithAnyone copy-paste index M_CP = (theta_gt - theta_gr) / theta_tr (+1 = pure copy, <=0 = closer to truth)",
+            "",
+            _face_copy_paste,
+        ),
+        Metric(
+            "face_pose_yaw_mae",
+            "mean",
+            "lower",
+            "Mean absolute yaw error (degrees) between generated face 3D pose and requested target pose",
+            "°",
+            _face_pose_yaw_mae,
+        ),
+        Metric(
+            "face_pose_within_15",
+            "binary",
+            "higher",
+            "Share of generated portraits whose detected 3D yaw is within 15 degrees of the requested target pose",
+            "%",
+            _face_pose_within(15.0),
         ),
         Metric(
             "face_sibling_margin",
