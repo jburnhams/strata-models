@@ -242,3 +242,110 @@ def test_pose_kps_and_pose_metrics():
     assert M_EVAL._face_pose_within(15.0)(it, {"detected_yaw": 24.0}, None) is True
     assert M_EVAL._face_pose_within(15.0)(it, {"detected_yaw": -5.0}, None) is False
     assert M_EVAL._face_pose_within(15.0)(it, {}, "failed") is False
+
+
+def test_load_all_engines_mocked_and_zero_scales(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Cover load() for ip-adapter-faceid, photomaker-v2 and instantid plus explicit zero scale preservation."""
+    img = _make_img(tmp_path / "ref.png")
+    fake_out = Image.new("RGB", (256, 256), (90, 90, 90))
+
+    class _FakePipe:
+        def __init__(self, **_kw):
+            self.scheduler = SimpleNamespace(config={})
+            self.id_encoder = SimpleNamespace(to=lambda *_a, **_kw: None)
+            self.image_proj_model = SimpleNamespace(to=lambda *_a, **_kw: None)
+            self.last_kwargs: dict = {}
+
+        def load_lora_weights(self, *_a, **_kw): ...
+        def fuse_lora(self): ...
+        def load_photomaker_adapter(self, *_a, **_kw): ...
+        def load_ip_adapter_instantid(self, *_a, **_kw): ...
+        def enable_vae_slicing(self): ...
+        def enable_model_cpu_offload(self): ...
+
+        def __call__(self, **kw):
+            self.last_kwargs = kw
+            return SimpleNamespace(images=[fake_out])
+
+    class _FakeGen:
+        def manual_seed(self, _s: int):
+            return self
+
+    fake_torch = types.ModuleType("torch")
+    fake_torch.cuda = SimpleNamespace(is_available=lambda: True, is_bf16_supported=lambda: True)  # type: ignore[attr-defined]
+    fake_torch.float16 = "fp16"  # type: ignore[attr-defined]
+    fake_torch.bfloat16 = "bf16"  # type: ignore[attr-defined]
+    fake_torch.float32 = "fp32"  # type: ignore[attr-defined]
+    fake_torch.from_numpy = lambda a: SimpleNamespace(unsqueeze=lambda _d: a)  # type: ignore[attr-defined]
+    fake_torch.stack = lambda xs, dim=0: xs  # type: ignore[attr-defined]
+    fake_torch.Generator = lambda device="cuda": _FakeGen()  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    fake_diffusers = types.ModuleType("diffusers")
+    fake_diffusers.AutoencoderKL = SimpleNamespace(from_pretrained=lambda *_a, **_kw: object())  # type: ignore[attr-defined]
+    fake_diffusers.DDIMScheduler = lambda **_kw: object()  # type: ignore[attr-defined]
+    fake_diffusers.EulerDiscreteScheduler = SimpleNamespace(from_config=lambda _c: object())  # type: ignore[attr-defined]
+    fake_diffusers.StableDiffusionPipeline = SimpleNamespace(from_pretrained=lambda *_a, **_kw: _FakePipe())  # type: ignore[attr-defined]
+    fake_diffusers_models = types.ModuleType("diffusers.models")
+    fake_diffusers_models.ControlNetModel = SimpleNamespace(from_pretrained=lambda *_a, **_kw: object())  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "diffusers", fake_diffusers)
+    monkeypatch.setitem(sys.modules, "diffusers.models", fake_diffusers_models)
+
+    captured_ip_scale: list[float] = []
+
+    class _FakeIPModel:
+        def __init__(self, *_a, **_kw): ...
+        def generate(self, **kw):
+            captured_ip_scale.append(kw["scale"])
+            return [fake_out]
+
+    fake_ip_mod = types.ModuleType("ip_adapter.ip_adapter_faceid")
+    fake_ip_mod.IPAdapterFaceIDPlus = _FakeIPModel  # type: ignore[attr-defined]
+    fake_ip_pkg = types.ModuleType("ip_adapter")
+    fake_ip_pkg.ip_adapter_faceid = fake_ip_mod  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "ip_adapter", fake_ip_pkg)
+    monkeypatch.setitem(sys.modules, "ip_adapter.ip_adapter_faceid", fake_ip_mod)
+
+    fake_pm_mod = types.ModuleType("photomaker")
+    fake_pm_mod.PhotoMakerStableDiffusionXLPipeline = SimpleNamespace(from_pretrained=lambda *_a, **_kw: _FakePipe())  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "photomaker", fake_pm_mod)
+
+    inst_pipe = _FakePipe()
+    fake_inst_mod = types.ModuleType("pipeline_stable_diffusion_xl_instantid")
+    fake_inst_mod.StableDiffusionXLInstantIDPipeline = SimpleNamespace(from_pretrained=lambda *_a, **_kw: inst_pipe)  # type: ignore[attr-defined]
+    fake_inst_mod.draw_kps = lambda canvas, _kps: canvas  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pipeline_stable_diffusion_xl_instantid", fake_inst_mod)
+
+    fake_align = types.ModuleType("insightface.utils.face_align")
+    fake_align.norm_crop = lambda bgr, landmark=None, image_size=224: np.zeros((224, 224, 3), dtype=np.uint8)  # type: ignore[attr-defined]
+    fake_utils = types.ModuleType("insightface.utils")
+    fake_utils.face_align = fake_align  # type: ignore[attr-defined]
+    fake_if = types.ModuleType("insightface")
+    fake_if.utils = fake_utils  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "insightface", fake_if)
+    monkeypatch.setitem(sys.modules, "insightface.utils", fake_utils)
+    monkeypatch.setitem(sys.modules, "insightface.utils.face_align", fake_align)
+    monkeypatch.setattr(fg, "_load_face_analyzer", lambda *_a, **_kw: _FakeAnalyzer())
+
+    # 1. ip-adapter-faceid load + explicit scale=0.0
+    lora_file = tmp_path / "lora.safetensors"
+    lora_file.write_bytes(b"x")
+    fg.M.clear()
+    fg.load({"name": "ip", "options": {"engine": "ip-adapter-faceid", "lora_ckpt": str(lora_file)}}, str(tmp_path))
+    fg.run({"references": [img], "ip_adapter_scale": 0.0, "out_dir": str(tmp_path)})
+    assert captured_ip_scale == [0.0]
+
+    # 2. photomaker-v2 load + empty-face error path
+    fg.M.clear()
+    fg.load({"name": "pm", "options": {"engine": "photomaker-v2"}}, str(tmp_path))
+    fg.run({"references": [img], "out_dir": str(tmp_path)})
+    fg.M["analyzer"] = _FakeAnalyzer(empty=True)
+    with pytest.raises(RuntimeError, match="no face detected"):
+        fg.run({"references": [img], "out_dir": str(tmp_path)})
+
+    # 3. instantid load + explicit controlnet_scale=0.0 & ip_adapter_scale=0.0
+    fg.M.clear()
+    fg.load({"name": "inst", "options": {"engine": "instantid"}}, str(tmp_path))
+    fg.run({"references": [img], "controlnet_scale": 0.0, "ip_adapter_scale": 0.0, "out_dir": str(tmp_path)})
+    assert inst_pipe.last_kwargs["controlnet_conditioning_scale"] == 0.0
+    assert inst_pipe.last_kwargs["ip_adapter_scale"] == 0.0

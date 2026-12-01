@@ -635,7 +635,7 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
             seed=seed,
             width=width,
             height=height,
-            scale=float(params.get("ip_adapter_scale") or 0.8),
+            scale=float(params["ip_adapter_scale"] if params.get("ip_adapter_scale") is not None else 0.8),
         )
     elif engine == "photomaker-v2":
         portrait = _run_photomaker(
@@ -663,8 +663,8 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
             seed=seed,
             width=width,
             height=height,
-            ip_scale=float(params.get("ip_adapter_scale") or 0.8),
-            cn_scale=float(params.get("controlnet_scale") or 0.6),
+            ip_scale=float(params["ip_adapter_scale"] if params.get("ip_adapter_scale") is not None else 0.8),
+            cn_scale=float(params["controlnet_scale"] if params.get("controlnet_scale") is not None else 0.6),
             target_yaw=target_yaw,
         )
     else:

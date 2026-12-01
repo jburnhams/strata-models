@@ -290,6 +290,7 @@ def main() -> None:
     ap.add_argument("--num-refs", type=int, default=4)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default="")
+    ap.add_argument("--pose-out", default="", help="Optional path to also emit the 5-angle pose eval dataset JSONL")
     args = ap.parse_args()
 
     crops_root = Path("data/evals") / f"{args.name}-crops"
@@ -301,6 +302,36 @@ def main() -> None:
         for it in items:
             fh.write(json.dumps(it) + "\n")
     print(f"wrote {len(items)} items to {out_jsonl}")
+
+    if args.pose_out:
+        poses = (
+            ("front", 0.0),
+            ("left_30", -30.0),
+            ("right_30", 30.0),
+            ("left_45", -45.0),
+            ("right_45", 45.0),
+        )
+        by_person: dict[str, list[dict]] = {}
+        for it in items:
+            by_person.setdefault(it["input"]["person_id"], []).append(it)
+        pose_items: list[dict] = []
+        for pid, group in sorted(by_person.items()):
+            base = group[len(group) // 2]
+            for pose_name, yaw in poses:
+                pose_items.append(
+                    {
+                        "id": f"{base['id']}_{pose_name}",
+                        "tags": [pid, f"pose_{pose_name}", "turned" if abs(yaw) > 0 else "frontal"],
+                        "input": {**base["input"], "pose": pose_name, "target_yaw": yaw},
+                        "reference": {**base["reference"], "pose": pose_name, "target_yaw": yaw},
+                    }
+                )
+        pose_path = Path(args.pose_out)
+        pose_path.parent.mkdir(parents=True, exist_ok=True)
+        with pose_path.open("w", encoding="utf-8") as fh:
+            for it in pose_items:
+                fh.write(json.dumps(it) + "\n")
+        print(f"wrote {len(pose_items)} pose items to {pose_path}")
     for it in items:
         ref = it["reference"]
         print(
