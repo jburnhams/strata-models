@@ -37,3 +37,7 @@ def test_pit_metrics_handle_swapped_order_and_passthrough(tmp_path, monkeypatch)
     assert abs(M.METRICS["pit_si_sdri"].score(item, pass_out, None)) < 1e-3
     assert abs(M.METRICS["crosstalk_db"].score(item, pass_out, None)) < 0.1
     assert M.METRICS["pit_si_sdr"].score(item, pass_out, "err") is None
+    # Non-swapped order + malformed item paths
+    aligned = {"sources": [str(tmp_path / "e1.flac"), str(tmp_path / "e0.flac")], "seconds": 0.5, "duration": 2.0}
+    assert M.METRICS["pit_si_sdr"].score(item, aligned, None) > 50.0
+    assert M.ss_scores({}, {}, None) is None

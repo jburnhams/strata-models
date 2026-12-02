@@ -144,6 +144,8 @@ def main():
         raise SystemExit(f"need at least 2 speakers in {args.speech_root}")
     spk_ids = list(by_spk)
     channels = [c.strip() for c in args.channels.split(",") if c.strip()]
+    if "noisy" in channels and not sfx_files:
+        raise SystemExit(f"noisy channel requested but no SFX files found in {args.sfx_root}")
     rng = random.Random(args.seed)
     n_samples = int(round(args.duration_s * RATE))
     audio_dir = os.path.join(settings.data_dir(), "evals", "audio", args.name)

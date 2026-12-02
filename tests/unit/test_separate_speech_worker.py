@@ -134,6 +134,25 @@ def test_load_and_run_mossformer2(tmp_path, monkeypatch):
     s0, s1 = SS.run_mossformer2(mix)
     assert np.allclose(s0, 0.3, atol=1e-3) and np.allclose(s1, 0.2, atol=1e-3)
 
+    # Also cover dict output, fallback cv.write path, and peak normalization in write_sources
+    class FallbackCV:
+        def __call__(self, input_path, online_write=False):
+            y, _ = sf.read(input_path, dtype="float32")
+            return {"k": y}
+
+        def write(self, out, output_path):
+            base = output_path[:-4]
+            sf.write(f"{base}_s1.wav", out * 0.5, 16000, subtype="PCM_16")
+            sf.write(f"{base}_s2.wav", out * 0.25, 16000, subtype="PCM_16")
+
+    SS.M["cv"] = FallbackCV()
+    f0, f1 = SS.run_mossformer2(mix)
+    assert np.allclose(f0, 0.25, atol=1e-3) and np.allclose(f1, 0.125, atol=1e-3)
+
+    paths = SS.write_sources(str(tmp_path / "x.wav"), None, [np.full(160, 2.0, np.float32), mix[:160]], str(tmp_path))
+    y0, _ = sf.read(paths[0], dtype="float32")
+    assert float(np.max(np.abs(y0))) <= 1.0 + 1e-6
+
 
 def test_load_and_run_sepformer(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", _fake_torch())
