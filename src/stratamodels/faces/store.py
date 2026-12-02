@@ -1897,6 +1897,7 @@ class FaceStore:
                                 FaceEmbedding.model == model,
                                 FaceEmbedding.face_id.in_(part),
                                 rej_scope,
+                                self.usable(),
                             )
                         ):
                             r_vecs.append(rv)
