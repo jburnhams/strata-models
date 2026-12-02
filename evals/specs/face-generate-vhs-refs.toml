@@ -1,0 +1,51 @@
+name = "face-generate-vhs-refs"
+question = "On VHS video_frame stills, how many conditioning references (N=4..24 shared vs N=5..16 pose-matched per pose) give InstantID SDXL the highest held-out identity fidelity and pose accuracy?"
+role = "face-generate"
+dataset = "face-generate-vhs-refs-archive"   # scripts/evals/face_generate_vhs_refs_dataset.py --register
+metrics = ["face_id_truth", "face_pose_yaw_mae", "face_pose_within_15", "face_copy_paste", "face_sibling_margin", "latency_s", "failed"]
+
+[decision]
+primary = "face_id_truth"
+baseline = "shared-n4"
+min_effect = 0.015
+guards = { failed = 1.0 }
+
+[score]
+role = "face-judge"
+
+# ---- Shared D17-weighted VHS refs across all 5 poses ----
+[[candidates]]
+name = "shared-n4"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 4, use_ref_weights = true, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "shared-n8"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 8, use_ref_weights = true, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "shared-n16"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 16, use_ref_weights = true, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "shared-n24"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 24, use_ref_weights = true, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+# ---- Per-pose matched VHS refs (closest yaw to each target pose) ----
+[[candidates]]
+name = "per-pose-n5"
+model = "instantid-sdxl"
+params = { ref_mode = "pose_matched", max_refs = 5, use_ref_weights = true, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "per-pose-n8"
+model = "instantid-sdxl"
+params = { ref_mode = "pose_matched", max_refs = 8, use_ref_weights = true, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "per-pose-n16"
+model = "instantid-sdxl"
+params = { ref_mode = "pose_matched", max_refs = 16, use_ref_weights = true, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
