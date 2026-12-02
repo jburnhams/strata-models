@@ -1749,7 +1749,8 @@ class FaceStore:
                     dob_by_id[ident.id] = raw_dob if isinstance(raw_dob, str) and raw_dob.strip() else None
 
             centroids: dict[int, list[np.ndarray]] = {}
-            exemplar_scope = self._scope(s, tags, include, named_too=True)
+            exemplar_include = tuple({*include, *(tags or ())})
+            exemplar_scope = self._scope(s, None, exemplar_include, named_too=True)
             for pid in qual_pids:
                 rows = list(
                     s.execute(
