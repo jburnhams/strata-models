@@ -212,6 +212,25 @@ answer is out by. Nobody tells the candidates how many voices there are, since a
   Across all 36 items (clean + VHS), `bandit-v2-eng` (+0.71 dB, Holm p=0.047) and `bandit-v2-multi` (+0.55 dB) beat `tiger-dnr` significantly on speech (+1.12 / +1.01 dB, p<0.001), music (+1.75 / +1.58 dB, p<0.001), speech leakage into SFX (-3.34 / -2.51 dB, p<0.001), and speed (~1.6× faster). Both non-CASS baselines (`demucs-dfn3` and `mossformer2-sep`) leak +17–19 dB more speech into SFX, quantitatively confirming `strata-360`'s finding that denoiser-subtraction cannot replace a 3-stem CASS model. Default role set to `bandit-v2-multi` (multilingual, within 0.15 dB of `bandit-v2-eng`); `tiger-dnr` remains for 1 GB VRAM budgets.
   Note: `facebook/sam-audio-small` was skipped (manual HF gating + ~12 GB bf16 VRAM footprint).
 
+## Overlapping speech separation (`separate-speech-mix`)
+`separate-speech` splits a 2-speaker overlap window into two 24-bit 16 kHz mono FLACs (`sources: [src0, src1]`), replacing `diarize.py`'s time-masking on overlap segments.
+- **`separate-speech-mix`** (`scripts/evals/separate_speech_mix.py`): 20 LibriSpeech `test-clean` speaker pairs mixed at -3, 0, +3 dB SNR (5 s each), heard both `clean` and `noisy` (+10 dB ESC-50 residual ambience simulating Stage-1 output) — 40 items total. Scored with permutation-invariant `pit_si_sdr`, `pit_si_sdri`, `min_si_sdr`, and `crosstalk_db`.
+- **First run (2026-12-02, `separate-speech-mix` 8fd73409aadd, 40 items, 0 failed across all 5 candidates, RTX 3060 12 GB)**:
+
+  | candidate | PIT SI-SDR (all) | clean | noisy | min-speaker (all) | crosstalk (↓) | RTF (↓) | peak VRAM |
+  |---|---|---|---|---|---|---|---|
+  | `tiger-speech` | **11.57 dB** | **14.28** | 8.86 | **10.09 dB** | -28.07 dB | 0.10× | **0.28 GB** |
+  | `sepformer-wsj02mix` (8 kHz) | 10.98 dB | 13.52 | 8.45 | 8.99 dB | -30.25 dB | **0.05×** | 0.30 GB |
+  | `mossformer2-ss-16k` | 10.67 dB | 11.16 | **10.19** | 8.36 dB | **-43.52 dB** | 0.19× | 0.48 GB |
+  | `sepformer-whamr16k` | 8.53 dB | 8.98 | 8.09 | 7.17 dB | -26.80 dB | 0.07× | 0.47 GB |
+  | `speech-passthrough` (baseline) | -0.38 dB | 0.05 | -0.80 | -2.23 dB | +0.02 dB | 0.015× | 0.0 GB |
+
+  `tiger-speech` wins overall (+11.95 dB over time-masking, 14.28 dB clean, 10.09 dB min-speaker, full 16 kHz, 0.28 GB VRAM, 0.10× RTF). `mossformer2-ss-16k` is the noise-robust & ultra-low-crosstalk standout: it barely degrades under +10 dB background noise (11.16 → 10.19 dB, beating `tiger-speech` by +1.33 dB on `noisy`) and suppresses crosstalk to **-43.5 dB**. Default role set to `tiger-speech`; `mossformer2-ss-16k` is recommended when residual background noise is high.
+- **Pipeline order check (diarizing raw mix vs Stage-1 `speech` stem, 10 × 25 s multi-speaker scenes with -3 dB music + -4 dB SFX)**:
+  - `nemotron-3-diarization` on **raw mix**: **13.75% DER** (0.11% confusion, 0.00 speaker count error) vs on `bandit-v2-multi` speech stem: **23.91% DER** (8.44% confusion).
+  - `pyannote-community-1` on **raw mix**: 40.42% DER vs on `bandit-v2-multi` speech stem: 35.77% DER.
+  - **Takeaway (mirrors `strata-360`'s Whisper finding)**: run **Nemotron 3 diarization on the raw soundtrack** for timestamps, run **`separate-audio` (`bandit-v2-multi`) in parallel** for stems, then mask/separate per-speaker tracks from the `speech` stem (using `separate-speech` on overlap spans).
+
 ## OCR: which cleanup and which reader on hard book pages
 `ocr-pages` (`evals/specs/ocr-pages.toml`, built by `scripts/evals/ocr_pages.py` from strata-scan or a folder of PNGs) is ten hard pages of
 two public-domain books (title pages, display-type adverts, small capitals, italics, footnotes, a grey 1828 scan) with their text typed by

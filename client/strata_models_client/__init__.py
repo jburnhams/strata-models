@@ -205,6 +205,16 @@ def separate_audio(path, app, priority="normal", model=None, **params):
     return run("separate-audio", params, app, priority=priority, model=model)
 
 
+def separate_speech(path, app, priority="normal", model=None, **params):
+    """Separate overlapping speakers in a speech clip into individual 16 kHz mono tracks (role `separate-speech`): params clip
+    ([start, end] seconds). Returns {sources: [path0, path1], levels_db: {mix, sources: [db0, db1]}, duration, sample_rate, ...};
+    sources are 24-bit 16 kHz mono FLACs written under the service's <data>/generated/<date>/."""
+    params["path"] = os.path.abspath(path)
+    if "clip" in params and params["clip"] is not None:
+        params["clip"] = list(params["clip"])
+    return run("separate-speech", params, app, priority=priority, model=model)
+
+
 def face_tracks(path, app, priority="normal", model=None, **params):
     """Faces in a video followed from frame to frame (role `face-tracks`): params clip ([start, end] seconds), cuts (seconds, from `shots`),
     fps, tracker (iou | iou-emb | byte), stills, still_gap_s, images, out_dir, max_side. Returns {tracks: [{id, shot, start, end, faces,
