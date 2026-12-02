@@ -121,11 +121,17 @@ function Profile({ person, people }: { person: Person; people: Person[] }) {
 
 type Open = { open: string; setOpen: (v: string | null) => void }
 
-function InPhoto({ open, setOpen, names }: Open & { names: Map<number, Person> }) {
+function InPhoto({ open, setOpen, names, people, source }: Open & { names: Map<number, Person>; people: Person[]; source: string }) {
   return (
     <section aria-labelledby="in-photo" className="grid gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-3"><h2 id="in-photo" className="type-heading">In its photo</h2><Button variant="ghost" size="sm" onPress={() => setOpen(null)}>Close the photo</Button></div>
-      <FaceInPhoto faceId={Number(open)} names={names} />
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="in-photo" className="type-heading">In its photo</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <TextLink to={withSource(`/faces/faces/${open}`, source)}>Open face page</TextLink>
+          <Button variant="ghost" size="sm" onPress={() => setOpen(null)}>Close the photo</Button>
+        </div>
+      </div>
+      <FaceInPhoto faceId={Number(open)} names={names} people={people} source={source} />
     </section>
   )
 }
@@ -609,7 +615,7 @@ export default function PersonPage() {
   return (
     <div className="grid gap-8">
       <PageHeader title={p ? personName(p) : 'Person'} scope={<TextLink to={withSource('/faces', source)}>Every person</TextLink>} finding={p ? { text: `${format.count(p.faces, 'face')} confirmed${p.suggested ? `, ${format.integer(p.suggested)} suggested` : ''}${apps.length ? `, named in ${apps.join(', ')}` : ''}.` } : undefined} />
-      {open && <InPhoto open={open} setOpen={setOpen} names={names} />}
+      {open && <InPhoto open={open} setOpen={setOpen} names={names} people={people.status === 'ready' ? people.data : []} source={source} />}
       <DataView state={person} isEmpty={() => false} skeleton={<TableSkeleton rows={1} columns={2} />} empty={<EmptyState title="No such person" />}>
         {pp => (
           <div className="grid gap-4">

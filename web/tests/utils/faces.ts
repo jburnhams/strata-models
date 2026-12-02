@@ -2,7 +2,7 @@
 // groups, one possible duplicate and two tags, plus msw handlers for every face endpoint the app calls. Writes are recorded in `faceMock.calls` and change the state, so a test
 // sees what a person would after the request.
 import { http, HttpResponse } from 'msw'
-import type { Face, FaceImage, Group, Person, ReferencePack, ReferencePose, Suggestion, Tag } from '../../src/faces'
+import type { Face, FaceImage, Group, Person, ReferencePack, ReferencePose, SearchHit, Suggestion, Tag } from '../../src/faces'
 
 const person = (o: Partial<Person>): Person => ({ id: 1, name: 'Ada', fields: {}, apps: {}, merged_into: null, merged: [], faces: 0, suggested: 0, ...o })
 const face = (o: Partial<Face>): Face => ({ id: 11, image_id: 100, box: [100, 100, 300, 340], det_score: 0.9, found_by: 'detector', identity_id: null, status: null, ...o })
@@ -24,6 +24,12 @@ const initial = () => ({
   suggestions: [{ a: 1, b: 3, distance: 0.3, apps_a: ['bright-horizons'], apps_b: ['strata-360'] }] as Suggestion[],
   tags: [{ tag: 'bright-horizons', images: 40, opt_in: false, share_named: false, note: '' }, { tag: 'nursery', images: 5, opt_in: true, share_named: false, note: 'children' }, { tag: 'face-tracks-eval', images: 9, opt_in: false, share_named: false, note: '' }] as Tag[],
   packs: {} as Record<number, ReferencePack[]>,
+  searchHits: [
+    { face: face({ id: 21, image_id: 100, box: [900, 200, 1100, 450], identity_id: null, status: null }), distance: 0.12, app: 'bright-horizons', ref: 'r1' },
+    { face: face({ id: 15, image_id: 102, box: [300, 10, 400, 120], identity_id: 3, status: 'confirmed' }), distance: 0.21, app: 'strata-360', ref: 'r3' },
+    { face: face({ id: 61, image_id: 100, box: [100, 100, 200, 200], identity_id: 3, status: 'suggested' }), distance: 0.28, app: 'bright-horizons', ref: 'r1' },
+    { face: face({ id: 22, image_id: 100, box: [1500, 600, 1560, 660], identity_id: null, status: 'rejected' }), distance: 0.35, app: 'bright-horizons', ref: 'r1' },
+  ] as SearchHit[],
   calls: [] as string[],
   fail: null as string | null, // the path of a write that answers 500
   hold: null as Promise<void> | null, // a review from one source waits for this, to see the screen between sources
@@ -157,7 +163,20 @@ export const faceHandlers = [
     for (const k of Object.keys(faceMock.suggested)) faceMock.suggested[Number(k)] = faceMock.suggested[Number(k)].filter(x => !b.face_ids.includes(x.id))
     faceMock.people = faceMock.people.map(p => ({ ...p, suggested: (faceMock.suggested[p.id] ?? []).length || (p.id in faceMock.suggested ? 0 : p.suggested) }))
     faceMock.groups = faceMock.groups.map(g => ({ faces: g.faces.filter(x => !b.face_ids.includes(x)), size: g.faces.filter(x => !b.face_ids.includes(x)).length })).filter(g => g.size > 0)
+    faceMock.searchHits = faceMock.searchHits.map(h =>
+      b.face_ids.includes(h.face.id)
+        ? { ...h, face: { ...h.face, identity_id: b.identity_id, status: b.status as Face['status'] } }
+        : h,
+    )
     return HttpResponse.json({ batch: 9 })
+  }),
+  http.post('/api/faces/search', async ({ request }) => {
+    const f = failing('search'); if (f) return f
+    const b = (await request.json()) as { app: string; face_id: number; k?: number; tags?: string[] }
+    const k = b.k ?? 20
+    faceMock.calls.push(`search face=${b.face_id} k=${k}${b.tags ? ` tags=${b.tags.join(',')}` : ''}`)
+    const hits = faceMock.searchHits.filter(h => h.face.id !== b.face_id).slice(0, k)
+    return HttpResponse.json({ model: 'buffalo_l', hits })
   }),
   http.post('/api/faces/ages', async ({ request }) => {
     const b = (await request.json()) as { app: string; items: { face_id: number; age_years: number | null; source?: 'human' | 'model' }[] }
@@ -186,7 +205,11 @@ export const faceHandlers = [
   }),
   http.get('/api/faces/images/:id', ({ params }) => { const i = faceMock.images[Number(params.id)]; return i ? HttpResponse.json(i) : notFound('picture') }),
   http.get('/api/faces/:id', ({ params }) => {
-    const f = Object.values(faceMock.faces).flat().find(x => x.id === Number(params.id))
+    const id = Number(params.id)
+    const f =
+      Object.values(faceMock.faces).flat().find(x => x.id === id) ??
+      faceMock.searchHits.find(h => h.face.id === id)?.face ??
+      Object.values(faceMock.images).flatMap(i => i.faces).find(x => x.id === id)
     return f ? HttpResponse.json(f) : notFound('face')
   }),
 ]
