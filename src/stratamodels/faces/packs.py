@@ -133,7 +133,7 @@ def _pick_conditioning_refs(
     target_age: float,
     refs_dir: Path,
     *,
-    max_refs: int = 16,
+    max_refs: int = 24,
 ) -> list[dict[str, Any]]:
     """Select up to `max_refs` eligible confirmed sharp faces closest to `target_age` via D17 `select_references()`
     (preserving consent, capture-type, and opt-in tag exclusions) and write padded head-and-shoulders crops inside
