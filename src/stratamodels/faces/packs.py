@@ -144,12 +144,33 @@ def _pick_conditioning_refs(
     target_ts = (birth_ts + float(target_age) * 365.2425 * 86400.0) if birth_ts is not None else None
 
     # Enforce age-appropriate windows so adult or undated photos never contaminate child packs.
-    # Only widen or fall back to undated photos when no dated photos exist within the tighter window.
+    # Only widen or fall back to undated photos when the tighter window yields no readable refs.
     age_windows: tuple[float | None, ...] = (
         ((3.0, 5.0, None) if float(target_age) < 16.0 else (8.0, 15.0, None)) if target_ts is not None else (None,)
     )
-    sel: dict[str, Any] = {}
-    selected_refs: list[dict[str, Any]] = []
+    by_id: dict[int, dict[str, Any]] = {}
+    faces_loaded = False
+    img_cache: dict[int, dict[str, Any]] = {}
+    any_selected = False
+    out: list[dict[str, Any]] = []
+
+    def _ensure_faces(wanted_ids: set[int]) -> None:
+        nonlocal faces_loaded
+        if faces_loaded or not (wanted_ids - set(by_id)):
+            return
+        offset = 0
+        while wanted_ids - set(by_id):
+            page = fs.faces_of(identity_id, status="confirmed", limit=500, offset=offset)
+            if not page:
+                faces_loaded = True
+                break
+            for f in page:
+                by_id[int(f["id"])] = f
+            if len(page) < 500:
+                faces_loaded = True
+                break
+            offset += len(page)
+
     for window in age_windows:
         sel = face_select.select_references(
             fs,
@@ -162,73 +183,63 @@ def _pick_conditioning_refs(
         if sel.get("allowed") is False:
             raise ValueError(str(sel.get("reason") or "reference generation is disabled for this person"))
         selected_refs = list(sel.get("references") or [])
-        if selected_refs:
-            break
-    if not selected_refs:
-        raise ValueError("this person has no eligible confirmed faces yet")
-
-    wanted_ids = {int(ref["face_id"]) for ref in selected_refs}
-    by_id: dict[int, dict[str, Any]] = {}
-    offset = 0
-    while wanted_ids - set(by_id):
-        page = fs.faces_of(identity_id, status="confirmed", limit=500, offset=offset)
-        if not page:
-            break
-        for f in page:
-            by_id[int(f["id"])] = f
-        if len(page) < 500:
-            break
-        offset += len(page)
-
-    out: list[dict[str, Any]] = []
-    img_cache: dict[int, dict[str, Any]] = {}
-    for ref in selected_refs:
-        fid = int(ref["face_id"])
-        f = by_id.get(fid)
-        if f is None:
+        if not selected_refs:
             continue
-        iid = int(f["image_id"])
-        if iid not in img_cache:
-            img_cache[iid] = fs.image(iid)
-        img = img_cache[iid]
-        orig = img.get("path")
-        use_orig = bool(orig and os.path.isfile(str(orig)))
-        src = str(orig) if use_orig else None
-        box = f.get("box")
-        if src is None:
-            med = img.get("medium")
-            cand = os.path.join(settings.data_dir(), str(med)) if med else None
-            if not cand or not os.path.isfile(cand):
+        any_selected = True
+        _ensure_faces({int(ref["face_id"]) for ref in selected_refs})
+        window_out: list[dict[str, Any]] = []
+        for ref in selected_refs:
+            fid = int(ref["face_id"])
+            f = by_id.get(fid)
+            if f is None:
                 continue
-            src = cand
-            # Scale original-pixel box coordinates to the downscaled medium copy so cropping stays on the target person
-            if box and len(box) >= 4:
-                orig_w = int(img.get("width") or 0)
-                if orig_w <= 0:
+            iid = int(f["image_id"])
+            if iid not in img_cache:
+                img_cache[iid] = fs.image(iid)
+            img = img_cache[iid]
+            orig = img.get("path")
+            use_orig = bool(orig and os.path.isfile(str(orig)))
+            src = str(orig) if use_orig else None
+            box = f.get("box")
+            if src is None:
+                med = img.get("medium")
+                cand = os.path.join(settings.data_dir(), str(med)) if med else None
+                if not cand or not os.path.isfile(cand):
                     continue
-                try:
-                    med_w = _open_upright(src).size[0]
-                except (OSError, ValueError):
-                    continue
-                if med_w <= 0:
-                    continue
-                scale = med_w / orig_w
-                box = [float(v) * scale for v in box[:4]]
-        dst = refs_dir / f"ref_{fid}.jpg"
-        if not _save_head_crop(src, box, dst):
-            continue
-        age_y = f.get("implied_age_years") if f.get("implied_age_years") is not None else f.get("age_years")
-        out.append(
-            {
-                "face_id": fid,
-                "image_id": iid,
-                "path": str(dst),
-                "age_years": round(float(age_y), 2) if age_y is not None else None,
-                "weight": round(float(ref["weight"]) if ref.get("weight") is not None else 1.0, 6),
-            }
-        )
-        if len(out) >= max_refs:
+                src = cand
+                # Scale original-pixel box coordinates to the downscaled medium copy so cropping stays on the target person
+                if box and len(box) >= 4:
+                    orig_w = int(img.get("width") or 0)
+                    if orig_w <= 0:
+                        continue
+                    try:
+                        med_w = _open_upright(src).size[0]
+                    except (OSError, ValueError):
+                        continue
+                    if med_w <= 0:
+                        continue
+                    scale = med_w / orig_w
+                    box = [float(v) * scale for v in box[:4]]
+            dst = refs_dir / f"ref_{fid}.jpg"
+            if not _save_head_crop(src, box, dst):
+                continue
+            age_y = f.get("implied_age_years") if f.get("implied_age_years") is not None else f.get("age_years")
+            window_out.append(
+                {
+                    "face_id": fid,
+                    "image_id": iid,
+                    "path": str(dst),
+                    "age_years": round(float(age_y), 2) if age_y is not None else None,
+                    "weight": round(float(ref["weight"]) if ref.get("weight") is not None else 1.0, 6),
+                }
+            )
+            if len(window_out) >= max_refs:
+                break
+        if window_out:
+            out = window_out
             break
+    if not any_selected:
+        raise ValueError("this person has no eligible confirmed faces yet")
     if not out:
         raise ValueError("no readable eligible confirmed face images found for this person")
     return out
