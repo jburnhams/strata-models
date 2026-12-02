@@ -36,6 +36,7 @@ case $name in
   face-restore-blind) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless scipy pyyaml tqdm lmdb lpips gfpgan" ;;   # workers/face_restore.py (CodeFormer + GFPGAN v1.4, role face-restore-blind)
   face-restore-ref) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless omegaconf einops pytorch-lightning tqdm taming-transformers-rom1504" ;;   # workers/face_restore_ref.py (ReF-LDM, role face-restore-ref)
   face-age) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* transformers==4.51.* timm==0.8.13.dev0 accelerate huggingface-hub onnxruntime opencv-python-headless pillow numpy scipy setuptools<81 strata-python[images]" ;;   # workers/face_age.py (MiVOLO v2, FAHR-FaceAge, InsightFace genderage; role face-age)
+  face-generate) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* diffusers==0.31.* transformers==4.51.* accelerate peft safetensors huggingface-hub einops timm insightface onnxruntime-gpu opencv-python-headless pillow numpy strata-python[images]" ;;   # workers/face_generate.py (IP-Adapter FaceID Plus v2, PhotoMaker v2, InstantID; role face-generate)
   audio-quality) pkgs="--index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu torch==2.8.* torchaudio==2.8.* onnxruntime pesq pystoi numpy scipy soundfile" ;;   # CPU only
   # workers/diarize.py (role diarize), one venv per engine because they pin different torches and pyannotes. Weights come from Hugging Face
   # into HF_HOME (<models>/hf) on first load; community-1 is gated (accept its conditions; the worker takes HF_TOKEN, else the token
@@ -140,6 +141,26 @@ PY
     VIRTUAL_ENV=$venv uv pip install --no-build-isolation --no-deps "git+https://github.com/WildChlamydia/MiVOLO.git@37475e3f8818b5f22448003feec3e64b01bfb188"
     d=$models/face-age; mkdir -p "$d"
     fetch https://huggingface.co/fridolin22/FAHR-Face/resolve/main/fahr_faceage.pth "$d/fahr_faceage.pth"
+    ;;
+  face-generate)
+    checkout https://github.com/TencentARC/PhotoMaker "$models/src/photomaker" 060b4fcb10b76a4554edf565d6106b7e36c968f0
+    checkout https://github.com/instantX-research/InstantID "$models/src/instantid" 2145b67f9607da6234702063692330185f374486
+    checkout https://github.com/tencent-ailab/IP-Adapter "$models/src/ip-adapter" 62e4af9d0c1ac7d5f8dd386a0ccf2211346af1a2
+    # diffusers 0.31 removed deprecated `resume_download` from `_get_model_file`
+    sed -i '/resume_download=resume_download,/d' "$models/src/photomaker/photomaker/pipeline.py"
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    d=$models/face-generate; mkdir -p "$d"
+    fetch https://huggingface.co/TencentARC/PhotoMaker-V2/resolve/main/photomaker-v2.bin "$d/photomaker-v2.bin"
+    fetch https://huggingface.co/h94/IP-Adapter-FaceID/resolve/main/ip-adapter-faceid-plusv2_sd15.bin "$d/ip-adapter-faceid-plusv2_sd15.bin"
+    fetch https://huggingface.co/h94/IP-Adapter-FaceID/resolve/main/ip-adapter-faceid-plusv2_sd15_lora.safetensors "$d/ip-adapter-faceid-plusv2_sd15_lora.safetensors"
+    fetch https://huggingface.co/InstantX/InstantID/resolve/main/ip-adapter.bin "$d/instantid-ip-adapter.bin"
+    ant=$models/insightface/models/antelopev2
+    if [ ! -f "$ant/glintr100.onnx" ]; then
+      mkdir -p "$ant"
+      for f in 1k3d68.onnx 2d106det.onnx genderage.onnx glintr100.onnx scrfd_10g_bnkps.onnx; do
+        fetch "https://huggingface.co/DIAMONIK7777/antelopev2/resolve/main/$f" "$ant/$f"
+      done
+    fi
     ;;
   *) VIRTUAL_ENV=$venv uv pip install $pkgs ;;
 esac
