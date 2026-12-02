@@ -44,6 +44,7 @@ case $name in
   diarize-pyannote) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch torchaudio pyannote.audio>=4,<5 numpy" ;;
   diarize-diarizen) pkgs=""; py=3.10 ;;                  # DiariZen at a fixed commit, with its own pyannote 3 and torch 2.1.1 (below)
   diarize-nemo) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch Cython packaging numpy" ;;   # Nemotron 3 Diarization through NeMo's SortformerEncLabelModel (its card: Python 3.12+); NeMo from main (3.1 dev, 2026-11-30) because 3.0.0 on PyPI refuses its self_attention_model 'rope': move to the 3.1 release when there is one
+  starvector) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* transformers==4.51.* accelerate safetensors huggingface-hub einops timm pillow numpy resvg-py omegaconf open-clip-torch beautifulsoup4 lxml cairosvg svgpathtools scikit-image webcolors sentencepiece protobuf fairscale matplotlib setuptools>=68 wheel" ;;   # workers/vectorise_starvector.py (StarVector-1B, Apache-2.0, role vectorise; upstream starvector package installed below)
   *) echo "no recipe for $name" >&2; exit 2 ;;
 esac
 mkdir -p "$models/venvs"; uv venv -q -p $py "$venv"
@@ -161,6 +162,11 @@ PY
         fetch "https://huggingface.co/DIAMONIK7777/antelopev2/resolve/main/$f" "$ant/$f"
       done
     fi
+    ;;
+  starvector)
+    src=$models/src/star-vector; checkout https://github.com/joanrod/star-vector "$src" 0e083c1911760aa31bc576ca7f337a7f8ee605ec
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    VIRTUAL_ENV=$venv uv pip install --no-deps --no-build-isolation -e "$src"
     ;;
   *) VIRTUAL_ENV=$venv uv pip install $pkgs ;;
 esac

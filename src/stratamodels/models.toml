@@ -1180,6 +1180,16 @@ source = "src/stratamodels/runtimes/presets/vectorise-llm-v1.md"
 used_by = []
 options = { engine = "llm", llm = "claude-opus-5-5-api", max_tokens = 24000 }
 
+[models.vectorise-starvector-1b]
+runtime = "venv-worker"
+name = "StarVector-1B (direct image-to-SVG 1B model, Apache-2.0)"
+roles = ["vectorise"]
+vram_gb = 4.5
+licence = "Apache-2.0"
+source = "https://huggingface.co/starvector/starvector-1b-im2svg"
+used_by = ["strata-agent"]
+options = { worker = "vectorise_starvector", venv = "starvector", model_id = "starvector/starvector-1b-im2svg", max_length = 4000, memory_max_gb = 12 }
+
 # ---- Cloud APIs -------------------------------------------------------------------------------------------------------------------------
 # Models served by a vendor's API with a key of Jonathan's (keys.py: ~/.config/strata-models/secrets.env, chmod 600). Every call is written to
 # the ledger (api_calls) and counted against the key's budget (spend.py; settings <key>_budget_usd and <key>_rollover); a call whose worst case
