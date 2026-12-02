@@ -113,10 +113,11 @@ def test_load_rejects_unknown_engine(tmp_path):
 
 def test_load_and_run_mossformer2(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", _fake_torch())
+    seen_cwd = []
 
     class FakeCV:
         def __init__(self, **_kw):
-            pass
+            seen_cwd.append(os.getcwd())
 
         def __call__(self, input_path, online_write=False):
             y, _ = sf.read(input_path, dtype="float32")
@@ -128,6 +129,7 @@ def test_load_and_run_mossformer2(tmp_path, monkeypatch):
 
     info = SS.load({"key": "m", "name": "m", "options": {"engine": "mossformer2"}}, str(tmp_path))
     assert "clearvoice" in info["engine"]
+    assert seen_cwd == [os.path.join(str(tmp_path), "audio", "clearvoice")]
     mix = np.full(1600, 0.5, np.float32)
     s0, s1 = SS.run_mossformer2(mix)
     assert np.allclose(s0, 0.3, atol=1e-3) and np.allclose(s1, 0.2, atol=1e-3)

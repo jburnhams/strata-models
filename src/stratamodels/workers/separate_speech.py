@@ -125,7 +125,14 @@ def load(model, models_dir):
 
         device = "cuda" if torch.cuda.is_available() and opts.get("device") != "cpu" else "cpu"
         cv_name = opts.get("clearvoice_model", "MossFormer2_SS_16K")
-        cv = ClearVoice(task="speech_separation", model_names=[cv_name])
+        # ClearVoice downloads and reads its weights at ./checkpoints/<name>: use <models>/audio/clearvoice, not CWD
+        home, cwd = os.path.join(models_dir, "audio", "clearvoice"), os.getcwd()
+        os.makedirs(home, exist_ok=True)
+        os.chdir(home)
+        try:
+            cv = ClearVoice(task="speech_separation", model_names=[cv_name])
+        finally:
+            os.chdir(cwd)
         M.update(cv=cv, device=device, version=f"clearvoice {cv_name}")
 
     elif engine == "sepformer":
