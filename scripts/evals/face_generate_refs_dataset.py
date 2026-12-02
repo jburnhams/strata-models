@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from face_generate_dataset import DEFAULT_URL, _day_key, _embed_adaface, _get, _post, _save_head_crop
+from face_generate_dataset import DEFAULT_URL, _embed_adaface, _get, _post, _save_head_crop
 
 
 def _parse_item_ids(item_id: str) -> tuple[int, int]:
@@ -79,7 +79,7 @@ def build_refs_dataset(
             if gap is None and age_y is not None:
                 gap = abs(float(age_y) - target_age)
             pose = r.get("pose") or []
-            yaw = round(float(pose[0]), 2) if len(pose) >= 1 else None
+            yaw = round(float(pose[1]), 2) if len(pose) >= 2 else None
             out.append(
                 {
                     "path": str(crop_p),
@@ -109,7 +109,6 @@ def build_refs_dataset(
         if target_taken_at is None:
             continue
         target_taken_at = float(target_taken_at)
-        target_day = _day_key(target_taken_at)
         target_age = float(base["input"]["target_age"])
 
         common_body = {
@@ -126,44 +125,24 @@ def build_refs_dataset(
         farthest_raw = _post(
             url, f"/api/identities/{pid}/references", {**common_body, "k": max_refs, "strategy": "farthest_point"}
         )
-        # Frontal-only: pull top 50 D17 candidates and keep near-frontal |yaw| <= 15 deg
+        # Frontal-only: pull top 50 D17 candidates and keep near-frontal |yaw| <= 15 deg (pose is [pitch, yaw, roll])
         d17_wide = _post(url, f"/api/identities/{pid}/references", {**common_body, "k": 50, "strategy": "d17"})
+        wide_refs = list(d17_wide.get("references") or [])
         frontal_raw = [
             r
-            for r in (d17_wide.get("references") or [])
-            if isinstance(r.get("pose"), list) and len(r["pose"]) >= 1 and abs(float(r["pose"][0])) <= 15.0
+            for r in wide_refs
+            if isinstance(r.get("pose"), list) and len(r["pose"]) >= 2 and abs(float(r["pose"][1])) <= 15.0
         ]
 
-        # Highest-IOD: event-day deduped sharpest/largest faces, ignoring age gap
-        best_per_day: dict[str, dict] = {}
-        for fid, f in by_id.items():
-            if float(f.get("det_score") or 0.0) < min_det or float(f.get("iod_px") or 0.0) < min_iod:
-                continue
-            if not f.get("box") or not f.get("kps"):
-                continue
-            img = _get_img(int(f["image_id"]))
-            if img.get("capture_type") in {"generated", "derivative"}:
-                continue
-            ta = img.get("taken_at")
-            src = img.get("path")
-            if ta is None or not src or not os.path.isfile(str(src)):
-                continue
-            day = _day_key(float(ta))
-            if day == target_day or abs(float(ta) - target_taken_at) <= 86400.0:
-                continue
-            prev = best_per_day.get(day)
-            key = (float(f["iod_px"]), float(f["det_score"]))
-            if prev is None or key > (float(prev["iod_px"]), float(prev["det_score"])):
-                best_per_day[day] = {
-                    "face_id": fid,
-                    "iod_px": float(f["iod_px"]),
-                    "det_score": float(f["det_score"]),
-                    "age_gap_years": abs(float(ta) - target_taken_at) / (365.25 * 86400.0),
-                    "weight": 1.0,
-                }
-        highest_iod_raw = sorted(best_per_day.values(), key=lambda r: (r["iod_px"], r["det_score"]), reverse=True)[
-            :max_refs
-        ]
+        # Highest-IOD: rank the already-eligible (consent + capture-type + opt-in tag filtered, day-deduped) pool by IOD
+        highest_iod_raw = sorted(
+            wide_refs,
+            key=lambda r: (
+                float(r.get("iod_px") or 0.0),
+                float((by_id.get(int(r["face_id"])) or {}).get("det_score") or 0.0),
+            ),
+            reverse=True,
+        )[:max_refs]
 
         ref_sets = {
             "d17": _materialise_refs(pid, d17_raw.get("references") or [], target_age),
