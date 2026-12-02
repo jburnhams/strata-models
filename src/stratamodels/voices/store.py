@@ -332,15 +332,25 @@ class VoiceStore:
         q_vec = _normalise(vector)
         k = max(1, min(int(k), 500))
         with Session(self.engine) as s:
-            fetch = max(k * 4, 50)
-            where = [VoiceEmbedding.model == model]
+            where: list[sa.ColumnElement[bool]] = [VoiceEmbedding.model == model]
             if exclude_clip_id is not None:
                 where.append(VoiceEmbedding.voice_clip_id != int(exclude_clip_id))
+            if named is not None:
+                all_states = self._states(s)
+                named_ids = [
+                    cid for cid, st in all_states.items() if st.status == "confirmed" and st.identity_id is not None
+                ]
+                if named:
+                    if not named_ids:
+                        return []
+                    where.append(VoiceEmbedding.voice_clip_id.in_(named_ids))
+                elif named_ids:
+                    where.append(VoiceEmbedding.voice_clip_id.not_in(named_ids))
             emb_rows = nearest(
                 s,
                 VoiceEmbedding.vector,
                 q_vec,
-                k=fetch,
+                k=k,
                 where=where,
                 max_distance=max_distance,
             )
@@ -352,17 +362,10 @@ class VoiceStore:
 
             hits: list[dict[str, Any]] = []
             for emb, dist in emb_rows:
-                if max_distance is not None and dist > max_distance:
-                    continue
                 clip = clips_by_id.get(emb.voice_clip_id)
                 if clip is None:
                     continue
                 st = states.get(clip.id)
-                is_named = st is not None and st.status == "confirmed" and st.identity_id is not None
-                if named is True and not is_named:
-                    continue
-                if named is False and is_named:
-                    continue
                 hits.append(
                     {
                         "clip": _clip_row(clip, st, model),
@@ -370,8 +373,6 @@ class VoiceStore:
                         "similarity": round(1.0 - dist, 6),
                     }
                 )
-                if len(hits) >= k:
-                    break
             return hits
 
     def identify(

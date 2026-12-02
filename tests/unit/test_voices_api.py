@@ -166,6 +166,35 @@ def test_voice_api_end_to_end(client, scheduler, tmp_path):
     assert srch.status_code == 200
     assert [h["clip"]["id"] for h in srch.json()["hits"]] == [c_bob["id"]]
 
+    # Imported clip with an unregistered model can still be searched and identified by embedding / clip_id
+    r_ext = client.post(
+        "/api/voices/clips",
+        json={
+            "app": "external",
+            "ref": "ext:1",
+            "path": str(bob_wav),
+            "embedding": speaker_vec(3, seed=7),
+            "model": "external-unserved-model",
+        },
+    )
+    assert r_ext.status_code == 200
+    c_ext = r_ext.json()
+    client.post(
+        "/api/voices/assign",
+        json={"clip_ids": [c_ext["id"]], "identity_id": bob["id"], "app": "external"},
+    )
+    ext_ident = client.post(
+        "/api/voices/identify",
+        json={"app": "external", "embedding": speaker_vec(3, seed=8), "model": "external-unserved-model"},
+    )
+    assert ext_ident.status_code == 200
+    assert ext_ident.json()["matches"][0]["identity_id"] == bob["id"]
+    ext_search = client.post(
+        "/api/voices/search",
+        json={"app": "external", "clip_id": c_ext["id"], "model": "external-unserved-model"},
+    )
+    assert ext_search.status_code == 200
+
     # Undo Alice's batch -> Alice no longer has confirmed clips
     assert client.post(f"/api/voices/batches/{batch_id}/undo").status_code == 200
     assert client.get(f"/api/identities/{alice['id']}/voices").json()["items"] == []

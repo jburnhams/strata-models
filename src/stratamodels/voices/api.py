@@ -142,10 +142,11 @@ def mount(app, scheduler, store: VoiceStore | None = None) -> None:
         chosen = sum(x is not None for x in (clip_id, embedding, path))
         if chosen != 1:
             raise ValueError("give exactly one of clip_id, embedding or path")
-        key, _ = resolve_model(model, app_name)
         if clip_id is not None:
+            key = model if model else resolve_model(None, app_name)[0]
             return vs.get_embedding(clip_id, key), key
         if embedding is not None:
+            key = model if model else resolve_model(None, app_name)[0]
             return [float(x) for x in embedding], key
         if path is None:
             raise ValueError("give exactly one of clip_id, embedding or path")
