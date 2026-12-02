@@ -871,7 +871,7 @@ def test_face_age_real_runtime(key, tmp_path):
     assert out["model"] == key
 
 
-@pytest.mark.parametrize("key,venv", [("bandit-v2-multi", "separate-bandit"), ("tiger-dnr", "separate-tiger")])
+@pytest.mark.parametrize(("key", "venv"), [("bandit-v2-multi", "separate-bandit"), ("tiger-dnr", "separate-tiger")])
 def test_separate_audio_real_runtime(key, venv, tmp_path):
     """Exercise the real `separate-audio` venv-worker load/run/unload protocol and lossless stem reconstruction."""
     if not os.path.isdir(os.path.join(MODELS, "venvs", venv)):
