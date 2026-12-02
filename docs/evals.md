@@ -231,6 +231,17 @@ answer is out by. Nobody tells the candidates how many voices there are, since a
   - `pyannote-community-1` on **raw mix**: 40.42% DER vs on `bandit-v2-multi` speech stem: 35.77% DER.
   - **Takeaway (mirrors `strata-360`'s Whisper finding)**: run **Nemotron 3 diarization on the raw soundtrack** for timestamps, run **`separate-audio` (`bandit-v2-multi`) in parallel** for stems, then mask/separate per-speaker tracks from the `speech` stem (using `separate-speech` on overlap spans).
 
+## Speaker identification embeddings (`speaker-embedding`)
+40 LibriSpeech `test-clean` speakers enrolled with 1 clean utterance (simulating a `strata-voice` studio profile) and queried across 5 conditions (`clean`, `vhs`, `short1.5s`, `raw_mix` with -3 dB music + -4 dB SFX, and `bandit_speech` = Stage-1 `bandit-v2-multi` speech stem), RTX 3060 (2026-12-02):
+
+| model (dim) | clean EER / Top-1 | vhs EER / Top-1 | short1.5s EER / Top-1 | raw_mix EER / Top-1 | bandit_speech EER / Top-1 | peak VRAM |
+|---|---|---|---|---|---|---|
+| **`titanet-large` (192-d)** | 0.64% / 100% | 1.89% / 97.5% | **1.25%** / **98.8%** | **0.77%** / **95.0%** | **0.38%** / **100.0%** | 4.09 GB |
+| `wespeaker-resnet34-lm` (256-d) | **0.45%** / 100% | **1.25%** / **98.8%** | 2.50% / 97.5% | 5.00% / 90.0% | 5.00% / 90.0% | **0.18 GB** |
+| `ecapa-voxceleb` (192-d, prev default) | 1.25% / 100% | 2.50% / 97.5% | 1.25% / 98.8% | 5.00% / 95.0% | 5.00% / 90.0% | 5.94 GB |
+
+`titanet-large` delivers the widest same-vs-different cosine margin across every condition (`+0.505` to `+0.710`), cuts EER **13×** on Stage-1 separated speech (`0.38%` vs `5.00%`, **100% Top-1**), and actually *improves* when fed BandIt v2's `speech` stem (`0.77% → 0.38%` EER). Promoted to default for `[roles.speaker-embedding]` (drop-in 192-d replacement for `ecapa-voxceleb`, reusing `diarize-nemo` venv). `wespeaker-resnet34-lm` stays available for ultra-low VRAM (0.18 GB) or VHS-only workloads.
+
 ## OCR: which cleanup and which reader on hard book pages
 `ocr-pages` (`evals/specs/ocr-pages.toml`, built by `scripts/evals/ocr_pages.py` from strata-scan or a folder of PNGs) is ten hard pages of
 two public-domain books (title pages, display-type adverts, small capitals, italics, footnotes, a grey 1828 scan) with their text typed by

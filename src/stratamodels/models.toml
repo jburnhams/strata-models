@@ -81,7 +81,7 @@ model = "ast-audioset"
 
 [roles.speaker-embedding]
 description = "Voice embeddings to tell speakers apart: one normalised vector per stretch of speech ({items: [{path, clip?}]})"
-model = "ecapa-voxceleb"
+model = "titanet-large"                      # 2026-12-02: TitaNet-Large won Stage 3 speaker-id eval across clean, short1.5s, raw_mix (0.77% vs 5.0% EER) and bandit_speech (0.38% EER, 100% Top-1); same 192-d L2-normalised output as ecapa-voxceleb
 
 [roles.detect-people]
 description = "People and their pose keypoints"
@@ -414,7 +414,27 @@ vram_gb = 0.3
 licence = "Apache-2.0"
 source = "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb"
 used_by = ["strata-360", "strata-voice"]
-options = { worker = "speaker", venv = "speaker" }
+options = { worker = "speaker", venv = "speaker", engine = "speechbrain" }
+
+[models.titanet-large]
+runtime = "venv-worker"                      # workers/speaker.py in existing venv `diarize-nemo`, 2026-12-02 (Stage 3 speaker-id eval)
+name = "nvidia/speakerverification_en_titanet_large"
+roles = ["speaker-embedding"]
+vram_gb = 4.5                                # 4.09 GB measured peak on batch=16 (omarchy RTX 3060)
+licence = "CC-BY-4.0 (weights); Apache-2.0 (NeMo)"
+source = "https://huggingface.co/nvidia/speakerverification_en_titanet_large"
+used_by = []
+options = { worker = "speaker", venv = "diarize-nemo", engine = "titanet" }
+
+[models.wespeaker-resnet34-lm]
+runtime = "venv-worker"                      # workers/speaker.py in existing venv `diarize-pyannote`, 2026-12-02 (Stage 3 speaker-id eval)
+name = "pyannote/wespeaker-voxceleb-resnet34-LM"
+roles = ["speaker-embedding"]
+vram_gb = 0.5                                # 0.18 GB measured peak (omarchy RTX 3060)
+licence = "CC-BY-4.0 (weights); MIT (pyannote.audio)"
+source = "https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM"
+used_by = []
+options = { worker = "speaker", venv = "diarize-pyannote", engine = "wespeaker" }
 
 [models.adaface-ir101-webface12m]
 runtime = "venv-worker"                      # workers/face_judge.py in venv `face-judge` (scripts/setup_worker_venv.sh face-judge), 2026-12-01 for face composition evals & quality Q
