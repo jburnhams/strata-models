@@ -165,6 +165,8 @@ PY
     ;;
   starvector)
     src=$models/src/star-vector; checkout https://github.com/joanrod/star-vector "$src" 0e083c1911760aa31bc576ca7f337a7f8ee605ec
+    # transformers 4.51 defaults mean_resizing=True, which crashes on meta tensors during StarCoderModel.__init__
+    sed -i 's/model\.resize_token_embeddings(len(self\.tokenizer))/model.resize_token_embeddings(len(self.tokenizer), mean_resizing=False)/' "$src/starvector/model/llm/starcoder.py"
     VIRTUAL_ENV=$venv uv pip install $pkgs
     VIRTUAL_ENV=$venv uv pip install --no-deps --no-build-isolation -e "$src"
     ;;

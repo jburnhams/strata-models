@@ -36,6 +36,9 @@ def test_extract_svg_complete_fenced_truncated_and_missing():
     with pytest.raises(RuntimeError, match="no <svg>"):
         SV.extract_svg("hello world")
 
+    with pytest.raises(RuntimeError, match="base64 raster"):
+        SV.extract_svg('<svg viewBox="0 0 10 10"><image href="data:image/png;base64,AAAA"/></svg>')
+
 
 def test_svg_stats_and_with_background(tmp_path: Path):
     svg = '<svg viewBox="0 0 10 10"><path d="M0 0 L10 10 Z"/><circle cx="5" cy="5" r="2"/></svg>'
@@ -70,6 +73,11 @@ def fake_starvector(monkeypatch):
     class FakeModel:
         def __init__(self, raw_svg: str):
             self._raw = raw_svg
+            self.model = types.SimpleNamespace(
+                svg_transformer=types.SimpleNamespace(
+                    transformer=types.SimpleNamespace(tie_weights=lambda: calls.append({"tie_weights": True}))
+                )
+            )
 
         def to(self, device):
             self.device = device
@@ -137,6 +145,8 @@ def test_starvector_load_and_run(fake_starvector, tmp_path: Path):
         str(tmp_path),
     )
     assert info == dict(device="cpu", engine="starvector-1b", model_id="starvector/starvector-1b-im2svg")
+    assert any(c.get("low_cpu_mem_usage") is False for c in calls)
+    assert any(c.get("tie_weights") is True for c in calls)
 
     out_dir = tmp_path / "gen"
     res = SV.run(dict(image=str(img), out_dir=str(out_dir), background="white"))
