@@ -42,6 +42,8 @@ SVG_OPEN_RE = re.compile(r"<svg\b[^>]*>", re.S | re.I)
 def extract_svg(raw: str) -> str:
     """Extract a complete <svg>...</svg> document from model output, salvaging cleanly truncated output if possible."""
     text = (raw or "").strip()
+    if re.search(r"<image\b[^>]*data:image/", text, re.S | re.I):
+        raise RuntimeError("StarVector emitted an embedded base64 raster <image> instead of vector paths")
     m = SVG_RE.search(text)
     if m:
         return m.group(0).strip()

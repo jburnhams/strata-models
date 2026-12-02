@@ -36,6 +36,9 @@ def test_extract_svg_complete_fenced_truncated_and_missing():
     with pytest.raises(RuntimeError, match="no <svg>"):
         SV.extract_svg("hello world")
 
+    with pytest.raises(RuntimeError, match="base64 raster"):
+        SV.extract_svg('<svg viewBox="0 0 10 10"><image href="data:image/png;base64,AAAA"/></svg>')
+
 
 def test_svg_stats_and_with_background(tmp_path: Path):
     svg = '<svg viewBox="0 0 10 10"><path d="M0 0 L10 10 Z"/><circle cx="5" cy="5" r="2"/></svg>'
