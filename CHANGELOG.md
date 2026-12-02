@@ -10,6 +10,13 @@ Jonathan wants the pilot to test his longer, semi-formal writing; strata-voice a
 - `evals/specs/writing-pilot-like.toml`, `writing-pilot-send.toml`: the dataset comment says what it holds now.
 - `docs/evals.md`: the long replies, their `medium`/`form` tags.
 
+**Role `separate-audio` (TIGER-DnR, BandIt v2, Demucs+DFN3, MossFormer2-SE) and `separate-audio-mix` eval (branch `separate-audio`)**
+Splits any audio/video soundtrack into lossless 24-bit 48 kHz mono FLAC stems (`speech`, `music`, `sfx`, `residual` with ~119.4 dB reconstruction SNR) for downstream diarization, speaker ID, and multi-track remixing in `strata-reels` and `strata-360`. On `separate-audio-mix` (36 clean/VHS items from LibriSpeech + MUSDB18 instrumental + ESC-50), BandIt v2 (`bandit-v2-eng` 11.82 dB, `bandit-v2-multi` 11.67 dB clean mean SI-SDR) beats `tiger-dnr` (10.24 dB) on speech (+2.0–2.2 dB), music (+2.4–2.5 dB), speech leakage into SFX (-3.1 to -4.5 dB), and speed (1.6× faster); `demucs-dfn3` (5.73 dB) and `mossformer2-sep` (-6.20 dB) both leak +17–19 dB more speech into SFX.
+- `src/stratamodels/workers/separate_audio.py` **new**: venv-worker serving `tiger`, `bandit`, `demucs-dfn3`, and `mossformer2` engines.
+- `scripts/setup_worker_venv.sh`, `src/stratamodels/models.toml`, `client/strata_models_client/__init__.py`: `separate-tiger`, `separate-bandit`, `separate-demucs` venv recipes; `[roles.separate-audio]` (default `bandit-v2-multi`); `separate_audio()` client helper.
+- `src/stratamodels/evals/metrics.py`, `scripts/evals/separate_audio_mix.py` **new**, `evals/specs/separate-audio-mix.toml` **new**, `docs/evals.md`, `README.md`: per-stem SI-SDR, speech leakage, reconstruction SNR, and RTF metrics + synthetic 3-stem eval builder and results.
+- `tests/unit/test_separate_audio_{worker,metrics,builder}.py` **new**, `tests/integration/test_separate_audio.py` **new**.
+
 ## 2026-12-01
 
 **HTTP push endpoints for external app eval datasets and recorded outputs (branch `feat/evals-http-push`)**
