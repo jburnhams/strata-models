@@ -127,7 +127,7 @@ function InPhoto({ open, setOpen, names, people, source }: Open & { names: Map<n
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="in-photo" className="type-heading">In its photo</h2>
         <div className="flex flex-wrap items-center gap-3">
-          <TextLink to={`/faces/faces/${open}`}>Open face page</TextLink>
+          <TextLink to={withSource(`/faces/faces/${open}`, source)}>Open face page</TextLink>
           <Button variant="ghost" size="sm" onPress={() => setOpen(null)}>Close the photo</Button>
         </div>
       </div>

@@ -23,6 +23,7 @@ import {
   useSelection,
 } from 'strata-react'
 import { facesApi, personName, type Face, type Person, type SearchHit } from '../faces'
+import { withSource } from './SourcePicker'
 
 const TOP_N_OPTIONS = [24, 48, 100, 200, 500] as const
 const PAGE_SIZE_OPTIONS = [12, 24, 48] as const
@@ -42,6 +43,7 @@ function SimilarGrid({
   setPage,
   people,
   names,
+  source,
 }: {
   hits: SearchHit[]
   pageSize: number
@@ -49,6 +51,7 @@ function SimilarGrid({
   setPage: (p: number) => void
   people: Person[]
   names: Map<number, Person>
+  source: string
 }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -102,7 +105,7 @@ function SimilarGrid({
       </p>
       <BulkBar count={selection.count} noun="face" onClear={selection.clear}>
         {selection.count === 1 && (
-          <Button variant="ghost" onPress={() => navigate(`/faces/faces/${selectedIds[0]}`)}>
+          <Button variant="ghost" onPress={() => navigate(withSource(`/faces/faces/${selectedIds[0]}`, source))}>
             Open photo
           </Button>
         )}
@@ -175,10 +178,10 @@ function SimilarGrid({
         mark={h => `${Math.round(Math.max(0, 1 - h.distance) * 100)}%`}
         detail={h => (
           <span onClick={e => e.stopPropagation()}>
-            <TextLink to={`/faces/faces/${h.face.id}`}>{faceTagLabel(h.face, names)}</TextLink>
+            <TextLink to={withSource(`/faces/faces/${h.face.id}`, source)}>{faceTagLabel(h.face, names)}</TextLink>
           </span>
         )}
-        onAction={h => navigate(`/faces/faces/${h.face.id}`)}
+        onAction={h => navigate(withSource(`/faces/faces/${h.face.id}`, source))}
         tileSize="sm"
       />
       {totalPages > 1 && (
@@ -287,6 +290,7 @@ export function SimilarFaces({
             setPage={setPage}
             people={people}
             names={names}
+            source={source}
           />
         )}
       </DataView>

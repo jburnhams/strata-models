@@ -5,9 +5,11 @@ import { PageHeader, TextLink, useLoad } from 'strata-react'
 import { facesApi, personName } from '../faces'
 import { FaceInPhoto } from './FaceInPhoto'
 import { faceTagLabel } from './SimilarFaces'
+import { useSource, withSource } from './SourcePicker'
 
 export default function FacePage() {
   const id = Number(useParams().id)
+  const [source] = useSource()
   const faceLoad = useLoad({ queryKey: ['faces', 'face', id], queryFn: () => facesApi.face(id) })
   const peopleLoad = useLoad({ queryKey: ['faces', 'people', ''], queryFn: () => facesApi.people() })
   const people = peopleLoad.status === 'ready' ? peopleLoad.data : []
@@ -23,11 +25,11 @@ export default function FacePage() {
         title={title}
         scope={
           <span className="inline-flex flex-wrap items-center gap-2">
-            <TextLink to="/faces">Every person</TextLink>
+            <TextLink to={withSource('/faces', source)}>Every person</TextLink>
             {face?.identity_id != null && (
               <>
                 <span aria-hidden>·</span>
-                <TextLink to={`/faces/people/${face.identity_id}`}>
+                <TextLink to={withSource(`/faces/people/${face.identity_id}`, source)}>
                   {personName(person, face.identity_id)}
                 </TextLink>
               </>
@@ -36,7 +38,7 @@ export default function FacePage() {
         }
         finding={statusText ? { text: `Currently tagged as: ${statusText}.` } : undefined}
       />
-      <FaceInPhoto key={id} faceId={id} names={names} people={people} />
+      <FaceInPhoto key={`${id}-${source}`} faceId={id} names={names} people={people} source={source} />
     </div>
   )
 }

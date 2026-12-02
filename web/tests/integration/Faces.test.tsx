@@ -672,4 +672,17 @@ describe('Faces: individual face photo page and matching faces', () => {
     setup(<App />, { route: '/faces/faces/11' })
     expect(await screen.findByText('No matching faces found')).toBeInTheDocument()
   })
+
+  it('preserves the selected source when opening a face page and navigating between matching faces', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1?face=11&source=nursery' })
+    const openLink = await screen.findByRole('link', { name: 'Open face page' })
+    expect(openLink).toHaveAttribute('href', '/faces/faces/11?source=nursery')
+    await user.click(openLink)
+    expect(await screen.findByRole('heading', { name: 'Face 11', level: 1 })).toBeInTheDocument()
+    await waitFor(() => expect(faceMock.calls).toContain('search face=11 k=48 tags=nursery'))
+    expect(screen.getByRole('link', { name: 'Every person' })).toHaveAttribute('href', '/faces?source=nursery')
+    expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/faces/people/1?source=nursery')
+    const grid = await screen.findByRole('grid', { name: 'Matching faces' })
+    expect(within(grid).getByRole('link', { name: 'Untagged' })).toHaveAttribute('href', '/faces/faces/21?source=nursery')
+  })
 })
