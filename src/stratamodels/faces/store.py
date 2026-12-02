@@ -1848,6 +1848,7 @@ class FaceStore:
                         continue
                     raw_hits[pid].append((fid, img_id, d, U[row_i]))
 
+            rej_scope = self._scope(s, None, tuple({*include, *(tags or ())}), named_too=False)
             chosen: dict[int, list[tuple[int, int, float]]] = {}
             for pid, rows in raw_hits.items():
                 rej_fids = rej_by_id.get(pid)
@@ -1856,8 +1857,13 @@ class FaceStore:
                     r_vecs = []
                     for part in _chunks(rej_fids):
                         for (rv,) in s.execute(
-                            sa.select(FaceEmbedding.vector).where(
-                                FaceEmbedding.model == model, FaceEmbedding.face_id.in_(part)
+                            sa.select(FaceEmbedding.vector)
+                            .join(Face, Face.id == FaceEmbedding.face_id)
+                            .join(FaceImage, FaceImage.id == Face.image_id)
+                            .where(
+                                FaceEmbedding.model == model,
+                                FaceEmbedding.face_id.in_(part),
+                                rej_scope,
                             )
                         ):
                             r_vecs.append(rv)

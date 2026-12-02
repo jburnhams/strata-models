@@ -196,8 +196,17 @@ def test_suggest_honors_opt_in_sharing_and_hint_dry_run_dedup():
     assert r_hidden.status_code == 200
     assert r_hidden.json()["suggested"] == 0
 
-    # Enabling share_named=True allows the confirmed exemplar to match public faces
+    # Enabling share_named=True allows the confirmed exemplar to match public faces,
+    # while a rejected face inside the unrequested opt-in tag must NOT veto public suggestions.
     fs.set_tag("private", opt_in=True, share_named=True)
+    priv_rej = fs.save_image(
+        app="immich",
+        ref="priv-rej-1",
+        tags=["private"],
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(5)}],
+        model="buffalo_l",
+    )
+    fs.assign([priv_rej["faces"][0]["id"]], secret["id"], app="strata-models", status="rejected")
     r_shared = client.post("/api/faces/suggest", json={"identity_id": secret["id"]})
     assert r_shared.status_code == 200
     assert r_shared.json()["suggested"] == 1
