@@ -118,6 +118,30 @@ def test_mcp_protocol_lifecycle_and_errors(monkeypatch, tmp_path: Path):
     try:
         client = TestClient(app)
 
+        # Untrusted Origin -> 403 Forbidden (MCP Streamable HTTP DNS rebinding / CSRF guard)
+        r = client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            headers={"Origin": "https://evil.example"},
+        )
+        assert r.status_code == 403 and r.json()["error"]["code"] == -32000
+
+        # Non-JSON Content-Type -> 415 Unsupported Media Type
+        r = client.post(
+            "/mcp",
+            content=b'{"jsonrpc":"2.0","id":1,"method":"ping"}',
+            headers={"Content-Type": "text/plain"},
+        )
+        assert r.status_code == 415 and r.json()["error"]["code"] == -32700
+
+        # Localhost Origin -> allowed
+        r = client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            headers={"Origin": "http://127.0.0.1:8366"},
+        )
+        assert r.status_code == 200 and r.json()["result"] == {}
+
         # Invalid JSON -> -32700
         r = client.post("/mcp", content=b"{not-json", headers={"Content-Type": "application/json"})
         assert r.status_code == 400 and r.json()["error"]["code"] == -32700

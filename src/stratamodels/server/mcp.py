@@ -19,6 +19,7 @@ import json
 import os
 import time
 from typing import Any
+from urllib.parse import urlparse
 from xml.sax.saxutils import escape as _xml_escape
 
 from fastapi import FastAPI, Request, Response
@@ -378,11 +379,36 @@ def _dispatch_tool(s: Scheduler, name: str, arguments: Any) -> dict[str, Any]:
     return _tool_err(f"Unknown tool {name!r}. Available tools: {known}.")
 
 
+_ALLOWED_ORIGIN_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _origin_allowed(origin: str | None) -> bool:
+    """Validate browser Origin against local loopback hosts per MCP Streamable HTTP security requirements."""
+    if not origin:
+        return True
+    parsed = urlparse(origin.strip())
+    return parsed.scheme in ("http", "https") and parsed.hostname in _ALLOWED_ORIGIN_HOSTS
+
+
 def mount(app: FastAPI, scheduler: Scheduler) -> None:
     """Mount the Streamable HTTP MCP JSON-RPC 2.0 endpoint at POST /mcp."""
 
     @app.post("/mcp")
     async def post_mcp(request: Request):
+        origin = request.headers.get("origin")
+        if not _origin_allowed(origin):
+            return JSONResponse(
+                status_code=403,
+                content=_rpc_err(None, -32000, f"Forbidden Origin: {origin!r}. Only localhost origins are allowed."),
+            )
+
+        content_type = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            return JSONResponse(
+                status_code=415,
+                content=_rpc_err(None, -32700, "Unsupported Media Type: expected 'application/json'."),
+            )
+
         raw = await request.body()
         try:
             payload = json.loads(raw.decode("utf-8"))
