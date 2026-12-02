@@ -1269,6 +1269,18 @@ def _page_ink_all(item, output, error):
 
 
 # ---- face composition (D23 untouched-judge identity metrics) ---------------------------------------------------------------------------
+def _resolve_face_ref_embeddings(ref: dict, output: dict) -> list:
+    by_path = ref.get("ref_embeddings_by_path")
+    used_paths = output.get("references_used")
+    if isinstance(by_path, dict) and isinstance(used_paths, list) and used_paths:
+        matched = [by_path[p] for p in used_paths if p in by_path]
+        if matched:
+            return matched
+    if output.get("ref_mode") == "cross_age" and ref.get("cross_ref_embeddings"):
+        return list(ref.get("cross_ref_embeddings") or ())
+    return list(ref.get("ref_embeddings") or ())
+
+
 def _face_id_metric(field):
     def score(item, output, error):
         from strata_python.clients.faces import face_identity_metrics
@@ -1285,11 +1297,7 @@ def _face_id_metric(field):
         pred = pred or output.get("judge_embedding") or output.get("embedding")
         if not pred:
             return None
-        ref_embs = (
-            ref.get("cross_ref_embeddings")
-            if output.get("ref_mode") == "cross_age" and ref.get("cross_ref_embeddings")
-            else ref.get("ref_embeddings")
-        ) or ()
+        ref_embs = _resolve_face_ref_embeddings(ref, output)
         try:
             m = face_identity_metrics(
                 pred,
@@ -1312,11 +1320,7 @@ def _face_copy_paste(item, output, error):
     truth = ref.get("truth_embedding")
     if not truth or error or not isinstance(output, dict):
         return None
-    refs = (
-        ref.get("cross_ref_embeddings")
-        if output.get("ref_mode") == "cross_age" and ref.get("cross_ref_embeddings")
-        else ref.get("ref_embeddings")
-    ) or ()
+    refs = _resolve_face_ref_embeddings(ref, output)
     if not refs:
         return None
     scored = output.get("scored") or {}

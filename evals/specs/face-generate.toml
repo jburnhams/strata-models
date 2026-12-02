@@ -41,9 +41,9 @@ params = { ref_mode = "cross_age", max_refs = 4, steps = 20, seed = 42 }
 [[candidates]]
 name = "instantid-near"
 model = "instantid-sdxl"
-params = { ref_mode = "near_age", max_refs = 4, steps = 20, seed = 42 }
+params = { ref_mode = "near_age", max_refs = 4, ip_adapter_scale = 0.90, guidance_scale = 4.5, steps = 20, seed = 42 }
 
 [[candidates]]
 name = "instantid-cross"
 model = "instantid-sdxl"
-params = { ref_mode = "cross_age", max_refs = 4, steps = 20, seed = 42 }
+params = { ref_mode = "cross_age", max_refs = 4, ip_adapter_scale = 0.90, guidance_scale = 4.5, steps = 20, seed = 42 }

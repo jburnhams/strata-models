@@ -26,9 +26,9 @@ params = { ref_mode = "near_age", max_refs = 4, steps = 25, seed = 42 }
 [[candidates]]
 name = "instantid-pose-cn06"
 model = "instantid-sdxl"
-params = { ref_mode = "near_age", max_refs = 4, steps = 20, controlnet_scale = 0.6, seed = 42 }
+params = { ref_mode = "near_age", max_refs = 4, ip_adapter_scale = 0.90, guidance_scale = 4.5, steps = 20, controlnet_scale = 0.6, seed = 42 }
 
 [[candidates]]
 name = "instantid-pose-cn085"
 model = "instantid-sdxl"
-params = { ref_mode = "near_age", max_refs = 4, steps = 20, controlnet_scale = 0.85, seed = 42 }
+params = { ref_mode = "near_age", max_refs = 4, ip_adapter_scale = 0.90, guidance_scale = 4.5, steps = 20, controlnet_scale = 0.85, seed = 42 }

@@ -131,7 +131,7 @@ def _pick_conditioning_refs(
     target_age: float,
     refs_dir: Path,
     *,
-    max_refs: int = 4,
+    max_refs: int = 8,
 ) -> list[dict[str, Any]]:
     """Select up to `max_refs` eligible confirmed sharp faces closest to `target_age` via D17 `select_references()`
     (preserving consent, capture-type, and opt-in tag exclusions) and write padded head-and-shoulders crops inside
@@ -145,7 +145,7 @@ def _pick_conditioning_refs(
         fs,
         identity_id,
         target_taken_at=target_ts,
-        k=max(max_refs * 3, 12),
+        k=max(max_refs * 3, 24),
         max_age_gap_years=None,
         strategy="d17",
     )
@@ -202,6 +202,7 @@ def _pick_conditioning_refs(
                 "image_id": iid,
                 "path": str(dst),
                 "age_years": round(float(age_y), 2) if age_y is not None else None,
+                "weight": round(float(ref.get("weight") or 1.0), 6),
             }
         )
         if len(out) >= max_refs:
@@ -294,6 +295,8 @@ def create_pack(
     poses: list[str] | None = None,
     seed: int | None = None,
     controlnet_scale: float = 0.85,
+    ip_adapter_scale: float = 0.90,
+    guidance_scale: float = 4.5,
     steps: int = 20,
     model: str | None = None,
 ) -> dict[str, Any]:
@@ -314,7 +317,7 @@ def create_pack(
     pdir = _pack_dir(identity_id, pack_id)
     refs_dir = pdir / "refs"
     cond_refs = _pick_conditioning_refs(fs, identity_id, float(target_age), refs_dir)
-    ref_paths = [r["path"] for r in cond_refs]
+    ref_items = [{"path": r["path"], "weight": float(r.get("weight") or 1.0)} for r in cond_refs]
 
     resolved = scheduler.registry.resolve("face-generate", model, "strata-models")
     base_seed = int(seed) if seed is not None else int(time.time() * 1000) % 1_000_000
@@ -324,10 +327,14 @@ def create_pack(
         slot_seed = base_seed + idx
         out_path = str(pdir / f"{pose}.png")
         params: dict[str, Any] = {
-            "references": ref_paths,
+            "references": ref_items,
+            "max_refs": len(ref_items),
+            "use_ref_weights": True,
             "target_age": float(target_age),
             "pose": pose,
             "controlnet_scale": float(controlnet_scale),
+            "ip_adapter_scale": float(ip_adapter_scale),
+            "guidance_scale": float(guidance_scale),
             "steps": int(steps),
             "seed": slot_seed,
             "out": out_path,
@@ -357,6 +364,8 @@ def create_pack(
         "pinned": False,
         "model": resolved.key,
         "controlnet_scale": float(controlnet_scale),
+        "ip_adapter_scale": float(ip_adapter_scale),
+        "guidance_scale": float(guidance_scale),
         "steps": int(steps),
         "created_at": time.time(),
         "conditioning_refs": cond_refs,
@@ -410,18 +419,26 @@ def regenerate_slot(
     data = _read_manifest(pdir)
     if data is None:
         raise KeyError(f"reference pack {pack_id!r} not found")
-    ref_paths = [r["path"] for r in (data.get("conditioning_refs") or []) if os.path.isfile(r["path"])]
-    if not ref_paths:
+    ref_items = [
+        {"path": r["path"], "weight": float(r.get("weight") or 1.0)}
+        for r in (data.get("conditioning_refs") or [])
+        if os.path.isfile(r["path"])
+    ]
+    if not ref_items:
         raise ValueError("conditioning reference crops are no longer on disk")
 
     slot = next((s for s in data.get("slots") or [] if s.get("pose") == pose), None)
     new_seed = int(seed) if seed is not None else int(time.time() * 1000) % 1_000_000
     out_path = str(pdir / f"{pose}.png")
     params: dict[str, Any] = {
-        "references": ref_paths,
+        "references": ref_items,
+        "max_refs": len(ref_items),
+        "use_ref_weights": True,
         "target_age": float(data["target_age"]),
         "pose": pose,
-        "controlnet_scale": float(data.get("controlnet_scale") or 0.85),
+        "controlnet_scale": float(data.get("controlnet_scale") if data.get("controlnet_scale") is not None else 0.85),
+        "ip_adapter_scale": float(data.get("ip_adapter_scale") if data.get("ip_adapter_scale") is not None else 0.90),
+        "guidance_scale": float(data.get("guidance_scale") if data.get("guidance_scale") is not None else 4.5),
         "steps": int(data.get("steps") or 20),
         "seed": new_seed,
         "out": out_path,

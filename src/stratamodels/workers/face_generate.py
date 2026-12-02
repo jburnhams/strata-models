@@ -63,15 +63,18 @@ ARCFACE_DST_512 = ARCFACE_DST_112 * (ALIGN_SIZE / 112.0)
 
 DEFAULT_NEGATIVE = (
     "(lowres, low quality, worst quality:1.2), blurry, illustration, 3d render, cartoon, anime, painting, "
-    "sketch, watermark, text, deformed, mutated, cross-eyed, asymmetric eyes, disfigured, extra fingers"
+    "sketch, watermark, getty, gettyimages, stock photo, editorial credit, text, logo, signature, caption, "
+    "border, frame, deformed, mutated, cross-eyed, asymmetric eyes, disfigured, extra fingers"
 )
 
 ALLOWED_PARAMS = frozenset(
     {
         "references",
         "cross_age_references",
+        "ref_sets",
         "ref_mode",
         "max_refs",
+        "use_ref_weights",
         "target_age",
         "target_yaw",
         "pose",
@@ -87,6 +90,7 @@ ALLOWED_PARAMS = frozenset(
         "start_merge_step",
         "ip_adapter_scale",
         "controlnet_scale",
+        "control_guidance_end",
         "out",
         "out_dir",
         # Dataset metadata pass-through
@@ -153,7 +157,7 @@ def _align_crop_512(rgb: Image.Image, kps: np.ndarray | None) -> Image.Image:
     if kps is not None and len(kps) == 5:
         mat = _estimate_similarity(kps, ARCFACE_DST_512)
         warped = cv2.warpAffine(
-            arr, mat, (ALIGN_SIZE, ALIGN_SIZE), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT
+            arr, mat, (ALIGN_SIZE, ALIGN_SIZE), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
         )
         return Image.fromarray(warped)
     return ImageOps.fit(rgb, (ALIGN_SIZE, ALIGN_SIZE), method=Image.Resampling.LANCZOS)
@@ -163,8 +167,8 @@ def _canonical_pose_kps(width: int, height: int, yaw_deg: float = 0.0, pitch_deg
     """3D-projected 5-point landmarks in (width, height) for a target yaw/pitch angle so InstantID synthesises
     controlled multi-angle portraits (front, +/-30 deg, +/-45 deg) without copying a reference's pose.
     Sign convention matches InsightFace `face.pose[1]`: yaw > 0 turns the nose toward image-right."""
-    cx, cy = width * 0.5, height * 0.44
-    face_s = min(width, height) * 0.34
+    cx, cy = width * 0.5, height * 0.48
+    face_s = min(width, height) * 0.30
     # Canonical 3D 5-point head (unit face scale, +x right, +y down, +z toward camera)
     pts3d = np.array(
         [
@@ -245,8 +249,8 @@ def _build_prompt(
     if trigger_word:
         subject = f"{subject} {trigger_word}"
     return (
-        f"photorealistic studio headshot portrait of {subject}, {pose_phrase}, "
-        f"neutral natural expression, soft even lighting, natural skin texture, sharp focus, 85mm lens"
+        f"natural candid photograph of {subject}, {pose_phrase}, "
+        f"relaxed natural expression, soft daylight, plain neutral wall background, natural skin texture, sharp focus, 85mm lens"
     )
 
 
@@ -298,8 +302,24 @@ def _load_face_analyzer(models_dir: str, pack: str = "buffalo_l") -> Any:
     return app
 
 
+def _pick_face(faces: list[Any], width: int, height: int) -> Any:
+    """Pick the face closest to the crop centre (where head crops centre the target subject) so a second person
+    leaning into a 2.6x head crop cannot hijack the identity embedding."""
+    if len(faces) == 1:
+        return faces[0]
+    tx, ty = width * 0.5, height * 0.52
+
+    def _dist2(f: Any) -> float:
+        cx = 0.5 * (float(f.bbox[0]) + float(f.bbox[2]))
+        cy = 0.5 * (float(f.bbox[1]) + float(f.bbox[3]))
+        return (cx - tx) ** 2 + (cy - ty) ** 2
+
+    return min(faces, key=_dist2)
+
+
 def _largest_face(analyzer: Any, rgb: Image.Image) -> Any | None:
     bgr = np.asarray(rgb, dtype=np.uint8)[:, :, ::-1].copy()
+    w, h = rgb.size
     faces = analyzer.get(bgr)
     if not faces:
         # Close-up headshots can fill >65% of the frame and miss SCRFD anchors; retry with a 25% border pad.
@@ -308,12 +328,12 @@ def _largest_face(analyzer: Any, rgb: Image.Image) -> Any | None:
         pfaces = analyzer.get(np.asarray(padded, dtype=np.uint8)[:, :, ::-1].copy())
         if not pfaces:
             return None
-        best = max(pfaces, key=lambda f: float((f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1])))
+        best = _pick_face(pfaces, w + 2 * pad, h + 2 * pad)
         best.bbox = best.bbox - np.array([pad, pad, pad, pad], dtype=best.bbox.dtype)
         if getattr(best, "kps", None) is not None:
             best.kps = best.kps - np.array([pad, pad], dtype=best.kps.dtype)
         return best
-    return max(faces, key=lambda f: float((f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1])))
+    return _pick_face(faces, w, h)
 
 
 def load(model: dict[str, Any], models_dir: str) -> None:
@@ -485,7 +505,7 @@ def _run_ip_adapter(
         faces = analyzer.get(bgr)
         if not faces:
             continue
-        face = max(faces, key=lambda f: float((f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1])))
+        face = _pick_face(faces, im.size[0], im.size[1])
         embs.append(np.asarray(face.normed_embedding, dtype=np.float32))
         if aligned_primary is None:
             aligned_bgr = face_align.norm_crop(bgr, landmark=face.kps, image_size=224)
@@ -561,15 +581,30 @@ def _run_instantid(
     ip_scale: float,
     cn_scale: float,
     target_yaw: float = 0.0,
+    ref_weights: list[float] | None = None,
+    control_guidance_end: float = 1.0,
 ) -> Image.Image:
     import torch
 
-    embs, _ = _extract_embeddings(M["analyzer"], ref_imgs)
+    embs: list[np.ndarray] = []
+    weights: list[float] = []
+    for idx, im in enumerate(ref_imgs):
+        face = _largest_face(M["analyzer"], im)
+        if face is not None and getattr(face, "embedding", None) is not None:
+            embs.append(np.asarray(face.embedding, dtype=np.float32))
+            w_val = float(ref_weights[idx]) if ref_weights is not None and idx < len(ref_weights) else 1.0
+            weights.append(max(w_val, 1e-6))
     if not embs:
         raise RuntimeError("no face detected in any conditioning reference")
-    mean_emb = np.mean(np.stack(embs, axis=0), axis=0)
-    # InstantID expects unnormalised / L2-scaled InsightFace embeddings; preserve mean norm
-    mean_norm = float(np.mean([np.linalg.norm(e) for e in embs]))
+    if ref_weights is not None:
+        w = np.asarray(weights, dtype=np.float32)
+        w = w / float(w.sum())
+        mean_emb = np.sum(np.stack(embs, axis=0) * w[:, None], axis=0)
+        mean_norm = float(sum(float(wi) * float(np.linalg.norm(e)) for wi, e in zip(w, embs)))
+    else:
+        mean_emb = np.mean(np.stack(embs, axis=0), axis=0)
+        # InstantID expects unnormalised / L2-scaled InsightFace embeddings; preserve mean norm
+        mean_norm = float(np.mean([np.linalg.norm(e) for e in embs]))
     mean_emb = mean_emb / (np.linalg.norm(mean_emb) + 1e-8) * mean_norm
 
     canvas = Image.new("RGB", (width, height), (0, 0, 0))
@@ -581,6 +616,7 @@ def _run_instantid(
         image_embeds=mean_emb,
         image=face_kps,
         controlnet_conditioning_scale=cn_scale,
+        control_guidance_end=control_guidance_end,
         ip_adapter_scale=ip_scale,
         num_inference_steps=steps,
         guidance_scale=guidance_scale,
@@ -597,17 +633,24 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         raise ParamError(f"unknown parameters: {sorted(unknown)}")
 
     ref_mode = str(params.get("ref_mode") or "near_age")
-    if ref_mode not in {"near_age", "cross_age"}:
-        raise ParamError(f"ref_mode must be 'near_age' or 'cross_age', got {ref_mode!r}")
+    ref_sets = params.get("ref_sets") if isinstance(params.get("ref_sets"), dict) else None
+    valid_modes = {"near_age", "cross_age"} | (set(ref_sets) if ref_sets else set())
+    if ref_mode not in valid_modes:
+        raise ParamError(f"ref_mode must be one of {sorted(valid_modes)}, got {ref_mode!r}")
     max_refs = int(params["max_refs"] if params.get("max_refs") is not None else 4)
     if max_refs < 1:
         raise ParamError("max_refs must be >= 1")
 
-    raw_refs = params.get("cross_age_references") if ref_mode == "cross_age" else None
-    if not raw_refs:
+    if ref_sets and ref_mode in ref_sets:
+        raw_refs = ref_sets[ref_mode]
+    elif ref_mode == "cross_age" and params.get("cross_age_references"):
+        raw_refs = params.get("cross_age_references")
+    else:
         raw_refs = params.get("references")
     refs = _normalise_refs(raw_refs, max_refs)
     ref_imgs = [_open_rgb(r["path"]) for r in refs]
+    use_ref_weights = bool(params.get("use_ref_weights", False))
+    ref_weights = [float(r.get("weight", 1.0)) for r in refs] if use_ref_weights else None
 
     target_age = float(params["target_age"]) if params.get("target_age") is not None else None
     pose_name, target_yaw, pose_phrase = _resolve_pose(
@@ -629,9 +672,16 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
     neg_prompt = str(params.get("negative_prompt") or DEFAULT_NEGATIVE)
     steps = int(params.get("steps") or (25 if engine != "ip-adapter-faceid" else 30))
     seed = int(params.get("seed") if params.get("seed") is not None else 42)
-    default_dim = 512 if engine in {"nearest-ref", "ip-adapter-faceid"} else 1024
-    width = int(params.get("width") or default_dim)
-    height = int(params.get("height") or default_dim)
+    if engine in {"nearest-ref", "ip-adapter-faceid"}:
+        default_w, default_h = 512, 512
+    elif engine == "instantid":
+        # Portrait 7:9 aspect ratio (896x1152, same pixel budget as 1024^2) frames head+shoulders cleanly and avoids
+        # SDXL 1024x1024 square stock-photo Getty watermark priors baked into InstantID.
+        default_w, default_h = 896, 1152
+    else:
+        default_w, default_h = 1024, 1024
+    width = int(params.get("width") or default_w)
+    height = int(params.get("height") or default_h)
     guidance = float(
         params.get("guidance_scale")
         if params.get("guidance_scale") is not None
@@ -682,6 +732,10 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
             ip_scale=float(params["ip_adapter_scale"] if params.get("ip_adapter_scale") is not None else 0.8),
             cn_scale=float(params["controlnet_scale"] if params.get("controlnet_scale") is not None else 0.6),
             target_yaw=target_yaw,
+            ref_weights=ref_weights,
+            control_guidance_end=float(
+                params["control_guidance_end"] if params.get("control_guidance_end") is not None else 1.0
+            ),
         )
     else:
         raise RuntimeError(f"unknown engine: {engine!r}")

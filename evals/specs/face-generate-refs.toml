@@ -1,0 +1,72 @@
+name = "face-generate-refs"
+question = "How many source faces (N=1..16) and which selection/weighting strategy (D17 unweighted, D17 weighted, nearest-date, highest-IOD, farthest-point pose diversity, frontal-only) gives InstantID SDXL the highest held-out identity fidelity, lowest copy-paste (M_CP), and best target-age accuracy?"
+role = "face-generate"
+dataset = "face-generate-refs-archive"   # scripts/evals/face_generate_refs_dataset.py --register
+metrics = ["face_id_truth", "face_id_copy", "face_copy_paste", "face_sibling_margin", "latency_s", "failed"]
+
+[decision]
+primary = "face_id_truth"
+baseline = "d17-n4"
+min_effect = 0.015
+guards = { failed = 1.0 }
+
+[score]
+role = "face-judge"
+
+# ---- Count sweep (D17 selection, unweighted mean antelopev2 embedding) ----
+[[candidates]]
+name = "d17-n1"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 1, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "d17-n2"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 2, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "d17-n4"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 4, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "d17-n8"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 8, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "d17-n16"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 16, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+# ---- D17-weighted mean embedding ----
+[[candidates]]
+name = "d17-weighted-n8"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 8, use_ref_weights = true, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "d17-weighted-n16"
+model = "instantid-sdxl"
+params = { ref_mode = "d17", max_refs = 16, use_ref_weights = true, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+# ---- Selection strategy ablation (fixed N = 8) ----
+[[candidates]]
+name = "nearest-date-n8"
+model = "instantid-sdxl"
+params = { ref_mode = "nearest_date", max_refs = 8, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "highest-iod-n8"
+model = "instantid-sdxl"
+params = { ref_mode = "highest_iod", max_refs = 8, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "farthest-point-n8"
+model = "instantid-sdxl"
+params = { ref_mode = "farthest_point", max_refs = 8, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "frontal-only-n8"
+model = "instantid-sdxl"
+params = { ref_mode = "frontal_only", max_refs = 8, ip_adapter_scale = 0.90, controlnet_scale = 0.85, guidance_scale = 4.5, steps = 20, seed = 42 }
