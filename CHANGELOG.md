@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-02
+
+**Evals: the written-voice pilot gains long replies (branch `claude/project-thread-l0qkez`)**
+Jonathan wants the pilot to test his longer, semi-formal writing; strata-voice adds a fourth medium of replies of 100 words or more, so the
+`writing-pilot` dataset grows from 30 items to 40 and each experiment by 70 pairs. Nothing a result key reads changes, so no verdict is lost.
+- `evals/specs/writing-pilot-like.toml`, `writing-pilot-send.toml`: the dataset comment says what it holds now.
+- `docs/evals.md`: the long replies, their `medium`/`form` tags.
+
 ## 2026-12-01
 
 **HTTP push endpoints for external app eval datasets and recorded outputs (branch `feat/evals-http-push`)**
