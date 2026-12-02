@@ -65,6 +65,21 @@ def svg_stats(svg: str) -> dict[str, int]:
     return dict(bytes=len(svg.encode("utf-8")), paths=shapes, nodes=nodes)
 
 
+def load_rgb_image(path: str) -> Image.Image:
+    """Open an image, apply EXIF orientation, composite any alpha channel onto white, and clamp long side."""
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im)
+        if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+            rgba = im.convert("RGBA")
+            bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+            pil_rgb = Image.alpha_composite(bg, rgba).convert("RGB")
+        else:
+            pil_rgb = im.convert("RGB")
+        if max(pil_rgb.size) > LONG_SIDE:
+            pil_rgb.thumbnail((LONG_SIDE, LONG_SIDE), Image.Resampling.LANCZOS)
+        return pil_rgb.copy()
+
+
 def with_background(svg: str) -> str:
     return re.sub(r"(<svg\b[^>]*>)", r'\1<rect width="100%" height="100%" fill="#ffffff"/>', svg, count=1)
 
@@ -171,12 +186,8 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         raise ParamError("max_length must be positive")
 
     t0 = time.monotonic()
-    with Image.open(path) as im:
-        pil_rgb = ImageOps.exif_transpose(im).convert("RGB")
-        if max(pil_rgb.size) > LONG_SIDE:
-            pil_rgb.thumbnail((LONG_SIDE, LONG_SIDE), Image.Resampling.LANCZOS)
-        width, height = pil_rgb.size
-        pil_copy = pil_rgb.copy()
+    pil_copy = load_rgb_image(path)
+    width, height = pil_copy.size
 
     sv = M["model"]
     device = M["device"]

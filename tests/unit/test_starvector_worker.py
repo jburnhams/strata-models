@@ -37,12 +37,22 @@ def test_extract_svg_complete_fenced_truncated_and_missing():
         SV.extract_svg("hello world")
 
 
-def test_svg_stats_and_with_background():
+def test_svg_stats_and_with_background(tmp_path: Path):
     svg = '<svg viewBox="0 0 10 10"><path d="M0 0 L10 10 Z"/><circle cx="5" cy="5" r="2"/></svg>'
     st = SV.svg_stats(svg)
     assert st["paths"] == 2 and st["nodes"] == 3 and st["bytes"] == len(svg.encode("utf-8"))
     bg = SV.with_background(svg)
     assert '<rect width="100%" height="100%" fill="#ffffff"/>' in bg
+
+    # Transparent black-RGB PNG must composite onto white rather than turning black
+    rgba = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    rgba.putpixel((4, 4), (0, 0, 0, 255))
+    rgba_path = tmp_path / "icon.png"
+    rgba.save(rgba_path)
+    rgb = SV.load_rgb_image(str(rgba_path))
+    assert rgb.mode == "RGB"
+    assert rgb.getpixel((0, 0)) == (255, 255, 255)
+    assert rgb.getpixel((4, 4)) == (0, 0, 0)
 
 
 @pytest.fixture
