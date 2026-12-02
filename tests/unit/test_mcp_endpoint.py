@@ -1,0 +1,351 @@
+"""Streamable HTTP MCP endpoint (`POST /mcp`) unit tests."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from stratamodels.registry import Model, Registry, Role
+from stratamodels.runtimes import RunError, fake
+from stratamodels.scheduler import Scheduler
+from stratamodels.server.app import create_app
+from stratamodels.store import memory_store
+
+
+def _make_app(monkeypatch, tmp_path: Path, *, mode: str = "ok"):
+    """Build a FastAPI app with a real Scheduler + stubbed fake runtime for vectorise and image-kind."""
+    store = memory_store()
+    svg_out = tmp_path / "out.svg"
+    png_out = tmp_path / "out.png"
+    svg_text = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
+    svg_out.write_text(svg_text, encoding="utf-8")
+    png_out.write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    def _fake_run(handle, params):
+        opts = handle["options"]
+        m = opts.get("mode", "ok")
+        if m == "fail":
+            raise RunError("boom from fake")
+        if m == "slow":
+            time.sleep(0.4)
+            return dict(out=str(svg_out), path=str(png_out))
+        if m == "image_kind":
+            return dict(
+                kind="engraving",
+                group="illustration",
+                line_art=True,
+                confidence=0.92,
+                seconds=0.03,
+            )
+        if m == "big_svg":
+            return dict(
+                out=str(svg_out),
+                path=str(png_out),
+                width=10,
+                height=10,
+                bytes=40000,
+                paths=99,
+                nodes=900,
+                engine="potrace",
+                seconds=0.25,
+            )
+        return dict(
+            out=str(svg_out),
+            path=str(png_out),
+            svg=svg_text,
+            width=10,
+            height=10,
+            bytes=len(svg_text),
+            paths=1,
+            nodes=0,
+            engine="potrace",
+            seconds=0.12,
+        )
+
+    monkeypatch.setattr(fake, "run", _fake_run)
+
+    reg = Registry(
+        roles={
+            "vectorise": Role(key="vectorise", model="vectorise-potrace", description="Vectorise"),
+            "image-kind": Role(key="image-kind", model="image-kind-rules", description="Image kind"),
+        },
+        models={
+            "vectorise-potrace": Model(
+                key="vectorise-potrace",
+                runtime="fake",
+                name="Fake potrace",
+                roles=["vectorise"],
+                vram_gb=0.0,
+                options=dict(mode=mode),
+            ),
+            "vectorise-starvector-1b": Model(
+                key="vectorise-starvector-1b",
+                runtime="fake",
+                name="Fake StarVector-1B",
+                roles=["vectorise"],
+                vram_gb=4.5,
+                options=dict(mode=mode),
+            ),
+            "image-kind-rules": Model(
+                key="image-kind-rules",
+                runtime="fake",
+                name="Fake image-kind",
+                roles=["image-kind"],
+                vram_gb=0.0,
+                options=dict(mode="image_kind"),
+            ),
+        },
+    )
+    sch = Scheduler(store, reg, str(tmp_path), probe=lambda: [])
+    stop = sch.start()
+    app = create_app(sch)
+    return app, sch, stop
+
+
+def _rpc(client: TestClient, method: str, params: dict | None = None, req_id: int | None = 1):
+    body: dict = {"jsonrpc": "2.0", "method": method}
+    if req_id is not None:
+        body["id"] = req_id
+    if params is not None:
+        body["params"] = params
+    return client.post("/mcp", json=body)
+
+
+def test_mcp_protocol_lifecycle_and_errors(monkeypatch, tmp_path: Path):
+    app, _sch, stop = _make_app(monkeypatch, tmp_path)
+    try:
+        client = TestClient(app)
+
+        # Invalid JSON -> -32700
+        r = client.post("/mcp", content=b"{not-json", headers={"Content-Type": "application/json"})
+        assert r.status_code == 400 and r.json()["error"]["code"] == -32700
+
+        # Invalid JSON-RPC envelope -> -32600
+        r = client.post("/mcp", json={"foo": "bar"})
+        assert r.status_code == 400 and r.json()["error"]["code"] == -32600
+
+        # initialize
+        r = _rpc(client, "initialize", {"protocolVersion": "2025-03-26", "clientInfo": {"name": "test"}})
+        assert r.status_code == 200
+        res = r.json()["result"]
+        assert res["protocolVersion"] == "2025-03-26"
+        assert res["serverInfo"]["name"] == "strata-models"
+        assert "tools" in res["capabilities"]
+
+        # notifications/initialized -> 202 empty body
+        r = _rpc(client, "notifications/initialized", req_id=None)
+        assert r.status_code == 202 and r.content == b""
+
+        # ping
+        r = _rpc(client, "ping", req_id=2)
+        assert r.status_code == 200 and r.json()["result"] == {}
+
+        # tools/list
+        r = _rpc(client, "tools/list", req_id=3)
+        tools = r.json()["result"]["tools"]
+        names = [t["name"] for t in tools]
+        assert names == ["list_models", "vectorise_image", "classify_image_kind"]
+        for t in tools:
+            assert len(t["description"]) < 4096
+
+        # Unknown method -> -32601
+        r = _rpc(client, "resources/list", req_id=4)
+        assert r.json()["error"]["code"] == -32601
+
+        # tools/call missing name -> -32602
+        r = _rpc(client, "tools/call", {"arguments": {}}, req_id=5)
+        assert r.json()["error"]["code"] == -32602
+
+        # tools/call non-dict arguments -> isError tool result
+        r = _rpc(client, "tools/call", {"name": "list_models", "arguments": ["bad"]}, req_id=6)
+        call_res = r.json()["result"]
+        assert call_res["isError"] is True
+        assert "JSON object" in call_res["content"][0]["text"]
+
+        # Unknown tool -> actionable isError
+        r = _rpc(client, "tools/call", {"name": "no_such_tool", "arguments": {}}, req_id=7)
+        call_res = r.json()["result"]
+        assert call_res["isError"] is True
+        assert "vectorise_image" in call_res["content"][0]["text"]
+    finally:
+        stop.set()
+
+
+def test_mcp_list_models_and_classify_image_kind(monkeypatch, tmp_path: Path):
+    app, _sch, stop = _make_app(monkeypatch, tmp_path)
+    img = tmp_path / "plate.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\n")
+    try:
+        client = TestClient(app)
+
+        # list_models unfiltered (with arguments=None)
+        r = _rpc(client, "tools/call", {"name": "list_models"}, req_id=1)
+        res = r.json()["result"]
+        assert res["isError"] is False
+        assert len(res["content"]) == 1 and res["content"][0]["type"] == "text"
+        assert "structuredContent" not in res
+        text = res["content"][0]["text"]
+        assert 'count="3"' in text and "vectorise-starvector-1b" in text
+
+        # list_models filtered by role
+        r = _rpc(client, "tools/call", {"name": "list_models", "arguments": {"role": "vectorise"}}, req_id=2)
+        text = r.json()["result"]["content"][0]["text"]
+        assert 'count="2"' in text and 'default="vectorise-potrace"' in text
+
+        # list_models unknown role -> empty list with registered roles
+        r = _rpc(client, "tools/call", {"name": "list_models", "arguments": {"role": "nope"}}, req_id=3)
+        text = r.json()["result"]["content"][0]["text"]
+        assert 'count="0"' in text and "vectorise" in text
+
+        # list_models bad role type -> isError
+        r = _rpc(client, "tools/call", {"name": "list_models", "arguments": {"role": 123}}, req_id=4)
+        assert r.json()["result"]["isError"] is True
+
+        # classify_image_kind success via 'path' alias
+        r = _rpc(client, "tools/call", {"name": "classify_image_kind", "arguments": {"path": str(img)}}, req_id=5)
+        res = r.json()["result"]
+        assert res["isError"] is False
+        text = res["content"][0]["text"]
+        assert 'kind="engraving"' in text and 'line_art="true"' in text and 'confidence="0.92"' in text
+
+        # classify_image_kind validation errors
+        for bad_args in (
+            {},
+            {"image": str(tmp_path / "missing.png")},
+            {"image": str(img), "model": 123},
+            {"image": str(img), "model": "unknown-model"},
+            {"image": str(img), "timeout": -1},
+        ):
+            r = _rpc(client, "tools/call", {"name": "classify_image_kind", "arguments": bad_args}, req_id=6)
+            assert r.json()["result"]["isError"] is True
+    finally:
+        stop.set()
+
+
+def test_mcp_vectorise_image_success_inline_and_errors(monkeypatch, tmp_path: Path):
+    app, _sch, stop = _make_app(monkeypatch, tmp_path, mode="ok")
+    img = tmp_path / "plate.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\n")
+    try:
+        client = TestClient(app)
+
+        # Success with default model + flat params + nested params + artifact stubs (no inline SVG by default)
+        r = _rpc(
+            client,
+            "tools/call",
+            {
+                "name": "vectorise_image",
+                "arguments": {
+                    "image": str(img),
+                    "params": {"scale": 2},
+                    "threshold": 0.35,
+                    "out": str(tmp_path / "custom.svg"),
+                },
+            },
+            req_id=1,
+        )
+        res = r.json()["result"]
+        assert res["isError"] is False
+        assert len(res["content"]) == 1
+        text = res["content"][0]["text"]
+        assert "<vectorise " in text and 'model="vectorise-potrace"' in text
+        assert '<artifact kind="svg"' in text and '<artifact kind="image"' in text
+        assert "<svg_inline>" not in text
+
+        # Success with explicit model + include_svg=True
+        r = _rpc(
+            client,
+            "tools/call",
+            {
+                "name": "vectorise_image",
+                "arguments": {
+                    "path": str(img),
+                    "model": "vectorise-starvector-1b",
+                    "include_svg": True,
+                },
+            },
+            req_id=2,
+        )
+        text = r.json()["result"]["content"][0]["text"]
+        assert 'model="vectorise-starvector-1b"' in text and "<svg_inline>" in text and "<rect" in text
+
+        # Validation errors (actionable isError)
+        for bad_args in (
+            {},
+            {"image": str(tmp_path / "nope.png")},
+            {"image": str(img), "model": 99},
+            {"image": str(img), "model": "not-a-model"},
+            {"image": str(img), "timeout": 0},
+            {"image": str(img), "params": "not-a-dict"},
+            {"image": str(img), "out": ""},
+        ):
+            r = _rpc(client, "tools/call", {"name": "vectorise_image", "arguments": bad_args}, req_id=3)
+            assert r.json()["result"]["isError"] is True
+    finally:
+        stop.set()
+
+
+def test_mcp_vectorise_big_svg_omits_inline_and_handles_failure_and_timeout(monkeypatch, tmp_path: Path):
+    img = tmp_path / "plate.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    # 1. Big SVG omits inline note
+    app, _sch, stop = _make_app(monkeypatch, tmp_path, mode="big_svg")
+    try:
+        client = TestClient(app)
+        r = _rpc(
+            client,
+            "tools/call",
+            {"name": "vectorise_image", "arguments": {"image": str(img), "include_svg": True}},
+            req_id=1,
+        )
+        text = r.json()["result"]["content"][0]["text"]
+        assert "Inline SVG omitted" in text
+    finally:
+        stop.set()
+
+    # 2. Failed job returns actionable isError
+    app, _sch, stop = _make_app(monkeypatch, tmp_path, mode="fail")
+    try:
+        client = TestClient(app)
+        r = _rpc(client, "tools/call", {"name": "vectorise_image", "arguments": {"image": str(img)}}, req_id=2)
+        res = r.json()["result"]
+        assert res["isError"] is True and "boom from fake" in res["content"][0]["text"]
+    finally:
+        stop.set()
+
+    # 3. Timed-out job returns actionable isError
+    app, _sch, stop = _make_app(monkeypatch, tmp_path, mode="slow")
+    try:
+        client = TestClient(app)
+        r = _rpc(
+            client,
+            "tools/call",
+            {"name": "vectorise_image", "arguments": {"image": str(img), "timeout": 0.05}},
+            req_id=3,
+        )
+        res = r.json()["result"]
+        assert res["isError"] is True and "timed out" in res["content"][0]["text"]
+    finally:
+        stop.set()
+
+    # 4. Cancelled job and submit QueueError return actionable isError
+    app, sch, stop = _make_app(monkeypatch, tmp_path, mode="ok")
+    try:
+        client = TestClient(app)
+        monkeypatch.setattr(sch, "wait", lambda jid, t: dict(id=jid, model="vectorise-potrace", status="cancelled"))
+        r = _rpc(client, "tools/call", {"name": "vectorise_image", "arguments": {"image": str(img)}}, req_id=4)
+        assert r.json()["result"]["isError"] is True and "cancelled" in r.json()["result"]["content"][0]["text"]
+
+        from stratamodels.scheduler import QueueError
+
+        def _boom(*_a, **_kw):
+            raise QueueError("queue full")
+
+        monkeypatch.setattr(sch, "submit", _boom)
+        r = _rpc(client, "tools/call", {"name": "classify_image_kind", "arguments": {"image": str(img)}}, req_id=5)
+        assert r.json()["result"]["isError"] is True and "queue full" in r.json()["result"]["content"][0]["text"]
+    finally:
+        stop.set()

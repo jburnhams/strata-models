@@ -588,9 +588,11 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
     from stratamodels.evals import api as evals_api
     from stratamodels.faces import api as faces_api
+    from stratamodels.server import mcp as mcp_api
 
     evals_api.mount(app, s)
     faces_api.mount(app, s)
+    mcp_api.mount(app, s)
 
     web.add_web(
         app, STATIC, LANDING
