@@ -1549,6 +1549,8 @@ class FaceStore:
         include=(),
         limit=None,
         exclude_faces=None,
+        max_per_person=None,
+        person_budgets=None,
         **params,
     ):
         """Turn an app's hints into suggested faces (faces/propose.py says how). `dry_run` (the default) only counts. Otherwise each person
@@ -1614,6 +1616,17 @@ class FaceStore:
         hints = [plan_hints.Hint(h.image_id, h.app_ref, h.face_id, h.name, h.status) for h in rows]
         decided_for_plan = set(state) | (set(exclude_faces) if exclude_faces else set())
         people = plan_hints.plan(hints, faces, decided_for_plan, confirmed, group_list, p)
+        if max_per_person is not None or person_budgets is not None:
+            for ref, who in people.items():
+                pid = mapped.get(ref)
+                cap = (
+                    person_budgets.get(pid, max_per_person)
+                    if (person_budgets is not None and pid is not None)
+                    else max_per_person
+                )
+                if cap is not None and len(who.suggestions) > max(0, cap):
+                    who.suggestions.sort(key=lambda x: x[1])
+                    del who.suggestions[max(0, cap) :]
         planned_fids = sorted({f for who in people.values() for f, _d, _h in who.suggestions})
         planned_by_identity: dict[int, list[int]] = defaultdict(list)
         out = []
@@ -1706,6 +1719,7 @@ class FaceStore:
         batches: list[int] = []
         planned_hint_fids: set[int] = set()
         planned_hint_by_id: dict[int, list[int]] = defaultdict(list)
+        hint_used_by_id: dict[int, int] = defaultdict(int)
         if include_hints and identity_id is None:
             with self.session() as s:
                 hint_apps = list(s.scalars(sa.select(FaceHint.app).distinct()))
@@ -1719,17 +1733,21 @@ class FaceStore:
                     exclude_faces=planned_hint_fids if dry_run else None,
                     max_distance=max_distance,
                     margin=margin,
+                    max_per_person=max_per_person,
+                    person_budgets={pid_k: max(0, max_per_person - n) for pid_k, n in hint_used_by_id.items()},
                 )
                 hint_suggested += int(r.get("suggested") or 0)
+                raw_by_id = r.get("planned_by_identity")
+                if isinstance(raw_by_id, dict):
+                    for pid_k, fids_v in raw_by_id.items():
+                        if isinstance(fids_v, list):
+                            hint_used_by_id[int(pid_k)] += len(fids_v)
+                            if dry_run:
+                                planned_hint_by_id[int(pid_k)].extend(int(f) for f in fids_v)
                 if dry_run:
                     raw_planned = r.get("planned_face_ids")
                     if isinstance(raw_planned, list):
                         planned_hint_fids.update(int(f) for f in raw_planned)
-                    raw_by_id = r.get("planned_by_identity")
-                    if isinstance(raw_by_id, dict):
-                        for pid_k, fids_v in raw_by_id.items():
-                            if isinstance(fids_v, list):
-                                planned_hint_by_id[int(pid_k)].extend(int(f) for f in fids_v)
                 if r.get("batch") is not None:
                     batches.append(int(r["batch"]))
 
@@ -1890,6 +1908,9 @@ class FaceStore:
                 seen_imgs: set[int] = set()
                 for part in _chunks(existing_fids_by_id.get(pid, [])):
                     seen_imgs.update(s.scalars(sa.select(Face.image_id).where(Face.id.in_(part))))
+                budget = max(0, max_per_person - hint_used_by_id.get(pid, 0))
+                if budget == 0:
+                    continue
                 kept: list[tuple[int, int, float]] = []
                 for fid, img_id, d, u_vec in rows:
                     if img_id in seen_imgs:
@@ -1898,7 +1919,7 @@ class FaceStore:
                         continue
                     seen_imgs.add(img_id)
                     kept.append((fid, img_id, d))
-                    if len(kept) >= max_per_person:
+                    if len(kept) >= budget:
                         break
                 if kept:
                     chosen[pid] = kept
