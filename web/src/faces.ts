@@ -37,6 +37,7 @@ export interface Person { id: number; name: string | null; fields: Record<string
  * (`basis` confirmed) or, before 3 are confirmed, from the tightest group of their suggestions (`basis` group). */
 export interface Review { basis: 'confirmed' | 'group' | null; basis_faces: number; suggested: number; confirmed: number; near: Record<string, number>; counts: Record<string, number>; left_out?: number; items: (Face & { distance: number })[] }
 export interface Group { faces: number[]; size: number }
+export interface SearchHit { face: Face; distance: number; app: string; ref: string }
 export interface Suggestion { a: number; b: number; distance: number; apps_a: string[]; apps_b: string[] }
 export interface Tag { tag: string; images: number; opt_in: boolean; share_named: boolean; note: string }
 
@@ -77,6 +78,14 @@ export const facesApi = {
     call<{ saved: number }>('POST', '/api/faces/ages', { app: APP, items }),
   face: (id: number) => call<Face>('GET', `/api/faces/${id}`),
   image: (id: number) => call<FaceImage>('GET', `/api/faces/images/${id}`),
+  /** Nearest matching faces to `faceId` across all tags/identities (confirmed, suggested, rejected, or untagged). */
+  search: (faceId: number, k = 48, source = '') =>
+    call<{ model: string; hits: SearchHit[] }>('POST', '/api/faces/search', {
+      app: APP,
+      face_id: faceId,
+      k,
+      ...(source ? { tags: [source] } : {}),
+    }),
   /** Faces nobody has decided about, grouped; faces waiting on a suggestion are decided on their person's page, so they are left out. */
   groups: (source = '') => call<{ clusters: Group[] }>('POST', '/api/faces/cluster', { app: APP, suggested: false, ...(source ? { tags: [source] } : {}) }).then(r => r.clusters),
   suggestions: () => call<{ items: Suggestion[] }>('GET', '/api/identities/merge-suggestions').then(r => r.items),

@@ -14,6 +14,7 @@ import EvalsPage from './components/EvalsPage'
 import GeneratePage from './components/GeneratePage'
 import EvalPage from './components/EvalPage'
 import FacesPage from './components/FacesPage'
+import FacePage from './components/FacePage'
 import PersonPage from './components/PersonPage'
 
 const nav = [
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="/evals" element={<EvalsPage />} />
         <Route path="/evals/:name" element={<EvalPage />} />
         <Route path="/faces" element={<FacesPage />} />
+        <Route path="/faces/faces/:id" element={<FacePage />} />
         <Route path="/faces/people/:id" element={<PersonPage />} />
         <Route path="/usage" element={<UsagePage />} />
         <Route path="/cloud" element={<CloudPage />} />
