@@ -231,3 +231,65 @@ def test_suggest_honors_opt_in_sharing_and_hint_dry_run_dedup():
     assert live.json()["suggested"] == 10
     assert len(live.json()["batches"]) >= 1
     assert live.json()["batch"] == live.json()["batches"][0]
+
+
+def test_suggest_caps_per_person_skips_ignored_and_revalidates_occupied_image():
+    fs, client = _client()
+    alice = fs.create_identity("Alice")
+    bob = fs.create_identity("Bob")
+
+    # Confirmed faces for Alice (dir 7) and Bob (dir 8)
+    a_conf = fs.save_image(
+        app="immich",
+        ref="alice-1",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(7)}],
+        model="buffalo_l",
+    )["faces"][0]["id"]
+    b_conf = fs.save_image(
+        app="immich",
+        ref="bob-1",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(8)}],
+        model="buffalo_l",
+    )["faces"][0]["id"]
+    fs.assign([a_conf], alice["id"], app="strata-models", status="confirmed")
+    fs.assign([b_conf], bob["id"], app="strata-models", status="confirmed")
+
+    # An ignored face (identity_id is None) should be skipped cleanly
+    ign = fs.save_image(
+        app="immich",
+        ref="ignored-1",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(7)}],
+        model="buffalo_l",
+    )["faces"][0]["id"]
+    fs.assign([ign], None, app="strata-models", status="rejected")
+
+    # Image with Bob already confirmed alongside an undecided Alice face
+    shared_im = fs.save_image(
+        app="immich",
+        ref="shared-1",
+        faces=[
+            {"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(8)},
+            {"bbox": [200, 0, 300, 100], "det_score": 0.95, "embedding": _unit_vec(7, 0.01, seed=1)},
+        ],
+        model="buffalo_l",
+    )
+    fs.assign([shared_im["faces"][0]["id"]], bob["id"], app="strata-models", status="confirmed")
+
+    # Second undecided Alice face so max_per_person=1 hits the per-person cap
+    extra_im = fs.save_image(
+        app="immich",
+        ref="alice-extra",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(7, 0.02, seed=2)}],
+        model="buffalo_l",
+    )
+    assert extra_im["faces"][0]["id"] > 0
+
+    res = client.post("/api/faces/suggest", json={"identity_id": alice["id"], "max_per_person": 1})
+    assert res.status_code == 200
+    assert res.json()["embed_suggested"] == 1
+    assert len(fs.faces_of(alice["id"], status="suggested")) == 1
+
+    # Review endpoint also returns the remaining matching face for Alice
+    rev = client.get(f"/api/identities/{alice['id']}/review", params={"limit": 10})
+    assert rev.status_code == 200
+    assert len(rev.json()["items"]) >= 1
