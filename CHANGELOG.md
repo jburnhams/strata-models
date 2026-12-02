@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-02
 
+**Speaker embedding eval & upgrade: TitaNet-Large and WeSpeaker ResNet34-LM (`speaker-embedding`, branch `speaker-id`)**
+Extends `workers/speaker.py` to support `nvidia/speakerverification_en_titanet_large` (192-d, venv `diarize-nemo`) and `pyannote/wespeaker-voxceleb-resnet34-LM` (256-d, venv `diarize-pyannote`) alongside `ecapa-voxceleb`. On a 40-speaker benchmark across clean, VHS, short 1.5 s turns, music+SFX mixes, and BandIt v2 separated speech stems, `titanet-large` cuts EER 13× on separated speech (0.38% EER, 100% Top-1 vs 5.00% / 90% for ECAPA and WeSpeaker) and is promoted to default for `[roles.speaker-embedding]`.
+- `src/stratamodels/workers/speaker.py`, `src/stratamodels/models.toml`, `docs/evals.md`, `tests/unit/test_speaker_worker.py`.
+
 **Role `separate-speech` (TIGER-speech, MossFormer2-SS-16K, SepFormer WHAMR/WSJ0) and `separate-speech-mix` eval (branch `separate-speech`)**
 Adds Stage 2 overlapping-speaker separation (24-bit 16 kHz mono FLACs) reusing existing worker venvs (`separate-tiger`, `clearvoice`, `speaker`, `audio`). On `separate-speech-mix` (40 clean & +10 dB noisy 2-speaker overlaps), `tiger-speech` wins overall (+11.95 dB PIT SI-SDR over time-masking, 14.28 dB clean, 10.09 dB min-speaker, 0.10× RTF, 0.28 GB VRAM), while `mossformer2-ss-16k` wins on noisy overlaps (10.19 dB vs 8.86 dB) with -43.5 dB crosstalk rejection. Also verified that `nemotron-3-diarization` achieves far lower DER on raw mixes (13.75%, 0.11% confusion) than on separated speech stems (23.91%), so `diarize` and `separate-audio` should run in parallel on the raw soundtrack.
 - `src/stratamodels/workers/separate_speech.py` **new**, `src/stratamodels/models.toml`, `client/strata_models_client/__init__.py`: `[roles.separate-speech]` (default `tiger-speech`), 5 model entries, `separate_speech()` client helper.
