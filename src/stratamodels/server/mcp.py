@@ -325,7 +325,13 @@ def _job_id_from_task_id(task_id: str) -> int | None:
     return int(raw) if raw.isdigit() else None
 
 
-def _job_to_task(job: dict[str, Any], *, include_svg: bool = False, ttl_ms: int | None = None) -> McpTask:
+def _job_to_task(
+    job: dict[str, Any],
+    *,
+    include_svg: bool = False,
+    ttl_ms: int | None = None,
+    include_result: bool = True,
+) -> McpTask:
     st = str(job.get("status") or "queued")
     status_map: dict[str, TaskStatus] = {
         "queued": "working",
@@ -338,10 +344,12 @@ def _job_to_task(job: dict[str, Any], *, include_svg: bool = False, ttl_ms: int 
     result: dict[str, Any] | None = None
     status_msg: str | None = None
     if mcp_status == "completed":
-        result = _format_job_result(job, include_svg=include_svg)
+        if include_result:
+            result = _format_job_result(job, include_svg=include_svg)
     elif mcp_status == "failed":
         status_msg = str(job.get("error") or "job failed")
-        result = _format_job_result(job, include_svg=include_svg)
+        if include_result:
+            result = _format_job_result(job, include_svg=include_svg)
     elif mcp_status == "working":
         status_msg = f"Job #{job['id']} ({job.get('model')}) is {st}."
     return McpTask(
@@ -360,6 +368,20 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
     srv = McpServer(name="strata-models", version=__version__)
     # Per-job MCP display options (e.g. include_svg) kept in memory for active MCP task polling.
     task_meta: dict[int, tuple[bool, int]] = {}
+    # Retrievable handles for task-mode calls that failed validation/submission before creating a Scheduler job.
+    failed_tasks: dict[str, McpTask] = {}
+    failed_seq = 0
+
+    def _record_failed_task(msg: str, ttl_ms: int) -> McpTask:
+        nonlocal failed_seq
+        failed_seq += 1
+        tid = f"err-{failed_seq}"
+        task = McpTask(task_id=tid, status="failed", ttl=ttl_ms, status_message=msg, result=tool_err(msg))
+        failed_tasks[tid] = task
+        if len(failed_tasks) > 200:
+            oldest = next(iter(failed_tasks))
+            del failed_tasks[oldest]
+        return task
 
     def _list_models(args: dict[str, Any]) -> dict[str, Any]:
         role = args.get("role")
@@ -408,12 +430,11 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
     def _vectorise_start_task(args: dict[str, Any], ttl_ms: int) -> McpTask:
         params, model, _timeout, include_svg, err = _parse_vectorise_args(s, args)
         if err:
-            return McpTask(task_id="invalid", status="failed", status_message=err, result=tool_err(err))
+            return _record_failed_task(err, ttl_ms)
         try:
             job = s.submit("vectorise", params, "mcp", "high", model)
         except (RegistryError, QueueError) as exc:
-            msg = f"Could not submit 'vectorise' job: {exc}"
-            return McpTask(task_id="invalid", status="failed", status_message=msg, result=tool_err(msg))
+            return _record_failed_task(f"Could not submit 'vectorise' job: {exc}", ttl_ms)
         task_meta[job["id"]] = (include_svg, ttl_ms)
         return _job_to_task(job, include_svg=include_svg, ttl_ms=ttl_ms)
 
@@ -433,16 +454,17 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
     def _classify_start_task(args: dict[str, Any], ttl_ms: int) -> McpTask:
         params, model, _timeout, err = _parse_classify_args(s, args)
         if err:
-            return McpTask(task_id="invalid", status="failed", status_message=err, result=tool_err(err))
+            return _record_failed_task(err, ttl_ms)
         try:
             job = s.submit("image-kind", params, "mcp", "high", model)
         except (RegistryError, QueueError) as exc:
-            msg = f"Could not submit 'image-kind' job: {exc}"
-            return McpTask(task_id="invalid", status="failed", status_message=msg, result=tool_err(msg))
+            return _record_failed_task(f"Could not submit 'image-kind' job: {exc}", ttl_ms)
         task_meta[job["id"]] = (False, ttl_ms)
         return _job_to_task(job, ttl_ms=ttl_ms)
 
     def _get_task(task_id: str) -> McpTask | None:
+        if task_id in failed_tasks:
+            return failed_tasks[task_id]
         jid = _job_id_from_task_id(task_id)
         if jid is None:
             return None
@@ -453,6 +475,8 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         return _job_to_task(job, include_svg=include_svg, ttl_ms=ttl_ms)
 
     def _get_task_result(task_id: str) -> dict[str, Any] | None:
+        if task_id in failed_tasks:
+            return failed_tasks[task_id].result
         jid = _job_id_from_task_id(task_id)
         if jid is None:
             return None
@@ -463,10 +487,13 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         return _format_job_result(job, include_svg=include_svg)
 
     def _list_tasks(_cursor: str | None) -> tuple[list[McpTask], str | None]:
+        # Store.list() deliberately omits full job result payloads; return metadata handles without fabricating results.
         jobs = list(s.store.list(app="mcp", limit=50))
-        return [_job_to_task(j) for j in jobs], None
+        return [_job_to_task(j, include_result=False) for j in jobs], None
 
     def _cancel_task(task_id: str) -> McpTask | None:
+        if task_id in failed_tasks:
+            return failed_tasks[task_id]
         jid = _job_id_from_task_id(task_id)
         if jid is None:
             return None

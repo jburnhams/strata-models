@@ -417,11 +417,13 @@ def test_mcp_tasks_backed_by_scheduler_jobs(monkeypatch, tmp_path: Path):
         assert "<vectorise " in final["result"]["content"][0]["text"]
         assert "<svg_inline>" in final["result"]["content"][0]["text"]
 
-        # tasks/result & tasks/list
+        # tasks/result & tasks/list (list returns metadata handles without fabricated empty result payloads)
         res = _rpc(client, "tasks/result", {"taskId": tid}, req_id=3).json()["result"]
         assert "<vectorise " in res["content"][0]["text"]
         listed = _rpc(client, "tasks/list", req_id=4).json()["result"]["tasks"]
-        assert any(t["taskId"] == tid for t in listed)
+        matched = [t for t in listed if t["taskId"] == tid]
+        assert len(matched) == 1
+        assert "result" not in matched[0]
 
         # Start classify_image_kind as an MCP Task
         r2 = _rpc(
@@ -452,7 +454,7 @@ def test_mcp_tasks_backed_by_scheduler_jobs(monkeypatch, tmp_path: Path):
         assert _rpc(client, "tasks/cancel", {"taskId": "bogus"}, req_id=10).json()["error"]["code"] == -32602
         assert _rpc(client, "tasks/cancel", {"taskId": "job-999999"}, req_id=10).json()["error"]["code"] == -32602
 
-        # Validation error in task mode returns failed task handle cleanly
+        # Validation error in task mode returns unique retrievable failed task handles
         bad_vec = _rpc(
             client,
             "tools/call",
@@ -460,6 +462,7 @@ def test_mcp_tasks_backed_by_scheduler_jobs(monkeypatch, tmp_path: Path):
             req_id=11,
         ).json()["result"]
         assert bad_vec["resultType"] == "task" and bad_vec["status"] == "failed"
+        assert bad_vec["taskId"].startswith("err-")
         bad_cls = _rpc(
             client,
             "tools/call",
@@ -467,6 +470,14 @@ def test_mcp_tasks_backed_by_scheduler_jobs(monkeypatch, tmp_path: Path):
             req_id=12,
         ).json()["result"]
         assert bad_cls["resultType"] == "task" and bad_cls["status"] == "failed"
+        assert bad_cls["taskId"] != bad_vec["taskId"]
+        # Failed handles are retrievable via tasks/get, tasks/result, and tasks/cancel
+        got_bad = _rpc(client, "tasks/get", {"taskId": bad_vec["taskId"]}, req_id=121).json()["result"]
+        assert got_bad["status"] == "failed" and got_bad["result"]["isError"] is True
+        res_bad = _rpc(client, "tasks/result", {"taskId": bad_vec["taskId"]}, req_id=122).json()["result"]
+        assert res_bad["isError"] is True and "Missing required parameter" in res_bad["content"][0]["text"]
+        can_bad = _rpc(client, "tasks/cancel", {"taskId": bad_vec["taskId"]}, req_id=123).json()["result"]
+        assert can_bad["taskId"] == bad_vec["taskId"] and can_bad["status"] == "failed"
     finally:
         stop.set()
 
