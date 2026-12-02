@@ -1193,11 +1193,14 @@ class FaceStore:
         only the suggestions from pictures carrying it (one source, such as a video eval's stills)."""
         from scipy.cluster.hierarchy import fcluster, linkage
 
-        centre = None
+        centres: list[np.ndarray] = []
         with self.session() as s:
             root = self._root(s, identity_id)
-            if s.get(Identity, root) is None:
+            ident = s.get(Identity, root)
+            if ident is None:
                 raise NotFound(f"no such person: {identity_id}")
+            raw_dob = (ident.fields or {}).get("birth_date")
+            dob = raw_dob if isinstance(raw_dob, str) and raw_dob.strip() else None
             state = self._current(s)
             mine = {f: a for f, a in state.items() if a.identity_id == root}
             sug = [f for f, a in mine.items() if a.status == "suggested"]
@@ -1227,23 +1230,33 @@ class FaceStore:
                 ):
                     emb[fid] = plan_hints.unit(np.array(vec, dtype=np.float64))
             if len(conf) >= min_confirmed:
-                C = [
-                    plan_hints.unit(np.array(v, dtype=np.float64))
-                    for (v,) in s.execute(
-                        sa.select(FaceEmbedding.vector)
+                c_rows = list(
+                    s.execute(
+                        sa.select(FaceEmbedding.vector, FaceImage.taken_at)
                         .join(Face, Face.id == FaceEmbedding.face_id)
-                        .where(FaceEmbedding.model == model, FaceEmbedding.face_id.in_(conf))
+                        .join(FaceImage, FaceImage.id == Face.image_id)
+                        .where(FaceEmbedding.model == model, FaceEmbedding.face_id.in_(conf), self.usable())
                         .order_by(Face.det_score.desc())
                         .limit(EXEMPLARS * 10)
                     )
-                ]
-                if C:
-                    centre = plan_hints.centroid(np.array(C))
-                    out.update(basis="confirmed", basis_faces=len(C))
+                )
+                if c_rows:
+                    vecs = [plan_hints.unit(np.array(v, dtype=np.float64)) for v, _ in c_rows]
+                    centres = [plan_hints.centroid(np.array(vecs))]
+                    if dob:
+                        by_band: dict[str, list[np.ndarray]] = defaultdict(list)
+                        for vec, taken_at in zip(vecs, (t for _, t in c_rows), strict=True):
+                            band = age_band(age_at(dob, taken_at))
+                            if band:
+                                by_band[band].append(vec)
+                        for b_vecs in by_band.values():
+                            if len(b_vecs) >= 3:
+                                centres.append(plan_hints.centroid(np.array(b_vecs)))
+                    out.update(basis="confirmed", basis_faces=len(vecs))
         cand = [f for f in sug if f in emb]
         if not cand:
             return out
-        if centre is None:
+        if not centres:
             best = sorted(cand, key=lambda f: -(mine[f].confidence or 0.0))[: max(2, int(pool))]
             X = np.array([emb[f] for f in best])
             if len(best) > 1:
@@ -1252,10 +1265,11 @@ class FaceStore:
                 group = X[lab == top]
             else:
                 group = X
-            centre = plan_hints.unit(group.mean(0))
+            centres = [plan_hints.unit(group.mean(0))]
             out.update(basis="group", basis_faces=len(group))
         A = np.array([emb[f] for f in cand])
-        d = 1.0 - A @ centre
+        C_mat = np.array(centres)
+        d = (1.0 - A @ C_mat.T).min(1)
         if rej and any(f in emb for f in rej):
             R = np.array([emb[f] for f in rej if f in emb])
             nearest_rej = (1.0 - A @ R.T).min(1)
