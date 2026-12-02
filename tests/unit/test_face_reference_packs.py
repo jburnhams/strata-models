@@ -382,3 +382,12 @@ def test_pack_running_delete_guard_pagination_and_errors(tmp_path: Path, monkeyp
 
     with pytest.raises(ValueError, match="no readable"):
         face_packs.create_pack(_BadMedStore(src), sched, 1, target_age=30.0, poses=["front"])
+
+    # list_packs skips non-pack directories and packs with missing/broken manifest; gender passes through
+    root = tmp_path / "generated" / "reference-packs" / "p1"
+    (root / "not_a_pack").mkdir(parents=True, exist_ok=True)
+    (root / "pack_deadbeef0000").mkdir(parents=True, exist_ok=True)
+    gpack = face_packs.create_pack(_FakeFaceStore(src), sched, 1, target_age=28.0, gender="woman", poses=["front"])
+    assert gpack["gender"] == "woman"
+    listed = face_packs.list_packs(1, sched.store)
+    assert any(p["id"] == gpack["id"] for p in listed)

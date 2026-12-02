@@ -125,22 +125,13 @@ def build_refs_dataset(
         farthest_raw = _post(
             url, f"/api/identities/{pid}/references", {**common_body, "k": max_refs, "strategy": "farthest_point"}
         )
-        # Frontal-only: pull top 50 D17 candidates and keep near-frontal |yaw| <= 15 deg (pose is [pitch, yaw, roll])
-        d17_wide = _post(url, f"/api/identities/{pid}/references", {**common_body, "k": 50, "strategy": "d17"})
-        wide_refs = list(d17_wide.get("references") or [])
-        frontal_raw = [
-            r
-            for r in wide_refs
-            if isinstance(r.get("pose"), list) and len(r["pose"]) >= 2 and abs(float(r["pose"][1])) <= 15.0
-        ]
-
-        # Highest-IOD: rank all eligible (non-generated, non-hidden-opt-in, day-deduped) confirmed faces by IOD
-        # before truncating, so age-distant sharper photos are not pre-filtered out by D17.
+        # Eligible pool (non-generated, non-hidden-opt-in, >= min_det & min_iod, > 24h from target)
         tags_resp = _get(url, "/api/faces/tags")
         hidden_opt_in = {
             str(t["tag"]) for t in (tags_resp.get("items") or []) if t.get("opt_in") and not t.get("share_named")
         }
         best_per_day: dict[str, dict] = {}
+        frontal_per_day: dict[str, dict] = {}
         for fid, f in by_id.items():
             if float(f.get("det_score") or 0.0) < min_det or float(f.get("iod_px") or 0.0) < min_iod:
                 continue
@@ -158,16 +149,34 @@ def build_refs_dataset(
             if abs(float(ta) - target_taken_at) <= 86400.0:
                 continue
             day = str(int(float(ta) // 86400))
+            age_gap = abs(float(ta) - target_taken_at) / (365.25 * 86400.0)
+            rec = {
+                "face_id": fid,
+                "iod_px": float(f["iod_px"]),
+                "det_score": float(f["det_score"]),
+                "age_gap_years": age_gap,
+                "pose": f.get("pose") or [],
+                "weight": 1.0,
+            }
             prev = best_per_day.get(day)
-            key = (float(f["iod_px"]), float(f["det_score"]))
+            key = (rec["iod_px"], rec["det_score"])
             if prev is None or key > (float(prev["iod_px"]), float(prev["det_score"])):
-                best_per_day[day] = {
-                    "face_id": fid,
-                    "iod_px": float(f["iod_px"]),
-                    "det_score": float(f["det_score"]),
-                    "age_gap_years": abs(float(ta) - target_taken_at) / (365.25 * 86400.0),
-                    "weight": 1.0,
-                }
+                best_per_day[day] = rec
+            pose = rec["pose"]
+            if isinstance(pose, list) and len(pose) >= 2 and abs(float(pose[1])) <= 15.0:
+                fprev = frontal_per_day.get(day)
+                if fprev is None or (age_gap, -rec["iod_px"]) < (
+                    float(fprev["age_gap_years"]),
+                    -float(fprev["iod_px"]),
+                ):
+                    frontal_per_day[day] = rec
+
+        # Frontal-only: filter near-frontal |yaw| <= 15 deg BEFORE day-dedup, then rank by age proximity + sharpness
+        frontal_raw = sorted(frontal_per_day.values(), key=lambda r: (float(r["age_gap_years"]), -float(r["iod_px"])))[
+            :max_refs
+        ]
+
+        # Highest-IOD: rank all eligible day-deduped confirmed faces by IOD before truncating
         highest_iod_raw = sorted(best_per_day.values(), key=lambda r: (r["iod_px"], r["det_score"]), reverse=True)[
             :max_refs
         ]
