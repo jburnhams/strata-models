@@ -235,6 +235,12 @@ def test_suggest_honors_opt_in_sharing_and_hint_dry_run_dedup():
     assert dry.json()["suggested"] == 10
     assert dry.json()["embed_suggested"] == 0
 
+    # Shared max_per_person cap applies across hint + embedding phases
+    capped = client.post("/api/faces/suggest", json={"dry_run": True, "max_per_person": 1})
+    assert capped.status_code == 200
+    assert capped.json()["suggested"] == 1
+    assert capped.json()["embed_suggested"] == 0
+
     live = client.post("/api/faces/suggest", json={"dry_run": False})
     assert live.status_code == 200
     assert live.json()["suggested"] == 10

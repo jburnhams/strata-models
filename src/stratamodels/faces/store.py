@@ -1936,7 +1936,9 @@ class FaceStore:
                     for part in _chunks(all_imgs):
                         img_faces.extend(ws.execute(sa.select(Face.id, Face.image_id).where(Face.image_id.in_(part))))
                     all_check_fids = list({*all_fids, *(fid for fid, _ in img_faces)})
-                    fresh = self._current(ws, all_check_fids)
+                    fresh: dict[int, FaceAssignment] = {}
+                    for part in _chunks(all_check_fids):
+                        fresh.update(self._current(ws, part))
                     img_of_fid = dict(img_faces)
                     occupied_by_pid: dict[int, set[int]] = defaultdict(set)
                     for fid, a in fresh.items():
