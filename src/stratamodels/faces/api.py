@@ -41,7 +41,9 @@ stored, but search, clustering, review and propose only see faces over the store
 caller never has to leave out tiny or doubtful faces itself; `min_score` on a clustering can only raise the bar."""
 
 import hashlib
+import logging
 import os
+import threading
 import time
 from typing import Any
 
@@ -150,6 +152,20 @@ class ProposeIn(BaseModel):
     min_score: float | None = None
     group_share: float | None = None
     group_min: int | None = None
+
+
+class SuggestIn(BaseModel):
+    app: str = "strata-models"
+    identity_id: int | None = None
+    dry_run: bool = False
+    include_hints: bool = True
+    max_distance: float = 0.45
+    margin: float = 0.05
+    min_confirmed: int = 1
+    max_per_person: int = 2000
+    tags: list[str] | None = None
+    include: list[str] = Field(default_factory=list)
+    model: str | None = None
 
 
 class DeleteIn(BaseModel):
@@ -340,6 +356,34 @@ def mount(app, scheduler, store: FaceStore | None = None):
     def role_model(model=None, app_name=None):
         m = s.registry.resolve(ROLE, model, app_name)
         return m.key, m.settings_hash
+
+    _log = logging.getLogger(__name__)
+    _refresh_lock = threading.Lock()
+    _refresh_timers: dict[int, threading.Timer] = {}
+
+    def schedule_suggest(identity_id: int | None, delay_s: float = 2.0) -> None:
+        """Debounced background per-person suggestion refresh triggered when faces are confirmed/rejected/merged."""
+        if identity_id is None or getattr(s, "registry", None) is None:
+            return
+        pid = int(identity_id)
+
+        def _run() -> None:
+            with _refresh_lock:
+                _refresh_timers.pop(pid, None)
+            try:
+                model = role_model(None, "strata-models")[0]
+                fs.refresh_suggestions(model, identity_id=pid, include_hints=False)
+            except Exception:
+                _log.exception("background suggestion refresh failed for identity %s", pid)
+
+        with _refresh_lock:
+            old = _refresh_timers.pop(pid, None)
+            if old is not None:
+                old.cancel()
+            t = threading.Timer(delay_s, _run)
+            t.daemon = True
+            _refresh_timers[pid] = t
+            t.start()
 
     def detect(path, app_name, priority="normal", det_thresh=None, model=None, timeout=INDEX_TIMEOUT_S):
         """Run the faces role on one picture and wait for it: (result, model key, settings hash)."""
@@ -585,9 +629,12 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.post("/api/faces/assign")
     def post_assign(b: AssignIn):
         try:
-            return dict(batch=fs.assign(b.face_ids, b.identity_id, b.app, b.status, b.source, b.confidence, b.note))
+            batch = fs.assign(b.face_ids, b.identity_id, b.app, b.status, b.source, b.confidence, b.note)
         except ValueError as e:
             bad(e)
+        if b.identity_id is not None and b.status in ("confirmed", "rejected"):
+            schedule_suggest(b.identity_id)
+        return dict(batch=batch)
 
     @app.post("/api/faces/embeddings")
     def post_embeddings(b: EmbeddingsIn):
@@ -717,6 +764,26 @@ def mount(app, scheduler, store: FaceStore | None = None):
         except (ValueError, TypeError) as e:
             bad(e)
 
+    @app.post("/api/faces/suggest")
+    def post_suggest(b: SuggestIn):
+        model = b.model or role_model(None, b.app)[0]
+        try:
+            return fs.refresh_suggestions(
+                model,
+                identity_id=b.identity_id,
+                app=b.app,
+                dry_run=b.dry_run,
+                include_hints=b.include_hints,
+                max_distance=b.max_distance,
+                margin=b.margin,
+                min_confirmed=b.min_confirmed,
+                max_per_person=b.max_per_person,
+                tags=b.tags,
+                include=b.include,
+            )
+        except (ValueError, TypeError) as e:
+            bad(e)
+
     @app.get("/api/identities")
     def get_identities(
         app_name: str | None = Query(None, alias="app"),
@@ -805,9 +872,11 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.post("/api/identities/{identity_id:int}/merge")
     def post_merge(identity_id: int, b: MergeIn):
         try:
-            return fs.merge(identity_id, b.into, b.app)
+            res = fs.merge(identity_id, b.into, b.app)
         except ValueError as e:
             bad(e)
+        schedule_suggest(b.into)
+        return res
 
     @app.post("/api/identities/{identity_id:int}/unmerge")
     def post_unmerge(identity_id: int):

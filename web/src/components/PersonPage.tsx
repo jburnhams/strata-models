@@ -602,11 +602,18 @@ function ReferencePacks({ person }: { person: Person }) {
 
 export default function PersonPage() {
   const id = Number(useParams().id)
+  const qc = useQueryClient()
   const [open, setOpen] = useSearchParam<string>('face', { default: '', parse: isId })
   const person = useLoad({ queryKey: ['faces', 'person', id], queryFn: () => facesApi.person(id) })
   const [source] = useSource()
   const [browse, setBrowse] = useState(false)
   const [all, setAll] = useState(false) // the best 500 at first; the service gives up to 5000
+  const [suggestNote, setSuggestNote] = useState<string | null>(null)
+  const refreshSuggest = useAsyncAction(async () => {
+    const res = await facesApi.suggest(id, source)
+    setSuggestNote(res.suggested > 0 ? `Added ${format.count(res.suggested, 'suggestion')}.` : 'Suggestions are up to date.')
+    await qc.invalidateQueries({ queryKey: ['faces'] })
+  })
   const faces = useLoad({ queryKey: ['faces', 'faces-of', id, all], queryFn: () => facesApi.facesOf(id, all ? 5000 : 500) })
   const people = useLoad({ queryKey: ['faces', 'people', ''], queryFn: () => facesApi.people() })
   const names = new Map((people.status === 'ready' ? people.data : []).map(p => [p.id, p]))
@@ -614,7 +621,21 @@ export default function PersonPage() {
   const apps = p ? Object.keys(p.apps).sort() : []
   return (
     <div className="grid gap-8">
-      <PageHeader title={p ? personName(p) : 'Person'} scope={<TextLink to={withSource('/faces', source)}>Every person</TextLink>} finding={p ? { text: `${format.count(p.faces, 'face')} confirmed${p.suggested ? `, ${format.integer(p.suggested)} suggested` : ''}${apps.length ? `, named in ${apps.join(', ')}` : ''}.` } : undefined} />
+      <PageHeader
+        title={p ? personName(p) : 'Person'}
+        scope={<TextLink to={withSource('/faces', source)}>Every person</TextLink>}
+        finding={p ? { text: `${format.count(p.faces, 'face')} confirmed${p.suggested ? `, ${format.integer(p.suggested)} suggested` : ''}${apps.length ? `, named in ${apps.join(', ')}` : ''}.` } : undefined}
+        actions={p && p.faces > 0 ? (
+          <AsyncButton
+            variant="outline"
+            phase={refreshSuggest.phase}
+            error={refreshSuggest.error}
+            onPress={() => refreshSuggest.run()}
+            labels={{ idle: 'Refresh suggestions', pending: 'Refreshing…', done: 'Refreshed' }}
+          />
+        ) : undefined}
+      />
+      {suggestNote && <p className="type-body-sm text-muted-foreground">{suggestNote}</p>}
       {open && <InPhoto open={open} setOpen={setOpen} names={names} people={people.status === 'ready' ? people.data : []} source={source} />}
       <DataView state={person} isEmpty={() => false} skeleton={<TableSkeleton rows={1} columns={2} />} empty={<EmptyState title="No such person" />}>
         {pp => (
