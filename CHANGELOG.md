@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-02
 
+**Role `separate-speech` (TIGER-speech, MossFormer2-SS-16K, SepFormer WHAMR/WSJ0) and `separate-speech-mix` eval (branch `separate-speech`)**
+Adds Stage 2 overlapping-speaker separation (24-bit 16 kHz mono FLACs) reusing existing worker venvs (`separate-tiger`, `clearvoice`, `speaker`, `audio`). On `separate-speech-mix` (40 clean & +10 dB noisy 2-speaker overlaps), `tiger-speech` wins overall (+11.95 dB PIT SI-SDR over time-masking, 14.28 dB clean, 10.09 dB min-speaker, 0.10× RTF, 0.28 GB VRAM), while `mossformer2-ss-16k` wins on noisy overlaps (10.19 dB vs 8.86 dB) with -43.5 dB crosstalk rejection. Also verified that `nemotron-3-diarization` achieves far lower DER on raw mixes (13.75%, 0.11% confusion) than on separated speech stems (23.91%), so `diarize` and `separate-audio` should run in parallel on the raw soundtrack.
+- `src/stratamodels/workers/separate_speech.py` **new**, `src/stratamodels/models.toml`, `client/strata_models_client/__init__.py`: `[roles.separate-speech]` (default `tiger-speech`), 5 model entries, `separate_speech()` client helper.
+- `src/stratamodels/evals/metrics.py`, `scripts/evals/separate_speech_mix.py` **new**, `evals/specs/separate-speech-mix.toml` **new**, `docs/evals.md`, `README.md`: PIT SI-SDR / SI-SDRi / min-speaker / crosstalk metrics + eval builder and results.
+- `tests/unit/test_separate_speech_{worker,metrics}.py` **new**, `tests/integration/test_separate_speech.py` **new**.
+
 **Role `separate-audio` (TIGER-DnR, BandIt v2, Demucs+DFN3, MossFormer2-SE) and `separate-audio-mix` eval (branch `separate-audio`)**
 Splits any audio/video soundtrack into lossless 24-bit 48 kHz mono FLAC stems (`speech`, `music`, `sfx`, `residual` with ~119.4 dB reconstruction SNR) for downstream diarization, speaker ID, and multi-track remixing in `strata-reels` and `strata-360`. On `separate-audio-mix` (36 clean/VHS items from LibriSpeech + MUSDB18 instrumental + ESC-50), BandIt v2 (`bandit-v2-eng` 11.82 dB, `bandit-v2-multi` 11.67 dB clean mean SI-SDR) beats `tiger-dnr` (10.24 dB) on speech (+2.0–2.2 dB), music (+2.4–2.5 dB), speech leakage into SFX (-3.1 to -4.5 dB), and speed (1.6× faster); `demucs-dfn3` (5.73 dB) and `mossformer2-sep` (-6.20 dB) both leak +17–19 dB more speech into SFX.
 - `src/stratamodels/workers/separate_audio.py` **new**: venv-worker serving `tiger`, `bandit`, `demucs-dfn3`, and `mossformer2` engines.
