@@ -314,3 +314,71 @@ def test_reference_packs_http_routes(tmp_path: Path, monkeypatch: pytest.MonkeyP
         assert client.delete(f"/api/identities/1/reference-packs/{pid}").json() == {"deleted": True}
         assert client.delete(f"/api/identities/1/reference-packs/{pid}").status_code == 404
         assert client.delete("/api/identities/1/reference-packs/bad").status_code == 400
+
+
+def test_pack_running_delete_guard_pagination_and_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "data_dir", lambda: str(tmp_path))
+    src = tmp_path / "photo.jpg"
+    Image.new("RGB", (400, 400), (140, 120, 110)).save(src, format="JPEG")
+    sched = _FakeScheduler()
+    monkeypatch.setattr(
+        face_packs.face_select,
+        "select_references",
+        lambda *_a, **_kw: {"allowed": True, "references": [{"face_id": 11, "weight": 0.5}]},
+    )
+
+    # Selector returning allowed=False raises
+    monkeypatch.setattr(
+        face_packs.face_select, "select_references", lambda *_a, **_kw: {"allowed": False, "reason": "nope"}
+    )
+    with pytest.raises(ValueError, match="nope"):
+        face_packs.create_pack(_FakeFaceStore(src), sched, 1, target_age=30.0, poses=["front"])
+
+    # Pagination across >500 confirmed faces resolves face_id on page 2
+    class _PagedStore(_FakeFaceStore):
+        def faces_of(self, identity_id: int, status: str = "confirmed", limit: int = 500, offset: int = 0):
+            if offset == 0:
+                return [
+                    {"id": 1000 + i, "image_id": 101, "box": [40, 40, 200, 220], "implied_age_years": 30.0}
+                    for i in range(500)
+                ]
+            return [{"id": 11, "image_id": 101, "box": [40, 40, 200, 220], "implied_age_years": 30.0}]
+
+    monkeypatch.setattr(
+        face_packs.face_select,
+        "select_references",
+        lambda *_a, **_kw: {"allowed": True, "references": [{"face_id": 11, "weight": 0.5}]},
+    )
+    pack = face_packs.create_pack(_PagedStore(src), sched, 1, target_age=30.0, poses=["front"])
+    pid = pack["id"]
+
+    # Deleting while a slot's live job is running is rejected
+    jid = pack["slots"][0]["job_id"]
+    sched.store.jobs[jid] = {"id": jid, "status": "running"}
+    with pytest.raises(ValueError, match="still generating"):
+        face_packs.delete_pack(1, pid, scheduler=sched)
+
+    # Regenerating a pose not yet in slots appends it; removing refs raises
+    sched.store.jobs[jid] = {"id": jid, "status": "done"}
+    reg = face_packs.regenerate_slot(_FakeFaceStore(src), sched, 1, pid, pose="left_30")
+    assert any(s["pose"] == "left_30" for s in reg["slots"])
+
+    refs_dir = tmp_path / "generated" / "reference-packs" / "p1" / pid / "refs"
+    for p in refs_dir.iterdir():
+        p.unlink()
+    with pytest.raises(ValueError, match="no longer on disk"):
+        face_packs.regenerate_slot(_FakeFaceStore(src), sched, 1, pid, pose="front")
+
+    # Medium copy with missing/invalid width skips cleanly and raises when no readable refs remain
+    class _BadMedStore(_FakeFaceStore):
+        def image(self, image_id: int):
+            return {
+                "id": image_id,
+                "path": str(tmp_path / "gone.jpg"),
+                "medium": "missing.jpg",
+                "width": 0,
+                "height": 0,
+            }
+
+    with pytest.raises(ValueError, match="no readable"):
+        face_packs.create_pack(_BadMedStore(src), sched, 1, target_age=30.0, poses=["front"])

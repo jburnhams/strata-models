@@ -494,12 +494,18 @@ def delete_pack(identity_id: int, pack_id: str, *, scheduler: Any = None) -> boo
             return False
         data = _read_manifest(pdir)
         if data is not None and scheduler is not None:
+            job_store = getattr(scheduler, "store", None)
+            cancel = getattr(scheduler, "cancel", None)
             for slot in data.get("slots") or []:
                 jid = slot.get("job_id")
-                if jid and slot.get("status") in ("queued", "running"):
-                    cancel = getattr(scheduler, "cancel", None)
-                    if callable(cancel):
-                        cancel(jid)
+                if not jid:
+                    continue
+                live = job_store.get(jid) if job_store is not None else None
+                st = (live or {}).get("status") or slot.get("status")
+                if st == "running":
+                    raise ValueError("cannot delete pack while a pose is still generating")
+                if st == "queued" and callable(cancel):
+                    cancel(jid)
         shutil.rmtree(pdir)
         return True
 
