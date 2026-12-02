@@ -891,3 +891,25 @@ def test_separate_audio_real_runtime(key, venv, tmp_path):
     assert set(again["stems"]) == set(out["stems"])
     rebuilt = sum(sf.read(out["stems"][k], dtype="float32")[0] for k in ("speech", "music", "sfx", "residual"))
     assert np.max(np.abs(sig - rebuilt)) < 1e-3
+
+
+@pytest.mark.parametrize(("key", "venv"), [("tiger-speech", "separate-tiger"), ("mossformer2-ss-16k", "clearvoice")])
+def test_separate_speech_real_runtime(key, venv, tmp_path):
+    """Exercise the real `separate-speech` venv-worker load/run/unload protocol on a 2-tone overlap clip."""
+    if not os.path.isdir(os.path.join(MODELS, "venvs", venv)):
+        pytest.skip(f"needs the {venv} worker venv (scripts/setup_worker_venv.sh {venv})")
+    import soundfile as sf
+
+    src = str(tmp_path / "overlap.flac")
+    t = np.arange(3 * 16000, dtype=np.float32) / 16000.0
+    sig = (0.2 * np.sin(2 * np.pi * 250 * t) + 0.2 * np.sin(2 * np.pi * 550 * t)).astype(np.float32)
+    sf.write(src, sig, 16000, subtype="PCM_24", format="FLAC")
+    out, again = measure(
+        Registry.load().resolve("separate-speech", key),
+        dict(path=src, out_dir=str(tmp_path / "sources")),
+    )
+    assert len(out["sources"]) == 2 and all(os.path.isfile(p) for p in out["sources"])
+    assert len(again["sources"]) == 2 and out["sample_rate"] == 16000
+    for p in out["sources"]:
+        y, sr = sf.read(p, dtype="float32")
+        assert sr == 16000 and len(y) == len(sig)
