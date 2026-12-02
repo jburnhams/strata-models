@@ -265,6 +265,20 @@ class FaceAgesIn(BaseModel):
     items: list[FaceAgeItemIn]
 
 
+class ImageDateItemIn(BaseModel):
+    ref: str | None = None
+    image_id: int | None = None
+    taken_at: float | None = None
+    taken_precision: str | None = None
+    taken_source: str | None = None
+    capture_type: str | None = None
+
+
+class ImageDatesIn(BaseModel):
+    app: str
+    items: list[ImageDateItemIn]
+
+
 def faces_dir():
     return os.path.join(settings.data_dir(), "faces")
 
@@ -408,6 +422,13 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.get("/api/faces/images/{image_id:int}")
     def get_image(image_id: int):
         return fs.image(image_id)
+
+    @app.patch("/api/faces/images/dates")
+    def patch_image_dates(b: ImageDatesIn):
+        try:
+            return fs.update_image_dates(b.app, [it.model_dump() for it in b.items])
+        except ValueError as e:
+            bad(e)
 
     @app.get("/api/faces/images/{image_id:int}/picture")
     def get_picture(image_id: int):
