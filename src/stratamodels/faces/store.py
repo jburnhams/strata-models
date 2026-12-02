@@ -1524,7 +1524,19 @@ class FaceStore:
                 out[img].append((fid, plan_hints.unit(np.array(vec, dtype=np.float64)), float(score)))
         return dict(out)
 
-    def propose(self, app, model, *, dry_run=True, groups=False, tags=None, include=(), limit=None, **params):
+    def propose(
+        self,
+        app,
+        model,
+        *,
+        dry_run=True,
+        groups=False,
+        tags=None,
+        include=(),
+        limit=None,
+        exclude_faces=None,
+        **params,
+    ):
         """Turn an app's hints into suggested faces (faces/propose.py says how). `dry_run` (the default) only counts. Otherwise each person
         who qualifies gets the global person their app_ref points at (identity_app_metadata), or a new one named from the hint, and their
         suggestions are written as one batch (`suggested`, source `hint`, confidence 1 - distance), undone as one. `groups` also weighs the
@@ -1586,7 +1598,9 @@ class FaceStore:
                         )
                     ]
         hints = [plan_hints.Hint(h.image_id, h.app_ref, h.face_id, h.name, h.status) for h in rows]
-        people = plan_hints.plan(hints, faces, set(state), confirmed, group_list, p)
+        decided_for_plan = set(state) | (set(exclude_faces) if exclude_faces else set())
+        people = plan_hints.plan(hints, faces, decided_for_plan, confirmed, group_list, p)
+        planned_fids = sorted({f for who in people.values() for f, _d, _h in who.suggestions})
         out = []
         for ref, who in people.items():
             row = who.summary()
@@ -1604,6 +1618,7 @@ class FaceStore:
             groups=len(group_list),
             batch=None,
             created=0,
+            planned_face_ids=planned_fids,
         )
         if dry_run or not result["suggested"]:
             return result
@@ -1670,12 +1685,22 @@ class FaceStore:
 
         hint_suggested = 0
         batches: list[int] = []
+        planned_hint_fids: set[int] = set()
         if include_hints and identity_id is None:
             with self.session() as s:
                 hint_apps = list(s.scalars(sa.select(FaceHint.app).distinct()))
             for h_app in hint_apps:
-                r = self.propose(h_app, model, dry_run=dry_run, tags=tags, include=include)
+                r = self.propose(
+                    h_app,
+                    model,
+                    dry_run=dry_run,
+                    tags=tags,
+                    include=include,
+                    exclude_faces=planned_hint_fids if dry_run else None,
+                )
                 hint_suggested += int(r.get("suggested") or 0)
+                if dry_run:
+                    planned_hint_fids.update(int(f) for f in (r.get("planned_face_ids") or ()))
                 if r.get("batch") is not None:
                     batches.append(int(r["batch"]))
 
@@ -1761,7 +1786,7 @@ class FaceStore:
                     )
                 )
             )
-            decided_ids = set(state)
+            decided_ids = set(state) | planned_hint_fids
             cands = [(fid, img_id, vec) for fid, img_id, vec in cand_rows if fid not in decided_ids]
 
             pids = sorted(centroids)
@@ -1800,7 +1825,7 @@ class FaceStore:
                         continue
                     raw_hits[pid].append((fid, img_id, d, U[row_i]))
 
-            chosen: dict[int, list[tuple[int, float]]] = {}
+            chosen: dict[int, list[tuple[int, int, float]]] = {}
             for pid, rows in raw_hits.items():
                 rej_fids = rej_by_id.get(pid)
                 rej_mat = None
@@ -1821,14 +1846,14 @@ class FaceStore:
                 seen_imgs: set[int] = set()
                 for part in _chunks(existing_fids_by_id.get(pid, [])):
                     seen_imgs.update(s.scalars(sa.select(Face.image_id).where(Face.id.in_(part))))
-                kept: list[tuple[int, float]] = []
+                kept: list[tuple[int, int, float]] = []
                 for fid, img_id, d, u_vec in rows:
                     if img_id in seen_imgs:
                         continue
                     if rej_mat is not None and float((1.0 - rej_mat @ u_vec).min()) < d:
                         continue
                     seen_imgs.add(img_id)
-                    kept.append((fid, d))
+                    kept.append((fid, img_id, d))
                     if len(kept) >= max_per_person:
                         break
                 if kept:
@@ -1836,15 +1861,33 @@ class FaceStore:
 
             total_embed = sum(len(v) for v in chosen.values())
             batch_id = None
-            final_chosen: dict[int, list[tuple[int, float]]] = chosen
+            final_chosen: dict[int, list[tuple[int, int, float]]] = chosen
             if not dry_run and total_embed > 0:
-                all_fids = [fid for kept in chosen.values() for fid, _ in kept]
+                all_fids = [fid for kept in chosen.values() for fid, _, _ in kept]
+                all_imgs = sorted({img_id for kept in chosen.values() for _, img_id, _ in kept})
                 with self._assign_lock, self.session() as ws:
-                    # Revalidate under the assignment lock so a concurrent human decision is never superseded.
-                    fresh = self._current(ws, all_fids)
+                    # Revalidate both undecided face state and per-person image occupancy under the assignment lock.
+                    img_faces: list[tuple[int, int]] = []
+                    for part in _chunks(all_imgs):
+                        img_faces.extend(ws.execute(sa.select(Face.id, Face.image_id).where(Face.image_id.in_(part))))
+                    all_check_fids = list({*all_fids, *(fid for fid, _ in img_faces)})
+                    fresh = self._current(ws, all_check_fids)
+                    img_of_fid = dict(img_faces)
+                    occupied_by_pid: dict[int, set[int]] = defaultdict(set)
+                    for fid, a in fresh.items():
+                        if a.identity_id is not None and a.status in ("confirmed", "suggested"):
+                            im_id = img_of_fid.get(fid)
+                            if im_id is not None:
+                                occupied_by_pid[a.identity_id].add(im_id)
                     final_chosen = {}
                     for pid, kept in chosen.items():
-                        still_open = [(fid, d) for fid, d in kept if fid not in fresh]
+                        occ = occupied_by_pid[pid]
+                        still_open: list[tuple[int, int, float]] = []
+                        for fid, img_id, d in kept:
+                            if fid in fresh or img_id in occ:
+                                continue
+                            occ.add(img_id)
+                            still_open.append((fid, img_id, d))
                         if still_open:
                             final_chosen[pid] = still_open
                     total_embed = sum(len(v) for v in final_chosen.values())
@@ -1859,7 +1902,7 @@ class FaceStore:
                         ws.add(b)
                         ws.flush()
                         for pid, kept in final_chosen.items():
-                            for fid, d in kept:
+                            for fid, _img_id, d in kept:
                                 ws.add(
                                     FaceAssignment(
                                         face_id=fid,
