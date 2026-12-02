@@ -129,6 +129,75 @@ _CLASSIFY_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+OCR_TEXT_LIMIT = 8192
+
+_OCR_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "image": {
+            "type": "string",
+            "description": "Absolute path to the page image file on disk (alias: 'path').",
+        },
+        "path": {
+            "type": "string",
+            "description": "Alias for 'image': absolute path to the page image file on disk.",
+        },
+        "model": {
+            "type": "string",
+            "description": "Optional strata-models model key for the 'ocr' role (default: tesseract-eng).",
+        },
+        "clean": {
+            "type": "string",
+            "description": "Optional comma-separated page-cleaning pipeline (e.g. 'flatten,contrast,upscale').",
+        },
+        "lang": {
+            "type": "string",
+            "description": "Optional language override (e.g. 'eng', 'eng+fra').",
+        },
+        "psm": {
+            "type": "integer",
+            "description": "Optional Tesseract page segmentation mode (e.g. 3=auto, 6=single block, 11=sparse).",
+        },
+        "timeout": {
+            "type": "number",
+            "description": "Max seconds to wait for synchronous execution (default 120).",
+        },
+    },
+    "additionalProperties": False,
+}
+
+_DESCRIBE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "image": {
+            "type": "string",
+            "description": "Absolute path to the image file on disk (alias: 'path').",
+        },
+        "path": {
+            "type": "string",
+            "description": "Alias for 'image': absolute path to the image file on disk.",
+        },
+        "prompt": {
+            "type": "string",
+            "description": "Question or instruction for the vision-language model.",
+        },
+        "model": {
+            "type": "string",
+            "description": "Optional strata-models model key for the 'vision-language' role.",
+        },
+        "max_tokens": {
+            "type": "integer",
+            "description": "Optional max output tokens (default 512).",
+        },
+        "timeout": {
+            "type": "number",
+            "description": "Max seconds to wait for synchronous execution (default 180).",
+        },
+    },
+    "required": ["prompt"],
+    "additionalProperties": False,
+}
+
 
 def _attr(value: Any) -> str:
     return _xml_escape(str(value), {'"': "&quot;"})
@@ -194,6 +263,41 @@ def _format_classify_result(job: dict[str, Any]) -> dict[str, Any]:
     return tool_ok(f"<image_kind {' '.join(attrs)} />")
 
 
+def _format_ocr_result(job: dict[str, Any]) -> dict[str, Any]:
+    res = job.get("result") or {}
+    used_model = job.get("model") or ""
+    lines_list = res.get("lines") or []
+    blocks_list = res.get("blocks") or []
+    attrs = [
+        f'job="{job["id"]}"',
+        f'model="{_attr(used_model)}"',
+        f'lines="{len(lines_list)}"',
+        f'blocks="{len(blocks_list)}"',
+    ]
+    for key in ("engine", "lang", "width", "height", "seconds"):
+        if res.get(key) is not None:
+            attrs.append(f'{key}="{_attr(res[key])}"')
+    raw_text = str(res.get("text") or "").strip()
+    out = [f"<ocr {' '.join(attrs)}>"]
+    if len(raw_text) > OCR_TEXT_LIMIT:
+        out.append(f"  <text>{_xml_escape(raw_text[:OCR_TEXT_LIMIT])}</text>")
+        out.append(f"  <note>OCR text truncated to {OCR_TEXT_LIMIT} of {len(raw_text)} chars.</note>")
+    else:
+        out.append(f"  <text>{_xml_escape(raw_text)}</text>")
+    out.append("</ocr>")
+    return tool_ok("\n".join(out))
+
+
+def _format_describe_result(job: dict[str, Any]) -> dict[str, Any]:
+    res = job.get("result") or {}
+    used_model = job.get("model") or ""
+    attrs = [f'job="{job["id"]}"', f'model="{_attr(used_model)}"']
+    if res.get("seconds") is not None:
+        attrs.append(f'seconds="{_attr(res["seconds"])}"')
+    text = str(res.get("text") or res.get("answer") or res.get("content") or "").strip()
+    return tool_ok(f"<vision_language {' '.join(attrs)}>\n{_xml_escape(text)}\n</vision_language>")
+
+
 def _format_job_result(job: dict[str, Any], *, include_svg: bool = False) -> dict[str, Any]:
     if job["status"] == "failed":
         return tool_err(f"Job #{job['id']} ({job.get('model')}) failed: {job.get('error') or 'unknown error'}")
@@ -204,6 +308,10 @@ def _format_job_result(job: dict[str, Any], *, include_svg: bool = False) -> dic
         return _format_vectorise_result(job, include_svg=include_svg)
     if role == "image-kind":
         return _format_classify_result(job)
+    if role == "ocr":
+        return _format_ocr_result(job)
+    if role == "vision-language":
+        return _format_describe_result(job)
     return tool_ok(str(job.get("result") or {}))
 
 
@@ -274,34 +382,74 @@ def _parse_vectorise_args(
     return params, model, float(timeout), bool(args.get("include_svg", False)), None
 
 
-def _parse_classify_args(s: Scheduler, args: dict[str, Any]) -> tuple[dict[str, Any], str | None, float, str | None]:
+def _parse_image_role_args(
+    s: Scheduler, args: dict[str, Any], *, role: str, default_timeout: float
+) -> tuple[dict[str, Any], str | None, float, str | None]:
     image = args.get("image") or args.get("path")
     if not isinstance(image, str) or not image.strip():
-        return {}, None, 120.0, "Missing required parameter 'image' (absolute path to an image file)."
+        return {}, None, default_timeout, "Missing required parameter 'image' (absolute path to an image file)."
     image = image.strip()
     if not os.path.isfile(image):
-        return {}, None, 120.0, f"Image file not found: {image!r}. Pass an existing absolute file path."
+        return {}, None, default_timeout, f"Image file not found: {image!r}. Pass an existing absolute file path."
 
     model = args.get("model")
     if model is not None and not isinstance(model, str):
         return (
             {},
             None,
-            120.0,
-            "Parameter 'model' must be a string model key (call list_models with role='image-kind').",
+            default_timeout,
+            f"Parameter 'model' must be a string model key (call list_models with role={role!r}).",
         )
     model = model.strip() if isinstance(model, str) and model.strip() else None
     if model is not None:
-        valid = _role_models(s, "image-kind")
+        valid = _role_models(s, role)
         if model not in valid:
             avail = ", ".join(valid) if valid else "(none registered)"
-            return {}, None, 120.0, f"Unknown model {model!r} for role 'image-kind'. Available models: {avail}."
+            return {}, None, default_timeout, f"Unknown model {model!r} for role {role!r}. Available models: {avail}."
 
-    timeout = args.get("timeout", 120.0)
+    timeout = args.get("timeout", default_timeout)
     if not isinstance(timeout, (int, float)) or timeout <= 0:
-        return {}, None, 120.0, "Parameter 'timeout' must be a positive number of seconds."
+        return {}, None, default_timeout, "Parameter 'timeout' must be a positive number of seconds."
 
     return {"image": image}, model, float(timeout), None
+
+
+def _parse_classify_args(s: Scheduler, args: dict[str, Any]) -> tuple[dict[str, Any], str | None, float, str | None]:
+    return _parse_image_role_args(s, args, role="image-kind", default_timeout=120.0)
+
+
+def _parse_ocr_args(s: Scheduler, args: dict[str, Any]) -> tuple[dict[str, Any], str | None, float, str | None]:
+    params, model, timeout, err = _parse_image_role_args(s, args, role="ocr", default_timeout=120.0)
+    if err:
+        return {}, None, timeout, err
+    for key in ("clean", "lang"):
+        val = args.get(key)
+        if val is not None:
+            if not isinstance(val, str) or not val.strip():
+                return {}, None, timeout, f"Parameter {key!r} must be a non-empty string."
+            params[key] = val.strip()
+    psm = args.get("psm")
+    if psm is not None:
+        if not isinstance(psm, int) or isinstance(psm, bool) or psm < 0:
+            return {}, None, timeout, "Parameter 'psm' must be a non-negative integer."
+        params["psm"] = psm
+    return params, model, timeout, None
+
+
+def _parse_describe_args(s: Scheduler, args: dict[str, Any]) -> tuple[dict[str, Any], str | None, float, str | None]:
+    params, model, timeout, err = _parse_image_role_args(s, args, role="vision-language", default_timeout=180.0)
+    if err:
+        return {}, None, timeout, err
+    prompt = args.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        return {}, None, timeout, "Missing required parameter 'prompt' (question or instruction for the vision model)."
+    params["prompt"] = prompt.strip()
+    max_tokens = args.get("max_tokens")
+    if max_tokens is not None:
+        if not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or max_tokens <= 0:
+            return {}, None, timeout, "Parameter 'max_tokens' must be a positive integer."
+        params["max_tokens"] = max_tokens
+    return params, model, timeout, None
 
 
 def _wait_for_job(s: Scheduler, job: dict[str, Any], timeout: float) -> tuple[dict[str, Any] | None, str | None]:
@@ -512,11 +660,36 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         updated = s.store.get(jid) or job
         return _job_to_task(updated)
 
+    def _role_sync(role: str, parser: Any, args: dict[str, Any]) -> dict[str, Any]:
+        params, model, timeout, err = parser(s, args)
+        if err:
+            return tool_err(err)
+        try:
+            job = s.submit(role, params, "mcp", "high", model)
+        except (RegistryError, QueueError) as exc:
+            return tool_err(f"Could not submit {role!r} job: {exc}")
+        done, wait_err = _wait_for_job(s, job, timeout)
+        if wait_err or done is None:
+            return tool_err(wait_err or f"{role} job failed")
+        return _format_job_result(done)
+
+    def _role_start_task(role: str, parser: Any, args: dict[str, Any], ttl_ms: int) -> McpTask:
+        params, model, _timeout, err = parser(s, args)
+        if err:
+            return _record_failed_task(err, ttl_ms)
+        try:
+            job = s.submit(role, params, "mcp", "high", model)
+        except (RegistryError, QueueError) as exc:
+            return _record_failed_task(f"Could not submit {role!r} job: {exc}", ttl_ms)
+        task_meta[job["id"]] = (False, ttl_ms)
+        return _job_to_task(job, ttl_ms=ttl_ms)
+
     srv.register_tool(
         "list_models",
         (
             "List models registered in strata-models, optionally filtered by role (e.g. 'vectorise', "
-            "'image-kind', 'chat'). Shows model key, runtime, roles, VRAM, resident state, and description."
+            "'image-kind', 'ocr', 'vision-language', 'chat'). Shows model key, runtime, roles, VRAM, "
+            "resident state, and description."
         ),
         _LIST_MODELS_SCHEMA,
         _list_models,
@@ -546,6 +719,28 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         _classify_sync,
         task_support="optional",
         task_starter=_classify_start_task,
+    )
+    srv.register_tool(
+        "ocr_image",
+        (
+            "Run OCR on a scanned page image (role 'ocr', default tesseract-eng) with optional page cleaning "
+            "(e.g. 'flatten,contrast'). Supports MCP Tasks and returns XML-attributed line/block counts and text."
+        ),
+        _OCR_SCHEMA,
+        lambda args: _role_sync("ocr", _parse_ocr_args, args),
+        task_support="optional",
+        task_starter=lambda args, ttl_ms: _role_start_task("ocr", _parse_ocr_args, args, ttl_ms),
+    )
+    srv.register_tool(
+        "describe_image",
+        (
+            "Ask a local vision-language model (role 'vision-language', default qwen3.5-9b-vl) a question about "
+            "an image file. Supports MCP Tasks for slow GPU inference and returns compact XML."
+        ),
+        _DESCRIBE_SCHEMA,
+        lambda args: _role_sync("vision-language", _parse_describe_args, args),
+        task_support="optional",
+        task_starter=lambda args, ttl_ms: _role_start_task("vision-language", _parse_describe_args, args, ttl_ms),
     )
     srv.set_task_backend(
         get_task=_get_task,

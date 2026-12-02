@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-02
 
+**Expose `ocr_image` and `describe_image` over `POST /mcp` (MCP Tasks)**
+Adds `ocr_image` (role `ocr`, default `tesseract-eng`, with optional `clean`/`lang`/`psm` and 8 KB text truncation) and `describe_image` (role `vision-language`, default `qwen3.5-9b-vl`) to the Streamable HTTP MCP server with `task_support="optional"` backed by `Scheduler` jobs so `strata-agent` can run OCR and local VLM inspection over MCP without hosting model runtimes.
+- `src/stratamodels/server/mcp.py`: extracted shared `_parse_image_role_args()` / `_role_sync()` / `_role_start_task()` helpers and registered `ocr_image` and `describe_image`.
+- `tests/unit/test_mcp_endpoint.py`: added `test_mcp_ocr_image_and_describe_image` covering sync, MCP Task polling, text truncation, validation errors, and `QueueError`.
+
 **Migrate `POST /mcp` onto `strata_python.mcp.McpServer` (MCP `2026-07-28` + Tasks)**
 Migrates the Streamable HTTP MCP endpoint to the shared `strata_python.mcp.McpServer` implementation and exposes long-running `vectorise_image` and `classify_image_kind` jobs as durable MCP Tasks (`io.modelcontextprotocol/tasks`) backed 1-to-1 by `Scheduler` jobs (`job-<id>`), supporting `tasks/get`, `tasks/result`, `tasks/list`, and `tasks/cancel` without holding open HTTP requests during slow GPU runs.
 - `src/stratamodels/server/mcp.py`: replaced local JSON-RPC/Origin/Content-Type boilerplate with `strata_python.mcp.McpServer`, declared `task_support="forbidden"` on `list_models` and `task_support="optional"` on `vectorise_image` and `classify_image_kind`, and mapped MCP Task handles directly onto `Scheduler` jobs.
