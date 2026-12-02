@@ -166,11 +166,11 @@ def test_load_rejects_unknown_engine(tmp_path):
 
 
 def test_bound_stems_preserves_lossless_reconstruction_when_stems_or_residual_overflow():
-    # Case 1 (Codex P2): speech=1.2, music=-0.4, sfx=0.0, mix=0.8 -> clipped speech=1.0, residual=0.2, sum==mix
-    mix = np.array([0.8, 0.9, -0.8], dtype=np.float32)
-    speech = np.array([1.2, -1.0, 1.0], dtype=np.float32)
-    music = np.array([-0.4, -1.0, 1.0], dtype=np.float32)
-    sfx = np.array([0.0, -0.5, 0.5], dtype=np.float32)
+    # Covers clipped stems, residual overflow, AND unclipped float32 mix overshoot (>1.0)
+    mix = np.array([0.8, 0.9, -0.8, 1.2, 1.2], dtype=np.float32)
+    speech = np.array([1.2, -1.0, 1.0, 1.2, -1.0], dtype=np.float32)
+    music = np.array([-0.4, -1.0, 1.0, 0.0, -1.0], dtype=np.float32)
+    sfx = np.array([0.0, -0.5, 0.5, 0.0, 0.0], dtype=np.float32)
     out = SA.bound_stems(mix, speech, music, sfx)
     for k in ("speech", "music", "sfx", "residual"):
         assert float(np.max(np.abs(out[k]))) <= 1.0 + 1e-6

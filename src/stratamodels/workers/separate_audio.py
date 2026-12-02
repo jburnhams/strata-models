@@ -343,26 +343,28 @@ def write_stems(path, clip, tracks, wanted, out_dir):
 
 
 def bound_stems(mix, speech, music, sfx):
-    """Clip stems into [-1, 1] and compute `residual = mix - (speech + music + sfx)` while preserving exact lossless reconstruction.
-    If any sample's residual would exceed [-1, 1], pull the three stems toward `mix / 3` by `w = 1 / |residual|` at that sample:
-    every stem stays in [-1, 1], `|residual| == 1`, and `speech + music + sfx + residual == mix` identically."""
+    """Clip stems into [-1, 1] and compute `residual = mix - (speech + music + sfx)` while preserving the unclipped decoded mix
+    (exact lossless reconstruction for any mix within [-4, 4], i.e. up to +12 dBFS of float32 overshoot). If any sample's residual
+    exceeds [-1, 1], pull the three stems toward `m4 = clip(mix / 4, -1, 1)` so all four stems stay in [-1, 1] and sum to `mix`."""
     import numpy as np
 
-    m = np.clip(np.asarray(mix, np.float32), -1.0, 1.0)
+    m = np.asarray(mix, np.float32)
     s = np.clip(np.asarray(speech, np.float32), -1.0, 1.0)
     mu = np.clip(np.asarray(music, np.float32), -1.0, 1.0)
     fx = np.clip(np.asarray(sfx, np.float32), -1.0, 1.0)
     res = (m - s - mu - fx).astype(np.float32)
     over = np.abs(res) > 1.0
     if np.any(over):
-        w = (1.0 / np.abs(res[over])).astype(np.float32)
-        m3 = (m[over] / 3.0).astype(np.float32)
+        m4 = np.clip(m[over] / 4.0, -1.0, 1.0).astype(np.float32)
+        abs_m4 = np.abs(m4)
+        denom = np.maximum(np.abs(res[over]) - abs_m4, 1e-6)
+        w = np.clip((1.0 - abs_m4) / denom, 0.0, 1.0).astype(np.float32)
         s = s.copy()
         mu = mu.copy()
         fx = fx.copy()
-        s[over] = (1.0 - w) * m3 + w * s[over]
-        mu[over] = (1.0 - w) * m3 + w * mu[over]
-        fx[over] = (1.0 - w) * m3 + w * fx[over]
+        s[over] = (1.0 - w) * m4 + w * s[over]
+        mu[over] = (1.0 - w) * m4 + w * mu[over]
+        fx[over] = (1.0 - w) * m4 + w * fx[over]
         res = (m - s - mu - fx).astype(np.float32)
     return dict(speech=s, music=mu, sfx=fx, residual=res)
 
