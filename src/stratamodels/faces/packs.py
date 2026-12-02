@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -34,6 +35,7 @@ VALID_GENDERS = frozenset({"person", "man", "woman", "boy", "girl", "child"})
 PACK_ID_RE = re.compile(r"^pack_[0-9a-f]{12}$")
 CROP_SCALE = 2.6
 CROP_MAX_SIDE = 768
+_PACK_LOCK = threading.Lock()
 
 
 def _packs_root(identity_id: int) -> Path:
@@ -155,8 +157,18 @@ def _pick_conditioning_refs(
     if not selected_refs:
         raise ValueError("this person has no eligible confirmed faces yet")
 
-    faces = fs.faces_of(identity_id, status="confirmed", limit=500, offset=0)
-    by_id = {int(f["id"]): f for f in faces}
+    wanted_ids = {int(ref["face_id"]) for ref in selected_refs}
+    by_id: dict[int, dict[str, Any]] = {}
+    offset = 0
+    while wanted_ids - set(by_id):
+        page = fs.faces_of(identity_id, status="confirmed", limit=500, offset=offset)
+        if not page:
+            break
+        for f in page:
+            by_id[int(f["id"])] = f
+        if len(page) < 500:
+            break
+        offset += len(page)
 
     out: list[dict[str, Any]] = []
     img_cache: dict[int, dict[str, Any]] = {}
@@ -202,7 +214,7 @@ def _pick_conditioning_refs(
                 "image_id": iid,
                 "path": str(dst),
                 "age_years": round(float(age_y), 2) if age_y is not None else None,
-                "weight": round(float(ref.get("weight") or 1.0), 6),
+                "weight": round(float(ref["weight"]) if ref.get("weight") is not None else 1.0, 6),
             }
         )
         if len(out) >= max_refs:
@@ -213,35 +225,39 @@ def _pick_conditioning_refs(
 
 
 def _hydrate_pack(pack_dir: Path, data: dict[str, Any], job_store: Any) -> dict[str, Any]:
-    changed = False
-    for slot in data.get("slots") or []:
-        if slot.get("status") not in ("queued", "running"):
-            continue
-        jid = slot.get("job_id")
-        if not jid:
-            continue
-        job = job_store.get(jid)
-        if not job:
-            continue
-        st = job.get("status")
-        if st != slot.get("status"):
-            slot["status"] = st
-            changed = True
-        if st == "done":
-            res = job.get("result") or {}
-            slot["path"] = res.get("path") or slot.get("path")
-            slot["portrait_path"] = res.get("portrait_path") or slot.get("portrait_path")
-            slot["detected_yaw"] = res.get("detected_yaw")
-            slot["detected_pose"] = res.get("detected_pose")
-            slot["seconds"] = res.get("seconds")
-            slot["error"] = None
-            changed = True
-        elif st in ("failed", "cancelled"):
-            slot["error"] = job.get("error") or f"job {st}"
-            changed = True
-    if changed:
-        _write_manifest(pack_dir, data)
-    return _public_pack(data)
+    with _PACK_LOCK:
+        latest = _read_manifest(pack_dir)
+        if latest is not None:
+            data = latest
+        changed = False
+        for slot in data.get("slots") or []:
+            if slot.get("status") not in ("queued", "running"):
+                continue
+            jid = slot.get("job_id")
+            if not jid:
+                continue
+            job = job_store.get(jid)
+            if not job:
+                continue
+            st = job.get("status")
+            if st != slot.get("status"):
+                slot["status"] = st
+                changed = True
+            if st == "done":
+                res = job.get("result") or {}
+                slot["path"] = res.get("path") or slot.get("path")
+                slot["portrait_path"] = res.get("portrait_path") or slot.get("portrait_path")
+                slot["detected_yaw"] = res.get("detected_yaw")
+                slot["detected_pose"] = res.get("detected_pose")
+                slot["seconds"] = res.get("seconds")
+                slot["error"] = None
+                changed = True
+            elif st in ("failed", "cancelled"):
+                slot["error"] = job.get("error") or f"job {st}"
+                changed = True
+        if changed:
+            _write_manifest(pack_dir, data)
+        return _public_pack(data)
 
 
 def _public_pack(data: dict[str, Any]) -> dict[str, Any]:
@@ -394,12 +410,13 @@ def list_packs(identity_id: int, job_store: Any) -> list[dict[str, Any]]:
 
 def patch_pack(identity_id: int, pack_id: str, job_store: Any, *, pinned: bool | None = None) -> dict[str, Any]:
     pdir = _pack_dir(identity_id, pack_id)
-    data = _read_manifest(pdir)
-    if data is None:
-        raise KeyError(f"reference pack {pack_id!r} not found")
-    if pinned is not None:
-        data["pinned"] = bool(pinned)
-        _write_manifest(pdir, data)
+    with _PACK_LOCK:
+        data = _read_manifest(pdir)
+        if data is None:
+            raise KeyError(f"reference pack {pack_id!r} not found")
+        if pinned is not None:
+            data["pinned"] = bool(pinned)
+            _write_manifest(pdir, data)
     return _hydrate_pack(pdir, data, job_store)
 
 
@@ -457,12 +474,17 @@ def regenerate_slot(
         "seed": new_seed,
         "error": None,
     }
-    if slot is not None:
-        slot.update(updated)
-    else:
-        data.setdefault("slots", []).append(updated)
-    _write_manifest(pdir, data)
-    return _hydrate_pack(pdir, data, scheduler.store)
+    with _PACK_LOCK:
+        latest = _read_manifest(pdir)
+        if latest is None:
+            raise KeyError(f"reference pack {pack_id!r} not found")
+        slot = next((s for s in latest.get("slots") or [] if s.get("pose") == pose), None)
+        if slot is not None:
+            slot.update(updated)
+        else:
+            latest.setdefault("slots", []).append(updated)
+        _write_manifest(pdir, latest)
+    return _hydrate_pack(pdir, latest, scheduler.store)
 
 
 def delete_pack(identity_id: int, pack_id: str) -> bool:
