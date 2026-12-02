@@ -1,0 +1,171 @@
+"""Unit + HTTP tests for the unified batch suggestion engine (`POST /api/faces/suggest`)."""
+
+from __future__ import annotations
+
+import datetime
+from types import SimpleNamespace
+
+import numpy as np
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from stratamodels.faces.api import mount
+from stratamodels.faces.store import FaceStore
+from stratamodels.store import memory_store
+
+DIM = 512
+
+
+def _unit_vec(idx: int, noise: float = 0.0, seed: int = 0) -> list[float]:
+    v = np.zeros(DIM, dtype=np.float64)
+    v[idx] = 1.0
+    if noise:
+        v = v + np.random.default_rng(seed).normal(0, noise, DIM)
+    v /= np.linalg.norm(v)
+    return [float(x) for x in v]
+
+
+def _blend(a_idx: int, b_idx: int, w: float = 0.5) -> list[float]:
+    v = np.zeros(DIM, dtype=np.float64)
+    v[a_idx] = w
+    v[b_idx] = 1.0 - w
+    v /= np.linalg.norm(v)
+    return [float(x) for x in v]
+
+
+def _client() -> tuple[FaceStore, TestClient]:
+    fs = FaceStore(memory_store().engine)
+    app = FastAPI()
+    sched = SimpleNamespace(
+        registry=SimpleNamespace(
+            resolve=lambda role, model, app_name: SimpleNamespace(key="buffalo_l", settings_hash="h1")
+        )
+    )
+    mount(app, sched, store=fs)
+    return fs, TestClient(app)
+
+
+def test_suggest_from_confirmed_faces_respects_margin_rejection_and_age_bands():
+    fs, client = _client()
+    adam = fs.create_identity("Adam", fields={"birth_date": "1989-02-20", "birth_precision": "day"})
+    jon = fs.create_identity("Jon", fields={"birth_date": "1983-10-01", "birth_precision": "day"})
+
+    # Adam has 3 childhood confirmed faces (dir 0, 1995 -> age 6, band 6-12) and 3 adult confirmed faces (dir 1, 2020 -> age 31, band 20-39)
+    ts_1995 = datetime.datetime(1995, 6, 1, tzinfo=datetime.UTC).timestamp()
+    ts_2020 = datetime.datetime(2020, 6, 1, tzinfo=datetime.UTC).timestamp()
+    adam_conf = []
+    for i in range(3):
+        im_c = fs.save_image(
+            app="immich",
+            ref=f"adam-child-{i}",
+            faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(0, 0.02, seed=i)}],
+            model="buffalo_l",
+            taken_at=ts_1995,
+        )
+        adam_conf.append(im_c["faces"][0]["id"])
+        im_a = fs.save_image(
+            app="immich",
+            ref=f"adam-adult-{i}",
+            faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(1, 0.02, seed=10 + i)}],
+            model="buffalo_l",
+            taken_at=ts_2020,
+        )
+        adam_conf.append(im_a["faces"][0]["id"])
+    fs.assign(adam_conf, adam["id"], app="strata-models", status="confirmed")
+
+    # Jon has 2 confirmed faces (dir 2)
+    im_jon = fs.save_image(
+        app="immich",
+        ref="jon-1",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(2)}],
+        model="buffalo_l",
+    )
+    fs.assign([im_jon["faces"][0]["id"]], jon["id"], app="strata-models", status="confirmed")
+
+    # One face rejected as "Not Adam" (near dir 0 mixed with dir 3)
+    im_rej = fs.save_image(
+        app="immich",
+        ref="not-adam",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _blend(0, 3, 0.65)}],
+        model="buffalo_l",
+    )
+    fs.assign([im_rej["faces"][0]["id"]], adam["id"], app="strata-models", status="rejected")
+
+    # Undecided candidates:
+    # 1. Clear childhood match for Adam (dir 0)
+    cand_child = fs.save_image(
+        app="immich",
+        ref="u-child",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.9, "embedding": _unit_vec(0, 0.01, seed=99)}],
+        model="buffalo_l",
+    )["faces"][0]["id"]
+    # 2. Clear adult match for Adam (dir 1) + second weaker face in SAME image (should only suggest closest one!)
+    im_adult = fs.save_image(
+        app="immich",
+        ref="u-adult",
+        faces=[
+            {"bbox": [0, 0, 100, 100], "det_score": 0.9, "embedding": _unit_vec(1)},
+            {"bbox": [200, 0, 300, 100], "det_score": 0.9, "embedding": _blend(1, 4, 0.70)},
+        ],
+        model="buffalo_l",
+    )
+    cand_adult = im_adult["faces"][0]["id"]
+    # 3. Ambiguous face equidistant between Adam (dir 1) and Jon (dir 2) -> blocked by margin
+    fs.save_image(
+        app="immich",
+        ref="u-ambig",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.9, "embedding": _blend(1, 2, 0.5)}],
+        model="buffalo_l",
+    )
+    # 4. Face closer to rejected "not-adam" than to Adam -> blocked by rejection margin
+    fs.save_image(
+        app="immich",
+        ref="u-near-rej",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.9, "embedding": _blend(0, 3, 0.66)}],
+        model="buffalo_l",
+    )
+    # 5. Clear match for Jon (dir 2)
+    cand_jon = fs.save_image(
+        app="immich",
+        ref="u-jon",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.9, "embedding": _unit_vec(2, 0.01, seed=77)}],
+        model="buffalo_l",
+    )["faces"][0]["id"]
+
+    # Dry run for Adam only
+    dry = client.post("/api/faces/suggest", json={"identity_id": adam["id"], "dry_run": True})
+    assert dry.status_code == 200
+    assert dry.json()["suggested"] == 2
+    assert dry.json()["batch"] is None
+
+    # Live run for Adam only -> suggests both childhood & adult matches, ignores Jon's face
+    live_adam = client.post("/api/faces/suggest", json={"identity_id": adam["id"]})
+    assert live_adam.status_code == 200
+    body = live_adam.json()
+    assert body["embed_suggested"] == 2
+    assert body["batch"] is not None
+    adam_sugs = {f["id"] for f in fs.faces_of(adam["id"], status="suggested")}
+    assert adam_sugs == {cand_child, cand_adult}
+    assert fs.faces_of(jon["id"], status="suggested") == []
+
+    # Full run for everyone -> picks up Jon's face, does not duplicate Adam's
+    live_all = client.post("/api/faces/suggest", json={})
+    assert live_all.status_code == 200
+    assert live_all.json()["embed_suggested"] == 1
+    assert {f["id"] for f in fs.faces_of(jon["id"], status="suggested")} == {cand_jon}
+
+    # Undo Adam's batch restores them to undecided
+    u = client.post(f"/api/faces/batches/{body['batch']}/undo")
+    assert u.status_code == 200
+    assert fs.faces_of(adam["id"], status="suggested") == []
+
+
+def test_suggest_missing_identity_and_unconfirmed_person():
+    fs, client = _client()
+    r404 = client.post("/api/faces/suggest", json={"identity_id": 9999})
+    assert r404.status_code == 404
+
+    nobody = fs.create_identity("Nobody")
+    r_empty = client.post("/api/faces/suggest", json={"identity_id": nobody["id"]})
+    assert r_empty.status_code == 200
+    assert r_empty.json()["suggested"] == 0

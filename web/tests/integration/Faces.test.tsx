@@ -685,4 +685,26 @@ describe('Faces: individual face photo page and matching faces', () => {
     const grid = await screen.findByRole('grid', { name: 'Matching faces' })
     expect(within(grid).getByRole('link', { name: 'Untagged' })).toHaveAttribute('href', '/faces/faces/21?source=nursery')
   })
+
+  it('refreshes suggestions for everyone from People and for one person from PersonPage', async () => {
+    const { user, unmount } = setup(<App />, { route: '/faces' })
+    await screen.findByRole('grid', { name: 'People' })
+    await user.click(screen.getByRole('button', { name: 'Refresh suggestions' }))
+    await waitFor(() => expect(faceMock.calls).toContain('suggest all'))
+    expect(await screen.findByText('Added 2 suggestions.')).toBeInTheDocument()
+    unmount()
+
+    const p1 = setup(<App />, { route: '/faces/people/1' })
+    await screen.findByRole('heading', { name: 'Ada', level: 1 })
+    await p1.user.click(screen.getByRole('button', { name: 'Refresh suggestions' }))
+    await waitFor(() => expect(faceMock.calls).toContain('suggest person=1'))
+    expect(await screen.findByText('Added 2 suggestions.')).toBeInTheDocument()
+    p1.unmount()
+
+    const p2 = setup(<App />, { route: '/faces/people/2' })
+    await screen.findByRole('heading', { name: 'Person 2', level: 1 })
+    await p2.user.click(screen.getByRole('button', { name: 'Refresh suggestions' }))
+    await waitFor(() => expect(faceMock.calls).toContain('suggest person=2'))
+    expect(await screen.findByText('Suggestions are up to date.')).toBeInTheDocument()
+  })
 })
