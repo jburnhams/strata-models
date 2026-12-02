@@ -1034,6 +1034,158 @@ AUDIO_METRICS = [
 ]
 
 
+# ---- audio stem separation (role separate-audio: reference has {speech, music, sfx, active}) -----------------------------------------------
+SEP_RATE = 48000
+SEP_SILENCE_FLOOR_DB = -40.0
+SEP_LEAK_FLOOR_DB = -60.0
+
+
+def _decode_sep_wav(path, rate=SEP_RATE):
+    """Decode an audio file to mono float32 at SEP_RATE via ffmpeg."""
+    import subprocess
+
+    p = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-vn", "-f", "f32le", "-ac", "1", "-ar", str(rate), "-"],
+        capture_output=True,
+    )
+    if p.returncode != 0 or not p.stdout:
+        return None
+    return np.frombuffer(p.stdout, np.float32).copy()
+
+
+def _si_sdr(est, ref):
+    """Scale-invariant SDR (dB) of `est` against `ref`, aligned to matching length. Floors silent predictions at SEP_SILENCE_FLOOR_DB."""
+    n = min(len(est), len(ref))
+    if n == 0:
+        return None
+    e = est[:n].astype(np.float64)
+    r = ref[:n].astype(np.float64)
+    e = e - e.mean()
+    r = r - r.mean()
+    r_pow = float(np.dot(r, r))
+    if r_pow < 1e-12:
+        return None
+    e_pow = float(np.dot(e, e))
+    if e_pow < 1e-12:
+        return SEP_SILENCE_FLOOR_DB
+    alpha = float(np.dot(e, r)) / r_pow
+    s_target = alpha * r
+    e_noise = e - s_target
+    t_pow = float(np.dot(s_target, s_target))
+    n_pow = float(np.dot(e_noise, e_noise))
+    if t_pow < 1e-18:
+        return SEP_SILENCE_FLOOR_DB
+    return float(max(SEP_SILENCE_FLOOR_DB, min(60.0, 10.0 * math.log10((t_pow + 1e-12) / (n_pow + 1e-12)))))
+
+
+def _speech_leak_db(est_other, ref_speech):
+    """Energy of `ref_speech` projected onto `est_other` relative to `ref_speech` energy (dB; lower = less speech leakage)."""
+    n = min(len(est_other), len(ref_speech))
+    if n == 0:
+        return None
+    e = est_other[:n].astype(np.float64)
+    r = ref_speech[:n].astype(np.float64)
+    r_pow = float(np.dot(r, r))
+    if r_pow < 1e-12:
+        return None
+    dot = float(np.dot(e, r))
+    proj_pow = (dot * dot) / r_pow
+    return float(max(SEP_LEAK_FLOOR_DB, min(20.0, 10.0 * math.log10((proj_pow + 1e-18) / (r_pow + 1e-18)))))
+
+
+@functools.lru_cache(maxsize=512)
+def _sep_scores_cached(key):
+    import os
+
+    mix_path, ref_speech, ref_music, ref_sfx, active, est_speech, est_music, est_sfx, est_res = json.loads(key)
+    refs = {"speech": ref_speech, "music": ref_music, "sfx": ref_sfx}
+    ests = {"speech": est_speech, "music": est_music, "sfx": est_sfx}
+    out = {}
+    decoded_ref = {}
+    decoded_est = {}
+    for k in ("speech", "music", "sfx"):
+        if refs[k] and os.path.isfile(refs[k]):
+            decoded_ref[k] = _decode_sep_wav(refs[k])
+        if ests[k] and os.path.isfile(ests[k]):
+            decoded_est[k] = _decode_sep_wav(ests[k])
+
+    active_sdrs = []
+    for k in ("speech", "music", "sfx"):
+        if k in active and decoded_ref.get(k) is not None and decoded_est.get(k) is not None:
+            s = _si_sdr(decoded_est[k], decoded_ref[k])
+            if s is not None:
+                out[f"{k}_si_sdr"] = s
+                active_sdrs.append(s)
+    if active_sdrs:
+        out["mean_si_sdr"] = float(sum(active_sdrs) / len(active_sdrs))
+
+    if decoded_ref.get("speech") is not None:
+        if decoded_est.get("sfx") is not None:
+            out["speech_leak_sfx"] = _speech_leak_db(decoded_est["sfx"], decoded_ref["speech"])
+        if decoded_est.get("music") is not None:
+            out["speech_leak_music"] = _speech_leak_db(decoded_est["music"], decoded_ref["speech"])
+
+    if mix_path and os.path.isfile(mix_path) and est_res and os.path.isfile(est_res):
+        mix_a = _decode_sep_wav(mix_path)
+        res_a = _decode_sep_wav(est_res)
+        if (
+            mix_a is not None
+            and res_a is not None
+            and all(decoded_est.get(k) is not None for k in ("speech", "music", "sfx"))
+        ):
+            n = min(len(mix_a), len(res_a), *(len(decoded_est[k]) for k in ("speech", "music", "sfx")))
+            if n > 0:
+                rebuilt = decoded_est["speech"][:n] + decoded_est["music"][:n] + decoded_est["sfx"][:n] + res_a[:n]
+                err = mix_a[:n].astype(np.float64) - rebuilt.astype(np.float64)
+                sig_pow = float(np.dot(mix_a[:n].astype(np.float64), mix_a[:n].astype(np.float64)))
+                err_pow = float(np.dot(err, err))
+                if sig_pow > 1e-12:
+                    out["recon_snr"] = float(min(120.0, 10.0 * math.log10((sig_pow + 1e-18) / (err_pow + 1e-18))))
+    return out
+
+
+def sep_scores(item, output, error):
+    if error or not isinstance(output, dict):
+        return None
+    ref = item.get("reference") or {}
+    stems = output.get("stems")
+    if not isinstance(stems, dict) or not ref.get("speech"):
+        return None
+    active = ref.get("active") or [k for k in ("speech", "music", "sfx") if ref.get(k)]
+    mix_path = (item.get("input") or {}).get("path")
+    key = json.dumps(
+        [
+            mix_path,
+            ref.get("speech"),
+            ref.get("music"),
+            ref.get("sfx"),
+            list(active),
+            stems.get("speech"),
+            stems.get("music"),
+            stems.get("sfx"),
+            stems.get("residual"),
+        ]
+    )
+    return _sep_scores_cached(key)
+
+
+def _sep_metric(name):
+    def score(item, output, error):
+        s = sep_scores(item, output, error)
+        return s.get(name) if s else None
+
+    return score
+
+
+def _sep_rtf(item, output, error):
+    if error or not isinstance(output, dict):
+        return None
+    sec, dur = output.get("seconds"), output.get("duration")
+    if isinstance(sec, (int, float)) and isinstance(dur, (int, float)) and dur > 0:
+        return float(sec) / float(dur)
+    return None
+
+
 # ---- rebuilt pages (page-build and the readers that fill its page description: reference.page is the cleaned page, as a description) ------
 def _page_ref(item):
     return (item.get("reference") or {}).get("page")
@@ -2298,6 +2450,70 @@ METRICS = {
             "Standard deviation of predicted age across test-time augmentations",
             "y",
             _age_tta_std,
+        ),
+        Metric(
+            "mean_si_sdr",
+            "mean",
+            "higher",
+            "Mean scale-invariant SDR across active reference stems (speech, music, sfx)",
+            "dB",
+            _sep_metric("mean_si_sdr"),
+        ),
+        Metric(
+            "speech_si_sdr",
+            "mean",
+            "higher",
+            "Scale-invariant SDR of the separated speech stem against reference speech",
+            "dB",
+            _sep_metric("speech_si_sdr"),
+        ),
+        Metric(
+            "music_si_sdr",
+            "mean",
+            "higher",
+            "Scale-invariant SDR of the separated music stem against reference music",
+            "dB",
+            _sep_metric("music_si_sdr"),
+        ),
+        Metric(
+            "sfx_si_sdr",
+            "mean",
+            "higher",
+            "Scale-invariant SDR of the separated SFX stem against reference SFX",
+            "dB",
+            _sep_metric("sfx_si_sdr"),
+        ),
+        Metric(
+            "speech_leak_sfx",
+            "mean",
+            "lower",
+            "Reference speech energy projected onto the separated SFX stem (dB; lower = cleaner SFX)",
+            "dB",
+            _sep_metric("speech_leak_sfx"),
+        ),
+        Metric(
+            "speech_leak_music",
+            "mean",
+            "lower",
+            "Reference speech energy projected onto the separated music stem (dB; lower = cleaner music)",
+            "dB",
+            _sep_metric("speech_leak_music"),
+        ),
+        Metric(
+            "recon_snr",
+            "mean",
+            "higher",
+            "Reconstruction SNR of speech + music + sfx + residual against the input mix",
+            "dB",
+            _sep_metric("recon_snr"),
+        ),
+        Metric(
+            "sep_rtf",
+            "mean",
+            "lower",
+            "Real-time factor of audio stem separation (wall seconds per second of audio)",
+            "x",
+            _sep_rtf,
         ),
         Metric(
             "judged",

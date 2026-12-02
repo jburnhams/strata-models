@@ -194,6 +194,24 @@ answer is out by. Nobody tells the candidates how many voices there are, since a
   verdict is adopt, at about 1 GB of GPU. DiariZen is not told apart from pyannote. Read speech still: the role keeps pyannote until
   `diarize-vhs` (a marked stretch of a real tape) agrees. DiariZen's own batch of 32 ran out of memory past about 93 s, hence `batch_size` 8.
 
+## Audio stem separation: speech, music and SFX (`separate-audio-mix`)
+`separate-audio` splits a soundtrack into 24-bit 48 kHz mono FLACs for `speech`, `music`, `sfx`, and `residual` (`speech + music + sfx + residual == mix` at ~119.4 dB reconstruction SNR).
+- **`separate-audio-mix`** (`scripts/evals/separate_audio_mix.py`): 18 synthetic 12 s scenes from LibriSpeech `test-clean` (speech), MUSDB18 test accompaniment (`drums + bass + other`, zero vocals), and ESC-50 (environmental SFX), across `all3` (12 scenes), `speech_sfx` (3), and `speech_music` (3), each heard `clean` and through a simulated `vhs` channel (36 items total).
+- **First run (2026-12-02, `separate-audio-mix` e1175987db9b, 36 items, 0 failed across all 5 candidates, RTX 3060 12 GB)**:
+
+  Clean channel (18 items — `vhs` adds time-varying wow/flutter that shifts samples out of phase with un-warped clean references, pulling SI-SDR negative for every model):
+
+  | candidate | mean SI-SDR | speech | music | sfx | speech leak in sfx | speech leak in music | RTF | peak VRAM |
+  |---|---|---|---|---|---|---|---|---|
+  | `bandit-v2-eng` | **11.82 dB** | **16.32** | 9.65 | **7.32** | **-43.58 dB** | **-37.70 dB** | 0.50× | 5.8 GB |
+  | `bandit-v2-multi` | **11.67 dB** | **16.09** | **9.72** | **7.18** | **-42.16 dB** | **-37.27 dB** | **0.48×** | 5.8 GB |
+  | `tiger-dnr` (baseline) | 10.24 dB | 14.11 | 7.24 | 6.84 | -39.06 dB | -37.08 dB | 0.76× | 1.0 GB |
+  | `demucs-dfn3` | 5.73 dB | 13.14 | 5.03 | -3.53 | -22.06 dB | -34.24 dB | 0.19× | ~2.5 GB |
+  | `mossformer2-sep` | -6.20 dB | 13.19 | -40.00 | 1.37 | -20.69 dB | -60.00 dB | 0.04× | ~1.5 GB |
+
+  Across all 36 items (clean + VHS), `bandit-v2-eng` (+0.71 dB, Holm p=0.047) and `bandit-v2-multi` (+0.55 dB) beat `tiger-dnr` significantly on speech (+1.12 / +1.01 dB, p<0.001), music (+1.75 / +1.58 dB, p<0.001), speech leakage into SFX (-3.34 / -2.51 dB, p<0.001), and speed (~1.6× faster). Both non-CASS baselines (`demucs-dfn3` and `mossformer2-sep`) leak +17–19 dB more speech into SFX, quantitatively confirming `strata-360`'s finding that denoiser-subtraction cannot replace a 3-stem CASS model. Default role set to `bandit-v2-multi` (multilingual, within 0.15 dB of `bandit-v2-eng`); `tiger-dnr` remains for 1 GB VRAM budgets.
+  Note: `facebook/sam-audio-small` was skipped (manual HF gating + ~12 GB bf16 VRAM footprint).
+
 ## OCR: which cleanup and which reader on hard book pages
 `ocr-pages` (`evals/specs/ocr-pages.toml`, built by `scripts/evals/ocr_pages.py` from strata-scan or a folder of PNGs) is ten hard pages of
 two public-domain books (title pages, display-type adverts, small capitals, italics, footnotes, a grey 1828 scan) with their text typed by

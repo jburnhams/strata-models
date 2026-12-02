@@ -115,6 +115,10 @@ model = "ffmpeg-scene-score"                 # the plain baseline (2026-11-23, f
 description = "Who spoke when: each voice's stretches of a recording (anonymous S1, S2, ... in order of first speech, overlap kept), and on request one audio track per voice (strata-reels)"
 model = "pyannote-community-1"               # 2026-11-30: the licence-clean baseline until evals diarize-vhs-mix and diarize-vhs decide (DiariZen and Nemotron 3 are the rivals)
 
+[roles.separate-audio]
+description = "Split a soundtrack into speech, music, sound effects (sfx) and a lossless residual stem for diarization and multi-track remixing (strata-reels, strata-360)"
+model = "bandit-v2-multi"                    # 2026-12-02: BandIt v2 (DnR v3) won eval separate-audio-mix on clean stems (+1.43 dB mean SI-SDR, +1.98 dB speech, +2.48 dB music, 1.6x faster than TIGER-DnR); tiger-dnr stays for 1 GB VRAM budgets
+
 [roles.face-tracks]
 description = "Faces in a video followed from frame to frame: one track per person per shot, with its span, boxes, embedding and best stills"
 model = "buffalo_l-tracks"                   # for strata-360 and strata-reels; fps and tracker chosen by eval face-tracks-home (2026-11-27: 10 fps, byte); still quality not yet
@@ -497,6 +501,56 @@ licence = "OpenMDW-1.1"
 source = "https://huggingface.co/nvidia/Nemotron-3-Diarization (paper https://arxiv.org/abs/2611.12246)"
 used_by = []
 options = { worker = "diarize", venv = "diarize-nemo", engine = "nemotron", latency = "offline", timeout_s = 7200 }
+
+[models.tiger-dnr]
+runtime = "venv-worker"                      # workers/separate_audio.py in venv `separate-tiger`, 2026-12-02
+name = "JusperLee/TIGER-DnR"
+roles = ["separate-audio"]
+vram_gb = 1.5
+licence = "Apache-2.0 (weights); MIT (code)"
+source = "https://huggingface.co/JusperLee/TIGER-DnR (ICLR 2025)"
+used_by = ["strata-360"]
+options = { worker = "separate_audio", venv = "separate-tiger", engine = "tiger", timeout_s = 7200 }
+
+[models.bandit-v2-multi]
+runtime = "venv-worker"                      # workers/separate_audio.py in venv `separate-bandit`, 2026-12-02
+name = "bandit-v2-multi"
+roles = ["separate-audio"]
+vram_gb = 6.0                                # 5.83 GiB measured peak on omarchy RTX 3060 with batch_size=4
+licence = "MIT (code); CC-BY-4.0 (Zenodo 12701995 DnR v3 weights)"
+source = "https://github.com/kwatcharasupat/bandit-v2 (Zenodo 12701995)"
+used_by = []
+options = { worker = "separate_audio", venv = "separate-bandit", engine = "bandit", checkpoint = "bandit-v2/checkpoint-multi.ckpt", hop_s = 2.0, batch_size = 4, timeout_s = 7200 }
+
+[models.bandit-v2-eng]
+runtime = "venv-worker"                      # workers/separate_audio.py in venv `separate-bandit`, 2026-12-02
+name = "bandit-v2-eng"
+roles = ["separate-audio"]
+vram_gb = 6.0                                # 5.83 GiB measured peak on omarchy RTX 3060 with batch_size=4
+licence = "MIT (code); CC-BY-4.0 (Zenodo 12701995 DnR v3 weights)"
+source = "https://github.com/kwatcharasupat/bandit-v2 (Zenodo 12701995)"
+used_by = []
+options = { worker = "separate_audio", venv = "separate-bandit", engine = "bandit", checkpoint = "bandit-v2/checkpoint-eng.ckpt", hop_s = 2.0, batch_size = 4, timeout_s = 7200 }
+
+[models.demucs-dfn3]
+runtime = "venv-worker"                      # workers/separate_audio.py in venv `separate-demucs`, 2026-12-02
+name = "htdemucs_ft+deepfilternet3"
+roles = ["separate-audio"]
+vram_gb = 2.5
+licence = "MIT (Demucs, DeepFilterNet3)"
+source = "https://github.com/facebookresearch/demucs + https://github.com/Rikorose/DeepFilterNet"
+used_by = []
+options = { worker = "separate_audio", venv = "separate-demucs", engine = "demucs-dfn3", demucs_model = "htdemucs_ft", timeout_s = 7200 }
+
+[models.mossformer2-sep]
+runtime = "venv-worker"                      # workers/separate_audio.py in existing venv `clearvoice`, 2026-12-02 (2-stem denoiser baseline)
+name = "MossFormer2_SE_48K"
+roles = ["separate-audio"]
+vram_gb = 1.5
+licence = "Apache-2.0 (ClearerVoice-Studio)"
+source = "https://github.com/modelscope/ClearerVoice-Studio"
+used_by = []
+options = { worker = "separate_audio", venv = "clearvoice", engine = "mossformer2", clearvoice_model = "MossFormer2_SE_48K", timeout_s = 7200 }
 
 [models.yolo11s-pose]
 runtime = "ultralytics"

@@ -869,3 +869,25 @@ def test_face_age_real_runtime(key, tmp_path):
     assert 0.0 <= float(out["age"]) <= 120.0
     assert out["age"] == again["age"]
     assert out["model"] == key
+
+
+@pytest.mark.parametrize(("key", "venv"), [("bandit-v2-multi", "separate-bandit"), ("tiger-dnr", "separate-tiger")])
+def test_separate_audio_real_runtime(key, venv, tmp_path):
+    """Exercise the real `separate-audio` venv-worker load/run/unload protocol and lossless stem reconstruction."""
+    if not os.path.isdir(os.path.join(MODELS, "venvs", venv)):
+        pytest.skip(f"needs the {venv} worker venv (scripts/setup_worker_venv.sh {venv})")
+    import soundfile as sf
+
+    src = str(tmp_path / "mix.flac")
+    t = np.arange(3 * 48000, dtype=np.float32) / 48000.0
+    sig = (0.2 * np.sin(2 * np.pi * 300 * t) + 0.1 * np.sin(2 * np.pi * 660 * t)).astype(np.float32)
+    sf.write(src, sig, 48000, subtype="PCM_24", format="FLAC")
+    out, again = measure(
+        Registry.load().resolve("separate-audio", key),
+        dict(path=src, out_dir=str(tmp_path / "stems")),
+    )
+    assert set(out["stems"]) == {"speech", "music", "sfx", "residual"}
+    assert all(os.path.isfile(p) for p in out["stems"].values())
+    assert set(again["stems"]) == set(out["stems"])
+    rebuilt = sum(sf.read(out["stems"][k], dtype="float32")[0] for k in ("speech", "music", "sfx", "residual"))
+    assert np.max(np.abs(sig - rebuilt)) < 1e-3

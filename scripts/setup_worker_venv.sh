@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Make the venv a venv-worker model runs in: <models>/venvs/NAME (models dir: STRATAMODELS_MODELS, default ~/models). Needs uv (and git, curl).
-#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|speaker|video|seedvr2|flashvsr-plus|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo
+#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|speaker|video|seedvr2|flashvsr-plus|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs
 # Each pins what its model needs; they are kept apart from the service's venv on purpose (Chatterbox wants torch 2.6, for one).
 set -euo pipefail
-name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, speaker, video, seedvr2, flashvsr-plus, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen or diarize-nemo}
+name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, speaker, video, seedvr2, flashvsr-plus, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit or separate-demucs}
 models=${STRATAMODELS_MODELS:-$HOME/models}; venv=$models/venvs/$name
 TORCH_INDEX=https://download.pytorch.org/whl/cu128   # CUDA 12.8 wheels: they bring their own CUDA libraries, any recent driver runs them
 py=3.12
@@ -45,6 +45,10 @@ case $name in
   diarize-diarizen) pkgs=""; py=3.10 ;;                  # DiariZen at a fixed commit, with its own pyannote 3 and torch 2.1.1 (below)
   diarize-nemo) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch Cython packaging numpy" ;;   # Nemotron 3 Diarization through NeMo's SortformerEncLabelModel (its card: Python 3.12+); NeMo from main (3.1 dev, 2026-11-30) because 3.0.0 on PyPI refuses its self_attention_model 'rope': move to the 3.1 release when there is one
   starvector) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* transformers==4.51.* accelerate safetensors huggingface-hub einops timm pillow numpy resvg-py omegaconf open-clip-torch beautifulsoup4 lxml cairosvg svgpathtools scikit-image webcolors sentencepiece protobuf fairscale matplotlib setuptools>=68 wheel" ;;   # workers/vectorise_starvector.py (StarVector-1B, Apache-2.0, role vectorise; upstream starvector package installed below)
+  # workers/separate_audio.py (role separate-audio): 3-stem speech / music / sfx separation candidates
+  separate-tiger) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* huggingface-hub safetensors librosa torch-complex numpy scipy soundfile" ;;
+  separate-bandit) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* pyyaml librosa einops asteroid-filterbanks tqdm numpy scipy soundfile" ;;
+  separate-demucs) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* demucs numpy scipy soundfile deepfilterlib==0.5.6 loguru appdirs packaging requests" ;;
   *) echo "no recipe for $name" >&2; exit 2 ;;
 esac
 mkdir -p "$models/venvs"; uv venv -q -p $py "$venv"
@@ -170,11 +174,22 @@ PY
     VIRTUAL_ENV=$venv uv pip install $pkgs
     VIRTUAL_ENV=$venv uv pip install --no-deps --no-build-isolation -e "$src"
     ;;
+  separate-tiger)
+    src=$models/src/tiger; checkout https://github.com/JusperLee/TIGER "$src" 9f18d4a10a7137e1ce8052cfb62215179f1287b6
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    ;;
+  separate-bandit)
+    src=$models/src/bandit-v2; checkout https://github.com/kwatcharasupat/bandit-v2 "$src" d5563d9031e95fdaa3e5a73d5020b9a0df61adb6
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    d=$models/bandit-v2; mkdir -p "$d"
+    fetch https://zenodo.org/api/records/12701995/files/checkpoint-multi.ckpt/content "$d/checkpoint-multi.ckpt"
+    fetch https://zenodo.org/api/records/12701995/files/checkpoint-eng.ckpt/content "$d/checkpoint-eng.ckpt"
+    ;;
   *) VIRTUAL_ENV=$venv uv pip install $pkgs ;;
 esac
 # a pip VapourSynth finds its Python through ~/.config/vapoursynth/vapoursynth.toml, keyed by this venv's own libvsscript (a system install keeps its entry)
 if [ "$name" = vapoursynth ]; then "$venv/bin/vapoursynth" config; fi
-if [ "$name" = dfn ]; then
+if [ "$name" = dfn ] || [ "$name" = separate-demucs ]; then
   # deepfilternet 0.5.6 pins numpy<2 (it runs on 2) and imports torchaudio.backend.common, gone since torchaudio 2.1: install it without its
   # pins and give it a stand-in for the one type it imports (strata-360's scripts/patch_deepfilternet.py, the same patch).
   VIRTUAL_ENV=$venv uv pip install --no-deps deepfilternet==0.5.6
