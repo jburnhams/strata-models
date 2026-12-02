@@ -1746,12 +1746,13 @@ class FaceStore:
                             FaceEmbedding.model == model,
                             FaceEmbedding.face_id.in_(conf_by_id[pid]),
                             exemplar_scope,
+                            self.usable(),
                         )
                         .order_by(Face.det_score.desc())
                         .limit(EXEMPLARS * 10)
                     )
                 )
-                if not rows:
+                if len(rows) < min_confirmed:
                     continue
                 vecs = [plan_hints.unit(np.array(v, dtype=np.float64)) for v, _ in rows]
                 c_list = [plan_hints.centroid(np.array(vecs))]
