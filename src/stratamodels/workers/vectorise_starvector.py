@@ -83,9 +83,32 @@ def render_preview(svg: str, width: int, height: int, background: str = "#ffffff
         return out.copy()
 
 
+def hf_token(environ: Any = None, home: str | None = None) -> str | None:
+    """HF_TOKEN, else the token `hf auth login` saved (venv-worker moves HF_HOME to <models>/hf, hiding ~/.cache/huggingface)."""
+    env = os.environ if environ is None else environ
+    if env.get("HF_TOKEN"):
+        return str(env["HF_TOKEN"]).strip() or None
+    user_home = os.path.expanduser("~") if home is None else home
+    for path in (
+        env.get("HF_TOKEN_PATH"),
+        os.path.join(env.get("HF_HOME") or "", "token") if env.get("HF_HOME") else None,
+        os.path.join(user_home, ".cache", "huggingface", "token"),
+    ):
+        if path and os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                tok = f.read().strip()
+                if tok:
+                    return tok
+    return None
+
+
 def load(model: dict[str, Any], models_dir: str) -> dict[str, Any]:
     import torch
     from transformers import AutoModelForCausalLM
+
+    token = hf_token()
+    if token:
+        os.environ["HF_TOKEN"] = token
 
     opts = model.get("options") or {}
     model_id = str(opts.get("model_id") or model.get("name") or "starvector/starvector-1b-im2svg")
@@ -93,11 +116,21 @@ def load(model: dict[str, Any], models_dir: str) -> dict[str, Any]:
     device = "cuda" if use_cuda else "cpu"
     dtype = torch.float16 if use_cuda else torch.float32
 
-    sv = AutoModelForCausalLM.from_pretrained(
-        model_id,
-        torch_dtype=dtype,
-        trust_remote_code=True,
-    )
+    try:
+        sv = AutoModelForCausalLM.from_pretrained(
+            model_id,
+            torch_dtype=dtype,
+            trust_remote_code=True,
+        )
+    except OSError as exc:
+        msg = str(exc)
+        if "gated" in msg.lower() or "401" in msg or "403" in msg:
+            raise RuntimeError(
+                f"could not load {model_id}: StarVector-1B fetches the tokenizer from gated repo "
+                "https://huggingface.co/bigcode/starcoderbase-1b; accept its terms on Hugging Face "
+                "and run `hf auth login` (or set HF_TOKEN)"
+            ) from exc
+        raise
     sv = sv.to(device).eval()
 
     M["key"] = model.get("key") or "vectorise-starvector-1b"

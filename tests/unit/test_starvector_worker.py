@@ -1,4 +1,4 @@
-"""Unit tests for the StarVector-1B venv-worker (stratamodels/workers/starvector.py) using fake torch/transformers."""
+"""Unit tests for the StarVector-1B venv-worker (stratamodels/workers/vectorise_starvector.py) using fake torch/transformers."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from PIL import Image
 
 WORKERS = os.path.join(os.path.dirname(__file__), "..", "..", "src", "stratamodels", "workers")
 sys.path.insert(0, os.path.abspath(WORKERS))
-import starvector as SV  # noqa: E402
+import vectorise_starvector as SV  # noqa: E402
 from protocol import ParamError  # noqa: E402
 
 
@@ -160,3 +160,19 @@ def test_starvector_load_and_run(fake_starvector, tmp_path: Path):
     holder["resvg_fail"] = True
     with pytest.raises(RuntimeError, match="does not draw"):
         SV.run(dict(image=str(img), out_dir=str(out_dir)))
+
+
+def test_hf_token_and_gated_repo_error(fake_starvector, monkeypatch, tmp_path: Path):
+    assert SV.hf_token({"HF_TOKEN": "tok-env"}, home=str(tmp_path)) == "tok-env"
+    tok_file = tmp_path / ".cache" / "huggingface" / "token"
+    tok_file.parent.mkdir(parents=True)
+    tok_file.write_text("tok-file\n", encoding="utf-8")
+    assert SV.hf_token({}, home=str(tmp_path)) == "tok-file"
+    assert SV.hf_token({}, home=str(tmp_path / "empty")) is None
+
+    def _gated(*_a, **_kw):
+        raise OSError("403 Client Error: Cannot access gated repo bigcode/starcoderbase-1b")
+
+    monkeypatch.setattr(sys.modules["transformers"].AutoModelForCausalLM, "from_pretrained", _gated)
+    with pytest.raises(RuntimeError, match="bigcode/starcoderbase-1b"):
+        SV.load(dict(key="vectorise-starvector-1b", options={}), str(tmp_path))

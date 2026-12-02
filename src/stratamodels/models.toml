@@ -1188,7 +1188,7 @@ vram_gb = 4.5
 licence = "Apache-2.0"
 source = "https://huggingface.co/starvector/starvector-1b-im2svg"
 used_by = ["strata-agent"]
-options = { worker = "starvector", venv = "starvector", model_id = "starvector/starvector-1b-im2svg", max_length = 4000, memory_max_gb = 12 }
+options = { worker = "vectorise_starvector", venv = "starvector", model_id = "starvector/starvector-1b-im2svg", max_length = 4000, memory_max_gb = 12 }
 
 # ---- Cloud APIs -------------------------------------------------------------------------------------------------------------------------
 # Models served by a vendor's API with a key of Jonathan's (keys.py: ~/.config/strata-models/secrets.env, chmod 600). Every call is written to
