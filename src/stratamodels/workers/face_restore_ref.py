@@ -21,6 +21,7 @@ Result: `{path, evidence_class, evidence_mask, provenance_path, references_used,
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 import os
@@ -303,26 +304,39 @@ def _restore_ref_ldm(
     x_t = torch.randn([1, *latent_shape], device=device)
 
     with torch.no_grad():
-        lq_t = _pil_to_norm_tensor(degraded)
-        ref_t = torch.cat([_pil_to_norm_tensor(_open_ref_crop(r)) for r in refs], dim=-1)
-        cond = {"lq_image": lq_t.unsqueeze(0).to(device), "ref_image": ref_t.unsqueeze(0).to(device)}
-        cond = net.get_learned_conditioning(cond)
-        uc = None
-        if cfg_scale != 1.0:
-            uc = {k: v.detach().clone() for k, v in cond.items()}
-            uc["ref_image"] = uc["ref_image"] * 0
-        with net.ema_scope():
-            out_latent, _ = sampler.sample(
-                S=int(steps),
-                unconditional_guidance_scale=float(cfg_scale),
-                conditioning=cond,
-                unconditional_conditioning=uc,
-                shape=latent_shape,
-                x_T=x_t,
-                batch_size=1,
-                verbose=False,
-            )
-        out_img = net.decode_first_stage(out_latent)
+        lq_t = _pil_to_norm_tensor(degraded).unsqueeze(0).to(device)
+        # Encode each 512x512 reference individually through VQGAN before concatenating in latent space
+        # (concatenating N images horizontally before encoding causes quadratic attention memory and OOMs at N=5 on 12 GB).
+        amp_ctx = (
+            torch.autocast("cuda", dtype=torch.float16)
+            if getattr(device, "type", str(device)) == "cuda"
+            else contextlib.nullcontext()
+        )
+        with amp_ctx:
+            lq_cond = net.get_learned_conditioning({"lq_image": lq_t})["lq_image"]
+            ref_latents = [
+                net.get_learned_conditioning(
+                    {"ref_image": _pil_to_norm_tensor(_open_ref_crop(r)).unsqueeze(0).to(device)}
+                )["ref_image"]
+                for r in refs
+            ]
+            cond = {"lq_image": lq_cond, "ref_image": torch.cat(ref_latents, dim=-1)}
+            uc = None
+            if cfg_scale != 1.0:
+                uc = {k: v.detach().clone() for k, v in cond.items()}
+                uc["ref_image"] = uc["ref_image"] * 0
+            with net.ema_scope():
+                out_latent, _ = sampler.sample(
+                    S=int(steps),
+                    unconditional_guidance_scale=float(cfg_scale),
+                    conditioning=cond,
+                    unconditional_conditioning=uc,
+                    shape=latent_shape,
+                    x_T=x_t,
+                    batch_size=1,
+                    verbose=False,
+                )
+            out_img = net.decode_first_stage(out_latent)
         out_np = ((out_img + 1.0) / 2.0).clamp(0.0, 1.0).squeeze(0).float().cpu().numpy()
     rgb = (out_np * 255.0).round().clip(0, 255).astype(np.uint8).transpose(1, 2, 0)
     return Image.fromarray(rgb, mode="RGB")
