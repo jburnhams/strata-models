@@ -1615,10 +1615,14 @@ class FaceStore:
         decided_for_plan = set(state) | (set(exclude_faces) if exclude_faces else set())
         people = plan_hints.plan(hints, faces, decided_for_plan, confirmed, group_list, p)
         planned_fids = sorted({f for who in people.values() for f, _d, _h in who.suggestions})
+        planned_by_identity: dict[int, list[int]] = defaultdict(list)
         out = []
         for ref, who in people.items():
             row = who.summary()
-            row["identity_id"] = mapped.get(ref)
+            pid = mapped.get(ref)
+            row["identity_id"] = pid
+            if pid is not None and who.suggestions:
+                planned_by_identity[pid].extend(int(f) for f, _d, _h in who.suggestions)
             out.append(row)
         result = dict(
             app=app,
@@ -1633,6 +1637,7 @@ class FaceStore:
             batch=None,
             created=0,
             planned_face_ids=planned_fids,
+            planned_by_identity=dict(planned_by_identity),
         )
         if dry_run or not result["suggested"]:
             return result
@@ -1700,6 +1705,7 @@ class FaceStore:
         hint_suggested = 0
         batches: list[int] = []
         planned_hint_fids: set[int] = set()
+        planned_hint_by_id: dict[int, list[int]] = defaultdict(list)
         if include_hints and identity_id is None:
             with self.session() as s:
                 hint_apps = list(s.scalars(sa.select(FaceHint.app).distinct()))
@@ -1717,6 +1723,11 @@ class FaceStore:
                     raw_planned = r.get("planned_face_ids")
                     if isinstance(raw_planned, list):
                         planned_hint_fids.update(int(f) for f in raw_planned)
+                    raw_by_id = r.get("planned_by_identity")
+                    if isinstance(raw_by_id, dict):
+                        for pid_k, fids_v in raw_by_id.items():
+                            if isinstance(fids_v, list):
+                                planned_hint_by_id[int(pid_k)].extend(int(f) for f in fids_v)
                 if r.get("batch") is not None:
                     batches.append(int(r["batch"]))
 
@@ -1740,6 +1751,8 @@ class FaceStore:
                     existing_fids_by_id[a.identity_id].append(fid)
                 elif a.status == "rejected":
                     rej_by_id[a.identity_id].append(fid)
+            for pid_k, fids_v in planned_hint_by_id.items():
+                existing_fids_by_id[pid_k].extend(fids_v)
 
             qual_pids = [pid for pid, fids in conf_by_id.items() if len(fids) >= min_confirmed]
             dob_by_id: dict[int, str | None] = {}
