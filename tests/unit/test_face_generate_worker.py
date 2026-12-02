@@ -355,3 +355,76 @@ def test_load_all_engines_mocked_and_zero_scales(tmp_path: Path, monkeypatch: py
     fg.run({"references": [img], "controlnet_scale": 0.0, "ip_adapter_scale": 0.0, "out_dir": str(tmp_path)})
     assert inst_pipe.last_kwargs["controlnet_conditioning_scale"] == 0.0
     assert inst_pipe.last_kwargs["ip_adapter_scale"] == 0.0
+
+
+def test_ref_sets_and_weighted_instantid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """ref_sets selects strategy pools, use_ref_weights weights InstantID embeddings, and metrics resolve by path."""
+    img_a = _make_img(tmp_path / "a.png")
+    img_b = _make_img(tmp_path / "b.png")
+    fake_out = Image.new("RGB", (256, 256), (90, 90, 90))
+
+    class _PerImgAnalyzer:
+        def __init__(self):
+            self.calls = 0
+
+        def get(self, _bgr):
+            self.calls += 1
+            # First call returns [1, 0, ...], second returns [0, 1, ...], third (output portrait) returns [1, 0, ...]
+            e = np.zeros(512, dtype=np.float32)
+            e[0 if self.calls != 2 else 1] = 10.0
+            return [
+                SimpleNamespace(
+                    bbox=np.array([10.0, 10.0, 200.0, 200.0], dtype=np.float32),
+                    kps=np.array([[70, 90], [140, 90], [105, 130], [80, 165], [130, 165]], dtype=np.float32),
+                    embedding=e,
+                    normed_embedding=e / 10.0,
+                    pose=np.array([0.0, 0.0, 0.0], dtype=np.float32),
+                )
+            ]
+
+    captured: list[np.ndarray] = []
+
+    class _Pipe:
+        def __call__(self, **kw):
+            captured.append(np.asarray(kw["image_embeds"], dtype=np.float32))
+            return SimpleNamespace(images=[fake_out])
+
+    fake_torch = types.ModuleType("torch")
+    fake_torch.Generator = lambda device="cpu": SimpleNamespace(manual_seed=lambda _s: None)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    fg.M.clear()
+    fg.M.update(
+        engine="instantid",
+        name="instantid-sdxl",
+        device="cpu",
+        analyzer=_PerImgAnalyzer(),
+        draw_kps=lambda canvas, _kps: canvas,
+        pipe=_Pipe(),
+    )
+    res = fg.run(
+        {
+            "references": [img_a],
+            "ref_sets": {
+                "d17": [{"path": img_a, "weight": 0.9}, {"path": img_b, "weight": 0.1}],
+            },
+            "ref_mode": "d17",
+            "max_refs": 2,
+            "use_ref_weights": True,
+            "out_dir": str(tmp_path),
+        }
+    )
+    assert res["references_used"] == [img_a, img_b]
+    # Weighted mean should be heavily tilted toward dim 0 (0.9 vs 0.1)
+    assert captured[0][0] > captured[0][1] * 5.0
+
+    # Metrics resolve ref_embeddings_by_path using output["references_used"]
+    item = {
+        "reference": {
+            "truth_embedding": [1.0, 0.0],
+            "ref_embeddings": [[0.0, 1.0]],
+            "ref_embeddings_by_path": {img_a: [1.0, 0.0], img_b: [0.0, 1.0]},
+        }
+    }
+    assert M_EVAL._resolve_face_ref_embeddings(item["reference"], {"references_used": [img_b]}) == [[0.0, 1.0]]
+    assert M_EVAL._resolve_face_ref_embeddings(item["reference"], {"references_used": [img_a]}) == [[1.0, 0.0]]
