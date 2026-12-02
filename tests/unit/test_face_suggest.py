@@ -169,3 +169,65 @@ def test_suggest_missing_identity_and_unconfirmed_person():
     r_empty = client.post("/api/faces/suggest", json={"identity_id": nobody["id"]})
     assert r_empty.status_code == 200
     assert r_empty.json()["suggested"] == 0
+
+
+def test_suggest_honors_opt_in_sharing_and_hint_dry_run_dedup():
+    fs, client = _client()
+    # Mark 'private' tag as opt-in with share_named=False
+    fs.set_tag("private", opt_in=True, share_named=False)
+    secret = fs.create_identity("Secret")
+    priv_img = fs.save_image(
+        app="immich",
+        ref="priv-1",
+        tags=["private"],
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(5)}],
+        model="buffalo_l",
+    )
+    fs.assign([priv_img["faces"][0]["id"]], secret["id"], app="strata-models", status="confirmed")
+
+    # Public undecided face with the exact same embedding must NOT be suggested while share_named=False
+    pub_img = fs.save_image(
+        app="immich",
+        ref="pub-1",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(5)}],
+        model="buffalo_l",
+    )
+    r_hidden = client.post("/api/faces/suggest", json={"identity_id": secret["id"]})
+    assert r_hidden.status_code == 200
+    assert r_hidden.json()["suggested"] == 0
+
+    # Enabling share_named=True allows the confirmed exemplar to match public faces
+    fs.set_tag("private", opt_in=True, share_named=True)
+    r_shared = client.post("/api/faces/suggest", json={"identity_id": secret["id"]})
+    assert r_shared.status_code == 200
+    assert r_shared.json()["suggested"] == 1
+    assert {f["id"] for f in fs.faces_of(secret["id"], status="suggested")} == {pub_img["faces"][0]["id"]}
+
+    # Hint + embedding all-person dry run does not double-count, and live run returns all batches
+    other = fs.create_identity("Other")
+    h_imgs = []
+    for i in range(11):
+        im = fs.save_image(
+            app="gphotos",
+            ref=f"gp-{i}",
+            faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(6)}],
+            model="buffalo_l",
+        )
+        h_imgs.append(im)
+    fs.assign([h_imgs[0]["faces"][0]["id"]], other["id"], app="strata-models", status="confirmed")
+    fs.set_app_fields(other["id"], "gphotos", {}, app_ref="gp-other")
+    fs.add_hints(
+        "gphotos",
+        [{"image_id": im["id"], "app_ref": "gp-other", "name": "Other"} for im in h_imgs[1:]],
+    )
+    dry = client.post("/api/faces/suggest", json={"dry_run": True})
+    assert dry.status_code == 200
+    # 10 undecided gp images counted once (by hints), NOT 20 (hints + embed)
+    assert dry.json()["suggested"] == 10
+    assert dry.json()["embed_suggested"] == 0
+
+    live = client.post("/api/faces/suggest", json={"dry_run": False})
+    assert live.status_code == 200
+    assert live.json()["suggested"] == 10
+    assert len(live.json()["batches"]) >= 1
+    assert live.json()["batch"] == live.json()["batches"][0]

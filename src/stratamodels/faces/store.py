@@ -1700,7 +1700,9 @@ class FaceStore:
                 )
                 hint_suggested += int(r.get("suggested") or 0)
                 if dry_run:
-                    planned_hint_fids.update(int(f) for f in (r.get("planned_face_ids") or ()))
+                    raw_planned = r.get("planned_face_ids")
+                    if isinstance(raw_planned, list):
+                        planned_hint_fids.update(int(f) for f in raw_planned)
                 if r.get("batch") is not None:
                     batches.append(int(r["batch"]))
 
@@ -1733,13 +1735,18 @@ class FaceStore:
                     dob_by_id[ident.id] = raw_dob if isinstance(raw_dob, str) and raw_dob.strip() else None
 
             centroids: dict[int, list[np.ndarray]] = {}
+            exemplar_scope = self._scope(s, tags, include, named_too=True)
             for pid in qual_pids:
                 rows = list(
                     s.execute(
                         sa.select(FaceEmbedding.vector, FaceImage.taken_at)
                         .join(Face, Face.id == FaceEmbedding.face_id)
                         .join(FaceImage, FaceImage.id == Face.image_id)
-                        .where(FaceEmbedding.model == model, FaceEmbedding.face_id.in_(conf_by_id[pid]))
+                        .where(
+                            FaceEmbedding.model == model,
+                            FaceEmbedding.face_id.in_(conf_by_id[pid]),
+                            exemplar_scope,
+                        )
                         .order_by(Face.det_score.desc())
                         .limit(EXEMPLARS * 10)
                     )
