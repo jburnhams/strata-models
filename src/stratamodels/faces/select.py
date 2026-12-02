@@ -46,7 +46,7 @@ def _is_child_at(fields: dict[str, Any], target_taken_at: float | None) -> bool:
 def age_kernel(age_gap_years: float | None, *, is_child: bool = False, feature: str = "identity") -> float:
     """Feature- and age-band-specific temporal kernel `K(|Δa|)` in `(0, 1]`."""
     if age_gap_years is None:
-        return 0.5
+        return 0.05
     if is_child:
         tau = 2.5
     elif feature == "skin":
