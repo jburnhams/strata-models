@@ -1186,6 +1186,70 @@ def _sep_rtf(item, output, error):
     return None
 
 
+# ---- overlapping speech separation (role separate-speech: reference has {sources: [ref0, ref1]}) ------------------------------------------
+SS_RATE = 16000
+
+
+@functools.lru_cache(maxsize=512)
+def _ss_scores_cached(key):
+    import os
+
+    mix_path, ref_paths, est_paths = json.loads(key)
+    if len(ref_paths) != 2 or len(est_paths) != 2:
+        return None
+    refs = [_decode_sep_wav(p, SS_RATE) if p and os.path.isfile(p) else None for p in ref_paths]
+    ests = [_decode_sep_wav(p, SS_RATE) if p and os.path.isfile(p) else None for p in est_paths]
+    if any(a is None for a in refs + ests):
+        return None
+    r0, r1 = refs
+    e0, e1 = ests
+    # Score both permutations (PIT) and take the better assignment
+    p_id = (_si_sdr(e0, r0), _si_sdr(e1, r1))
+    p_sw = (_si_sdr(e0, r1), _si_sdr(e1, r0))
+    if any(x is None for x in p_id) or any(x is None for x in p_sw):
+        return None
+    m_id = 0.5 * (p_id[0] + p_id[1])
+    m_sw = 0.5 * (p_sw[0] + p_sw[1])
+    if m_id >= m_sw:
+        best_pair, best_mean = p_id, m_id
+        xt0, xt1 = _speech_leak_db(e0, r1), _speech_leak_db(e1, r0)
+    else:
+        best_pair, best_mean = p_sw, m_sw
+        xt0, xt1 = _speech_leak_db(e0, r0), _speech_leak_db(e1, r1)
+    out = dict(
+        pit_si_sdr=float(best_mean),
+        min_si_sdr=float(min(best_pair[0], best_pair[1])),
+    )
+    if xt0 is not None and xt1 is not None:
+        out["crosstalk_db"] = float(0.5 * (xt0 + xt1))
+    if mix_path and os.path.isfile(mix_path):
+        mix_a = _decode_sep_wav(mix_path, SS_RATE)
+        if mix_a is not None:
+            m0, m1 = _si_sdr(mix_a, r0), _si_sdr(mix_a, r1)
+            if m0 is not None and m1 is not None:
+                out["pit_si_sdri"] = float(best_mean - 0.5 * (m0 + m1))
+    return out
+
+
+def ss_scores(item, output, error):
+    if error or not isinstance(output, dict):
+        return None
+    ref = (item.get("reference") or {}).get("sources")
+    est = output.get("sources")
+    if not isinstance(ref, list) or not isinstance(est, list) or len(ref) != 2 or len(est) != 2:
+        return None
+    mix_path = (item.get("input") or {}).get("path")
+    return _ss_scores_cached(json.dumps([mix_path, ref, est]))
+
+
+def _ss_metric(name):
+    def score(item, output, error):
+        s = ss_scores(item, output, error)
+        return s.get(name) if s else None
+
+    return score
+
+
 # ---- rebuilt pages (page-build and the readers that fill its page description: reference.page is the cleaned page, as a description) ------
 def _page_ref(item):
     return (item.get("reference") or {}).get("page")
@@ -2512,6 +2576,46 @@ METRICS = {
             "mean",
             "lower",
             "Real-time factor of audio stem separation (wall seconds per second of audio)",
+            "x",
+            _sep_rtf,
+        ),
+        Metric(
+            "pit_si_sdr",
+            "mean",
+            "higher",
+            "Permutation-invariant mean SI-SDR of separated overlapping speakers",
+            "dB",
+            _ss_metric("pit_si_sdr"),
+        ),
+        Metric(
+            "pit_si_sdri",
+            "mean",
+            "higher",
+            "Permutation-invariant SI-SDR improvement over the unseparated overlap mix",
+            "dB",
+            _ss_metric("pit_si_sdri"),
+        ),
+        Metric(
+            "min_si_sdr",
+            "mean",
+            "higher",
+            "Worse-speaker SI-SDR under the best permutation (catches single-speaker collapse)",
+            "dB",
+            _ss_metric("min_si_sdr"),
+        ),
+        Metric(
+            "crosstalk_db",
+            "mean",
+            "lower",
+            "Mean interfering-speaker energy projected onto each separated track (dB; lower = cleaner)",
+            "dB",
+            _ss_metric("crosstalk_db"),
+        ),
+        Metric(
+            "ss_rtf",
+            "mean",
+            "lower",
+            "Real-time factor of overlapping speech separation (wall seconds per second of audio)",
             "x",
             _sep_rtf,
         ),
