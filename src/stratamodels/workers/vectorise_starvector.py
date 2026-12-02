@@ -136,6 +136,7 @@ def load(model: dict[str, Any], models_dir: str) -> dict[str, Any]:
             model_id,
             torch_dtype=dtype,
             trust_remote_code=True,
+            low_cpu_mem_usage=False,
         )
     except OSError as exc:
         msg = str(exc)
@@ -146,6 +147,11 @@ def load(model: dict[str, Any], models_dir: str) -> dict[str, Any]:
                 "and run `hf auth login` (or set HF_TOKEN)"
             ) from exc
         raise
+    # StarVectorForCausalLM wraps GPTBigCodeForCausalLM at sv.model.svg_transformer.transformer; transformers'
+    # outer from_pretrained leaves lm_head.weight untied/random unless tie_weights() is called explicitly.
+    inner = getattr(getattr(getattr(sv, "model", None), "svg_transformer", None), "transformer", None)
+    if inner is not None and hasattr(inner, "tie_weights"):
+        inner.tie_weights()
     sv = sv.to(device).eval()
 
     M["key"] = model.get("key") or "vectorise-starvector-1b"

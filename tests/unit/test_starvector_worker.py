@@ -70,6 +70,11 @@ def fake_starvector(monkeypatch):
     class FakeModel:
         def __init__(self, raw_svg: str):
             self._raw = raw_svg
+            self.model = types.SimpleNamespace(
+                svg_transformer=types.SimpleNamespace(
+                    transformer=types.SimpleNamespace(tie_weights=lambda: calls.append({"tie_weights": True}))
+                )
+            )
 
         def to(self, device):
             self.device = device
@@ -137,6 +142,8 @@ def test_starvector_load_and_run(fake_starvector, tmp_path: Path):
         str(tmp_path),
     )
     assert info == dict(device="cpu", engine="starvector-1b", model_id="starvector/starvector-1b-im2svg")
+    assert any(c.get("low_cpu_mem_usage") is False for c in calls)
+    assert any(c.get("tie_weights") is True for c in calls)
 
     out_dir = tmp_path / "gen"
     res = SV.run(dict(image=str(img), out_dir=str(out_dir), background="white"))
