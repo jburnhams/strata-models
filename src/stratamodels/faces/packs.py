@@ -487,12 +487,21 @@ def regenerate_slot(
     return _hydrate_pack(pdir, latest, scheduler.store)
 
 
-def delete_pack(identity_id: int, pack_id: str) -> bool:
+def delete_pack(identity_id: int, pack_id: str, *, scheduler: Any = None) -> bool:
     pdir = _pack_dir(identity_id, pack_id)
-    if not pdir.is_dir():
-        return False
-    shutil.rmtree(pdir)
-    return True
+    with _PACK_LOCK:
+        if not pdir.is_dir():
+            return False
+        data = _read_manifest(pdir)
+        if data is not None and scheduler is not None:
+            for slot in data.get("slots") or []:
+                jid = slot.get("job_id")
+                if jid and slot.get("status") in ("queued", "running"):
+                    cancel = getattr(scheduler, "cancel", None)
+                    if callable(cancel):
+                        cancel(jid)
+        shutil.rmtree(pdir)
+        return True
 
 
 def slot_image_path(identity_id: int, pack_id: str, pose: str, *, variant: str = "portrait") -> Path:

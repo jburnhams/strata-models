@@ -838,7 +838,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
         from stratamodels.faces import packs as face_packs
 
         try:
-            deleted = face_packs.delete_pack(identity_id, pack_id)
+            deleted = face_packs.delete_pack(identity_id, pack_id, scheduler=s)
         except ValueError as e:
             bad(e)
         if not deleted:

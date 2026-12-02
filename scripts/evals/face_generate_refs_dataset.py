@@ -134,15 +134,43 @@ def build_refs_dataset(
             if isinstance(r.get("pose"), list) and len(r["pose"]) >= 2 and abs(float(r["pose"][1])) <= 15.0
         ]
 
-        # Highest-IOD: rank the already-eligible (consent + capture-type + opt-in tag filtered, day-deduped) pool by IOD
-        highest_iod_raw = sorted(
-            wide_refs,
-            key=lambda r: (
-                float(r.get("iod_px") or 0.0),
-                float((by_id.get(int(r["face_id"])) or {}).get("det_score") or 0.0),
-            ),
-            reverse=True,
-        )[:max_refs]
+        # Highest-IOD: rank all eligible (non-generated, non-hidden-opt-in, day-deduped) confirmed faces by IOD
+        # before truncating, so age-distant sharper photos are not pre-filtered out by D17.
+        tags_resp = _get(url, "/api/faces/tags")
+        hidden_opt_in = {
+            str(t["tag"]) for t in (tags_resp.get("items") or []) if t.get("opt_in") and not t.get("share_named")
+        }
+        best_per_day: dict[str, dict] = {}
+        for fid, f in by_id.items():
+            if float(f.get("det_score") or 0.0) < min_det or float(f.get("iod_px") or 0.0) < min_iod:
+                continue
+            if not f.get("box") or not f.get("kps"):
+                continue
+            img = _get_img(int(f["image_id"]))
+            if img.get("capture_type") in {"generated", "derivative"}:
+                continue
+            if set(img.get("tags") or ()) & hidden_opt_in:
+                continue
+            ta = img.get("taken_at")
+            src = img.get("path")
+            if ta is None or not src or not os.path.isfile(str(src)):
+                continue
+            if abs(float(ta) - target_taken_at) <= 86400.0:
+                continue
+            day = str(int(float(ta) // 86400))
+            prev = best_per_day.get(day)
+            key = (float(f["iod_px"]), float(f["det_score"]))
+            if prev is None or key > (float(prev["iod_px"]), float(prev["det_score"])):
+                best_per_day[day] = {
+                    "face_id": fid,
+                    "iod_px": float(f["iod_px"]),
+                    "det_score": float(f["det_score"]),
+                    "age_gap_years": abs(float(ta) - target_taken_at) / (365.25 * 86400.0),
+                    "weight": 1.0,
+                }
+        highest_iod_raw = sorted(best_per_day.values(), key=lambda r: (r["iod_px"], r["det_score"]), reverse=True)[
+            :max_refs
+        ]
 
         ref_sets = {
             "d17": _materialise_refs(pid, d17_raw.get("references") or [], target_age),

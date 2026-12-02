@@ -184,3 +184,133 @@ def test_pack_validation_and_consent(tmp_path: Path, monkeypatch: pytest.MonkeyP
         face_packs.create_pack(_FakeFaceStore(src), sched, 1, target_age=30.0, poses=["upside_down"])
     with pytest.raises(ValueError, match="invalid pack id"):
         face_packs.patch_pack(1, "../escape", sched.store, pinned=True)
+    with pytest.raises(ValueError, match="gender"):
+        face_packs.create_pack(_FakeFaceStore(src), sched, 1, target_age=30.0, gender="alien")
+
+
+def test_pack_edge_cases_delete_cancel_and_slot_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "data_dir", lambda: str(tmp_path))
+    assert face_packs._parse_birth_timestamp(None) is None
+    assert face_packs._parse_birth_timestamp("not-a-date") is None
+    assert face_packs._parse_birth_timestamp("1990") is not None
+    assert face_packs._parse_birth_timestamp("1990-05") is not None
+
+    bad_dir = tmp_path / "bad"
+    bad_dir.mkdir()
+    (bad_dir / "manifest.json").write_text("{broken", encoding="utf-8")
+    assert face_packs._read_manifest(bad_dir) is None
+    assert face_packs._read_manifest(tmp_path / "missing") is None
+    assert face_packs._save_head_crop(str(tmp_path / "nope.jpg"), None, tmp_path / "x.jpg") is False
+    # Existing crop returns True immediately
+    existing = tmp_path / "exists.jpg"
+    existing.write_bytes(b"jpg")
+    assert face_packs._save_head_crop(str(tmp_path / "nope.jpg"), None, existing) is True
+
+    # Big image gets downscaled to CROP_MAX_SIDE
+    big = tmp_path / "big.jpg"
+    Image.new("RGB", (1200, 1200), (100, 100, 100)).save(big, format="JPEG")
+    dst_big = tmp_path / "big_crop.jpg"
+    assert face_packs._save_head_crop(str(big), None, dst_big) is True
+    assert max(Image.open(dst_big).size) <= face_packs.CROP_MAX_SIDE
+
+    # Empty packs list when root does not exist
+    sched = _FakeScheduler()
+    cancelled: list[str] = []
+    sched.cancel = lambda jid: cancelled.append(jid)  # type: ignore[attr-defined]
+    assert face_packs.list_packs(99, sched.store) == []
+    assert face_packs.delete_pack(99, "pack_000000000000", scheduler=sched) is False
+
+    # Missing pack raises KeyError on patch, regenerate, slot_image_path
+    with pytest.raises(KeyError):
+        face_packs.patch_pack(99, "pack_000000000000", sched.store, pinned=True)
+    with pytest.raises(KeyError):
+        face_packs.regenerate_slot(_FakeFaceStore(big), sched, 99, "pack_000000000000", pose="front")
+    with pytest.raises(ValueError, match="unknown pose"):
+        face_packs.regenerate_slot(_FakeFaceStore(big), sched, 99, "pack_000000000000", pose="back")
+    with pytest.raises(ValueError, match="unknown pose"):
+        face_packs.slot_image_path(99, "pack_000000000000", "back")
+    with pytest.raises(KeyError):
+        face_packs.slot_image_path(99, "pack_000000000000", "front")
+
+    # Create pack, hydrate failed job, check slot_image_path missing pose/file, and cancel jobs on delete
+    monkeypatch.setattr(
+        face_packs.face_select,
+        "select_references",
+        lambda *_a, **_kw: {"allowed": True, "references": [{"face_id": 11, "weight": 0.0}]},
+    )
+    pack = face_packs.create_pack(_FakeFaceStore(big), sched, 1, target_age=30.0, poses=["front"])
+    pid = pack["id"]
+    with pytest.raises(KeyError, match="not in pack"):
+        face_packs.slot_image_path(1, pid, "left_30")
+    with pytest.raises(KeyError, match="not ready"):
+        face_packs.slot_image_path(1, pid, "front")
+    assert face_packs.delete_pack(1, pid, scheduler=sched) is True
+    assert len(cancelled) == 1
+
+    # Failed job hydration
+    pack2 = face_packs.create_pack(_FakeFaceStore(big), sched, 1, target_age=31.0, poses=["front"])
+    jid = pack2["slots"][0]["job_id"]
+    sched.store.jobs[jid] = {"id": jid, "status": "failed", "error": "oom"}
+    listed = face_packs.list_packs(1, sched.store)
+    assert listed[0]["slots"][0]["status"] == "failed"
+    assert listed[0]["slots"][0]["error"] == "oom"
+
+
+def test_reference_packs_http_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from stratamodels.faces import api as faces_api
+
+    monkeypatch.setattr(settings, "data_dir", lambda: str(tmp_path))
+    src = tmp_path / "photo.jpg"
+    Image.new("RGB", (400, 400), (140, 120, 110)).save(src, format="JPEG")
+    sched = _FakeScheduler()
+    fs = _FakeFaceStore(src)
+    app = FastAPI()
+    faces_api.mount(app, sched, store=fs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(
+        face_packs.face_select,
+        "select_references",
+        lambda *_a, **_kw: {"allowed": True, "references": [{"face_id": 11, "weight": 1.0}]},
+    )
+
+    with TestClient(app) as client:
+        assert client.get("/api/identities/1/reference-packs").json() == {"items": []}
+        assert client.post("/api/identities/1/reference-packs", json={"target_age": 0}).status_code == 400
+        created = client.post("/api/identities/1/reference-packs", json={"target_age": 35, "poses": ["front"]})
+        assert created.status_code == 201
+        pid = created.json()["id"]
+
+        assert client.patch(f"/api/identities/1/reference-packs/{pid}", json={"pinned": True}).json()["pinned"] is True
+        assert (
+            client.patch("/api/identities/1/reference-packs/pack_000000000000", json={"pinned": True}).status_code
+            == 404
+        )
+        assert client.patch("/api/identities/1/reference-packs/bad", json={"pinned": True}).status_code == 400
+
+        assert (
+            client.post(f"/api/identities/1/reference-packs/{pid}/regenerate", json={"pose": "front"}).status_code
+            == 200
+        )
+        assert (
+            client.post(f"/api/identities/1/reference-packs/{pid}/regenerate", json={"pose": "bad"}).status_code == 400
+        )
+        assert (
+            client.post(
+                "/api/identities/1/reference-packs/pack_000000000000/regenerate", json={"pose": "front"}
+            ).status_code
+            == 404
+        )
+
+        # Mark portrait ready on disk and serve it
+        pfile = tmp_path / "generated" / "reference-packs" / "p1" / pid / "front-portrait.png"
+        Image.new("RGB", (64, 64), (10, 20, 30)).save(pfile, format="PNG")
+        assert client.get(f"/api/identities/1/reference-packs/{pid}/images/front").status_code == 200
+        assert client.get(f"/api/identities/1/reference-packs/{pid}/images/bad").status_code == 400
+        assert client.get("/api/identities/1/reference-packs/pack_000000000000/images/front").status_code == 404
+
+        assert client.delete(f"/api/identities/1/reference-packs/{pid}").json() == {"deleted": True}
+        assert client.delete(f"/api/identities/1/reference-packs/{pid}").status_code == 404
+        assert client.delete("/api/identities/1/reference-packs/bad").status_code == 400
