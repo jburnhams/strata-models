@@ -143,17 +143,27 @@ def _pick_conditioning_refs(
     birth_ts = _parse_birth_timestamp(fields.get("birth_date"))
     target_ts = (birth_ts + float(target_age) * 365.2425 * 86400.0) if birth_ts is not None else None
 
-    sel = face_select.select_references(
-        fs,
-        identity_id,
-        target_taken_at=target_ts,
-        k=max(max_refs * 3, 24),
-        max_age_gap_years=None,
-        strategy="d17",
+    # Enforce age-appropriate windows so adult or undated photos never contaminate child packs.
+    # Only widen or fall back to undated photos when no dated photos exist within the tighter window.
+    age_windows: tuple[float | None, ...] = (
+        ((3.0, 5.0, None) if float(target_age) < 16.0 else (8.0, 15.0, None)) if target_ts is not None else (None,)
     )
-    if sel.get("allowed") is False:
-        raise ValueError(str(sel.get("reason") or "reference generation is disabled for this person"))
-    selected_refs = list(sel.get("references") or [])
+    sel: dict[str, Any] = {}
+    selected_refs: list[dict[str, Any]] = []
+    for window in age_windows:
+        sel = face_select.select_references(
+            fs,
+            identity_id,
+            target_taken_at=target_ts,
+            k=max(max_refs * 3, 24),
+            max_age_gap_years=window,
+            strategy="d17",
+        )
+        if sel.get("allowed") is False:
+            raise ValueError(str(sel.get("reason") or "reference generation is disabled for this person"))
+        selected_refs = list(sel.get("references") or [])
+        if selected_refs:
+            break
     if not selected_refs:
         raise ValueError("this person has no eligible confirmed faces yet")
 
