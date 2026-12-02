@@ -335,14 +335,37 @@ def write_stems(path, clip, tracks, wanted, out_dir):
     return out
 
 
-def run(params):
+def bound_stems(mix, speech, music, sfx):
+    """Clip stems into [-1, 1] and compute `residual = mix - (speech + music + sfx)` while preserving exact lossless reconstruction.
+    If any sample's residual would exceed [-1, 1], pull the three stems toward `mix / 3` by `w = 1 / |residual|` at that sample:
+    every stem stays in [-1, 1], `|residual| == 1`, and `speech + music + sfx + residual == mix` identically."""
     import numpy as np
 
+    m = np.clip(np.asarray(mix, np.float32), -1.0, 1.0)
+    s = np.clip(np.asarray(speech, np.float32), -1.0, 1.0)
+    mu = np.clip(np.asarray(music, np.float32), -1.0, 1.0)
+    fx = np.clip(np.asarray(sfx, np.float32), -1.0, 1.0)
+    res = (m - s - mu - fx).astype(np.float32)
+    over = np.abs(res) > 1.0
+    if np.any(over):
+        w = (1.0 / np.abs(res[over])).astype(np.float32)
+        m3 = (m[over] / 3.0).astype(np.float32)
+        s = s.copy()
+        mu = mu.copy()
+        fx = fx.copy()
+        s[over] = (1.0 - w) * m3 + w * s[over]
+        mu[over] = (1.0 - w) * m3 + w * mu[over]
+        fx[over] = (1.0 - w) * m3 + w * fx[over]
+        res = (m - s - mu - fx).astype(np.float32)
+    return dict(speech=s, music=mu, sfx=fx, residual=res)
+
+
+def run(params):
     path, clip, wanted = check(params)
     t0 = time.monotonic()
     mix = decode_mono(path, clip, OUT_RATE)
-    tracks = RUN[M["engine"]](mix)
-    tracks["residual"] = (mix - tracks["speech"] - tracks["music"] - tracks["sfx"]).astype(np.float32)
+    raw = RUN[M["engine"]](mix)
+    tracks = bound_stems(mix, raw["speech"], raw["music"], raw["sfx"])
     out_dir = params.get("out_dir") or os.path.join(os.path.dirname(os.path.abspath(path)), "stems")
     written = write_stems(path, clip, tracks, wanted, out_dir)
     levels = {"mix": rms_db(mix), **{k: rms_db(tracks[k]) for k in ALL_STEMS}}

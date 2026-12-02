@@ -14,12 +14,32 @@ def test_si_sdr_and_speech_leak():
     assert M._si_sdr(speech * 2.0, speech) > 50.0
     # Silent prediction floors cleanly at SEP_SILENCE_FLOOR_DB
     assert M._si_sdr(np.zeros_like(speech), speech) == M.SEP_SILENCE_FLOOR_DB
-    # Silent reference returns None
+    # Silent reference or empty input returns None
     assert M._si_sdr(speech, np.zeros_like(speech)) is None
+    assert M._si_sdr(np.array([], np.float32), speech) is None
 
     # Orthogonal SFX has negligible speech leakage; leaking full speech scores ~0 dB
     assert M._speech_leak_db(sfx, speech) < -40.0
     assert abs(M._speech_leak_db(sfx + speech, speech) - 0.0) < 0.1
+    assert M._speech_leak_db(sfx, np.zeros_like(speech)) is None
+    assert M._speech_leak_db(np.array([], np.float32), speech) is None
+
+
+def test_decode_sep_wav_and_error_paths(monkeypatch):
+    import subprocess
+
+    samples = np.array([0.2, -0.4], dtype=np.float32)
+    monkeypatch.setattr(
+        subprocess, "run", lambda cmd, **_kw: subprocess.CompletedProcess(cmd, 0, stdout=samples.tobytes(), stderr=b"")
+    )
+    assert np.allclose(M._decode_sep_wav("x.flac"), samples)
+    monkeypatch.setattr(
+        subprocess, "run", lambda cmd, **_kw: subprocess.CompletedProcess(cmd, 1, stdout=b"", stderr=b"err")
+    )
+    assert M._decode_sep_wav("x.flac") is None
+    assert M._sep_rtf({}, {}, "err") is None
+    assert M._sep_rtf({}, {"seconds": 1.0, "duration": 0.0}, None) is None
+    assert M.sep_scores({}, {}, None) is None
 
 
 def test_sep_scores_and_registered_metrics(tmp_path, monkeypatch):
