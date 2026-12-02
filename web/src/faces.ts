@@ -105,7 +105,7 @@ export const facesApi = {
   tags: () => call<{ items: Tag[] }>('GET', '/api/faces/tags').then(r => r.items),
   setTag: (tag: string, optIn: boolean, shareNamed?: boolean) =>
     call<unknown>('PUT', `/api/faces/tags/${encodeURIComponent(tag)}`, shareNamed === undefined ? { opt_in: optIn } : { opt_in: optIn, share_named: shareNamed }),
-  cropUrl: (faceId: number, px = 192) => withBase(`/api/faces/${faceId}/crop?px=${px}`),
+  cropUrl: (faceId: number, px = 192) => withBase(`/api/faces/crops/${faceId}_${px}.webp`),
   pictureUrl: (imageId: number) => withBase(`/api/faces/images/${imageId}/picture`),
   referencePacks: (id: number) => call<{ items: ReferencePack[] }>('GET', `/api/identities/${id}/reference-packs`).then(r => r.items),
   generateReferencePack: (id: number, body: { target_age: number; gender?: string | null; poses?: ReferencePose[]; seed?: number | null }) =>

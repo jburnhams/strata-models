@@ -40,9 +40,11 @@ The `model` of a search or clustering defaults to the `faces` role's model: embe
 stored, but search, clustering, review and propose only see faces over the store's bar (settings faces_min_score and faces_min_px), so a
 caller never has to leave out tiny or doubtful faces itself; `min_score` on a clustering can only raise the bar."""
 
+import glob
 import hashlib
 import logging
 import os
+import shutil
 import threading
 import time
 from typing import Any
@@ -513,12 +515,21 @@ def mount(app, scheduler, store: FaceStore | None = None):
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         media = out.pop("media")
+        deleted_fids = out.pop("face_ids", ())
         if out["deleted"]:
             root = os.path.realpath(faces_dir())
             for m in media:
                 p = os.path.realpath(os.path.join(settings.data_dir(), m))
                 if p.startswith(root + os.sep) and os.path.isfile(p):
                     os.remove(p)
+            by_face = os.path.join(faces_dir(), "crops", "by-face")
+            if os.path.isdir(by_face):
+                for fid in deleted_fids:
+                    for cp in glob.glob(os.path.join(by_face, f"{int(fid)}_*.webp")):
+                        try:
+                            os.remove(cp)
+                        except OSError:
+                            pass
         return out
 
     @app.delete("/api/faces/images/{image_id:int}")
@@ -545,35 +556,78 @@ def mount(app, scheduler, store: FaceStore | None = None):
     def get_face(face_id: int):
         return fs.face(face_id)
 
-    @app.get("/api/faces/{face_id:int}/crop")
-    def get_crop(face_id: int, px: int = 160, pad: float = 1.6):
-        """A face's crop, from the original when it is readable here, else from the kept copy (its box scaled to it)."""
+    _CROP_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
+
+    def _crop_fast_path(face_id: int, px: int, pad: float) -> tuple[str, int, float]:
+        px_c = max(32, min(int(px), 1024))
+        pad_c = round(min(max(float(pad), 1.0), 4.0), 2)
+        name = f"{int(face_id)}_{px_c}.webp" if pad_c == 1.6 else f"{int(face_id)}_{px_c}_{pad_c:.2f}.webp"
+        return os.path.join(faces_dir(), "crops", "by-face", name), px_c, pad_c
+
+    def _serve_crop(face_id: int, px: int = 160, pad: float = 1.6):
+        """Serve a face's crop with a zero-DB deterministic cache path (`faces/crops/by-face/{id}_{px}.webp`).
+        For small thumbnails (`px <= 256`), cuts from the 1600 px WebP `medium` copy first (20-30x faster than
+        decoding full-res HEIC/RAW/JPEG originals), falling back to the original if `medium` is missing."""
+        fast_path, px_c, pad_c = _crop_fast_path(face_id, px, pad)
+        if os.path.isfile(fast_path):
+            return FileResponse(fast_path, media_type="image/webp", headers=_CROP_HEADERS)
+
         from strata_python import images
 
         info: dict[str, Any] = fs.image_for_face(face_id)
-        pad = min(max(float(pad), 1.0), 4.0)
         cache = os.path.join(faces_dir(), "crops")
         x0, y0, x1, y1 = (float(v) for v in info["box"])
         src, box = info["path"], (x0, y0, x1, y1)
-        try:
-            if not (src and os.path.isfile(src)):
-                raise OSError("original not here")
-            out = images.crop(src, box, px, cache_dir=cache, pad=pad)
-        except (OSError, ValueError, SyntaxError):
+
+        def _from_medium() -> str:
             if not info["medium"]:
-                raise HTTPException(404, "neither the picture nor a copy of it is here") from None
+                raise OSError("no medium copy")
             med = os.path.join(settings.data_dir(), info["medium"])
+            if not os.path.isfile(med):
+                raise OSError("medium copy missing")
             k = 1.0
             if info["width"] and info["height"]:
                 from PIL import Image
 
                 with Image.open(med) as im:
                     k = im.width / info["width"]
+            return images.crop(med, (x0 * k, y0 * k, x1 * k, y1 * k), px_c, cache_dir=cache, pad=pad_c)
+
+        def _from_original() -> str:
+            if not (src and os.path.isfile(src)):
+                raise OSError("original not here")
+            return images.crop(src, box, px_c, cache_dir=cache, pad=pad_c)
+
+        order = (_from_medium, _from_original) if px_c <= 256 else (_from_original, _from_medium)
+        out = None
+        last_err: Exception | None = None
+        for fn in order:
             try:
-                out = images.crop(med, (x0 * k, y0 * k, x1 * k, y1 * k), px, cache_dir=cache, pad=pad)
+                out = fn()
+                break
             except (OSError, ValueError, SyntaxError) as e:
-                raise HTTPException(404, f"cannot cut this face: {e}") from None
-        return FileResponse(out, headers={"Cache-Control": "max-age=604800"})
+                last_err = e
+        if out is None:
+            if not info["medium"] and not (src and os.path.isfile(src)):
+                raise HTTPException(404, "neither the picture nor a copy of it is here") from None
+            raise HTTPException(404, f"cannot cut this face: {last_err}") from None
+
+        os.makedirs(os.path.dirname(fast_path), exist_ok=True)
+        tmp = f"{fast_path}.part.{threading.get_ident()}"
+        try:
+            shutil.copyfile(out, tmp)
+            os.replace(tmp, fast_path)
+            return FileResponse(fast_path, media_type="image/webp", headers=_CROP_HEADERS)
+        except OSError:
+            return FileResponse(out, media_type="image/webp", headers=_CROP_HEADERS)
+
+    @app.get("/api/faces/crops/{face_id:int}_{px:int}.webp")
+    def get_crop_static(face_id: int, px: int):
+        return _serve_crop(face_id, px, 1.6)
+
+    @app.get("/api/faces/{face_id:int}/crop")
+    def get_crop(face_id: int, px: int = 160, pad: float = 1.6):
+        return _serve_crop(face_id, px, pad)
 
     def query_vector(b, model):
         if b.face_id is not None:
