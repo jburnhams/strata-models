@@ -431,6 +431,8 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         params, model, _timeout, include_svg, err = _parse_vectorise_args(s, args)
         if err:
             return _record_failed_task(err, ttl_ms)
+        if include_svg:
+            params["_mcp_include_svg"] = True
         try:
             job = s.submit("vectorise", params, "mcp", "high", model)
         except (RegistryError, QueueError) as exc:
@@ -462,6 +464,12 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         task_meta[job["id"]] = (False, ttl_ms)
         return _job_to_task(job, ttl_ms=ttl_ms)
 
+    def _job_include_svg(job: dict[str, Any]) -> bool:
+        jid = job["id"]
+        if jid in task_meta:
+            return task_meta[jid][0]
+        return bool((job.get("params") or {}).get("_mcp_include_svg"))
+
     def _get_task(task_id: str) -> McpTask | None:
         if task_id in failed_tasks:
             return failed_tasks[task_id]
@@ -471,8 +479,8 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         job = s.store.get(jid)
         if job is None:
             return None
-        include_svg, ttl_ms = task_meta.get(jid, (False, None))
-        return _job_to_task(job, include_svg=include_svg, ttl_ms=ttl_ms)
+        ttl_ms = task_meta[jid][1] if jid in task_meta else None
+        return _job_to_task(job, include_svg=_job_include_svg(job), ttl_ms=ttl_ms)
 
     def _get_task_result(task_id: str) -> dict[str, Any] | None:
         if task_id in failed_tasks:
@@ -483,13 +491,17 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         job = s.store.get(jid)
         if job is None or job["status"] not in ("done", "failed", "cancelled"):
             return None
-        include_svg, _ = task_meta.get(jid, (False, None))
-        return _format_job_result(job, include_svg=include_svg)
+        return _format_job_result(job, include_svg=_job_include_svg(job))
 
-    def _list_tasks(_cursor: str | None) -> tuple[list[McpTask], str | None]:
+    def _list_tasks(cursor: str | None) -> tuple[list[McpTask], str | None]:
         # Store.list() deliberately omits full job result payloads; return metadata handles without fabricating results.
-        jobs = list(s.store.list(app="mcp", limit=50))
-        return [_job_to_task(j, include_result=False) for j in jobs], None
+        before = int(cursor) if isinstance(cursor, str) and cursor.isdigit() else None
+        page_size = 50
+        jobs = list(s.store.list(app="mcp", before=before, limit=page_size + 1))
+        has_more = len(jobs) > page_size
+        page = jobs[:page_size]
+        next_cursor = str(page[-1]["id"]) if has_more and page else None
+        return [_job_to_task(j, include_result=False) for j in page], next_cursor
 
     def _cancel_task(task_id: str) -> McpTask | None:
         if task_id in failed_tasks:

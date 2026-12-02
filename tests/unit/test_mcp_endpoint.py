@@ -443,6 +443,8 @@ def test_mcp_tasks_backed_by_scheduler_jobs(monkeypatch, tmp_path: Path):
                 assert 'kind="engraving"' in polled["result"]["content"][0]["text"]
                 break
             time.sleep(0.02)
+        else:
+            raise AssertionError(f"classify_image_kind task {tid2} did not complete in time")
 
         # Cancel a task & unknown taskId error
         cancel_res = _rpc(client, "tasks/cancel", {"taskId": tid}, req_id=7).json()["result"]
@@ -497,6 +499,8 @@ def test_mcp_tasks_backed_by_scheduler_jobs(monkeypatch, tmp_path: Path):
                 assert "boom from fake" in polled["statusMessage"]
                 break
             time.sleep(0.02)
+        else:
+            raise AssertionError(f"failing vectorise_image task {tid_fail} did not reach failed status in time")
 
         # Scheduler submit error in sync and task modes returns actionable errors
         from stratamodels.scheduler import QueueError
