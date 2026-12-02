@@ -537,3 +537,72 @@ class FaceAgeAssertion(Base):
     model: Mapped[str | None] = mapped_column(sa.String(128), default=None)
     confidence: Mapped[float | None] = mapped_column(default=None)
     note: Mapped[str | None] = mapped_column(sa.String(500), default=None)
+
+
+# ---- voice store (shares `identities` with the face store) ------------------------------------------------------------------------------
+class VoiceClip(Base):
+    """One voice recording or diarized speaker clip indexed by an app. `(app, ref)` is the app's own unique key
+    (e.g. a studio take id in `strata-voice` or `<media_id>:<speaker>` in `strata-reels`)."""
+
+    __tablename__ = "voice_clips"
+    __table_args__ = (sa.UniqueConstraint("app", "ref"),)
+    id: Mapped[int] = mapped_column(primary_key=True, init=False)
+    app: Mapped[str] = mapped_column(sa.String(64), index=True)
+    ref: Mapped[str] = mapped_column(sa.String(256))
+    created_at: Mapped[float]
+    path: Mapped[str | None] = mapped_column(sa.String(1024), default=None)
+    clip_start: Mapped[float | None] = mapped_column(default=None)
+    clip_end: Mapped[float | None] = mapped_column(default=None)
+    duration_s: Mapped[float | None] = mapped_column(default=None)
+    taken_at: Mapped[float | None] = mapped_column(default=None)
+    source_kind: Mapped[str | None] = mapped_column(sa.String(32), default=None)  # studio | diarized | separated | raw
+    metadata_json: Mapped[dict] = mapped_column(sa.JSON, default_factory=dict)
+
+
+class VoiceEmbedding(Base):
+    """A voice clip's unit-normalised speaker embedding from one model (192-d: TitaNet-Large / ECAPA-TDNN)."""
+
+    __tablename__ = "voice_embeddings"
+    __table_args__ = (
+        sa.UniqueConstraint("voice_clip_id", "model"),
+        hnsw_index("voice_embeddings_vector_hnsw", "vector"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True, init=False)
+    voice_clip_id: Mapped[int] = mapped_column(sa.ForeignKey("voice_clips.id", ondelete="CASCADE"), index=True)
+    model: Mapped[str] = mapped_column(sa.String(128), index=True)
+    vector: Mapped[list[float]] = mapped_column(Vector(192))
+    created_at: Mapped[float]
+    settings_hash: Mapped[str | None] = mapped_column(sa.String(32), default=None)
+
+
+class VoiceBatch(Base):
+    """One click, import or automatic run that assigned voice clips: undoing it undoes all of its decisions."""
+
+    __tablename__ = "voice_batches"
+    id: Mapped[int] = mapped_column(primary_key=True, init=False)
+    kind: Mapped[str] = mapped_column(sa.String(32))  # assign | import
+    app: Mapped[str] = mapped_column(sa.String(64))
+    at: Mapped[float]
+    note: Mapped[str | None] = mapped_column(sa.String(500), default=None)
+    undone_at: Mapped[float | None] = mapped_column(default=None)
+
+
+class VoiceAssignment(Base):
+    """Append-only decision about a voice clip: the newest row whose batch is not undone is its state.
+    Links directly to the shared `identities` table."""
+
+    __tablename__ = "voice_assignments"
+    __table_args__ = (sa.CheckConstraint("status in ('confirmed','rejected','suggested')", name="voice_status_valid"),)
+    id: Mapped[int] = mapped_column(primary_key=True, init=False)
+    voice_clip_id: Mapped[int] = mapped_column(sa.ForeignKey("voice_clips.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(sa.String(16))
+    app: Mapped[str] = mapped_column(sa.String(64))
+    at: Mapped[float]
+    identity_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("identities.id", ondelete="CASCADE"), index=True, default=None
+    )
+    source: Mapped[str] = mapped_column(sa.String(16), default="human")  # human | auto | import
+    batch_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("voice_batches.id", ondelete="SET NULL"), index=True, default=None
+    )
+    confidence: Mapped[float | None] = mapped_column(default=None)
