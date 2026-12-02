@@ -419,8 +419,21 @@ def mount(app, scheduler, store: FaceStore | None = None):
             raise HTTPException(504, f"faces job {j['id']} is still {j['status']}")
         return j["result"], j["model"], j.get("settings_hash")
 
+    def _invalidate_face_crops(face_ids) -> None:
+        by_face = os.path.join(faces_dir(), "crops", "by-face")
+        if not face_ids or not os.path.isdir(by_face):
+            return
+        for fid in face_ids:
+            for cp in glob.glob(os.path.join(by_face, f"{int(fid)}_*.webp")):
+                try:
+                    os.remove(cp)
+                except OSError:
+                    pass
+
     @app.post("/api/faces/images")
     def post_image(b: IndexIn):
+        prev = fs.find_image(b.app, b.ref)
+        prev_fids = [int(f["id"]) for f in (prev.get("faces") or ())] if prev else []
         try:
             if b.faces is not None:
                 if not b.model:
@@ -429,7 +442,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
                 here = bool(b.path and os.path.isfile(b.path))
                 medium = medium_copy(b.path) if here else None
                 w, h = (b.width, b.height) if b.width and b.height else picture_size(b.path) if here else (0, 0)
-                return fs.save_image(
+                res = fs.save_image(
                     app=b.app,
                     ref=b.ref,
                     faces=faces,
@@ -446,6 +459,9 @@ def mount(app, scheduler, store: FaceStore | None = None):
                     height=h,
                     medium=medium,
                 )
+                if prev_fids:
+                    _invalidate_face_crops({*prev_fids, *(int(f["id"]) for f in (res.get("faces") or ()))})
+                return res
             if not b.path or not os.path.isfile(b.path):
                 raise ValueError(f"no such picture: {b.path!r}")
             key, sh = role_model(b.model, b.app)
@@ -455,7 +471,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
             bad(e)
         r, key, sh = detect(b.path, b.app, b.priority, b.det_thresh, b.model)
         try:
-            return fs.save_image(
+            res = fs.save_image(
                 app=b.app,
                 ref=b.ref,
                 faces=r.get("faces") or [],
@@ -472,6 +488,9 @@ def mount(app, scheduler, store: FaceStore | None = None):
                 height=r.get("height") or 0,
                 medium=medium_copy(b.path),
             )
+            if prev_fids:
+                _invalidate_face_crops({*prev_fids, *(int(f["id"]) for f in (res.get("faces") or ()))})
+            return res
         except ValueError as e:
             bad(e)
 
@@ -522,14 +541,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
                 p = os.path.realpath(os.path.join(settings.data_dir(), m))
                 if p.startswith(root + os.sep) and os.path.isfile(p):
                     os.remove(p)
-            by_face = os.path.join(faces_dir(), "crops", "by-face")
-            if os.path.isdir(by_face):
-                for fid in deleted_fids:
-                    for cp in glob.glob(os.path.join(by_face, f"{int(fid)}_*.webp")):
-                        try:
-                            os.remove(cp)
-                        except OSError:
-                            pass
+            _invalidate_face_crops(deleted_fids)
         return out
 
     @app.delete("/api/faces/images/{image_id:int}")
@@ -556,7 +568,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
     def get_face(face_id: int):
         return fs.face(face_id)
 
-    _CROP_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
+    _CROP_HEADERS = {"Cache-Control": "public, max-age=3600, stale-while-revalidate=86400"}
 
     def _crop_fast_path(face_id: int, px: int, pad: float) -> tuple[str, int, float]:
         px_c = max(32, min(int(px), 1024))

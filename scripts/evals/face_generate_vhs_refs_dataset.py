@@ -155,7 +155,14 @@ def build_vhs_dataset(
             }
             for r in shared_sorted
         ]
-        shared_embs = [e for e in _embed_adaface(url, [{"path": r["path"]} for r in shared_refs[:8]]) if e]
+
+        pose_refs_by_name: dict[str, list[dict]] = {}
+        union_paths: list[str] = []
+        seen_paths: set[str] = set()
+        for r in shared_refs:
+            if r["path"] not in seen_paths:
+                seen_paths.add(r["path"])
+                union_paths.append(r["path"])
 
         for pose_name, target_yaw in POSES:
             # Per-pose ranking: closest yaw to target_yaw, weighted by IOD
@@ -179,6 +186,20 @@ def build_vhs_dataset(
                 }
                 for r in pose_sorted
             ]
+            pose_refs_by_name[pose_name] = pose_refs
+            for r in pose_refs:
+                if r["path"] not in seen_paths:
+                    seen_paths.add(r["path"])
+                    union_paths.append(r["path"])
+
+        union_embs = _embed_adaface(url, [{"path": p} for p in union_paths])
+        ref_embs_by_path = {p: emb for p, emb in zip(union_paths, union_embs, strict=True) if emb}
+        shared_embs = [ref_embs_by_path[r["path"]] for r in shared_refs if r["path"] in ref_embs_by_path]
+
+        for pose_name, target_yaw in POSES:
+            pose_refs = pose_refs_by_name[pose_name]
+            item_paths = {r["path"] for r in shared_refs} | {r["path"] for r in pose_refs}
+            item_embs_by_path = {p: ref_embs_by_path[p] for p in item_paths if p in ref_embs_by_path}
             holdouts = person_holdout_embs[pid]
             dim = len(holdouts[0])
             mean_t = [0.0] * dim
@@ -208,6 +229,7 @@ def build_vhs_dataset(
                         "truth_embedding": truth_embedding,
                         "truth_embeddings": holdouts,
                         "ref_embeddings": shared_embs,
+                        "ref_embeddings_by_path": item_embs_by_path,
                         "near_ref_embeddings": shared_embs,
                         "sibling_embeddings": sibling_embs,
                     },

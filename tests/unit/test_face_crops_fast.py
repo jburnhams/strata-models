@@ -43,10 +43,10 @@ def test_fast_crop_zero_db_cache_medium_first_and_cleanup(tmp_path, monkeypatch)
     )
     fid = img["faces"][0]["id"]
 
-    # 1. Small thumbnail (px=192 <= 256) cuts from medium (red), caches to by-face/{fid}_192.webp, sets immutable header
+    # 1. Small thumbnail (px=192 <= 256) cuts from medium (red), caches to by-face/{fid}_192.webp
     r1 = client.get(f"/api/faces/crops/{fid}_192.webp")
     assert r1.status_code == 200
-    assert r1.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert r1.headers["cache-control"] == "public, max-age=3600, stale-while-revalidate=86400"
     fast_192 = os.path.join(faces_dir(), "crops", "by-face", f"{fid}_192.webp")
     assert os.path.isfile(fast_192)
     with Image.open(fast_192) as im:
@@ -70,9 +70,26 @@ def test_fast_crop_zero_db_cache_medium_first_and_cleanup(tmp_path, monkeypatch)
     assert r3.status_code == 200
     assert not called
 
-    # 3. Deleting the image removes its cached by-face crop file
+    # 3. Reindexing the image invalidates cached by-face crops for updated/removed faces
     monkeypatch.undo()
     monkeypatch.setattr(settings, "data_dir", lambda: str(tmp_path))
+    reidx = client.post(
+        "/api/faces/images",
+        json={
+            "app": "immich",
+            "ref": "r1",
+            "path": str(orig_abs),
+            "model": "buffalo_l",
+            "faces": [{"bbox": [105, 105, 305, 305], "det_score": 0.99}],
+        },
+    )
+    assert reidx.status_code == 200
+    assert not os.path.isfile(fast_192)
+
+    # Re-warm cache, then verify deleting the image removes its cached by-face crop file
+    r4 = client.get(f"/api/faces/crops/{fid}_192.webp")
+    assert r4.status_code == 200
+    assert os.path.isfile(fast_192)
     rd = client.delete(f"/api/faces/images/{img['id']}")
     assert rd.status_code == 200
     assert not os.path.isfile(fast_192)
