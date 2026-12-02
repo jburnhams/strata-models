@@ -1,7 +1,7 @@
 name = "face-generate"
 question = "Which 12 GB identity-conditioned portrait generator (IP-Adapter FaceID Plus v2, PhotoMaker v2, InstantID) produces the highest held-out identity fidelity with the lowest copy-paste index (M_CP) and best target-age accuracy across near-age and cross-decade references (F18)?"
 role = "face-generate"
-dataset = "face-generate-archive"   # scripts/evals/face_generate_dataset.py --name face-generate-archive --register
+dataset = "face-generate-archive"   # scripts/evals/face_generate_dataset.py --name face-generate-archive
 metrics = ["face_id_truth", "face_id_copy", "face_copy_paste", "face_sibling_margin", "latency_s", "failed"]
 
 [decision]

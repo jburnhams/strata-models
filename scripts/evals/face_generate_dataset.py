@@ -15,7 +15,7 @@ photos are never written to tracked files.
 
 Usage:
     STRATA_DB_LIVE=1 STRATA_DB_DATABASE=omarchy uv run python scripts/evals/face_generate_dataset.py \\
-        --name face-generate-archive --per-person 4 --register
+        --name face-generate-archive --per-person 4
 """
 
 from __future__ import annotations

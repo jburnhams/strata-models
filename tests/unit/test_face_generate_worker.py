@@ -225,6 +225,12 @@ def test_face_copy_paste_metric():
 def test_pose_kps_and_pose_metrics():
     name, yaw, phrase = fg._resolve_pose("left_30", None)
     assert name == "left_30" and yaw == -30.0 and "left" in phrase
+    n2, y2, p2 = fg._resolve_pose(None, 45.0)
+    assert n2 == "right_45" and y2 == 45.0 and "45 degrees to the right" in p2
+    n3, y3, p3 = fg._resolve_pose("front", -30.0)
+    assert n3 == "front" and y3 == -30.0 and "30 degrees to the left" in p3
+    assert fg._resolve_pose(None, 0.0)[0] == "front"
+    assert fg._resolve_pose("left_30", 0.0)[2] == fg.POSE_PRESETS["front"][1]
     with pytest.raises(ParamError):
         fg._resolve_pose("upside_down", None)
 

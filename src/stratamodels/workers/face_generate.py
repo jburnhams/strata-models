@@ -196,11 +196,27 @@ def _canonical_frontal_kps(width: int, height: int) -> np.ndarray:
 
 
 def _resolve_pose(pose: str | None, target_yaw: float | None) -> tuple[str, float, str]:
+    if pose is None and target_yaw is not None:
+        yaw = float(target_yaw)
+        if abs(yaw) < 5.0:
+            return "front", yaw, POSE_PRESETS["front"][1]
+        side = "right" if yaw > 0 else "left"
+        deg = int(round(abs(yaw)))
+        return f"{side}_{deg}", yaw, f"three-quarter view portrait, head turned {deg} degrees to the {side}"
     name = (pose or "front").strip().lower()
     if name not in POSE_PRESETS:
         raise ParamError(f"pose must be one of {sorted(POSE_PRESETS)}, got {pose!r}")
     preset_yaw, phrase = POSE_PRESETS[name]
-    yaw = float(target_yaw) if target_yaw is not None else preset_yaw
+    if target_yaw is not None:
+        yaw = float(target_yaw)
+        if abs(yaw - preset_yaw) >= 5.0:
+            if abs(yaw) < 5.0:
+                phrase = POSE_PRESETS["front"][1]
+            else:
+                side = "right" if yaw > 0 else "left"
+                phrase = f"three-quarter view portrait, head turned {int(round(abs(yaw)))} degrees to the {side}"
+    else:
+        yaw = preset_yaw
     return name, yaw, phrase
 
 
