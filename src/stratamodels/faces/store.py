@@ -1717,6 +1717,8 @@ class FaceStore:
                     tags=tags,
                     include=include,
                     exclude_faces=planned_hint_fids if dry_run else None,
+                    max_distance=max_distance,
+                    margin=margin,
                 )
                 hint_suggested += int(r.get("suggested") or 0)
                 if dry_run:
