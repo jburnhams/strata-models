@@ -14,6 +14,7 @@ consent). Decided with the owner 2026-11-25:
 Every call opens its own session (as store.Store does), so the API's threads never share one. Times are epoch seconds."""
 
 import dataclasses
+import threading
 import time
 from collections import defaultdict
 from typing import cast
@@ -124,6 +125,7 @@ class FaceStore:
         """`bar` gives (min_score, min_px): the faces worth a person's look or a match, read on every query so a changed setting applies at
         once. Faces under it are kept (a lower bar later brings them back) but never searched, grouped, suggested or proposed."""
         self.engine, self.clock, self.bar = engine, clock, bar
+        self._assign_lock = threading.Lock()
 
     def usable(self, min_score=None):
         """The store's one bar for a face worth matching: the detector's score at least faces_min_score (or `min_score` when higher), and the
@@ -1283,7 +1285,7 @@ class FaceStore:
         if not face_ids:
             raise ValueError("no faces given")
         now = self.clock()
-        with self.session() as s:
+        with self._assign_lock, self.session() as s:
             root = None
             if identity_id is not None:
                 root = self._root(s, identity_id)
@@ -1543,6 +1545,18 @@ class FaceStore:
         with self.session() as s:
             rows = self._live_hints(s, app)
             images = {h.image_id for h in rows}
+            if images:
+                in_scope: set[int] = set()
+                for part in _chunks(sorted(images)):
+                    in_scope.update(
+                        s.scalars(
+                            sa.select(FaceImage.id).where(
+                                FaceImage.id.in_(part), self._scope(s, tags, include, named_too=False)
+                            )
+                        )
+                    )
+                rows = [h for h in rows if h.image_id in in_scope]
+                images = in_scope
             if group_list:
                 members = sorted({f for g in group_list for f in g})
                 for part in _chunks(members):
@@ -1594,7 +1608,7 @@ class FaceStore:
         if dry_run or not result["suggested"]:
             return result
         now = self.clock()
-        with self.session() as s:
+        with self._assign_lock, self.session() as s:
             b = FaceBatch(kind="assign", app=app[:64], at=now, note=f"propose from {app} hints")
             s.add(b)
             s.flush()
@@ -1655,12 +1669,15 @@ class FaceStore:
         max_per_person = max(1, int(max_per_person))
 
         hint_suggested = 0
+        batches: list[int] = []
         if include_hints and identity_id is None:
             with self.session() as s:
                 hint_apps = list(s.scalars(sa.select(FaceHint.app).distinct()))
             for h_app in hint_apps:
                 r = self.propose(h_app, model, dry_run=dry_run, tags=tags, include=include)
                 hint_suggested += int(r.get("suggested") or 0)
+                if r.get("batch") is not None:
+                    batches.append(int(r["batch"]))
 
         with self.session() as s:
             target_root = None
@@ -1728,7 +1745,8 @@ class FaceStore:
                     embed_suggested=0,
                     suggested=hint_suggested,
                     by_person=[],
-                    batch=None,
+                    batch=batches[0] if batches else None,
+                    batches=batches,
                 )
 
             cand_rows = list(
@@ -1818,30 +1836,45 @@ class FaceStore:
 
             total_embed = sum(len(v) for v in chosen.values())
             batch_id = None
+            final_chosen: dict[int, list[tuple[int, float]]] = chosen
             if not dry_run and total_embed > 0:
-                now = self.clock()
-                note = (
-                    f"suggest for person {target_root}" if target_root is not None else "suggest from confirmed faces"
-                )
-                b = FaceBatch(kind="assign", app=app_str, at=now, note=note)
-                s.add(b)
-                s.flush()
-                for pid, kept in chosen.items():
-                    for fid, d in kept:
-                        s.add(
-                            FaceAssignment(
-                                face_id=fid,
-                                status="suggested",
-                                app=app_str,
-                                at=now,
-                                identity_id=pid,
-                                source="embed",
-                                batch_id=b.id,
-                                confidence=round(max(0.0, 1.0 - d), 6),
-                            )
+                all_fids = [fid for kept in chosen.values() for fid, _ in kept]
+                with self._assign_lock, self.session() as ws:
+                    # Revalidate under the assignment lock so a concurrent human decision is never superseded.
+                    fresh = self._current(ws, all_fids)
+                    final_chosen = {}
+                    for pid, kept in chosen.items():
+                        still_open = [(fid, d) for fid, d in kept if fid not in fresh]
+                        if still_open:
+                            final_chosen[pid] = still_open
+                    total_embed = sum(len(v) for v in final_chosen.values())
+                    if total_embed > 0:
+                        now = self.clock()
+                        note = (
+                            f"suggest for person {target_root}"
+                            if target_root is not None
+                            else "suggest from confirmed faces"
                         )
-                s.commit()
-                batch_id = b.id
+                        b = FaceBatch(kind="assign", app=app_str, at=now, note=note)
+                        ws.add(b)
+                        ws.flush()
+                        for pid, kept in final_chosen.items():
+                            for fid, d in kept:
+                                ws.add(
+                                    FaceAssignment(
+                                        face_id=fid,
+                                        status="suggested",
+                                        app=app_str,
+                                        at=now,
+                                        identity_id=pid,
+                                        source="embed",
+                                        batch_id=b.id,
+                                        confidence=round(max(0.0, 1.0 - d), 6),
+                                    )
+                                )
+                        ws.commit()
+                        batch_id = b.id
+                        batches.append(b.id)
 
             return dict(
                 model=model,
@@ -1850,8 +1883,9 @@ class FaceStore:
                 hint_suggested=hint_suggested,
                 embed_suggested=total_embed,
                 suggested=hint_suggested + total_embed,
-                by_person=[{"identity_id": pid, "suggested": len(kept)} for pid, kept in sorted(chosen.items())],
-                batch=batch_id,
+                by_person=[{"identity_id": pid, "suggested": len(kept)} for pid, kept in sorted(final_chosen.items())],
+                batch=batch_id or (batches[0] if batches else None),
+                batches=batches,
             )
 
 
