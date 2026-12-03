@@ -263,6 +263,24 @@ def _format_classify_result(job: dict[str, Any]) -> dict[str, Any]:
     return tool_ok(f"<image_kind {' '.join(attrs)} />")
 
 
+def _truncate_xml_utf8(text: str, max_bytes: int) -> tuple[str, bool, int]:
+    """XML-escape text and truncate to at most `max_bytes` UTF-8 bytes without splitting characters or entities."""
+    escaped_full = _xml_escape(text)
+    full_bytes = len(escaped_full.encode("utf-8"))
+    if full_bytes <= max_bytes:
+        return escaped_full, False, full_bytes
+    pieces: list[str] = []
+    used = 0
+    for ch in text:
+        esc = _xml_escape(ch)
+        nb = len(esc.encode("utf-8"))
+        if used + nb > max_bytes:
+            break
+        pieces.append(esc)
+        used += nb
+    return "".join(pieces), True, full_bytes
+
+
 def _format_ocr_result(job: dict[str, Any]) -> dict[str, Any]:
     res = job.get("result") or {}
     used_model = job.get("model") or ""
@@ -278,12 +296,10 @@ def _format_ocr_result(job: dict[str, Any]) -> dict[str, Any]:
         if res.get(key) is not None:
             attrs.append(f'{key}="{_attr(res[key])}"')
     raw_text = str(res.get("text") or "").strip()
-    out = [f"<ocr {' '.join(attrs)}>"]
-    if len(raw_text) > OCR_TEXT_LIMIT:
-        out.append(f"  <text>{_xml_escape(raw_text[:OCR_TEXT_LIMIT])}</text>")
-        out.append(f"  <note>OCR text truncated to {OCR_TEXT_LIMIT} of {len(raw_text)} chars.</note>")
-    else:
-        out.append(f"  <text>{_xml_escape(raw_text)}</text>")
+    escaped, truncated, total_bytes = _truncate_xml_utf8(raw_text, OCR_TEXT_LIMIT)
+    out = [f"<ocr {' '.join(attrs)}>", f"  <text>{escaped}</text>"]
+    if truncated:
+        out.append(f"  <note>OCR text truncated to {OCR_TEXT_LIMIT} of {total_bytes} UTF-8 bytes.</note>")
     out.append("</ocr>")
     return tool_ok("\n".join(out))
 
@@ -433,6 +449,10 @@ def _parse_ocr_args(s: Scheduler, args: dict[str, Any]) -> tuple[dict[str, Any],
         if not isinstance(psm, int) or isinstance(psm, bool) or psm < 0:
             return {}, None, timeout, "Parameter 'psm' must be a non-negative integer."
         params["psm"] = psm
+    target_key = model or (s.registry.roles["ocr"].model if "ocr" in s.registry.roles else None)
+    target = s.registry.models.get(target_key) if target_key else None
+    if target is not None and "vision-language" in target.roles:
+        params.setdefault("prompt", "Transcribe all visible text in this image verbatim, preserving line breaks.")
     return params, model, timeout, None
 
 
@@ -449,6 +469,8 @@ def _parse_describe_args(s: Scheduler, args: dict[str, Any]) -> tuple[dict[str, 
         if not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or max_tokens <= 0:
             return {}, None, timeout, "Parameter 'max_tokens' must be a positive integer."
         params["max_tokens"] = max_tokens
+    else:
+        params["max_tokens"] = 512
     return params, model, timeout, None
 
 
