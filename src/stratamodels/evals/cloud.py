@@ -180,6 +180,10 @@ def call_opencode(system, text, images, schema, model=None, effort=None, timeout
     if not images:
         system = ((system or "").strip() + "\n\nDo not run commands or edit files; answer from the text alone.").strip()
     prompt = prompt_of(system, text, [os.path.basename(i) for i in images], schema, attached=True)
+    if schema is not None:
+        # codex gets --output-schema and agy structured_output; opencode has no schema channel, so the schema itself must travel in the
+        # prompt or the model cannot know which fields are asked for.
+        prompt += "\n\nThe JSON object must validate against this schema:\n" + json.dumps(schema)
     with tempfile.TemporaryDirectory(prefix="strata-cloud-") as d:
         cmd = ["opencode", "run", "--archived", "--format", "json", "--agent", "plan"]
         if model:

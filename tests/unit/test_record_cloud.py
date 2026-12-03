@@ -103,7 +103,8 @@ def test_opencode_attaches_pictures_takes_the_prompt_on_stdin_and_reads_its_even
             )
         )
 
-    r = R.call_opencode("SYS", "go", [str(img)], {"type": "object"}, model="opencode/x", run=run)
+    schema = {"type": "object", "properties": {"caption": {"type": "string"}}, "required": ["caption"]}
+    r = R.call_opencode("SYS", "go", [str(img)], schema, model="opencode/x", run=run)
     assert json.loads(r["text"]) == {"caption": "c"}
     assert r["usage"] == dict(input_tokens=11, output_tokens=4, reasoning=2, cache_read=7, cache_write=0, cost=0.0)
     c = seen["cmd"]
@@ -115,6 +116,8 @@ def test_opencode_attaches_pictures_takes_the_prompt_on_stdin_and_reads_its_even
         and c[-1] == "-"
     )
     assert "SYS" in seen["input"] and "go" in seen["input"]
+    # opencode has no schema channel (codex: --output-schema; agy: structured_output), so the schema itself must reach the model
+    assert '"caption"' in seen["input"] and '"required"' in seen["input"]
     assert "OPENAI_API_KEY" not in seen["env"] and "OPENCODE_API_KEY" not in seen["env"]
 
 
