@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-02
 
+**Evals: the written-voice pilot gains long replies (branch `claude/project-thread-l0qkez`)**
+Jonathan wants the pilot to test his longer, semi-formal writing; strata-voice adds a fourth medium of replies of 100 words or more, so the
+`writing-pilot` dataset grows from 30 items to 40 and each experiment by 70 pairs. Nothing a result key reads changes, so no verdict is lost.
+- `evals/specs/writing-pilot-like.toml`, `writing-pilot-send.toml`: the dataset comment says what it holds now.
+- `docs/evals.md`: the long replies, their `medium`/`form` tags.
+
 **Expose `ocr_image` and `describe_image` over `POST /mcp` (MCP Tasks)**
 Adds `ocr_image` (role `ocr`, default `tesseract-eng`, with optional `clean`/`lang`/`psm` and 8 KB text truncation) and `describe_image` (role `vision-language`, default `qwen3.5-9b-vl`) to the Streamable HTTP MCP server with `task_support="optional"` backed by `Scheduler` jobs so `strata-agent` can run OCR and local VLM inspection over MCP without hosting model runtimes.
 - `src/stratamodels/server/mcp.py`: extracted shared `_parse_image_role_args()` / `_role_sync()` / `_role_start_task()` helpers and registered `ocr_image` and `describe_image`.
