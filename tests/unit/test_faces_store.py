@@ -511,7 +511,7 @@ def test_delete_images_counts_first_then_removes_everything_on_them(fs):
     with pytest.raises(ValueError, match="say which pictures"):
         fs.delete_images()
     plan = fs.delete_images(tag="face-tracks-eval")
-    assert plan == dict(images=2, faces=3, decisions=1, confirmed=1, hints=1, deleted=False, media=[])
+    assert plan == dict(images=2, faces=3, decisions=1, confirmed=1, hints=1, deleted=False, media=[], face_ids=[1, 2, 3])
     assert fs.image(a["id"])["faces"]  # a dry run changes nothing
     assert fs.delete_images(tag="face-tracks-eval", app="photos")["images"] == 0  # every selector must match
     assert (
