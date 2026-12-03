@@ -834,8 +834,16 @@ def mount(app, scheduler, store: FaceStore | None = None):
             )
 
         max_n = max(1, min(int(b.max_faces), 32))
-        confirmed = fs.faces_of(identity_id, status="confirmed", limit=500)
-        dated = [f for f in confirmed if f.get("taken_at") is not None]
+        dated: list[dict[str, Any]] = []
+        offset = 0
+        while True:
+            page = fs.faces_of(identity_id, status="confirmed", limit=500, offset=offset)
+            if not page:
+                break
+            dated.extend(f for f in page if f.get("taken_at") is not None)
+            if len(page) < 500:
+                break
+            offset += len(page)
         dated.sort(key=lambda f: float(f.get("det_score") or 0.0), reverse=True)
         chosen = dated[:max_n]
         if not chosen:
@@ -851,6 +859,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
 
         birth_ts_samples: list[float] = []
         new_age_items: list[dict[str, Any]] = []
+        job_errors: list[str] = []
         img_cache: dict[int, dict[str, Any]] = {}
         sec_per_year = 365.2425 * 86400.0
 
@@ -891,6 +900,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
                     time.sleep(0.05)
                     j = s.store.get(j["id"])
                 if j["status"] != "done":
+                    job_errors.append(str(j.get("error") or f"face-age job {j['status']}"))
                     continue
                 res = j.get("result") or {}
                 if res.get("age") is None:
@@ -910,6 +920,8 @@ def mount(app, scheduler, store: FaceStore | None = None):
             fs.set_face_ages(new_age_items, app=b.app)
 
         if not birth_ts_samples:
+            if job_errors:
+                raise HTTPException(502, job_errors[0])
             return dict(
                 identity_id=identity_id,
                 birth_date=existing_dob,
@@ -921,14 +933,29 @@ def mount(app, scheduler, store: FaceStore | None = None):
             )
 
         med_birth_ts = float(statistics.median(birth_ts_samples))
-        est_year = datetime.datetime.fromtimestamp(med_birth_ts, tz=datetime.UTC).year
+        epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.UTC)
+        est_year = (epoch + datetime.timedelta(seconds=med_birth_ts)).year
         cur_year = datetime.datetime.now(tz=datetime.UTC).year
         est_year = max(1850, min(cur_year, est_year))
         birth_date = str(est_year)
         saved = False
         if b.save:
+            # Re-read the identity right before saving so concurrent human edits are never overwritten.
+            latest_fields = dict(fs.identity(identity_id).get("fields") or {})
+            latest_dob = latest_fields.get("birth_date")
+            latest_src = latest_fields.get("birth_source")
+            if latest_dob and not b.force and latest_src != "inferred":
+                return dict(
+                    identity_id=identity_id,
+                    birth_date=latest_dob,
+                    birth_precision=latest_fields.get("birth_precision"),
+                    birth_source=latest_src,
+                    n_faces=len(birth_ts_samples),
+                    saved=False,
+                    skipped=True,
+                )
             updated_fields = {
-                **fields,
+                **latest_fields,
                 "birth_date": birth_date,
                 "birth_precision": "circa",
                 "birth_source": "inferred",

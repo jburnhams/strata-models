@@ -103,3 +103,79 @@ def test_estimate_birth_date_from_dated_faces_and_respects_human_dob(tmp_path):
     assert r4.status_code == 200
     assert r4.json()["skipped"] is True
     assert r4.json()["n_faces"] == 0
+
+
+def test_estimate_birth_date_surfaces_job_failure_and_preserves_concurrent_human_dob(tmp_path):
+    img_path = tmp_path / "vhs_frame.jpg"
+    Image.new("RGB", (640, 480), (120, 120, 120)).save(img_path, "JPEG")
+    ts_1989 = datetime.datetime(1989, 12, 15, tzinfo=datetime.UTC).timestamp()
+
+    # Case A: all face-age jobs fail -> 502 instead of silent skip
+    fs_err = FaceStore(memory_store().engine)
+    app_err = FastAPI()
+    sched_err = SimpleNamespace(
+        submit=lambda *a, **kw: {"id": 1, "status": "failed", "error": "face-age worker OOM"},
+        store=SimpleNamespace(get=lambda jid: {"id": jid, "status": "failed", "error": "face-age worker OOM"}),
+        registry=SimpleNamespace(
+            resolve=lambda role, model, app_name: SimpleNamespace(key="buffalo_l", settings_hash="h1")
+        ),
+    )
+    mount(app_err, sched_err, store=fs_err)
+    c_err = TestClient(app_err)
+    p = fs_err.create_identity("FailPerson")
+    im = fs_err.save_image(
+        app="strata-reels",
+        ref="f1",
+        path=str(img_path),
+        width=640,
+        height=480,
+        taken_at=ts_1989,
+        faces=[{"bbox": [100, 100, 200, 200], "det_score": 0.9}],
+        model="buffalo_l",
+    )
+    fs_err.assign([im["faces"][0]["id"]], p["id"], app="strata-reels", status="confirmed")
+    r_err = c_err.post(f"/api/identities/{p['id']}/estimate-birth-date", json={"app": "strata-reels"})
+    assert r_err.status_code == 502
+
+    # Case B: human DOB saved concurrently while face-age job is running -> preserved
+    fs_race = FaceStore(memory_store().engine)
+    app_race = FastAPI()
+    p_race = fs_race.create_identity("RacePerson")
+
+    def submit_and_race(*a, **kw):
+        fs_race.update_identity(
+            p_race["id"],
+            fields={
+                "name": "RacePerson",
+                "birth_date": "1945-01-02",
+                "birth_precision": "day",
+                "birth_source": "human",
+            },
+        )
+        return {"id": 1, "status": "done", "model": "mivolo-v2", "result": {"age": 50.0, "model": "mivolo-v2"}}
+
+    sched_race = SimpleNamespace(
+        submit=submit_and_race,
+        store=SimpleNamespace(get=lambda jid: {"id": jid, "status": "done", "result": {"age": 50.0}}),
+        registry=SimpleNamespace(
+            resolve=lambda role, model, app_name: SimpleNamespace(key="buffalo_l", settings_hash="h1")
+        ),
+    )
+    mount(app_race, sched_race, store=fs_race)
+    c_race = TestClient(app_race)
+    im2 = fs_race.save_image(
+        app="strata-reels",
+        ref="f2",
+        path=str(img_path),
+        width=640,
+        height=480,
+        taken_at=ts_1989,
+        faces=[{"bbox": [100, 100, 200, 200], "det_score": 0.9}],
+        model="buffalo_l",
+    )
+    fs_race.assign([im2["faces"][0]["id"]], p_race["id"], app="strata-reels", status="confirmed")
+    r_race = c_race.post(f"/api/identities/{p_race['id']}/estimate-birth-date", json={"app": "strata-reels"})
+    assert r_race.status_code == 200
+    assert r_race.json()["skipped"] is True
+    assert r_race.json()["birth_date"] == "1945-01-02"
+    assert fs_race.identity(p_race["id"])["fields"]["birth_date"] == "1945-01-02"
