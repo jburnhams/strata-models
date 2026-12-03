@@ -79,7 +79,7 @@ function People() {
   const [text, setText] = useState(q)
   const [missingDob, setMissingDob] = useState(false)
   const [editing, setEditing] = useState<Person | null>(null)
-  useEffect(() => { const t = setTimeout(() => setQ(text.trim() || null), 250); return () => clearTimeout(t) }, [text, setQ])
+  useEffect(() => { const next = text.trim(); if (next === q) return; const t = setTimeout(() => setQ(next || null), 250); return () => clearTimeout(t) }, [text, q, setQ])
   const [source] = useSource()
   const load = useLoad({ queryKey: ['faces', 'people', q, source], queryFn: () => facesApi.people(q, source) })
   const filterPeople = (all: Person[]) => (missingDob ? all.filter(p => !readBirth(p.fields)) : all)

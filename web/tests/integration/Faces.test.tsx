@@ -493,12 +493,12 @@ describe('Faces: one source at a time', () => {
     expect(within(grid).getByText('Cy')).toBeInTheDocument()
 
     await user.click(within(grid).getAllByRole('button', { name: 'Set DOB' })[0])
-    const form = screen.getByRole('form', { name: /Set birth date for/ })
+    const form = await screen.findByRole('form', { name: /Set birth date for/ })
     await user.click(within(form).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('form', { name: /Set birth date for/ })).not.toBeInTheDocument()
 
     await user.click(within(grid).getAllByRole('button', { name: 'Set DOB' })[0])
-    const form2 = screen.getByRole('form', { name: /Set birth date for/ })
+    const form2 = await screen.findByRole('form', { name: /Set birth date for/ })
     await user.type(within(form2).getByLabelText(/Birth date/), '1992-04')
     await user.click(within(form2).getByRole('button', { name: 'Save DOB' }))
     await waitFor(() => expect(faceMock.calls.some(c => c.startsWith('fields '))).toBe(true))
