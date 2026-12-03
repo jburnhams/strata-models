@@ -10,6 +10,11 @@ Jonathan wants the pilot to test his longer, semi-formal writing; strata-voice a
 - `evals/specs/writing-pilot-like.toml`, `writing-pilot-send.toml`: the dataset comment says what it holds now.
 - `docs/evals.md`: the long replies, their `medium`/`form` tags.
 
+**Expose `ocr_image` and `describe_image` over `POST /mcp` (MCP Tasks)**
+Adds `ocr_image` (role `ocr`, default `tesseract-eng`, with optional `clean`/`lang`/`psm` and 8 KB text truncation) and `describe_image` (role `vision-language`, default `qwen3.5-9b-vl`) to the Streamable HTTP MCP server with `task_support="optional"` backed by `Scheduler` jobs so `strata-agent` can run OCR and local VLM inspection over MCP without hosting model runtimes.
+- `src/stratamodels/server/mcp.py`: extracted shared `_parse_image_role_args()` / `_role_sync()` / `_role_start_task()` helpers and registered `ocr_image` and `describe_image`.
+- `tests/unit/test_mcp_endpoint.py`: added `test_mcp_ocr_image_and_describe_image` covering sync, MCP Task polling, text truncation, validation errors, and `QueueError`.
+
 **`GET /api/roles/{role}/models`: the models an app can pick for a role (branch `claude/project-thread-t3xqoh`)**
 Jonathan: strata-voice's writer should offer a choice of model, and strata-models should have an endpoint listing them. `/api/route/{role}` already ranks every way to serve a role, but with costs, allowances and eval evidence an app's picker does not need.
 - `src/stratamodels/server/app.py`: the endpoint answers `{role, current, models: [{key, name, backend, kind, tier, leaves, current}]}`, only the models a job can name by `model=` and that are callable here now (`routing.options`, recorded eval stand-ins and unregistered offers left out); `leaves` says whether the inputs leave this machine; an unknown role is 404. Listed in the module's API summary.
