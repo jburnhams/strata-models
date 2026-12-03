@@ -598,6 +598,7 @@ class FaceStore:
                 hints=hints,
                 deleted=False,
                 media=sorted(media),
+                face_ids=faces,
             )
             if dry_run or not images:
                 return out

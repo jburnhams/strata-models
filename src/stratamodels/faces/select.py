@@ -46,7 +46,7 @@ def _is_child_at(fields: dict[str, Any], target_taken_at: float | None) -> bool:
 def age_kernel(age_gap_years: float | None, *, is_child: bool = False, feature: str = "identity") -> float:
     """Feature- and age-band-specific temporal kernel `K(|Δa|)` in `(0, 1]`."""
     if age_gap_years is None:
-        return 0.5
+        return 0.05
     if is_child:
         tau = 2.5
     elif feature == "skin":
@@ -74,8 +74,14 @@ def pose_distance(a: Sequence[float], b: Sequence[float]) -> float:
     return math.hypot(dy, dp)
 
 
-def _day_key(taken_at: float | None, image_id: int) -> str:
-    if taken_at is None:
+def _day_key(
+    taken_at: float | None,
+    image_id: int,
+    *,
+    capture_type: str | None = None,
+    taken_precision: str | None = None,
+) -> str:
+    if taken_at is None or capture_type == "video_frame" or taken_precision in ("month", "year", "circa"):
         return f"img:{image_id}"
     return datetime.datetime.fromtimestamp(float(taken_at), tz=datetime.UTC).strftime("%Y-%m-%d")
 
@@ -102,10 +108,17 @@ def rank_candidates(
         item["score"] = float(base)
         scored.append(item)
 
-    # Collapse bursts / rescans: keep the highest-scoring face per calendar day
+    # Collapse bursts / rescans: keep the highest-scoring face per calendar day (except video frames / coarse dates)
     by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for item in scored:
-        by_day[_day_key(item.get("taken_at"), int(item["image_id"]))].append(item)
+        by_day[
+            _day_key(
+                item.get("taken_at"),
+                int(item["image_id"]),
+                capture_type=item.get("capture_type"),
+                taken_precision=item.get("taken_precision"),
+            )
+        ].append(item)
     pool = [
         max(group, key=lambda x: (float(x["score"]), float(x.get("iod_px") or 0.0), -int(x["face_id"])))
         for group in by_day.values()
@@ -264,6 +277,8 @@ def select_references(
                     "image_id": int(img.id),
                     "path": img.path,
                     "taken_at": taken_at,
+                    "capture_type": img.capture_type,
+                    "taken_precision": img.taken_precision,
                     "age_gap_years": round(gap, 4) if gap is not None else None,
                     "norm": norm,
                     "iod_px": round(iod, 2) if iod is not None else None,
