@@ -1,0 +1,45 @@
+name = "vectorgym-sketch"
+question = "Which vectoriser or agent best performs logical Sketch2SVG vectorisation on ServiceNow/VectorGym (arXiv:2603.29852v1): recovering clean, compact, infinitely scalable SVG primitives from rough hand-drawn and digital sketches?"
+role = "vectorise"
+dataset = "vectorgym-sketch"   # scripts/evals/vectorgym_sketch.py: stratified VG-Sketch items (Digital, Manual, Digital_Colorful Sketch, Manual_Colorful_Sketch)
+metrics = ["vec_ssim", "vec_ink_f1", "vec_tone", "vec_colour", "vec_kb", "vec_nodes", "latency_s", "cost_usd", "failed"]
+judge = true                   # blind visual judge: logical scalability, cleanliness, and semantic faithfulness to the sketch
+similarity = "image"
+
+[decision]
+primary = "judged"
+baseline = "potrace"
+min_effect = 0.1
+guards = { failed = 1.0 }
+
+[[candidates]]
+name = "potrace"
+model = "vectorise-potrace"
+note = "classical monochrome bitmap contour tracer baseline"
+
+[[candidates]]
+name = "vtracer"
+model = "vectorise-vtracer"
+note = "classical colour spline tracer baseline"
+
+[[candidates]]
+name = "haiku-llm"
+model = "vectorise-llm"
+options = { llm = "claude-haiku-5-5-api" }
+items = 12
+note = "single-shot Claude Haiku 5.5 writing logical SVG directly from the sketch"
+
+[[candidates]]
+name = "haiku-refine"
+model = "vectorise-llm"
+options = { llm = "claude-haiku-5-5-api" }
+params = { refine = 1 }
+items = 12
+note = "Claude Haiku 5.5 with 1 render-and-compare refinement pass (inference-time RLRF)"
+
+[[candidates]]
+name = "qwen-vl-local"
+model = "vectorise-llm"
+options = { llm = "qwen3.5-9b-vl" }
+items = 12
+note = "local 9B Qwen3.5-VL writing SVG directly (VectorGym showed Qwen3-VL-8B is a strong open baseline)"
