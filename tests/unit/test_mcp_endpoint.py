@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from stratamodels.registry import Model, Registry, Role
-from stratamodels.runtimes import RunError, fake
+from stratamodels.runtimes import RunError, fake, vectorise
 from stratamodels.scheduler import Scheduler
 from stratamodels.server.app import create_app
 from stratamodels.store import memory_store
@@ -26,6 +26,10 @@ def _make_app(monkeypatch, tmp_path: Path, *, mode: str = "ok"):
     def _fake_run(handle, params):
         opts = handle["options"]
         m = opts.get("mode", "ok")
+        if m != "image_kind":
+            unknown = set(params) - vectorise.PARAMS
+            if unknown:
+                raise RunError(f"unknown params {sorted(unknown)}")
         if m == "fail":
             raise RunError("boom from fake")
         if m == "slow":
@@ -134,13 +138,13 @@ def test_mcp_protocol_lifecycle_and_errors(monkeypatch, tmp_path: Path):
         )
         assert r.status_code == 415 and r.json()["error"]["code"] == -32700
 
-        # Localhost Origin -> allowed
+        # Localhost Origin -> allowed (2026-07-28 includes resultType='complete')
         r = client.post(
             "/mcp",
             json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
             headers={"Origin": "http://127.0.0.1:8366"},
         )
-        assert r.status_code == 200 and r.json()["result"] == {}
+        assert r.status_code == 200 and r.json()["result"] == {"resultType": "complete"}
 
         # Invalid JSON -> -32700
         r = client.post("/mcp", content=b"{not-json", headers={"Content-Type": "application/json"})
@@ -150,13 +154,14 @@ def test_mcp_protocol_lifecycle_and_errors(monkeypatch, tmp_path: Path):
         r = client.post("/mcp", json={"foo": "bar"})
         assert r.status_code == 400 and r.json()["error"]["code"] == -32600
 
-        # initialize
-        r = _rpc(client, "initialize", {"protocolVersion": "2025-03-26", "clientInfo": {"name": "test"}})
+        # initialize negotiates 2026-07-28 and advertises io.modelcontextprotocol/tasks
+        r = _rpc(client, "initialize", {"protocolVersion": "2026-07-28", "clientInfo": {"name": "test"}})
         assert r.status_code == 200
         res = r.json()["result"]
-        assert res["protocolVersion"] == "2025-03-26"
+        assert res["protocolVersion"] == "2026-07-28"
         assert res["serverInfo"]["name"] == "strata-models"
         assert "tools" in res["capabilities"]
+        assert "io.modelcontextprotocol/tasks" in res["capabilities"]["extensions"]
 
         # notifications/initialized -> 202 empty body
         r = _rpc(client, "notifications/initialized", req_id=None)
@@ -164,13 +169,17 @@ def test_mcp_protocol_lifecycle_and_errors(monkeypatch, tmp_path: Path):
 
         # ping
         r = _rpc(client, "ping", req_id=2)
-        assert r.status_code == 200 and r.json()["result"] == {}
+        assert r.status_code == 200 and r.json()["result"] == {"resultType": "complete"}
 
-        # tools/list
+        # tools/list advertises execution.taskSupport='optional' on slow model tools
         r = _rpc(client, "tools/list", req_id=3)
         tools = r.json()["result"]["tools"]
         names = [t["name"] for t in tools]
         assert names == ["list_models", "vectorise_image", "classify_image_kind"]
+        by_name = {t["name"]: t for t in tools}
+        assert "execution" not in by_name["list_models"]
+        assert by_name["vectorise_image"]["execution"] == {"taskSupport": "optional"}
+        assert by_name["classify_image_kind"]["execution"] == {"taskSupport": "optional"}
         for t in tools:
             assert len(t["description"]) < 4096
 
@@ -371,5 +380,150 @@ def test_mcp_vectorise_big_svg_omits_inline_and_handles_failure_and_timeout(monk
         monkeypatch.setattr(sch, "submit", _boom)
         r = _rpc(client, "tools/call", {"name": "classify_image_kind", "arguments": {"image": str(img)}}, req_id=5)
         assert r.json()["result"]["isError"] is True and "queue full" in r.json()["result"]["content"][0]["text"]
+    finally:
+        stop.set()
+
+
+def test_mcp_tasks_backed_by_scheduler_jobs(monkeypatch, tmp_path: Path):
+    """Task-augmented tools/call returns immediate resultType='task' handle backed by Scheduler jobs."""
+    img = tmp_path / "plate.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    app, _sch, stop = _make_app(monkeypatch, tmp_path, mode="ok")
+    try:
+        client = TestClient(app)
+
+        # Start vectorise_image as an MCP Task (2026-07-28 flat resultType='task')
+        r = _rpc(
+            client,
+            "tools/call",
+            {
+                "name": "vectorise_image",
+                "arguments": {"image": str(img), "include_svg": True},
+                "_meta": {"io.modelcontextprotocol/tasks": {"ttl": 60000}},
+            },
+            req_id=1,
+        )
+        started = r.json()["result"]
+        assert started["resultType"] == "task"
+        tid = started["taskId"]
+        assert tid.startswith("job-")
+
+        # Poll tasks/get until completed
+        final = None
+        for _ in range(50):
+            polled = _rpc(client, "tasks/get", {"taskId": tid}, req_id=2).json()["result"]
+            if polled["status"] == "completed":
+                final = polled
+                break
+            time.sleep(0.02)
+        assert final is not None
+        assert "<vectorise " in final["result"]["content"][0]["text"]
+        assert "<svg_inline>" in final["result"]["content"][0]["text"]
+
+        # tasks/result & tasks/list (list returns metadata handles without fabricated empty result payloads)
+        res = _rpc(client, "tasks/result", {"taskId": tid}, req_id=3).json()["result"]
+        assert "<vectorise " in res["content"][0]["text"]
+        listed = _rpc(client, "tasks/list", req_id=4).json()["result"]["tasks"]
+        matched = [t for t in listed if t["taskId"] == tid]
+        assert len(matched) == 1
+        assert "result" not in matched[0]
+
+        # Start classify_image_kind as an MCP Task
+        r2 = _rpc(
+            client,
+            "tools/call",
+            {
+                "name": "classify_image_kind",
+                "arguments": {"image": str(img)},
+                "task": {"ttl": 30000},
+            },
+            req_id=5,
+        )
+        tid2 = r2.json()["result"]["taskId"]
+        for _ in range(50):
+            polled = _rpc(client, "tasks/get", {"taskId": tid2}, req_id=6).json()["result"]
+            if polled["status"] == "completed":
+                assert 'kind="engraving"' in polled["result"]["content"][0]["text"]
+                break
+            time.sleep(0.02)
+        else:
+            raise AssertionError(f"classify_image_kind task {tid2} did not complete in time")
+
+        # Cancel a task & unknown taskId error
+        cancel_res = _rpc(client, "tasks/cancel", {"taskId": tid}, req_id=7).json()["result"]
+        assert cancel_res["taskId"] == tid
+        assert _rpc(client, "tasks/get", {"taskId": "bogus"}, req_id=8).json()["error"]["code"] == -32602
+        assert _rpc(client, "tasks/get", {"taskId": "job-999999"}, req_id=8).json()["error"]["code"] == -32602
+        assert _rpc(client, "tasks/result", {"taskId": "bogus"}, req_id=9).json()["error"]["code"] == -32602
+        assert _rpc(client, "tasks/result", {"taskId": "job-999999"}, req_id=9).json()["error"]["code"] == -32602
+        assert _rpc(client, "tasks/cancel", {"taskId": "bogus"}, req_id=10).json()["error"]["code"] == -32602
+        assert _rpc(client, "tasks/cancel", {"taskId": "job-999999"}, req_id=10).json()["error"]["code"] == -32602
+
+        # Validation error in task mode returns unique retrievable failed task handles
+        bad_vec = _rpc(
+            client,
+            "tools/call",
+            {"name": "vectorise_image", "arguments": {}, "task": {"ttl": 1000}},
+            req_id=11,
+        ).json()["result"]
+        assert bad_vec["resultType"] == "task" and bad_vec["status"] == "failed"
+        assert bad_vec["taskId"].startswith("err-")
+        bad_cls = _rpc(
+            client,
+            "tools/call",
+            {"name": "classify_image_kind", "arguments": {}, "task": {"ttl": 1000}},
+            req_id=12,
+        ).json()["result"]
+        assert bad_cls["resultType"] == "task" and bad_cls["status"] == "failed"
+        assert bad_cls["taskId"] != bad_vec["taskId"]
+        # Failed handles are retrievable via tasks/get, tasks/result, and tasks/cancel
+        got_bad = _rpc(client, "tasks/get", {"taskId": bad_vec["taskId"]}, req_id=121).json()["result"]
+        assert got_bad["status"] == "failed" and got_bad["result"]["isError"] is True
+        res_bad = _rpc(client, "tasks/result", {"taskId": bad_vec["taskId"]}, req_id=122).json()["result"]
+        assert res_bad["isError"] is True and "Missing required parameter" in res_bad["content"][0]["text"]
+        can_bad = _rpc(client, "tasks/cancel", {"taskId": bad_vec["taskId"]}, req_id=123).json()["result"]
+        assert can_bad["taskId"] == bad_vec["taskId"] and can_bad["status"] == "failed"
+    finally:
+        stop.set()
+
+    # Failed job in task mode maps to status='failed' with error message
+    app, _sch, stop = _make_app(monkeypatch, tmp_path, mode="fail")
+    try:
+        client = TestClient(app)
+        tid_fail = _rpc(
+            client,
+            "tools/call",
+            {"name": "vectorise_image", "arguments": {"image": str(img)}, "task": {"ttl": 5000}},
+            req_id=13,
+        ).json()["result"]["taskId"]
+        for _ in range(50):
+            polled = _rpc(client, "tasks/get", {"taskId": tid_fail}, req_id=14).json()["result"]
+            if polled["status"] == "failed":
+                assert "boom from fake" in polled["statusMessage"]
+                break
+            time.sleep(0.02)
+        else:
+            raise AssertionError(f"failing vectorise_image task {tid_fail} did not reach failed status in time")
+
+        # Scheduler submit error in sync and task modes returns actionable errors
+        from stratamodels.scheduler import QueueError
+
+        def _raise_queue(*_a, **_kw):
+            raise QueueError("queue full")
+
+        monkeypatch.setattr(_sch, "submit", _raise_queue)
+        for tool_name in ("vectorise_image", "classify_image_kind"):
+            sync_err = _rpc(
+                client, "tools/call", {"name": tool_name, "arguments": {"image": str(img)}}, req_id=15
+            ).json()["result"]
+            assert sync_err["isError"] is True and "queue full" in sync_err["content"][0]["text"]
+            task_err = _rpc(
+                client,
+                "tools/call",
+                {"name": tool_name, "arguments": {"image": str(img)}, "task": {"ttl": 1000}},
+                req_id=16,
+            ).json()["result"]
+            assert task_err["status"] == "failed" and "queue full" in task_err["statusMessage"]
     finally:
         stop.set()
