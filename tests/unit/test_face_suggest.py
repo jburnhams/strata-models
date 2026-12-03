@@ -308,3 +308,80 @@ def test_suggest_caps_per_person_skips_ignored_and_revalidates_occupied_image():
     rev = client.get(f"/api/identities/{alice['id']}/review", params={"limit": 10})
     assert rev.status_code == 200
     assert len(rev.json()["items"]) >= 1
+
+
+def test_suggest_vetoes_conflicting_hints_and_undoes_hints_plus_embed_in_one_batch():
+    fs, client = _client()
+    alice = fs.create_identity("Alice")
+    bob = fs.create_identity("Bob")
+    fs.set_app_fields(alice["id"], "gphotos", {}, app_ref="gp-alice")
+
+    # Confirmed faces for Alice (dir 10) and Bob (dir 11)
+    a_im = fs.save_image(
+        app="immich",
+        ref="a-conf",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(10)}],
+        model="buffalo_l",
+    )
+    b_im = fs.save_image(
+        app="immich",
+        ref="b-conf",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(11)}],
+        model="buffalo_l",
+    )
+    fs.assign([a_im["faces"][0]["id"]], alice["id"], app="strata-models", status="confirmed")
+    fs.assign([b_im["faces"][0]["id"]], bob["id"], app="strata-models", status="confirmed")
+
+    # One rejected face for Alice (near dir 10 blended with dir 12)
+    rej_im = fs.save_image(
+        app="immich",
+        ref="a-rej",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _blend(10, 12, 0.65)}],
+        model="buffalo_l",
+    )
+    fs.assign([rej_im["faces"][0]["id"]], alice["id"], app="strata-models", status="rejected")
+
+    # 10 hinted images for Alice (qualifying hint set): 9 clean Alice faces + 1 mislabeled Bob face
+    hints = []
+    for i in range(9):
+        im = fs.save_image(
+            app="gphotos",
+            ref=f"gp-a-{i}",
+            faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(10, 0.01, seed=i)}],
+            model="buffalo_l",
+        )
+        hints.append({"image_id": im["id"], "app_ref": "gp-alice", "name": "Alice"})
+    bad_hint_im = fs.save_image(
+        app="gphotos",
+        ref="gp-a-bad",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(11)}],
+        model="buffalo_l",
+    )
+    hints.append({"image_id": bad_hint_im["id"], "app_ref": "gp-alice", "name": "Alice"})
+    fs.add_hints("gphotos", hints)
+
+    # Also add an unhinted Bob face so BOTH hints (Alice) and embeddings (Bob) run in one refresh
+    bob_u = fs.save_image(
+        app="immich",
+        ref="b-unhinted",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(11, 0.01, seed=55)}],
+        model="buffalo_l",
+    )
+    assert bob_u["faces"][0]["id"] > 0
+
+    res = client.post("/api/faces/suggest", json={"dry_run": False})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["hint_suggested"] >= 9
+    assert body["embed_suggested"] >= 1
+    assert len(body["batches"]) == 1
+    assert body["batch"] == body["batches"][0]
+    # Mislabeled Bob face must NOT be suggested for Alice
+    alice_sug_ids = {f["id"] for f in fs.faces_of(alice["id"], status="suggested")}
+    assert bad_hint_im["faces"][0]["id"] not in alice_sug_ids
+
+    # One undo removes BOTH hint and embedding suggestions from the run
+    u = client.post(f"/api/faces/batches/{body['batch']}/undo")
+    assert u.status_code == 200
+    assert fs.faces_of(alice["id"], status="suggested") == []
+    assert fs.faces_of(bob["id"], status="suggested") == []
