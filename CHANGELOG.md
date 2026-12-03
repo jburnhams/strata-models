@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-03
 
+**Evals: the writing pilot's Gemini judge uses the paid key (branch `claude/project-thread-l0qkez`)**
+Jonathan: "Use Gemini pay key". The `gemini-flash` judge went through agy, whose allowance ran out, so it had judged none of the pilot's pairs.
+- `evals/specs/writing-pilot-like.toml`: `gemini-flash` runs on `gemini-3.8-flash-api` through the queue (free key, then the paid one) instead of `cli = "agy"`.
+
 **`video-enhance-vhs-refs`: reference-guided video restorers against SeedVR2-3B, with the Colab arms prepared**
 The next question after `video-enhance-vhs` (whose answer was SeedVR2-3B, adopted over plain lanczos): does the purpose-built archive restorer beat SeedVR2-3B on the same clips, judged blind? LTX-2.5-22b IC-LoRA Restore (Lightricks 2026-09, its card's settings: 4:3 canvas 1440x1088, 960x544 tiles, 97-frame windows) needs ~70 GB of bf16 weights and runs on Colab — decided with Jonathan 2026-12-03: sibling spec (the first experiment stays as it ran), the family clips may go to Colab (deleted from Drive afterwards), and a Colab-only winner means the archive's restore pass runs through the notebook, not a role switch. SVFR (CVPR 2025, SVD-based video face restoration) was probed locally first: the first 16-frame pass fits (~9.3 GB), the identity-conditioned pass needs ~2 GB more than the 3060's 11.67 GiB even with the unused CLIP encoder off the card — upstream's 16 GB recommendation is honest, so it became the notebook's third arm instead of a local candidate.
 - `evals/specs/video-enhance-vhs-refs.toml` **new**: baseline `seedvr2-3b` (its outputs cached from the first eval: same role, model, params and items, so nothing reruns), `primary = "judged"`, `min_effect = 0.1`, and a loud note that a recorded candidate fails (and caches the failure) unless its JSONL exists — run only after the Colab outputs are ingested.
