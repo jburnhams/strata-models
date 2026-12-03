@@ -279,6 +279,7 @@ class EstimateAgesIn(BaseModel):
     batch_size: int = 32
     dry_run: bool = False
 
+
 class ImageDateItemIn(BaseModel):
     ref: str | None = None
     image_id: int | None = None
