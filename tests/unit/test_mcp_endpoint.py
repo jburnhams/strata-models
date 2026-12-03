@@ -214,11 +214,13 @@ def test_mcp_protocol_lifecycle_and_errors(monkeypatch, tmp_path: Path):
             "ocr_image",
             "describe_image",
             "render_and_score_svg",
+            "edit_svg",
             "judge_svg",
         ]
         by_name = {t["name"]: t for t in tools}
         assert "execution" not in by_name["list_models"]
         assert "execution" not in by_name["render_and_score_svg"]
+        assert "execution" not in by_name["edit_svg"]
         for tname in ("vectorise_image", "classify_image_kind", "ocr_image", "describe_image", "judge_svg"):
             assert by_name[tname]["execution"] == {"taskSupport": "optional"}
         for t in tools:
@@ -706,22 +708,85 @@ def test_mcp_render_and_score_svg_and_judge_svg(monkeypatch, tmp_path: Path):
     app, _sch, stop = _make_app(monkeypatch, tmp_path)
     try:
         client = TestClient(app)
-        # Render + score against reference at 2x enlargement scale
+        # Render + score against reference at 2x enlargement scale with coordinate grid + diff_overlay
+        svg_file = tmp_path / "cand.svg"
         r = _rpc(
             client,
             "tools/call",
             {
                 "name": "render_and_score_svg",
-                "arguments": {"svg": svg, "reference": str(ref_img), "scale": 2},
+                "arguments": {"svg": svg, "reference": str(ref_img), "scale": 2, "grid": True, "out": str(svg_file)},
             },
             req_id=1,
         ).json()["result"]
         assert r["isError"] is False
         text = r["content"][0]["text"]
         assert "<svg_score " in text
-        assert 'width="128"' in text and 'height="128"' in text
+        assert 'width="128"' in text and 'height="128"' in text and 'grid="true"' in text
         assert "circle:1" in text
-        assert 'role="render"' in text and 'role="side_by_side"' in text
+        assert 'role="render"' in text and 'role="side_by_side"' in text and 'role="diff_overlay"' in text
+
+        # Incremental edit_svg: inspect -> set_attr -> add -> replace -> remove
+        r_ins = _rpc(
+            client,
+            "tools/call",
+            {"name": "edit_svg", "arguments": {"path": str(svg_file), "action": "inspect"}},
+            req_id=10,
+        ).json()["result"]
+        assert r_ins["isError"] is False and 'tag="circle"' in r_ins["content"][0]["text"]
+        r_set = _rpc(
+            client,
+            "tools/call",
+            {
+                "name": "edit_svg",
+                "arguments": {
+                    "path": str(svg_file),
+                    "action": "set_attr",
+                    "index": 0,
+                    "attrs": {"r": "24", "id": "c1"},
+                    "reference": str(ref_img),
+                    "grid": True,
+                },
+            },
+            req_id=11,
+        ).json()["result"]
+        assert r_set["isError"] is False and 'role="diff_overlay"' in r_set["content"][0]["text"]
+        r_add = _rpc(
+            client,
+            "tools/call",
+            {
+                "name": "edit_svg",
+                "arguments": {
+                    "path": str(svg_file),
+                    "action": "add",
+                    "xml": '<rect id="r1" x="4" y="4" width="10" height="10" fill="#f00"/>',
+                },
+            },
+            req_id=12,
+        ).json()["result"]
+        assert r_add["isError"] is False and "rect:1" in r_add["content"][0]["text"]
+        r_rep = _rpc(
+            client,
+            "tools/call",
+            {
+                "name": "edit_svg",
+                "arguments": {
+                    "path": str(svg_file),
+                    "action": "replace",
+                    "id": "r1",
+                    "xml": '<line id="l1" x1="0" y1="0" x2="64" y2="64" stroke="#000"/>',
+                },
+            },
+            req_id=13,
+        ).json()["result"]
+        assert r_rep["isError"] is False and "line:1" in r_rep["content"][0]["text"]
+        r_rem = _rpc(
+            client,
+            "tools/call",
+            {"name": "edit_svg", "arguments": {"path": str(svg_file), "action": "remove", "id": "l1"}},
+            req_id=14,
+        ).json()["result"]
+        assert r_rem["isError"] is False and "line:1" not in r_rem["content"][0]["text"]
 
         # Reject embedded raster <image> cheat
         cheat = '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAA"/></svg>'

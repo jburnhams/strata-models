@@ -805,12 +805,22 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
     srv.register_tool(
         "render_and_score_svg",
         (
-            "Validate a pure-vector SVG (blocking embedded raster <image> cheats), render it at 1x-4x scale for "
-            "enlargement clarity inspection, measure logical complexity (KB, paths, nodes, primitive breakdown), "
-            "and optionally score + generate a side-by-side comparison PNG against a target sketch/raster."
+            "Validate a pure-vector SVG (blocking embedded raster <image> cheats), render it at 1x-4x scale "
+            "(optionally with a labeled coordinate `grid`), measure logical complexity (KB, paths, nodes, "
+            "primitive breakdown), and optionally score + generate side_by_side and red/blue diff_overlay PNGs."
         ),
         mcp_svg.RENDER_AND_SCORE_SVG_SCHEMA,
         lambda args: mcp_svg.render_and_score_svg(args, work_dir=svg_work_dir),
+        task_support="forbidden",
+    )
+    srv.register_tool(
+        "edit_svg",
+        (
+            "Inspect or incrementally edit an existing `.svg` file (inspect, set_attr, add, replace, remove) "
+            "without rewriting the full document. Immediately re-renders and scores when `reference` is given."
+        ),
+        mcp_svg.EDIT_SVG_SCHEMA,
+        lambda args: mcp_svg.edit_svg(args, work_dir=svg_work_dir),
         task_support="forbidden",
     )
     srv.register_tool(

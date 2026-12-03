@@ -1,4 +1,5 @@
-"""VectorGym-inspired MCP tools for logical SVG rendering feedback (`render_and_score_svg`) and VLM judging (`judge_svg`).
+"""VectorGym-inspired MCP tools for logical SVG rendering feedback (`render_and_score_svg`), incremental editing
+(`edit_svg`), and VLM judging (`judge_svg`).
 
 Implements inference-time Rendering Feedback (RLRF, `arXiv:2603.29852v1`) and VectorGym's validated 0-5 `VLMAJ`
 rubric as MCP tools hosted in `strata-models`, keeping `strata-agent` strictly platform-focused."""
@@ -8,11 +9,13 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape as _xml_escape
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageDraw
 from strata_python.mcp import tool_err, tool_ok
 
 from stratamodels.evals import vector as vec_eval
@@ -20,6 +23,16 @@ from stratamodels.runtimes import vectorise
 
 _PRIMITIVE_TAGS = ("circle", "rect", "ellipse", "line", "polygon", "polyline", "path")
 _RASTER_IMAGE_RE = re.compile(r"<\s*(?:[a-zA-Z0-9_-]+:)?image\b", re.IGNORECASE)
+_UNSAFE_XML_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+_SVG_NS = "http://www.w3.org/2000/svg"
+ET.register_namespace("", _SVG_NS)
+
+
+def _safe_parse_xml(text: str) -> ET.Element:
+    if _UNSAFE_XML_RE.search(text):
+        raise ET.ParseError("DOCTYPE/ENTITY declarations are not allowed in SVG XML.")
+    return ET.fromstring(text)  # noqa: S314
+
 
 RENDER_AND_SCORE_SVG_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -32,7 +45,7 @@ RENDER_AND_SCORE_SVG_SCHEMA: dict[str, Any] = {
             "type": "string",
             "description": (
                 "Optional absolute path to the target raster/sketch PNG to compare against. "
-                "When provided, computes SSIM, ink_f1, tone, colour, and writes a side-by-side comparison PNG."
+                "When provided, computes SSIM, ink_f1, tone, colour, and writes side_by_side + diff_overlay PNGs."
             ),
         },
         "width": {
@@ -47,12 +60,63 @@ RENDER_AND_SCORE_SVG_SCHEMA: dict[str, Any] = {
             "type": "number",
             "description": "Optional enlargement multiplier (1 to 4, default 1) to inspect crispness when scaled up.",
         },
+        "grid": {
+            "type": "boolean",
+            "description": (
+                "If true, draw a labeled coordinate ruler grid (matching the SVG viewBox) on the rendered "
+                "and side-by-side comparison PNGs so exact coordinates can be read visually."
+            ),
+        },
         "out": {
             "type": "string",
             "description": "Optional absolute `.svg` file path to save the validated SVG to disk.",
         },
     },
     "required": ["svg"],
+    "additionalProperties": False,
+}
+
+EDIT_SVG_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "path": {
+            "type": "string",
+            "description": "Absolute path to an existing `.svg` file on disk (e.g. returned by render_and_score_svg).",
+        },
+        "action": {
+            "type": "string",
+            "enum": ["inspect", "set_attr", "add", "replace", "remove"],
+            "description": (
+                "'inspect' lists child elements with indices/ids; 'set_attr' updates attributes on an element; "
+                "'add' appends a new SVG element snippet; 'replace' swaps an element; 'remove' deletes an element."
+            ),
+        },
+        "id": {
+            "type": "string",
+            "description": "Target element `id` attribute (for set_attr/replace/remove, or parent group for add).",
+        },
+        "index": {
+            "type": "integer",
+            "description": "0-based index of a direct child element of `<svg>` (alternative to `id`).",
+        },
+        "attrs": {
+            "type": "object",
+            "description": "Attribute key/value map to set (for action='set_attr'; null value removes an attribute).",
+        },
+        "xml": {
+            "type": "string",
+            "description": "Pure-vector SVG element XML snippet (for action='add' or 'replace').",
+        },
+        "reference": {
+            "type": "string",
+            "description": "Optional reference image path to immediately re-render and score after editing.",
+        },
+        "grid": {
+            "type": "boolean",
+            "description": "If true (when re-rendering), draw the labeled coordinate grid on comparison previews.",
+        },
+    },
+    "required": ["path", "action"],
     "additionalProperties": False,
 }
 
@@ -98,6 +162,57 @@ def _count_primitives(svg_text: str) -> dict[str, int]:
     return {tag: len(re.findall(rf"<\s*{tag}\b", svg_text, re.IGNORECASE)) for tag in _PRIMITIVE_TAGS}
 
 
+def _parse_viewbox(svg_text: str, fallback_w: int, fallback_h: int) -> tuple[float, float, float, float]:
+    m = re.search(r'viewBox\s*=\s*["\']\s*([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)\s*["\']', svg_text)
+    if m:
+        try:
+            vx, vy, vw, vh = (float(m.group(i)) for i in (1, 2, 3, 4))
+            if vw > 0 and vh > 0:
+                return vx, vy, vw, vh
+        except ValueError:
+            pass
+    return 0.0, 0.0, float(fallback_w), float(fallback_h)
+
+
+def _draw_coord_grid(img: Image.Image, viewbox: tuple[float, float, float, float]) -> Image.Image:
+    """Draw a subtle 8-division labeled coordinate grid matching `viewbox` onto a copy of `img`."""
+    out = img.convert("RGB").copy()
+    draw = ImageDraw.Draw(out)
+    w, h = out.size
+    vx, vy, vw, vh = viewbox
+    steps = 8
+    for i in range(1, steps):
+        px = round(w * i / steps)
+        py = round(h * i / steps)
+        ux = vx + vw * i / steps
+        uy = vy + vh * i / steps
+        draw.line([(px, 0), (px, h)], fill=(195, 215, 235), width=1)
+        draw.line([(0, py), (w, py)], fill=(195, 215, 235), width=1)
+        draw.text((px + 2, 2), f"{ux:.0f}", fill=(70, 110, 160))
+        draw.text((2, py + 2), f"{uy:.0f}", fill=(70, 110, 160))
+    return out
+
+
+def _make_diff_overlay(ref_rgb: np.ndarray, cand_rgb: np.ndarray) -> Image.Image:
+    """Build a red/blue ink residual overlay (red = missing target ink, blue = excess candidate ink)."""
+    h, w = cand_rgb.shape[:2]
+    ref_im = Image.fromarray(ref_rgb).convert("L").resize((w, h))
+    cand_im = Image.fromarray(cand_rgb).convert("L")
+    ref_arr = np.asarray(ref_im, dtype=np.float32) / 255.0
+    cand_arr = np.asarray(cand_im, dtype=np.float32) / 255.0
+    ref_ink = 1.0 - ref_arr
+    cand_ink = 1.0 - cand_arr
+    # Faded neutral background showing agreed ink in soft grey
+    base = 255.0 - np.minimum(ref_ink, cand_ink) * 90.0
+    missing = np.clip(ref_ink - cand_ink, 0.0, 1.0)
+    excess = np.clip(cand_ink - ref_ink, 0.0, 1.0)
+    r = np.clip(base - excess * 180.0 + missing * 40.0, 0, 255)
+    g = np.clip(base - missing * 190.0 - excess * 160.0, 0, 255)
+    b = np.clip(base - missing * 190.0 + excess * 40.0, 0, 255)
+    rgb = np.stack([r, g, b], axis=-1).astype(np.uint8)
+    return Image.fromarray(rgb)
+
+
 def _load_svg_input(raw: Any) -> tuple[str | None, str | None]:
     if not isinstance(raw, str) or not raw.strip():
         return None, "Missing required parameter 'svg' (raw SVG markup or path to an .svg file)."
@@ -115,7 +230,7 @@ def _load_svg_input(raw: Any) -> tuple[str | None, str | None]:
 
 
 def render_and_score_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, Any]:
-    """Validate, render (with optional enlargement scale), and score a candidate SVG against an optional reference."""
+    """Validate, render (with optional enlargement scale & coordinate grid), and score a candidate SVG."""
     svg_text, err = _load_svg_input(args.get("svg"))
     if err or svg_text is None:
         return tool_err(err or "Invalid SVG input.")
@@ -142,12 +257,13 @@ def render_and_score_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, A
     scale = args.get("scale", 1)
     if not isinstance(scale, (int, float)) or isinstance(scale, bool) or scale < 1 or scale > 4:
         return tool_err("Parameter 'scale' must be a number between 1 and 4.")
+    grid = bool(args.get("grid", False))
     render_w = min(4096, max(1, round(width * float(scale))))
     render_h = min(4096, max(1, round(height * float(scale))))
 
     out_svg_raw = args.get("out")
     work_dir.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256(f"{svg_text}|{render_w}x{render_h}".encode()).hexdigest()[:16]
+    digest = hashlib.sha256(f"{svg_text}|{render_w}x{render_h}|g={grid}".encode()).hexdigest()[:16]
     if out_svg_raw is not None:
         if not isinstance(out_svg_raw, str) or not out_svg_raw.strip():
             return tool_err("Parameter 'out' must be a non-empty `.svg` file path.")
@@ -163,8 +279,11 @@ def render_and_score_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, A
     except Exception as exc:
         return tool_err(f"Failed to render SVG: {exc}")
 
+    vb = _parse_viewbox(svg_text, render_w, render_h)
+    ren_im_raw = Image.fromarray(rendered)
+    ren_im_out = _draw_coord_grid(ren_im_raw, vb) if grid else ren_im_raw
     png_out = work_dir / f"mcp_{digest}_{render_w}x{render_h}.png"
-    Image.fromarray(rendered).save(png_out)
+    ren_im_out.save(png_out)
 
     st = vectorise.stats(svg_text)
     prims = _count_primitives(svg_text)
@@ -174,6 +293,7 @@ def render_and_score_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, A
         f'width="{render_w}"',
         f'height="{render_h}"',
         f'scale="{float(scale):g}"',
+        f'grid="{str(grid).lower()}"',
         f'bytes="{st["bytes"]}"',
         f'kb="{st["bytes"] / 1024:.2f}"',
         f'paths="{st["paths"]}"',
@@ -182,6 +302,7 @@ def render_and_score_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, A
     ]
 
     compare_png: Path | None = None
+    diff_png: Path | None = None
     if ref_path is not None:
         try:
             scores = (
@@ -190,20 +311,26 @@ def render_and_score_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, A
             for k in ("ssim", "ink_f1", "tone", "colour"):
                 if k in scores and scores[k] is not None:
                     attrs.append(f'{k}="{scores[k]:.4f}"')
-            # Write a clean side-by-side comparison PNG (left: reference, right: rendered SVG)
             ref_rgb = vectorise.read(ref_path)
             cmp_h = min(768, max(ref_rgb.shape[0], rendered.shape[0]))
             ref_im = Image.fromarray(ref_rgb).resize(
                 (max(1, round(ref_rgb.shape[1] * cmp_h / ref_rgb.shape[0])), cmp_h)
             )
-            ren_im = Image.fromarray(rendered).resize(
-                (max(1, round(rendered.shape[1] * cmp_h / rendered.shape[0])), cmp_h)
-            )
+            ren_im = ren_im_raw.resize((max(1, round(rendered.shape[1] * cmp_h / rendered.shape[0])), cmp_h))
+            if grid:
+                ref_im = _draw_coord_grid(ref_im, vb)
+                ren_im = _draw_coord_grid(ren_im, vb)
             canvas = Image.new("RGB", (ref_im.width + ren_im.width + 12, cmp_h), (230, 230, 230))
             canvas.paste(ref_im, (0, 0))
             canvas.paste(ren_im, (ref_im.width + 12, 0))
             compare_png = work_dir / f"mcp_{digest}_compare.png"
             canvas.save(compare_png)
+
+            diff_im = _make_diff_overlay(ref_rgb, rendered)
+            if grid:
+                diff_im = _draw_coord_grid(diff_im, vb)
+            diff_png = work_dir / f"mcp_{digest}_diff.png"
+            diff_im.save(diff_png)
         except Exception as exc:
             attrs.append(f'compare_error="{_attr(exc)}"')
 
@@ -214,8 +341,133 @@ def render_and_score_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, A
     ]
     if compare_png is not None:
         lines.append(f'  <artifact kind="image" role="side_by_side" path="{_attr(compare_png)}" />')
+    if diff_png is not None:
+        lines.append(
+            f'  <artifact kind="image" role="diff_overlay" path="{_attr(diff_png)}" '
+            'legend="red=missing_target_ink blue=excess_candidate_ink" />'
+        )
     lines.append("</svg_score>")
     return tool_ok("\n".join(lines))
+
+
+def _strip_ns(tag: str) -> str:
+    return tag.split("}", 1)[-1] if "}" in tag else tag
+
+
+def _find_element(
+    root: ET.Element, *, elem_id: str | None, index: int | None
+) -> tuple[ET.Element | None, ET.Element | None, int | None]:
+    """Return `(parent, element, child_index)` by `id` (anywhere in tree) or 0-based direct child `index`."""
+    if elem_id:
+        for parent in root.iter():
+            for idx, child in enumerate(list(parent)):
+                if child.attrib.get("id") == elem_id:
+                    return parent, child, idx
+        return None, None, None
+    if index is not None:
+        children = list(root)
+        if 0 <= index < len(children):
+            return root, children[index], index
+    return None, None, None
+
+
+def edit_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, Any]:
+    """Inspect or incrementally patch an existing `.svg` file without rewriting the full document."""
+    raw_path = args.get("path")
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return tool_err("Missing required parameter 'path' (absolute path to an existing .svg file).")
+    svg_path = Path(raw_path.strip())
+    if not svg_path.is_file():
+        return tool_err(f"SVG file not found: {str(svg_path)!r}.")
+
+    action = str(args.get("action") or "").strip().lower()
+    if action not in ("inspect", "set_attr", "add", "replace", "remove"):
+        return tool_err("Parameter 'action' must be one of 'inspect', 'set_attr', 'add', 'replace', 'remove'.")
+
+    try:
+        root = _safe_parse_xml(svg_path.read_text(encoding="utf-8"))
+    except (OSError, ET.ParseError) as exc:
+        return tool_err(f"Could not parse SVG XML in {str(svg_path)!r}: {exc}")
+
+    if action == "inspect":
+        vb = root.attrib.get("viewBox", "")
+        out = [f'<svg_outline path="{_attr(svg_path)}" viewBox="{_attr(vb)}" children="{len(list(root))}">']
+        for idx, child in enumerate(list(root)):
+            tag = _strip_ns(child.tag)
+            summary_attrs = []
+            for k in ("id", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "fill", "stroke", "stroke-width"):
+                if k in child.attrib:
+                    summary_attrs.append(f'{k}="{_attr(child.attrib[k])}"')
+            if "d" in child.attrib:
+                dval = child.attrib["d"]
+                summary_attrs.append(f'd="{_attr(dval[:60] + ("..." if len(dval) > 60 else ""))}"')
+            out.append(f'  <elem index="{idx}" tag="{tag}" {" ".join(summary_attrs)} />')
+        out.append("</svg_outline>")
+        return tool_ok("\n".join(out))
+
+    elem_id = str(args["id"]).strip() if isinstance(args.get("id"), str) and str(args["id"]).strip() else None
+    idx_raw = args.get("index")
+    index: int | None = None
+    if idx_raw is not None:
+        if not isinstance(idx_raw, int) or isinstance(idx_raw, bool):
+            return tool_err("Parameter 'index' must be an integer.")
+        index = idx_raw
+
+    if action == "add":
+        xml_snip = args.get("xml")
+        if not isinstance(xml_snip, str) or not xml_snip.strip():
+            return tool_err("Parameter 'xml' is required for action='add'.")
+        if _RASTER_IMAGE_RE.search(xml_snip):
+            return tool_err("Invalid SVG snippet: embedded `<image>` raster elements are rejected.")
+        try:
+            new_elem = _safe_parse_xml(xml_snip.strip())
+        except ET.ParseError as exc:
+            return tool_err(f"Invalid XML snippet for action='add': {exc}")
+        target_parent = root
+        if elem_id:
+            _, found, _ = _find_element(root, elem_id=elem_id, index=None)
+            if found is None:
+                return tool_err(f"Parent group id={elem_id!r} not found.")
+            target_parent = found
+        target_parent.append(new_elem)
+    else:
+        parent, elem, child_idx = _find_element(root, elem_id=elem_id, index=index)
+        if parent is None or elem is None or child_idx is None:
+            return tool_err(
+                f"Target element not found (id={elem_id!r}, index={index!r}). Call edit_svg(action='inspect') first."
+            )
+        if action == "set_attr":
+            attrs = args.get("attrs")
+            if not isinstance(attrs, dict) or not attrs:
+                return tool_err("Parameter 'attrs' must be a non-empty JSON object for action='set_attr'.")
+            for k, v in attrs.items():
+                if v is None:
+                    elem.attrib.pop(str(k), None)
+                else:
+                    elem.attrib[str(k)] = str(v)
+        elif action == "replace":
+            xml_snip = args.get("xml")
+            if not isinstance(xml_snip, str) or not xml_snip.strip():
+                return tool_err("Parameter 'xml' is required for action='replace'.")
+            if _RASTER_IMAGE_RE.search(xml_snip):
+                return tool_err("Invalid SVG snippet: embedded `<image>` raster elements are rejected.")
+            try:
+                new_elem = _safe_parse_xml(xml_snip.strip())
+            except ET.ParseError as exc:
+                return tool_err(f"Invalid XML snippet for action='replace': {exc}")
+            parent.remove(elem)
+            parent.insert(child_idx, new_elem)
+        elif action == "remove":
+            parent.remove(elem)
+
+    updated_svg = ET.tostring(root, encoding="unicode")
+    svg_path.write_text(updated_svg, encoding="utf-8")
+
+    # Re-render and score immediately when reference is provided (saves a full round-trip turn).
+    render_args: dict[str, Any] = {"svg": updated_svg, "out": str(svg_path), "grid": bool(args.get("grid", False))}
+    if args.get("reference"):
+        render_args["reference"] = args["reference"]
+    return render_and_score_svg(render_args, work_dir=work_dir)
 
 
 def build_judge_svg_request(
@@ -258,7 +510,6 @@ def build_judge_svg_request(
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
         return {}, None, 180.0, task, "Parameter 'timeout' must be a positive number of seconds."
 
-    # Composite target (left) + candidate (right) when both images are provided so single-image VLMs see both clearly.
     judge_image = cand_path
     if target_path is not None:
         work_dir.mkdir(parents=True, exist_ok=True)
