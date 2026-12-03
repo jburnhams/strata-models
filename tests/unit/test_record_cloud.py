@@ -72,6 +72,7 @@ def test_codex_quota_message_stops_and_other_failures_are_per_item():
 
 def test_opencode_attaches_pictures_takes_the_prompt_on_stdin_and_reads_its_event_stream(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENCODE_API_KEY", "oc-test")
     img = tmp_path / "p.jpg"
     img.write_bytes(b"x")
     seen = {}
@@ -113,7 +114,20 @@ def test_opencode_attaches_pictures_takes_the_prompt_on_stdin_and_reads_its_even
         and c[c.index("--file") + 1] == str(img)
         and c[-1] == "-"
     )
-    assert "SYS" in seen["input"] and "go" in seen["input"] and "OPENAI_API_KEY" not in seen["env"]
+    assert "SYS" in seen["input"] and "go" in seen["input"]
+    assert "OPENAI_API_KEY" not in seen["env"] and "OPENCODE_API_KEY" not in seen["env"]
+
+
+def test_opencode_text_only_tells_the_agent_not_to_run_commands():
+    seen = {}
+
+    def run(cmd, input, cwd, env, **kw):
+        seen["input"] = input
+        return done(stdout=json.dumps(dict(type="text", part=dict(messageID="m1", text="ok"))))
+
+    R.call_opencode("SYS", "go", [], None, run=run)
+    assert "SYS" in seen["input"] and "go" in seen["input"]
+    assert "Do not run commands or edit files" in seen["input"]
 
 
 def test_opencode_error_events_fail_the_item_and_a_quota_stops(tmp_path):

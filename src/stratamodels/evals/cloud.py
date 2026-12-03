@@ -88,7 +88,15 @@ def clean_env():
     return {
         k: v
         for k, v in os.environ.items()
-        if k not in ("OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI")
+        if k
+        not in (
+            "OPENAI_API_KEY",
+            "CODEX_API_KEY",
+            "GEMINI_API_KEY",
+            "GOOGLE_API_KEY",
+            "GOOGLE_GENAI_USE_VERTEXAI",
+            "OPENCODE_API_KEY",
+        )
     }
 
 
@@ -168,6 +176,9 @@ def call_agy(system, text, images, schema, model=None, effort=None, timeout=600,
 def call_opencode(system, text, images, schema, model=None, effort=None, timeout=600, run=subprocess.run):
     """opencode run: its JSON event stream carries the answer text and the token usage; pictures go in with --file. The plan's free and Go
     models are reached through the CLI's own sign-in, so no API key is needed (and the free tier is only served inside OpenCode)."""
+    # prompt_of only adds the read-only line when it can point at pictures; a text-only run must not reach for a shell either.
+    if not images:
+        system = ((system or "").strip() + "\n\nDo not run commands or edit files; answer from the text alone.").strip()
     prompt = prompt_of(system, text, [os.path.basename(i) for i in images], schema, attached=True)
     with tempfile.TemporaryDirectory(prefix="strata-cloud-") as d:
         cmd = ["opencode", "run", "--archived", "--format", "json", "--agent", "plan"]
