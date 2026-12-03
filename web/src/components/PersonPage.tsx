@@ -184,7 +184,19 @@ function Faces({ person, faces, open, setOpen }: Open & { person: Person; faces:
   const parsedAge = confirmAge.trim() === '' ? null : Number(confirmAge)
   const validAge = parsedAge !== null && Number.isFinite(parsedAge) && parsedAge >= 0 && parsedAge <= 120
   const shown = faces.filter(f => !undoable.isRemoved(String(f.id)))
+  const undatedCount = shown.filter(f => f.age_band == null).length
   const selection = useSelection(shown, f => String(f.id))
+  const guessUndated = useAsyncAction(async () => {
+    await facesApi.estimateAges({ identity_id: person.id, limit: 200 })
+    await qc.invalidateQueries({ queryKey: ['faces'] })
+  })
+  const guessSelected = useAsyncAction(async () => {
+    const ids = selection.selectedRows.map(f => f.id)
+    if (!ids.length) return
+    await facesApi.estimateAges({ face_ids: ids, include_dated: true, force: true })
+    selection.clear()
+    await qc.invalidateQueries({ queryKey: ['faces'] })
+  })
   const saveAge = useAsyncAction(async () => {
     if (!validAge || parsedAge === null) return
     const ids = selection.selectedRows.map(f => f.id)
@@ -215,9 +227,25 @@ function Faces({ person, faces, open, setOpen }: Open & { person: Person; faces:
             <option value="decade">Decade</option>
           </NativeSelect>
         </Field>
+        {undatedCount > 0 && (
+          <AsyncButton
+            variant="ghost"
+            phase={guessUndated.phase}
+            error={guessUndated.error}
+            onPress={() => guessUndated.run()}
+            labels={{ idle: `Guess ages (${format.integer(undatedCount)})`, pending: 'Guessing ages…', done: 'Ages guessed' }}
+          />
+        )}
       </div>
       <BulkBar count={selection.count} noun="face" onClear={selection.clear}>
         {selection.count === 1 && <Button onPress={() => setOpen(String(selection.selectedRows[0].id))}>Show in its photo</Button>}
+        <AsyncButton
+          variant="ghost"
+          phase={guessSelected.phase}
+          error={guessSelected.error}
+          onPress={() => guessSelected.run()}
+          labels={{ idle: 'Guess age', pending: 'Guessing…', done: 'Guessed' }}
+        />
         <div className="flex flex-wrap items-end gap-2">
           <Field label="Confirm age" className="w-28">
             <Input

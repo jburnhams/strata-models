@@ -1,0 +1,716 @@
+{
+  "capabilities": [
+    {
+      "configured_models": [
+        {
+          "model": "vectorise-potrace-tones",
+          "role": "vectorise"
+        }
+      ],
+      "domain": "Document AI",
+      "evidence_note": "Eval spec & 395 human judgments ready; pending cached SVG scoring pass for public release.",
+      "experiments": [],
+      "id": "vectorise",
+      "input_type": "Scanned plate raster (PNG)",
+      "output_type": "Editable SVG + geometry stats",
+      "primary_metrics": [
+        "judged",
+        "vec_ink_f1",
+        "vec_ssim",
+        "vec_kb",
+        "vec_nodes"
+      ],
+      "roles": [
+        "vectorise"
+      ],
+      "task_contract": "Redraw scanned book illustrations as clean, compact, visually faithful SVG.",
+      "title": "Illustration Vectorisation"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "tesseract-eng",
+          "role": "ocr"
+        }
+      ],
+      "domain": "Document AI",
+      "evidence_note": "",
+      "experiments": [
+        "ocr-pages"
+      ],
+      "id": "ocr",
+      "input_type": "Scanned page image",
+      "output_type": "Normalised page text (+ line boxes for OCR engines)",
+      "primary_metrics": [
+        "cer",
+        "wer",
+        "latency_s"
+      ],
+      "roles": [
+        "ocr"
+      ],
+      "task_contract": "Transcribe degraded 19th-century printed pages with minimal character and word errors.",
+      "title": "Historical OCR & Book Transcription"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "pagebuild-opus-layout",
+          "role": "page-build"
+        }
+      ],
+      "domain": "Document AI",
+      "evidence_note": "Eval specs (`page-layout`, `page-rebuild`) defined; not yet exported to public atlas.",
+      "experiments": [],
+      "id": "page-build",
+      "input_type": "Scanned book page",
+      "output_type": "Structured layout blocks + rebuilt PDF",
+      "primary_metrics": [
+        "block_f1",
+        "role_acc",
+        "order_tau",
+        "figure_f1",
+        "page_ink_f1"
+      ],
+      "roles": [
+        "page-build"
+      ],
+      "task_contract": "Detect text blocks, reading order, roles, and figures to rebuild scanned pages as searchable PDFs.",
+      "title": "Page Layout & PDF Rebuild"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "fontfit",
+          "role": "font-match"
+        }
+      ],
+      "domain": "Document AI",
+      "evidence_note": "Eval spec (`font-match`) defined on Ward 1874 & Collier 1828; not yet exported.",
+      "experiments": [],
+      "id": "font-match",
+      "input_type": "Cropped text block scan",
+      "output_type": "Fitted font parameters + ink agreement",
+      "primary_metrics": [
+        "ink_f1",
+        "font_top1",
+        "font_top3",
+        "latency_s"
+      ],
+      "roles": [
+        "font-match"
+      ],
+      "task_contract": "Identify the typeface, size, width, and weight that best reproduce a scanned block of 19th-century type.",
+      "title": "Historical Typeface Matching"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "whisper-large-v3-turbo",
+          "role": "transcribe"
+        },
+        {
+          "model": "whisper-small",
+          "role": "transcribe-fast"
+        }
+      ],
+      "domain": "Speech & Audio",
+      "evidence_note": "",
+      "experiments": [
+        "transcribe-en"
+      ],
+      "id": "transcribe",
+      "input_type": "Audio clip (FLAC/WAV)",
+      "output_type": "Time-aligned transcript",
+      "primary_metrics": [
+        "wer",
+        "cer",
+        "latency_s"
+      ],
+      "roles": [
+        "transcribe",
+        "transcribe-fast"
+      ],
+      "task_contract": "Transcribe English speech accurately with word-level timings within interactive GPU latency budgets.",
+      "title": "Speech Transcription (ASR)"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "pyannote-community-1",
+          "role": "diarize"
+        },
+        {
+          "model": "titanet-large",
+          "role": "speaker-embedding"
+        }
+      ],
+      "domain": "Speech & Audio",
+      "evidence_note": "",
+      "experiments": [
+        "diarize-vhs-mix"
+      ],
+      "id": "diarize",
+      "input_type": "Multi-speaker audio clip",
+      "output_type": "Speaker turn intervals + voice vectors",
+      "primary_metrics": [
+        "der",
+        "der_miss",
+        "der_false",
+        "der_conf",
+        "latency_s"
+      ],
+      "roles": [
+        "diarize",
+        "speaker-embedding"
+      ],
+      "task_contract": "Identify who spoke when across clean and degraded VHS-like audio channels, plus speaker embeddings.",
+      "title": "Speaker Diarisation & Voice Embeddings"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "kokoro-v1",
+          "role": "speak"
+        }
+      ],
+      "domain": "Speech & Audio",
+      "evidence_note": "",
+      "experiments": [
+        "speak-pace"
+      ],
+      "id": "speak",
+      "input_type": "Narration line text",
+      "output_type": "Synthesised speech audio",
+      "primary_metrics": [
+        "pace_spread",
+        "tts_wer",
+        "rtf"
+      ],
+      "roles": [
+        "speak"
+      ],
+      "task_contract": "Synthesise even-paced narration lines without degrading intelligibility or real-time factor.",
+      "title": "Narration Text-to-Speech"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "deepfilternet3",
+          "role": "denoise-audio"
+        },
+        {
+          "model": "dnsmos-squim",
+          "role": "audio-quality"
+        }
+      ],
+      "domain": "Speech & Audio",
+      "evidence_note": "Eval specs (`denoise-audio`, `denoise-audio-mix`) defined; synthetic public export planned.",
+      "experiments": [],
+      "id": "denoise-audio",
+      "input_type": "Noisy speech audio",
+      "output_type": "Denoised audio + DNSMOS/SQUIM scores",
+      "primary_metrics": [
+        "si_sdr",
+        "dnsmos",
+        "judged",
+        "rtf"
+      ],
+      "roles": [
+        "denoise-audio",
+        "audio-quality"
+      ],
+      "task_contract": "Remove wind, crowd noise, hiss, and hum from recorded speech while preserving intelligibility.",
+      "title": "Audio Denoising & Speech Quality"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "ast-audioset",
+          "role": "sound-events"
+        }
+      ],
+      "domain": "Speech & Audio",
+      "evidence_note": "Configured in registry (`ast-audioset`); no public benchmark yet.",
+      "experiments": [],
+      "id": "sound-events",
+      "input_type": "Audio window",
+      "output_type": "Ranked AudioSet event probabilities",
+      "primary_metrics": [
+        "mAP",
+        "latency_s"
+      ],
+      "roles": [
+        "sound-events"
+      ],
+      "task_contract": "Label ambient sound events in audio windows using AudioSet classes.",
+      "title": "Audio Event Tagging"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "image-kind-qwen",
+          "role": "image-kind"
+        }
+      ],
+      "domain": "Vision",
+      "evidence_note": "",
+      "experiments": [
+        "image-kind"
+      ],
+      "id": "image-kind",
+      "input_type": "Cropped figure image",
+      "output_type": "Fine-grained kind + broad group label",
+      "primary_metrics": [
+        "kind_acc",
+        "group_acc",
+        "latency_s",
+        "cost_usd"
+      ],
+      "roles": [
+        "image-kind"
+      ],
+      "task_contract": "Classify cut book figures by illustration medium (engraving, woodcut, coloured plate, halftone) and broad group.",
+      "title": "Illustration & Picture Classification"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "role": "vision-language"
+        },
+        {
+          "model": "qwen3.5-9b-vl",
+          "role": "photo-fields"
+        },
+        {
+          "model": "claude-haiku-5-5-api",
+          "role": "photo-caption"
+        }
+      ],
+      "domain": "Vision",
+      "evidence_note": "Evaluated internally on private photo archive (`describe-photos*`, `photo-fields*`, `photo-caption`); withheld for privacy.",
+      "experiments": [],
+      "id": "vision-language",
+      "input_type": "Still photograph",
+      "output_type": "Structured JSON fields + caption",
+      "primary_metrics": [
+        "field_f1",
+        "judged",
+        "cost_usd",
+        "latency_s"
+      ],
+      "roles": [
+        "vision-language",
+        "photo-fields",
+        "photo-caption"
+      ],
+      "task_contract": "Extract structured photo metadata (setting, light, quality), captions, search tags, and legible text.",
+      "title": "Photo Description, Captioning & VQA"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "realplksr-nomos",
+          "role": "upscale"
+        },
+        {
+          "model": "scunet-real",
+          "role": "denoise"
+        }
+      ],
+      "domain": "Vision",
+      "evidence_note": "Configured in registry (`realplksr-nomos`, `scunet-real`); no public benchmark yet.",
+      "experiments": [],
+      "id": "image-restore",
+      "input_type": "Low-res or noisy image",
+      "output_type": "Restored raster image",
+      "primary_metrics": [
+        "psnr",
+        "ssim",
+        "judged",
+        "latency_s"
+      ],
+      "roles": [
+        "upscale",
+        "denoise"
+      ],
+      "task_contract": "Enlarge low-resolution frames and denoise developed RAW photographs without hallucinating detail.",
+      "title": "Image Upscaling & RAW Denoising"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "clip-vit-b-32",
+          "role": "image-embed"
+        },
+        {
+          "model": "nsfw-marqo-384",
+          "role": "nsfw"
+        }
+      ],
+      "domain": "Vision",
+      "evidence_note": "Configured in registry (`clip-vit-b-32`, `nsfw-marqo-384`); no public benchmark yet.",
+      "experiments": [],
+      "id": "image-embed",
+      "input_type": "Image (+ optional text prompt)",
+      "output_type": "Normalised embedding / NSFW score",
+      "primary_metrics": [
+        "recall@k",
+        "auc",
+        "latency_s"
+      ],
+      "roles": [
+        "image-embed",
+        "nsfw"
+      ],
+      "task_contract": "Compute CLIP vectors for visual search/similarity and score NSFW probability for filtering.",
+      "title": "Image Embeddings & Safety Filtering"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "yolo11s-pose",
+          "role": "detect-people"
+        }
+      ],
+      "domain": "Vision",
+      "evidence_note": "Configured in registry (`yolo11s-pose`); no public benchmark yet.",
+      "experiments": [],
+      "id": "detect-people",
+      "input_type": "Image or video frame",
+      "output_type": "Bounding boxes + 17 pose keypoints",
+      "primary_metrics": [
+        "ap50",
+        "latency_s"
+      ],
+      "roles": [
+        "detect-people"
+      ],
+      "task_contract": "Detect people and body pose keypoints in photographs and video frames.",
+      "title": "Person & Pose Detection"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "ffmpeg-scene-score",
+          "role": "shot-boundaries"
+        }
+      ],
+      "domain": "Video",
+      "evidence_note": "Evaluated on private VHS tape (`shots-vhs`) and synthetic splices (`shots-spliced`); public licensed-video benchmark planned.",
+      "experiments": [],
+      "id": "shot-boundaries",
+      "input_type": "Video file",
+      "output_type": "Cut timestamps + black intervals",
+      "primary_metrics": [
+        "cut_f1",
+        "misses",
+        "false_cuts",
+        "latency_s"
+      ],
+      "roles": [
+        "shot-boundaries"
+      ],
+      "task_contract": "Locate editorial cuts and lost-signal black stretches in home video and digitised VHS tapes.",
+      "title": "Shot Boundary & Black-Stretch Detection"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "video-lanczos",
+          "role": "video-enhance"
+        }
+      ],
+      "domain": "Video",
+      "evidence_note": "Evaluated internally on private VHS clips (`deinterlace-vhs`, `vhs-*`, `video-enhance-vhs`, `video-pipeline-vhs`); withheld for privacy.",
+      "experiments": [],
+      "id": "video-enhance",
+      "input_type": "Interlaced VHS clip (25i TFF)",
+      "output_type": "Restored progressive 50p clip",
+      "primary_metrics": [
+        "judged",
+        "latency_s",
+        "peak_vram_gb"
+      ],
+      "roles": [
+        "video-enhance"
+      ],
+      "task_contract": "Deinterlace, remove chroma bleed/smear/grain, and upscale digitised PAL VHS footage.",
+      "title": "Digitised VHS Restoration & Upscaling"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "role": "scene-describe"
+        },
+        {
+          "model": "qwen3.5-9b-vl",
+          "role": "chapter-name"
+        }
+      ],
+      "domain": "Video",
+      "evidence_note": "Configured in registry (`qwen3.5-9b-vl`); evaluated on private home videos.",
+      "experiments": [],
+      "id": "video-describe",
+      "input_type": "Scene frames + transcript",
+      "output_type": "Scene description / chapter title & summary",
+      "primary_metrics": [
+        "judged",
+        "factual_grounding",
+        "cost_usd"
+      ],
+      "roles": [
+        "scene-describe",
+        "chapter-name"
+      ],
+      "task_contract": "Summarise what happens in each video scene from frames + speech and name multi-scene chapters.",
+      "title": "Video Scene Description & Chapter Naming"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "buffalo_l",
+          "role": "faces"
+        },
+        {
+          "model": "adaface-ir101-webface12m",
+          "role": "face-judge"
+        },
+        {
+          "model": "buffalo_l-tracks",
+          "role": "face-tracks"
+        },
+        {
+          "model": "face-kind-clip-b32",
+          "role": "face-kind"
+        }
+      ],
+      "domain": "Face & Identity",
+      "evidence_note": "Evaluated internally on private family/nursery archives (`faces-bh`, `face-tracks-home`); permanently private.",
+      "experiments": [],
+      "id": "face-detect-track",
+      "input_type": "Photo or video shot",
+      "output_type": "Face boxes, landmarks, embeddings, tracks",
+      "primary_metrics": [
+        "recall",
+        "id_switches",
+        "tar_at_far",
+        "latency_s"
+      ],
+      "roles": [
+        "faces",
+        "face-judge",
+        "face-tracks",
+        "face-kind"
+      ],
+      "task_contract": "Detect faces, extract ArcFace/AdaFace embeddings, filter non-real faces (statues/toys), and track faces across video shots.",
+      "title": "Face Detection, Tracking & Kind Filtering"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "mivolo-v2",
+          "role": "face-age"
+        }
+      ],
+      "domain": "Face & Identity",
+      "evidence_note": "Evaluated internally on private dated archive (`face-age`); permanently private.",
+      "experiments": [],
+      "id": "face-age",
+      "input_type": "Face crop (+ optional person crop)",
+      "output_type": "Predicted age (years)",
+      "primary_metrics": [
+        "age_mae",
+        "bias",
+        "latency_s"
+      ],
+      "roles": [
+        "face-age"
+      ],
+      "task_contract": "Estimate chronological age in years across age bands and face resolutions for photo dating and grouping.",
+      "title": "Chronological Facial Age Estimation"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "face-restore-lanczos",
+          "role": "face-restore-blind"
+        },
+        {
+          "model": "ref-ldm",
+          "role": "face-restore-ref"
+        }
+      ],
+      "domain": "Face & Identity",
+      "evidence_note": "Evaluated internally on private face oracle (`face-restore-*`); permanently private.",
+      "experiments": [],
+      "id": "face-restore",
+      "input_type": "Degraded face (+ verified reference faces)",
+      "output_type": "Restored face + identity drift metrics",
+      "primary_metrics": [
+        "id_sim",
+        "sibling_margin",
+        "copy_paste"
+      ],
+      "roles": [
+        "face-restore-blind",
+        "face-restore-ref"
+      ],
+      "task_contract": "Restore degraded VHS faces while measuring identity drift and sibling-margin preservation.",
+      "title": "Blind & Reference-Guided Face Restoration"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "instantid-sdxl",
+          "role": "face-generate"
+        }
+      ],
+      "domain": "Face & Identity",
+      "evidence_note": "Evaluated internally on private archive (`face-generate*`); permanently private.",
+      "experiments": [],
+      "id": "face-generate",
+      "input_type": "Reference face pack + pose/age prompt",
+      "output_type": "Generated portrait",
+      "primary_metrics": [
+        "id_sim",
+        "copy_paste",
+        "age_mae",
+        "pose_err"
+      ],
+      "roles": [
+        "face-generate"
+      ],
+      "task_contract": "Generate target-age, multi-angle portraits conditioned on verified reference faces without copy-pasting.",
+      "title": "Identity-Conditioned Portrait Generation"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "role": "text"
+        },
+        {
+          "model": "claude-haiku-5-5-api",
+          "role": "summarise"
+        },
+        {
+          "model": "claude-sonnet-5-5-api",
+          "role": "write"
+        },
+        {
+          "model": "claude-haiku-5-5-api",
+          "role": "chat"
+        }
+      ],
+      "domain": "Language & Retrieval",
+      "evidence_note": "Eval specs (`summarise*`, `writing-pilot*`) defined; personal correspondence evals stay private.",
+      "experiments": [],
+      "id": "text-language",
+      "input_type": "Text prompt / conversation / documents",
+      "output_type": "Generated prose, summary, or tool call",
+      "primary_metrics": [
+        "judged",
+        "sendability",
+        "cost_usd",
+        "latency_s"
+      ],
+      "roles": [
+        "text",
+        "summarise",
+        "write",
+        "chat"
+      ],
+      "task_contract": "Expand prompts, distil book synopses/reviews, draft natural replies, and drive multi-turn tool-calling agent loops.",
+      "title": "Text Rewriting, Summarisation & Voice"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "bge-m3",
+          "role": "text-embed"
+        }
+      ],
+      "domain": "Language & Retrieval",
+      "evidence_note": "Evaluated internally on private mail/chat archive (`mail-retrieval`); permanently private.",
+      "experiments": [],
+      "id": "text-embed",
+      "input_type": "Text chunk or search query",
+      "output_type": "Dense retrieval vector",
+      "primary_metrics": [
+        "mrr",
+        "recall@5",
+        "latency_s"
+      ],
+      "roles": [
+        "text-embed"
+      ],
+      "task_contract": "Embed email chunks, chat windows, and everyday queries for hybrid semantic retrieval.",
+      "title": "Semantic Text Retrieval & Embeddings"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "flux3-klein",
+          "role": "image-generate"
+        }
+      ],
+      "domain": "Generation",
+      "evidence_note": "",
+      "experiments": [
+        "image-models"
+      ],
+      "id": "image-generate",
+      "input_type": "Text prompt (+ seed)",
+      "output_type": "1 MP image",
+      "primary_metrics": [
+        "judged",
+        "latency_s",
+        "peak_vram_gb"
+      ],
+      "roles": [
+        "image-generate"
+      ],
+      "task_contract": "Generate 1 MP images from short prompts, comparing local diffusion models, LLM prompt-expansion pipelines, and cloud generators.",
+      "title": "1 MP Image Generation & Prompt Expansion"
+    },
+    {
+      "configured_models": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "role": "judge-text"
+        },
+        {
+          "model": "qwen3.5-9b-vl",
+          "role": "judge-vision"
+        },
+        {
+          "model": "qwen3-omni-30b-a3b",
+          "role": "judge-audio"
+        }
+      ],
+      "domain": "Model Judges",
+      "evidence_note": "Tracked alongside human judgments inside blind-judged experiments; dedicated cross-eval judge calibration view planned.",
+      "experiments": [],
+      "id": "model-judges",
+      "input_type": "Blind pair (X, Y) + task rubric",
+      "output_type": "Preference verdict + rationale",
+      "primary_metrics": [
+        "human_agreement",
+        "cohens_kappa",
+        "swap_consistency",
+        "spearman_rho"
+      ],
+      "roles": [
+        "judge-text",
+        "judge-vision",
+        "judge-audio"
+      ],
+      "task_contract": "Judge blind A/B candidate outputs across text, vision, and audio, calibrated against human agreement and swap consistency.",
+      "title": "Automated Pairwise Model Judges"
+    }
+  ],
+  "schema_version": 1
+}

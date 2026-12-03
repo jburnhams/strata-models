@@ -10,6 +10,8 @@ htmlcov/
 .pytest_cache/
 .ruff_cache/
 web/node_modules/
+site/node_modules/
+site/dist/
 src/app/server/static/
 web/coverage/
 data/

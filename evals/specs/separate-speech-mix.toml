@@ -1,0 +1,34 @@
+name = "separate-speech-mix"
+question = "Which speech separation model isolates overlapping speakers best (clean and with +10 dB residual background noise)?"
+role = "separate-speech"
+dataset = "separate-speech-mix"    # scripts/evals/separate_speech_mix.py: 20 LibriSpeech 2-speaker pairs at -3/0/+3 dB, clean and noisy
+metrics = ["pit_si_sdr", "pit_si_sdri", "min_si_sdr", "crosstalk_db", "ss_rtf", "failed"]
+
+# Asked 2026-12-02 as Stage 2 of the audio decomposition pipeline for strata-reels: compare neural 2-speaker separators against
+# `speech-passthrough` (what diarize.py's time-masking does on overlap windows today). Read tags.channel (`clean` vs `noisy`) apart:
+# `noisy` simulates residual background left after Stage 1 `separate-audio`.
+[decision]
+primary = "pit_si_sdr"
+baseline = "speech-passthrough"
+min_effect = 2.0                   # at least +2 dB PIT SI-SDR over unseparated time-masking
+guards = { failed = 1.0, ss_rtf = 20.0 }
+
+[[candidates]]
+name = "speech-passthrough"
+model = "speech-passthrough"
+
+[[candidates]]
+name = "mossformer2-ss-16k"
+model = "mossformer2-ss-16k"
+
+[[candidates]]
+name = "sepformer-whamr16k"
+model = "sepformer-whamr16k"
+
+[[candidates]]
+name = "sepformer-wsj02mix"
+model = "sepformer-wsj02mix"
+
+[[candidates]]
+name = "tiger-speech"
+model = "tiger-speech"

@@ -196,8 +196,17 @@ def test_suggest_honors_opt_in_sharing_and_hint_dry_run_dedup():
     assert r_hidden.status_code == 200
     assert r_hidden.json()["suggested"] == 0
 
-    # Enabling share_named=True allows the confirmed exemplar to match public faces
+    # Enabling share_named=True allows the confirmed exemplar to match public faces,
+    # while a rejected face inside the unrequested opt-in tag must NOT veto public suggestions.
     fs.set_tag("private", opt_in=True, share_named=True)
+    priv_rej = fs.save_image(
+        app="immich",
+        ref="priv-rej-1",
+        tags=["private"],
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(5)}],
+        model="buffalo_l",
+    )
+    fs.assign([priv_rej["faces"][0]["id"]], secret["id"], app="strata-models", status="rejected")
     r_shared = client.post("/api/faces/suggest", json={"identity_id": secret["id"]})
     assert r_shared.status_code == 200
     assert r_shared.json()["suggested"] == 1
@@ -225,6 +234,12 @@ def test_suggest_honors_opt_in_sharing_and_hint_dry_run_dedup():
     # 10 undecided gp images counted once (by hints), NOT 20 (hints + embed)
     assert dry.json()["suggested"] == 10
     assert dry.json()["embed_suggested"] == 0
+
+    # Shared max_per_person cap applies across hint + embedding phases
+    capped = client.post("/api/faces/suggest", json={"dry_run": True, "max_per_person": 1})
+    assert capped.status_code == 200
+    assert capped.json()["suggested"] == 1
+    assert capped.json()["embed_suggested"] == 0
 
     live = client.post("/api/faces/suggest", json={"dry_run": False})
     assert live.status_code == 200
@@ -293,3 +308,226 @@ def test_suggest_caps_per_person_skips_ignored_and_revalidates_occupied_image():
     rev = client.get(f"/api/identities/{alice['id']}/review", params={"limit": 10})
     assert rev.status_code == 200
     assert len(rev.json()["items"]) >= 1
+
+
+def test_suggest_vetoes_conflicting_hints_and_undoes_hints_plus_embed_in_one_batch():
+    fs, client = _client()
+    alice = fs.create_identity("Alice")
+    bob = fs.create_identity("Bob")
+    fs.set_app_fields(alice["id"], "gphotos", {}, app_ref="gp-alice")
+
+    # Confirmed faces for Alice (dir 10) and Bob (dir 11)
+    a_im = fs.save_image(
+        app="immich",
+        ref="a-conf",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(10)}],
+        model="buffalo_l",
+    )
+    b_im = fs.save_image(
+        app="immich",
+        ref="b-conf",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(11)}],
+        model="buffalo_l",
+    )
+    fs.assign([a_im["faces"][0]["id"]], alice["id"], app="strata-models", status="confirmed")
+    fs.assign([b_im["faces"][0]["id"]], bob["id"], app="strata-models", status="confirmed")
+
+    # One rejected face for Alice (near dir 10 blended with dir 12)
+    rej_im = fs.save_image(
+        app="immich",
+        ref="a-rej",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _blend(10, 12, 0.65)}],
+        model="buffalo_l",
+    )
+    fs.assign([rej_im["faces"][0]["id"]], alice["id"], app="strata-models", status="rejected")
+
+    # 10 hinted images for Alice (qualifying hint set): 9 clean Alice faces + 1 mislabeled Bob face
+    hints = []
+    for i in range(9):
+        im = fs.save_image(
+            app="gphotos",
+            ref=f"gp-a-{i}",
+            faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(10, 0.01, seed=i)}],
+            model="buffalo_l",
+        )
+        hints.append({"image_id": im["id"], "app_ref": "gp-alice", "name": "Alice"})
+    # Mislabeled face close enough to Alice (d≈0.32 < 0.45) to pass hint-only planning,
+    # but closer to confirmed Bob (d≈0.27) so shared cross-person matching must veto it
+    bad_hint_im = fs.save_image(
+        app="gphotos",
+        ref="gp-a-bad",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _blend(10, 11, 0.48)}],
+        model="buffalo_l",
+    )
+    hints.append({"image_id": bad_hint_im["id"], "app_ref": "gp-alice", "name": "Alice"})
+    fs.add_hints("gphotos", hints)
+    hint_only = fs.propose("gphotos", "buffalo_l", dry_run=True, max_distance=0.45, margin=0.05)
+    assert bad_hint_im["faces"][0]["id"] in hint_only["planned_face_ids"]
+
+    # Also add an unhinted Bob face so BOTH hints (Alice) and embeddings (Bob) run in one refresh
+    bob_u = fs.save_image(
+        app="immich",
+        ref="b-unhinted",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(11, 0.01, seed=55)}],
+        model="buffalo_l",
+    )
+    assert bob_u["faces"][0]["id"] > 0
+
+    res = client.post("/api/faces/suggest", json={"dry_run": False})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["hint_suggested"] >= 9
+    assert body["embed_suggested"] >= 1
+    assert len(body["batches"]) == 1
+    assert body["batch"] == body["batches"][0]
+    # Mislabeled Bob face must NOT be suggested for Alice
+    alice_sug_ids = {f["id"] for f in fs.faces_of(alice["id"], status="suggested")}
+    assert bad_hint_im["faces"][0]["id"] not in alice_sug_ids
+
+    # One undo removes BOTH hint and embedding suggestions from the run
+    u = client.post(f"/api/faces/batches/{body['batch']}/undo")
+    assert u.status_code == 200
+    assert fs.faces_of(alice["id"], status="suggested") == []
+    assert fs.faces_of(bob["id"], status="suggested") == []
+
+
+def test_suggest_hint_only_without_confirmed_centroids():
+    fs, client = _client()
+    hints = []
+    for i in range(10):
+        im = fs.save_image(
+            app="gphotos",
+            ref=f"gp-only-{i}",
+            faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(14, 0.01, seed=i)}],
+            model="buffalo_l",
+        )
+        hints.append({"image_id": im["id"], "app_ref": "gp-carol", "name": "Carol"})
+    fs.add_hints("gphotos", hints)
+
+    res = client.post("/api/faces/suggest", json={"dry_run": False})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["hint_suggested"] == 10
+    assert body["embed_suggested"] == 0
+    assert body["batch"] is not None
+    assert len(body["batches"]) == 1
+
+
+def test_assign_and_merge_trigger_debounced_background_suggest(monkeypatch):
+    import stratamodels.faces.api as faces_api
+
+    timers: list[object] = []
+
+    class ImmediateTimer:
+        def __init__(self, _delay, fn):
+            self.fn = fn
+            self.daemon = False
+            self.cancelled = False
+            timers.append(self)
+
+        def cancel(self):
+            self.cancelled = True
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(faces_api.threading, "Timer", ImmediateTimer)
+    monkeypatch.setenv("STRATA_FACES_AUTO_SUGGEST", "1")
+    fs, client = _client()
+    p1 = fs.create_identity("One")
+    p2 = fs.create_identity("Two")
+    im1 = fs.save_image(
+        app="immich",
+        ref="bg-1",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(15)}],
+        model="buffalo_l",
+    )
+    im2 = fs.save_image(
+        app="immich",
+        ref="bg-2",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(15, 0.01, seed=1)}],
+        model="buffalo_l",
+    )
+    r_assign = client.post(
+        "/api/faces/assign",
+        json={"face_ids": [im1["faces"][0]["id"]], "identity_id": p1["id"], "app": "strata-models"},
+    )
+    assert r_assign.status_code == 200
+    assert len(timers) >= 1
+    timers[-1].fn()
+    assert {f["id"] for f in fs.faces_of(p1["id"], status="suggested")} == {im2["faces"][0]["id"]}
+
+    r_merge = client.post(f"/api/identities/{p2['id']}/merge", json={"into": p1["id"], "app": "strata-models"})
+    assert r_merge.status_code == 200
+    timers[-1].fn()
+
+    # Rapid second assign cancels the pending debounce timer; invalid status returns 400
+    r_again = client.post(
+        "/api/faces/assign",
+        json={"face_ids": [im2["faces"][0]["id"]], "identity_id": p1["id"], "app": "strata-models"},
+    )
+    assert r_again.status_code == 200
+    r_again2 = client.post(
+        "/api/faces/assign",
+        json={"face_ids": [im2["faces"][0]["id"]], "identity_id": p1["id"], "app": "strata-models"},
+    )
+    assert r_again2.status_code == 200
+    assert getattr(timers[-2], "cancelled", False) is True
+    assert (
+        client.post(
+            "/api/faces/assign",
+            json={
+                "face_ids": [im1["faces"][0]["id"]],
+                "identity_id": p1["id"],
+                "app": "strata-models",
+                "status": "bogus",
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(f"/api/identities/{p1['id']}/merge", json={"into": p1["id"], "app": "strata-models"}).status_code
+        == 400
+    )
+
+    # Background refresh exception is logged without crashing the timer thread
+    monkeypatch.setattr(fs, "refresh_suggestions", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    timers[-1].fn()
+
+
+def test_faces_api_validation_errors(monkeypatch):
+    fs, client = _client()
+    p1 = fs.create_identity("ValPerson")
+    # Invalid identity / tag / not-same / undo / hints / propose / suggest / assign(None) paths
+    assert client.post("/api/identities", json={"name": "Bad", "fields": {"birth_source": "nope"}}).status_code == 400
+    assert client.post("/api/identities/not-same", json={"a": p1["id"], "b": p1["id"]}).status_code == 400
+    assert client.patch(f"/api/identities/{p1['id']}", json={"fields": {"birth_source": "nope"}}).status_code == 400
+    assert client.post("/api/faces/batches/99999/undo").status_code == 404
+    assert client.post("/api/faces/hints", json={"app": "", "hints": []}).status_code == 400
+    assert client.put("/api/faces/tags/   ", json={"opt_in": True}).status_code == 400
+
+    # Force ValueError on propose and suggest routes
+    monkeypatch.setattr(fs, "propose", lambda *a, **kw: (_ for _ in ()).throw(ValueError("bad propose")))
+    assert client.post("/api/faces/propose", json={"app": "gphotos"}).status_code == 400
+    monkeypatch.setattr(fs, "refresh_suggestions", lambda *a, **kw: (_ for _ in ()).throw(ValueError("bad suggest")))
+    assert client.post("/api/faces/suggest", json={}).status_code == 400
+
+    # schedule_suggest early return when identity_id is None
+    im = fs.save_image(
+        app="immich",
+        ref="ign-bg",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(16)}],
+        model="buffalo_l",
+    )
+    assert (
+        client.post(
+            "/api/faces/assign",
+            json={
+                "face_ids": [im["faces"][0]["id"]],
+                "identity_id": None,
+                "app": "strata-models",
+                "status": "rejected",
+            },
+        ).status_code
+        == 200
+    )

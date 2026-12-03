@@ -17,26 +17,47 @@ import subprocess
 
 from protocol import ParamError, serve
 
-RATE = 16000  # what the VoxCeleb model was trained on
+RATE = 16000  # what all three VoxCeleb/TitaNet models take
 MIN_SECONDS = 0.5
 MAX_SECONDS = 30.0
 BATCH = 16
 MAX_ITEMS = 2000
+ENGINES = ("speechbrain", "titanet", "wespeaker")
 M = {}
 
 
 def load(model, models_dir):
     import torch
-    from speechbrain.inference.speaker import EncoderClassifier
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    M["model"] = EncoderClassifier.from_hparams(
-        source=model["name"],
-        savedir=os.path.join(models_dir, "speechbrain", model["name"].replace("/", "--")),
-        run_opts={"device": device},
-    )
-    M["device"] = device
-    return dict(device=device)
+    opts = model.get("options") or {}
+    engine = opts.get("engine", "speechbrain")
+    if engine not in ENGINES:
+        raise ValueError(f"options.engine must be one of {', '.join(ENGINES)}: {engine!r}")
+    device = "cuda" if torch.cuda.is_available() and opts.get("device") != "cpu" else "cpu"
+    M.clear()
+    M.update(engine=engine, device=device)
+
+    if engine == "speechbrain":
+        from speechbrain.inference.speaker import EncoderClassifier
+
+        M["model"] = EncoderClassifier.from_hparams(
+            source=model["name"],
+            savedir=os.path.join(models_dir, "speechbrain", model["name"].replace("/", "--")),
+            run_opts={"device": device},
+        )
+    elif engine == "titanet":
+        from nemo.collections.asr.models import EncDecSpeakerLabelModel
+
+        net = EncDecSpeakerLabelModel.from_pretrained(model["name"])
+        net.eval().to(device)
+        M["model"] = net
+    else:  # wespeaker (pyannote.audio)
+        os.environ["PYANNOTE_METRICS_ENABLED"] = "0"
+        from pyannote.audio import Inference, Model
+
+        net = Model.from_pretrained(model["name"])
+        M["model"] = Inference(net, window="whole", device=torch.device(device))
+    return dict(engine=engine, device=device)
 
 
 def decode(path, run=subprocess.run):
@@ -83,13 +104,31 @@ def normalise(e):
 
 def embed(batch):
     """One normalised vector per array in `batch`. The torch glue alone; tests/gpu runs it."""
+    import numpy as np
     import torch
 
-    wavs, lens = pad(batch)
+    engine = M.get("engine", "speechbrain")
     dev = M["device"]
-    with torch.no_grad():
-        e = M["model"].encode_batch(torch.from_numpy(wavs).to(dev), torch.from_numpy(lens).to(dev))
-    return normalise(e.squeeze(1).float().cpu().numpy())
+    if engine == "speechbrain":
+        wavs, lens = pad(batch)
+        with torch.no_grad():
+            e = M["model"].encode_batch(torch.from_numpy(wavs).to(dev), torch.from_numpy(lens).to(dev))
+        return normalise(e.squeeze(1).float().cpu().numpy())
+    if engine == "titanet":
+        wavs, _ = pad(batch)
+        lens_samples = np.array([len(a) for a in batch], dtype=np.int64)
+        with torch.no_grad():
+            _, embs = M["model"].forward(
+                input_signal=torch.from_numpy(wavs).to(dev),
+                input_signal_length=torch.from_numpy(lens_samples).to(dev),
+            )
+        return normalise(embs.float().cpu().numpy())
+    # wespeaker (pyannote.audio Inference takes dict(waveform=(1, T), sample_rate=RATE))
+    vecs = []
+    for a in batch:
+        v = M["model"]({"waveform": torch.from_numpy(a)[None, :], "sample_rate": RATE})
+        vecs.append(np.asarray(v, np.float32).reshape(-1))
+    return normalise(np.stack(vecs, axis=0))
 
 
 def _items(params):

@@ -239,6 +239,15 @@ def test_face_age_fahr_and_mivolo_engines_mocked(tmp_path, monkeypatch):
     assert res_m["age"] == pytest.approx(7.25)
     assert res_m["gender"] == "female"
 
+    # Batch items mode decodes each distinct path once and returns per-item results
+    batch = face_age.run({"items": [{"path": p, "box": [60, 50, 140, 130]}, {"path": p, "box": [20, 20, 100, 100]}]})
+    assert len(batch["items"]) == 2
+    assert batch["model"] == "mivolo-v2"
+    from protocol import ParamError
+
+    with pytest.raises(ParamError):
+        face_age.run({"items": [{}]})
+
 
 def test_face_age_eval_metrics():
     from stratamodels.evals import metrics as M

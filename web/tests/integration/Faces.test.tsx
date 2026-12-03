@@ -493,12 +493,12 @@ describe('Faces: one source at a time', () => {
     expect(within(grid).getByText('Cy')).toBeInTheDocument()
 
     await user.click(within(grid).getAllByRole('button', { name: 'Set DOB' })[0])
-    const form = screen.getByRole('form', { name: /Set birth date for/ })
+    const form = await screen.findByRole('form', { name: /Set birth date for/ })
     await user.click(within(form).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('form', { name: /Set birth date for/ })).not.toBeInTheDocument()
 
     await user.click(within(grid).getAllByRole('button', { name: 'Set DOB' })[0])
-    const form2 = screen.getByRole('form', { name: /Set birth date for/ })
+    const form2 = await screen.findByRole('form', { name: /Set birth date for/ })
     await user.type(within(form2).getByLabelText(/Birth date/), '1992-04')
     await user.click(within(form2).getByRole('button', { name: 'Save DOB' }))
     await waitFor(() => expect(faceMock.calls.some(c => c.startsWith('fields '))).toBe(true))
@@ -531,6 +531,13 @@ describe('Faces: one source at a time', () => {
     await user.type(ageInput, '9')
     await user.click(screen.getByRole('button', { name: 'Set age' }))
     await waitFor(() => expect(faceMock.calls).toContain('ages 101=9 by strata-models'))
+
+    await user.click(screen.getByRole('button', { name: 'Guess ages (2)' }))
+    await waitFor(() => expect(faceMock.calls).toContain('estimate-ages person 1 by strata-models'))
+
+    await user.click(within(screen.getByRole('row', { name: 'Face 101' })).getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Guess age' }))
+    await waitFor(() => expect(faceMock.calls).toContain('estimate-ages faces 101 by strata-models'))
   })
   it('generates, approves, retries and deletes target-age reference packs on a person page', async () => {
     const { user } = setup(<App />, { route: '/faces/people/1' })
