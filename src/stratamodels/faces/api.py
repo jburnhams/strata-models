@@ -281,6 +281,21 @@ class FaceAgesIn(BaseModel):
     items: list[FaceAgeItemIn]
 
 
+class EstimateAgesIn(BaseModel):
+    identity_id: int | None = None
+    face_ids: list[int] | None = None
+    role: str = "face-age"
+    model: str | None = None
+    app: str = "strata-models"
+    status: str | None = "confirmed"
+    include_dated: bool = False
+    force: bool = False
+    tta: int = 1
+    limit: int = 200
+    batch_size: int = 32
+    dry_run: bool = False
+
+
 class ImageDateItemIn(BaseModel):
     ref: str | None = None
     image_id: int | None = None
@@ -657,6 +672,83 @@ def mount(app, scheduler, store: FaceStore | None = None):
             bad(e)
         return dict(saved=saved)
 
+    def _resolve_face_crop_item(row: dict[str, Any]) -> dict[str, Any] | None:
+        orig = row["path"] if row["path"] and os.path.isfile(row["path"]) else None
+        # Fall back to the 1600 px WebP medium copy for HEIC/RAW originals or missing originals.
+        orig_ok = orig is not None and os.path.splitext(orig)[1].lower() in PILLOW_EXTS
+        src = orig if orig_ok else None
+        if src is None and row["medium"]:
+            cand = os.path.join(settings.data_dir(), row["medium"])
+            if os.path.isfile(cand):
+                src = cand
+        if src is None and orig is not None:
+            src = orig
+        if src is None:
+            return None
+        use_orig = src == row["path"]
+        scale = 1.0
+        if not use_orig:
+            orig_w = int(row.get("width") or 0)
+            med_w, _ = picture_size(src)
+            if orig_w <= 0 or med_w <= 0:
+                return None
+            scale = med_w / orig_w
+        it: dict[str, Any] = dict(path=src)
+        if row["kps"]:
+            it["kps"] = [[float(p[0]) * scale, float(p[1]) * scale] for p in row["kps"]]
+        if row["box"]:
+            it["box"] = [float(v) * scale for v in row["box"]]
+        return it
+
+    @app.post("/api/faces/estimate-ages")
+    def post_estimate_ages(b: EstimateAgesIn):
+        try:
+            m = s.registry.resolve(b.role, b.model, b.app)
+        except ValueError as e:
+            bad(e)
+        todo = fs.faces_missing_age(
+            identity_id=b.identity_id,
+            face_ids=b.face_ids,
+            status=b.status,
+            include_dated=b.include_dated,
+            force=b.force,
+            limit=b.limit,
+        )
+        if b.dry_run or not todo:
+            return dict(model=m.key, pending=len(todo), saved=0, skipped=0, dry_run=b.dry_run)
+        saved = skipped = 0
+        batch_size = max(1, min(int(b.batch_size), 200))
+        tta = max(1, min(int(b.tta), 5))
+        for start in range(0, len(todo), batch_size):
+            chunk = todo[start : start + batch_size]
+            req_items = []
+            valid_faces = []
+            for row in chunk:
+                it = _resolve_face_crop_item(row)
+                if it is None:
+                    skipped += 1
+                    continue
+                req_items.append(it)
+                valid_faces.append(row["face_id"])
+            if not req_items:
+                continue
+            j = s.submit(b.role, dict(items=req_items, tta=tta), b.app, "low", m.key)
+            end = time.monotonic() + INDEX_TIMEOUT_S
+            while j["status"] not in ("done", "failed", "cancelled") and time.monotonic() < end:
+                time.sleep(0.05)
+                j = s.store.get(j["id"])
+            if j["status"] != "done":
+                raise HTTPException(502, j.get("error") or f"{b.role} job {j['status']}")
+            res = (j.get("result") or {}).get("items") or []
+            if len(res) != len(valid_faces):
+                raise HTTPException(502, f"{b.role} returned {len(res)} items for {len(valid_faces)} faces")
+            to_save = []
+            for fid, r in zip(valid_faces, res, strict=True):
+                age_val = max(0.0, min(120.0, float(r["age"])))
+                to_save.append(dict(face_id=fid, age_years=round(age_val, 2), source="model", model=m.key))
+            saved += fs.set_face_ages(to_save, app=b.app)
+        return dict(model=m.key, pending=len(todo), saved=saved, skipped=skipped, dry_run=False)
+
     @app.post("/api/faces/backfill-embeddings")
     def post_backfill_embeddings(b: BackfillIn):
         try:
@@ -674,34 +766,10 @@ def mount(app, scheduler, store: FaceStore | None = None):
             req_items = []
             valid_faces = []
             for row in chunk:
-                orig = row["path"] if row["path"] and os.path.isfile(row["path"]) else None
-                # Worker venvs use plain Pillow (no libheif/LibRaw): fall back to the 1600 px WebP medium copy for HEIC/RAW originals.
-                orig_ok = orig is not None and os.path.splitext(orig)[1].lower() in PILLOW_EXTS
-                src = orig if orig_ok else None
-                if src is None and row["medium"]:
-                    cand = os.path.join(settings.data_dir(), row["medium"])
-                    if os.path.isfile(cand):
-                        src = cand
-                if src is None and orig is not None:
-                    src = orig
-                if src is None:
+                it = _resolve_face_crop_item(row)
+                if it is None:
                     skipped += 1
                     continue
-                # Scale original-pixel kps/box when falling back to the 1600 px medium copy; skip if original size unknown.
-                use_orig = src == row["path"]
-                scale = 1.0
-                if not use_orig:
-                    orig_w = int(row.get("width") or 0)
-                    med_w, _ = picture_size(src)
-                    if orig_w <= 0 or med_w <= 0:
-                        skipped += 1
-                        continue
-                    scale = med_w / orig_w
-                it: dict[str, Any] = dict(path=src)
-                if row["kps"]:
-                    it["kps"] = [[float(p[0]) * scale, float(p[1]) * scale] for p in row["kps"]]
-                if row["box"]:
-                    it["box"] = [float(v) * scale for v in row["box"]]
                 req_items.append(it)
                 valid_faces.append(row["face_id"])
             if not req_items:

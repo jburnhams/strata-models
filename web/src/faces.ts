@@ -77,6 +77,9 @@ export const facesApi = {
   /** Record append-only human age confirmations or model guesses on existing faces. */
   setAges: (items: { face_id: number; age_years: number | null; age_min?: number | null; age_max?: number | null; source?: 'human' | 'model'; note?: string | null }[]) =>
     call<{ saved: number }>('POST', '/api/faces/ages', { app: APP, items }),
+  /** Run the face-age model (MiVOLO v2) on undated or selected faces and store model estimates. */
+  estimateAges: (opts: { identity_id?: number; face_ids?: number[]; include_dated?: boolean; force?: boolean; limit?: number; dry_run?: boolean }) =>
+    call<{ model: string; pending: number; saved: number; skipped: number; dry_run: boolean }>('POST', '/api/faces/estimate-ages', { app: APP, ...opts }),
   face: (id: number) => call<Face>('GET', `/api/faces/${id}`),
   image: (id: number) => call<FaceImage>('GET', `/api/faces/images/${id}`),
   /** Nearest matching faces to `faceId` across all tags/identities (confirmed, suggested, rejected, or untagged). */
