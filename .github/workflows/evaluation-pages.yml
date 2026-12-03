@@ -41,7 +41,7 @@ jobs:
       - name: Validate public release privacy & checksums
         run: uv run --locked strata-models publish validate publication/releases/latest --selection publication/approved.toml
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: "npm"
