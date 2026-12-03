@@ -1,14 +1,15 @@
 """Record a cloud model's answers to an eval's items through a subscription CLI, so the model can stand in the eval as a `recorded` candidate.
 
-Jonathan's Google AI Pro and ChatGPT Plus plans have no API credits: the only sanctioned way to call their models from a script is each vendor's
-own agent CLI run headless (`codex exec` for OpenAI, `agy -p` for Antigravity; Gemini CLI no longer serves consumer plans since 2026-06-18).
-Never route those CLIs' sign-in tokens through anything else (Google disables accounts for it). This script calls the official binaries only.
+Jonathan's Google AI Pro, ChatGPT Plus and OpenCode plans have no API credits: the only sanctioned way to call their models from a script is
+each vendor's own agent CLI run headless (`codex exec` for OpenAI, `agy -p` for Antigravity, `opencode run` for OpenCode; Gemini CLI no
+longer serves consumer plans since 2026-06-18). Never route those CLIs' sign-in tokens through anything else (Google disables accounts for
+it). This script calls the official binaries only.
 
 It takes a LOCAL candidate of the spec as the template, so the cloud model gets exactly the same job: the same preset (prompt and JSON schema),
 the same context, the same pictures (`runtimes.llama.request` builds the prompt, as it does for llama-server). Each answer is appended to a JSON
 lines file of {"key": <the item's `by` param>, "item": <id>, "output": {...}} that the `recorded` runtime replays (see models.toml).
 
-    uv run python scripts/evals/record_cloud.py SPEC --like CANDIDATE --cli codex|agy [--model SLUG] [--effort low] \
+    uv run python scripts/evals/record_cloud.py SPEC --like CANDIDATE --cli codex|agy|opencode [--model SLUG] [--effort low] \
         --out <data>/evals/recorded/<name>.jsonl [--by image] [--limit N] [--timeout 600] [--min-left 0.10]
 
 The spec's role picks the job: describe-style roles (text and pictures in, JSON out) through either CLI; image-generate (both CLIs make
@@ -16,7 +17,9 @@ pictures, saved under <data>/generated/recorded/<out name>/, keyed by prompt); t
 keyed by path and clip, as plain text in one segment (agy's timings drift, so none are recorded).
 
 Before every item it reads how much of the plan is left, through the CLIs themselves and at no cost (`agy -p /usage`; Codex's own app-server,
-`account/rateLimits/read`), and stops with exit code 75 once a limit the model draws on has --min-left (default 10 %) or less.
+`account/rateLimits/read`; OpenCode's own server, `opencode api GET /api/experimental/usage/limits`), and stops with exit code 75 once a
+limit the model draws on has --min-left (default 10 %) or less. OpenCode's free models are outside Go, so `--cli opencode` with one needs
+`--min-left 0`; a Go model uses the real windows.
 
 Resumable: items already in --out are skipped, so rerun it after a quota runs out. A quota or rate-limit answer stops the run with exit code 75
 (EX_TEMPFAIL) and writes nothing for that item; any other failure is recorded as {"error": ...} in the log on stderr and the item is left out,
@@ -44,6 +47,7 @@ from stratamodels.evals.cloud import (  # the CLI calls live in the package: eva
     agy_group,
     call_agy,
     call_codex,
+    call_opencode,
     clean_env,
     image_agy,
     image_codex,
@@ -54,6 +58,7 @@ from stratamodels.evals.cloud import (  # the CLI calls live in the package: eva
     transcribe_agy,
     usage_agy,
     usage_codex,
+    usage_opencode,
 )
 
 __all__ = [
@@ -67,6 +72,7 @@ __all__ = [
     "agy_group",
     "call_agy",
     "call_codex",
+    "call_opencode",
     "clean_env",
     "image_agy",
     "image_codex",
@@ -77,6 +83,7 @@ __all__ = [
     "transcribe_agy",
     "usage_agy",
     "usage_codex",
+    "usage_opencode",
 ]
 
 IMAGERS = {"codex": image_codex, "agy": image_agy}
@@ -170,7 +177,8 @@ def main(argv=None, log=None):
     )
     ap.add_argument("--cli", required=True, choices=sorted(CLIS))
     ap.add_argument(
-        "--model", help="the CLI's model slug (codex: e.g. gpt-6.1-sol; agy: see `agy models`); default: the CLI's own"
+        "--model",
+        help="the CLI's model slug (codex: e.g. gpt-6.1-sol; agy: see `agy models`; opencode: provider/model, e.g. opencode/deepseek-v4.1-flash-free); default: the CLI's own",
     )
     ap.add_argument("--effort", help="reasoning effort (low, medium, high)")
     ap.add_argument(
@@ -201,6 +209,9 @@ def main(argv=None, log=None):
     role = spec.role
     if role.startswith("transcribe") and a.cli not in TRANSCRIBERS:
         log(f"{a.cli} cannot hear audio; transcribe through {', '.join(sorted(TRANSCRIBERS))}")
+        return 2
+    if role == "image-generate" and a.cli not in IMAGERS:
+        log(f"{a.cli} has no image-generation call here; use {', '.join(sorted(IMAGERS))}")
         return 2
     by = a.by or ("prompt" if role == "image-generate" else "path,clip" if role.startswith("transcribe") else "image")
     by = by.split(",") if "," in by else by

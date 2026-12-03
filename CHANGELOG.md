@@ -4,6 +4,17 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-03
 
+**OpenCode as a third subscription CLI (`opencode-cli`: the free models and the Go plan)**
+Jonathan, 2026-12-03: OpenCode's free models (and later the Go plan) should stand in evals and serve roles beside agy and codex, called only through the vendor's own CLI.
+- `src/stratamodels/models.toml`: added `deepseek-v4.1-flash-free-opencode` (text-only), `nemotron-3.5-super-vl-free-opencode` (pictures; also `ocr` as an eval candidate) and `glm-5.3-opencode-go` (Go's flagship, text only; `min_left = 0.10` keeps a tenth of every Go window) on runtime `opencode-cli`.
+- `src/stratamodels/catalogue.toml`: added the `opencode` backend (order 2, freely) and an offer per model, price 0.
+- `src/stratamodels/runtimes/subscription.py`, `src/stratamodels/runtimes/__init__.py`: `opencode-cli` in `CLIS`/`MIN_LEFT` and the available-names check.
+- `src/stratamodels/routing.py`: `SUBSCRIPTION_RUNTIMES` maps `opencode-cli` to the `opencode` backend.
+- `src/stratamodels/evals/cloud.py`: `call_opencode` (`opencode run --archived --format json --agent plan`, prompt on stdin, pictures with `--file`, JSON event stream read for the answer and token usage) and `usage_opencode` (the Go rolling/weekly/monthly windows from `opencode api GET /api/experimental/usage/limits`, no model call or API key; `opencode stats` is local token history, not the plan). A schema call spells the schema out in the prompt (opencode has no `--output-schema`) and extracts the fenced JSON with `parse_json`, so like codex and agy the answer text is bare JSON.
+- `scripts/evals/record_cloud.py`: `opencode` beside `agy`/`codex`.
+- `tests/unit/test_record_cloud.py`: the event stream, the CLI's argument shape, key-free environment, and quota/error paths. `tests/unit/test_subscription_runtime.py`: the shipped-models test knows the third runtime.
+- `README.md`, `docs/routing.md`: the three plans, their reserves and what each needs on the service's PATH.
+
 **Evals: the writing pilot's Gemini judge uses the paid key (branch `claude/project-thread-l0qkez`)**
 Jonathan: "Use Gemini pay key". The `gemini-flash` judge went through agy, whose allowance ran out, so it had judged none of the pilot's pairs.
 - `evals/specs/writing-pilot-like.toml`: `gemini-flash` runs on `gemini-3.8-flash-api` through the queue (free key, then the paid one) instead of `cli = "agy"`.

@@ -1488,6 +1488,41 @@ source = "https://developers.openai.com/codex/cli"
 used_by = []
 options = { model = "gpt-6.1-terra" }
 
+# OpenCode (runtimes/subscription.py: `opencode run`): its free models, reached through the CLI's own sign-in. Free-tier chat models are
+# served only inside OpenCode; an OPENCODE_API_KEY used from another client gets 403. Go models use the same runtime and the same slug form
+# (opencode-go/<model>), covered by the plan instead of free; add one here and a catalogue offer to route to it. Go's rolling (5 h), weekly
+# and monthly windows are read through the CLI (`opencode api GET /api/experimental/usage/limits`); the free models are outside Go, so they
+# keep min_left = 0 and a Go model sets its own reserve (e.g. 0.10).
+[models."deepseek-v4.1-flash-free-opencode"]
+runtime = "opencode-cli"
+name = "DeepSeek V4.1 Flash (free) through OpenCode"
+roles = ["text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode free model terms (limited time, zero retention)"
+source = "https://opencode.ai/docs/zen/"
+used_by = []
+options = { model = "opencode/deepseek-v4.1-flash-free", timeout = 900 }    # text only; a coding model, strong at structured answers
+
+[models."nemotron-3.5-super-vl-free-opencode"]
+runtime = "opencode-cli"
+name = "Nemotron 3.5 Super VL (free) through OpenCode"
+roles = ["text", "summarise", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+vram_gb = 0.0
+licence = "NVIDIA API Trial Terms (free endpoint; no personal or confidential data)"
+source = "https://opencode.ai/docs/zen/"
+used_by = []
+options = { model = "opencode/nemotron-3.5-super-vl-free", timeout = 900 }
+
+[models."glm-5.3-opencode-go"]
+runtime = "opencode-cli"
+name = "GLM-5.3 through OpenCode Go"
+roles = ["text", "summarise", "write", "judge-text"]    # text only: probed with a picture, the model itself declines image input
+vram_gb = 0.0
+licence = "OpenCode Go plan terms (opencode run, the official binary only)"
+source = "https://opencode.ai/docs/console/go/"
+used_by = []
+options = { model = "opencode-go/glm-5.3", min_left = 0.10, timeout = 900 }    # Go's rolling (5 h), weekly and monthly windows are checked first
+
 
 # ---- Text embeddings (llama-server --embedding): the mail/chat retrieval eval (evals/specs/mail-retrieval.toml) picks the role's model ------------
 [roles.text-embed]

@@ -34,6 +34,16 @@ open(os.environ["SEEN"], "w").write(json.dumps(dict(argv=a, prompt=prompt, keys=
 open(a[a.index("-o") + 1], "w").write("Plain answer.")
 """
 
+OPENCODE = """#!{python}
+import json, os, sys
+a = sys.argv[1:]
+prompt = sys.stdin.read()
+files = [a[i + 1] for i, x in enumerate(a) if x == "--file"]
+open(os.environ["SEEN"], "w").write(json.dumps(dict(argv=a, prompt=prompt, files=files, keys=[k for k in ("OPENAI_API_KEY", "GEMINI_API_KEY") if k in os.environ])))
+print(json.dumps({{"type": "text", "part": {{"messageID": "m1", "text": "Plain answer."}}}}))
+print(json.dumps({{"type": "step_finish", "part": {{"messageID": "m1", "cost": 0, "tokens": {{"input": 9, "output": 2, "reasoning": 0, "cache": {{"read": 0, "write": 0}}}}}}}}))
+"""
+
 
 @pytest.fixture
 def clis(tmp_path, monkeypatch):
@@ -47,6 +57,7 @@ def clis(tmp_path, monkeypatch):
 
     put("agy", AGY, left=0.5)
     put("codex", CODEX)
+    put("opencode", OPENCODE)
     monkeypatch.setenv("PATH", f"{bin_}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("SEEN", str(tmp_path / "seen.json"))
     monkeypatch.setenv("GEMINI_API_KEY", "g-not-for-the-cli")
@@ -95,3 +106,22 @@ def test_codex_takes_the_prompt_on_stdin_and_a_low_allowance_stops_agy(clis, tmp
     with pytest.raises(RunError, match=r"Gemini 4 Argon 5h has 5% left"):
         subscription.run(a, dict(prompt="x"))
     assert not seen.exists()  # no model call was made
+
+
+def test_opencode_takes_the_prompt_on_stdin_and_attaches_the_picture(clis, tmp_path):
+    _, seen = clis
+    img = tmp_path / "photo.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\n")
+    h = subscription.load(model("opencode-cli", "opencode/deepseek-v4.1-flash-free"), str(tmp_path))
+    r = subscription.run(h, dict(prompt="Summarise this.", system="Be brief.", image=str(img)))
+    assert (r["text"], r["provider"], r["tokens_in"], r["tokens_out"]) == ("Plain answer.", "opencode", 9, 2)
+    s = json.loads(seen.read_text())
+    assert s["prompt"].startswith("Be brief.") and "Summarise this." in s["prompt"] and s["keys"] == []
+    assert s["files"] == [str(img)]
+    argv = s["argv"]
+    assert (
+        argv[:2] == ["run", "--archived"]
+        and argv[argv.index("-m") + 1] == "opencode/deepseek-v4.1-flash-free"
+        and argv[argv.index("--agent") + 1] == "plan"
+        and argv[-1] == "-"
+    )
