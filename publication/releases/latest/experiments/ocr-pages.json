@@ -1,0 +1,2581 @@
+{
+  "baseline": "tesseract",
+  "candidates": [
+    {
+      "items": null,
+      "model": "tesseract-eng",
+      "name": "tesseract",
+      "note": "what strata-scan does today: psm 3, the page as cut",
+      "options": {},
+      "params": {},
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "tesseract-eng",
+      "name": "psm4",
+      "note": "one column of text of varying sizes: title pages and adverts",
+      "options": {},
+      "params": {
+        "psm": 4
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "tesseract-eng",
+      "name": "flatten",
+      "note": "diary-study's background division: yellowed paper and shadows to white",
+      "options": {},
+      "params": {
+        "clean": "flatten"
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "tesseract-eng",
+      "name": "denoise",
+      "note": "",
+      "options": {},
+      "params": {
+        "clean": "denoise"
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "tesseract-eng",
+      "name": "adaptive",
+      "note": "Sauvola binarisation",
+      "options": {},
+      "params": {
+        "clean": "adaptive"
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "tesseract-eng",
+      "name": "upscale",
+      "note": "twice the size: small capitals",
+      "options": {},
+      "params": {
+        "clean": "upscale"
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "tesseract-eng",
+      "name": "flatten-sharpen",
+      "note": "",
+      "options": {},
+      "params": {
+        "clean": "flatten,sharpen"
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "tesseract-eng",
+      "name": "flatten-psm4",
+      "note": "",
+      "options": {},
+      "params": {
+        "clean": "flatten",
+        "psm": 4
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "tesseract-eng",
+      "name": "flatten-denoise-psm4",
+      "note": "",
+      "options": {},
+      "params": {
+        "clean": "flatten,denoise",
+        "psm": 4
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "qwen3.5-9b-vl",
+      "name": "qwen-read",
+      "note": "",
+      "options": {},
+      "params": {
+        "max_tokens": 4096,
+        "prompt": "Transcribe this page.",
+        "system_preset": "ocr-read-v1",
+        "temperature": 0.0
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "gemma-4-12b-vl",
+      "name": "gemma-read",
+      "note": "",
+      "options": {},
+      "params": {
+        "max_tokens": 4096,
+        "prompt": "Transcribe this page.",
+        "system_preset": "ocr-read-v1",
+        "temperature": 0.0
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "qwen3.5-9b-vl",
+      "name": "tesseract-qwen-fix",
+      "note": "Tesseract (page as scanned), then Qwen corrects its text against the page",
+      "options": {},
+      "params": {
+        "max_tokens": 4096,
+        "system_preset": "ocr-correct-v1",
+        "temperature": 0.0
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "qwen3.5-9b-vl",
+      "name": "flatten-qwen-fix",
+      "note": "Tesseract on the flattened page, then Qwen corrects its text",
+      "options": {},
+      "params": {
+        "max_tokens": 4096,
+        "system_preset": "ocr-correct-v1",
+        "temperature": 0.0
+      },
+      "steps": []
+    }
+  ],
+  "capability_id": "ocr",
+  "comparisons": {
+    "adaptive": {
+      "cer": {
+        "diff": -0.008292733492277396,
+        "high": -0.0012553156688811633,
+        "improves": true,
+        "items": 10,
+        "low": -0.02312705308422798,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.04250025914792163,
+        "n": 10,
+        "p": 0.04873781554611347,
+        "p_holm": 0.38990252436890777
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 0.7024000000000001,
+        "high": 0.8444025000000001,
+        "improves": false,
+        "low": 0.5673,
+        "mean_a": 1.9636,
+        "mean_b": 2.666,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": -0.011739594450373536,
+        "high": 0.004089954251208028,
+        "improves": null,
+        "items": 10,
+        "low": -0.04578560128035563,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.0784418356456777,
+        "n": 10,
+        "p": 0.2979255186203449
+      }
+    },
+    "denoise": {
+      "cer": {
+        "diff": -0.006737845962475383,
+        "high": 0.015627234056633597,
+        "improves": null,
+        "items": 10,
+        "low": -0.056479285803941744,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.044055146677723644,
+        "n": 10,
+        "p": 0.8192951762059485,
+        "p_holm": 1.0
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 0.27579999999999993,
+        "high": 0.3443024999999999,
+        "improves": false,
+        "low": 0.1992825,
+        "mean_a": 1.9636,
+        "mean_b": 2.2394000000000003,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": -0.0021344717182497364,
+        "high": 0.022113613307068555,
+        "improves": null,
+        "items": 10,
+        "low": -0.052881511371973555,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.08804695837780149,
+        "n": 10,
+        "p": 0.9332666833291677
+      }
+    },
+    "flatten": {
+      "cer": {
+        "diff": -0.016792785321861722,
+        "high": 0.00448797414794306,
+        "improves": null,
+        "items": 10,
+        "low": -0.06917193141493792,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.034000207318337305,
+        "n": 10,
+        "p": 0.37565608597850536,
+        "p_holm": 1.0
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 0.16559999999999994,
+        "high": 0.23360499999999995,
+        "improves": false,
+        "low": 0.09839999999999996,
+        "mean_a": 1.9636,
+        "mean_b": 2.1292,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": -0.0144076840981857,
+        "high": 0.008237009564407788,
+        "improves": null,
+        "items": 10,
+        "low": -0.06694713002257757,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.07577374599786553,
+        "n": 10,
+        "p": 0.4313921519620095
+      }
+    },
+    "flatten-denoise-psm4": {
+      "cer": {
+        "diff": -0.019487923706851873,
+        "high": 0.00023627417190376024,
+        "improves": null,
+        "items": 10,
+        "low": -0.07235177598103441,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.031305068933347155,
+        "n": 10,
+        "p": 0.17295676080979755,
+        "p_holm": 1.0
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 0.7293000000000001,
+        "high": 1.1582525000000001,
+        "improves": false,
+        "low": 0.41949,
+        "mean_a": 1.9636,
+        "mean_b": 2.6929000000000003,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": -0.018676627534685172,
+        "high": 0.0017242870779143305,
+        "improves": null,
+        "items": 10,
+        "low": -0.06959286565678617,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.07150480256136606,
+        "n": 10,
+        "p": 0.23519120219945014
+      }
+    },
+    "flatten-psm4": {
+      "cer": {
+        "diff": -0.019487923706851873,
+        "high": -0.0029663890883372865,
+        "improves": true,
+        "items": 10,
+        "low": -0.06606743468894986,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.031305068933347155,
+        "n": 10,
+        "p": 0.017245688577855536,
+        "p_holm": 0.1552111972006998
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 0.14930000000000002,
+        "high": 0.17780750000000006,
+        "improves": false,
+        "low": 0.119,
+        "mean_a": 1.9636,
+        "mean_b": 2.1129000000000002,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": -0.01974386339381004,
+        "high": -0.0020332643332793415,
+        "improves": true,
+        "items": 10,
+        "low": -0.06698460837526245,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.07043756670224119,
+        "n": 10,
+        "p": 0.11897025743564109
+      }
+    },
+    "flatten-qwen-fix": {
+      "cer": {
+        "diff": -0.04789053591790194,
+        "high": -0.017056222362602652,
+        "improves": true,
+        "items": 10,
+        "low": -0.11237342487420048,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.002902456722297087,
+        "n": 10,
+        "p": 0.00899775056235941,
+        "p_holm": 0.10797300674831292
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 23.3446,
+        "high": 32.4520125,
+        "improves": false,
+        "low": 15.888052500000002,
+        "mean_a": 1.9636,
+        "mean_b": 25.3082,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": -0.0832443970117396,
+        "high": -0.03579952267303103,
+        "improves": true,
+        "items": 10,
+        "low": -0.15883819466171942,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.006937033084311633,
+        "n": 10,
+        "p": 0.00899775056235941
+      }
+    },
+    "flatten-sharpen": {
+      "cer": {
+        "diff": -0.018762309526277603,
+        "high": 0.0010578279266572638,
+        "improves": null,
+        "items": 10,
+        "low": -0.0701945808847941,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.032030683113921425,
+        "n": 10,
+        "p": 0.1997000749812547,
+        "p_holm": 1.0
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 0.8437999999999999,
+        "high": 1.4002300000000003,
+        "improves": false,
+        "low": 0.37819,
+        "mean_a": 1.9636,
+        "mean_b": 2.8074000000000003,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": -0.02454642475987194,
+        "high": -0.005171858813082727,
+        "improves": true,
+        "items": 10,
+        "low": -0.07659707209769788,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.06563500533617929,
+        "n": 10,
+        "p": 0.031492126968257934
+      }
+    },
+    "gemma-read": {
+      "cer": {
+        "diff": -0.03006115890950555,
+        "high": 0.013807180099693735,
+        "improves": null,
+        "items": 10,
+        "low": -0.08817294002125166,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.02073183373069348,
+        "n": 10,
+        "p": 0.28142964258935266,
+        "p_holm": 1.0
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 6.0216,
+        "high": 8.1249125,
+        "improves": false,
+        "low": 4.0059075,
+        "mean_a": 1.9636,
+        "mean_b": 7.985200000000001,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": -0.0768409818569904,
+        "high": -0.027473176131029935,
+        "improves": true,
+        "items": 10,
+        "low": -0.1495965256611621,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.013340448239060833,
+        "n": 10,
+        "p": 0.014996250937265684
+      }
+    },
+    "psm4": {
+      "cer": {
+        "diff": -0.017518399502435993,
+        "high": -0.0012288063615216794,
+        "improves": true,
+        "items": 10,
+        "low": -0.05985527275359751,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.033274593137763035,
+        "n": 10,
+        "p": 0.12571857035741066,
+        "p_holm": 0.8800299925018746
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 0.039399999999999956,
+        "high": 0.1058050000000001,
+        "improves": null,
+        "low": -0.018100000000000015,
+        "mean_a": 1.9636,
+        "mean_b": 2.003,
+        "n": 10,
+        "p": 0.2609347663084229
+      },
+      "wer": {
+        "diff": -0.013340448239060831,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": -0.044651634989965765,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.0768409818569904,
+        "n": 10,
+        "p": 0.19270182454386403
+      }
+    },
+    "qwen-read": {
+      "cer": {
+        "diff": -0.049238105110397015,
+        "high": -0.017508157340149485,
+        "improves": true,
+        "items": 10,
+        "low": -0.11379949702417999,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.001554887529802011,
+        "n": 10,
+        "p": 0.00899775056235941,
+        "p_holm": 0.10797300674831292
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 13.8934,
+        "high": 15.326812500000003,
+        "improves": false,
+        "low": 12.537385,
+        "mean_a": 1.9636,
+        "mean_b": 15.857,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": -0.07790821771611527,
+        "high": -0.025754426519771778,
+        "improves": true,
+        "items": 10,
+        "low": -0.15627051871306633,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.012273212379935965,
+        "n": 10,
+        "p": 0.024493876530867282
+      }
+    },
+    "tesseract-qwen-fix": {
+      "cer": {
+        "diff": -0.047994195086555405,
+        "high": -0.017056222362602652,
+        "improves": true,
+        "items": 10,
+        "low": -0.11254653234584133,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.0027987975536436197,
+        "n": 10,
+        "p": 0.00899775056235941,
+        "p_holm": 0.10797300674831292
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 16.3722,
+        "high": 18.2096075,
+        "improves": false,
+        "low": 14.571317500000001,
+        "mean_a": 1.9636,
+        "mean_b": 18.3358,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": -0.08377801494130203,
+        "high": -0.0359841803906153,
+        "improves": true,
+        "items": 10,
+        "low": -0.16021011162179907,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.0064034151547491995,
+        "n": 10,
+        "p": 0.00899775056235941
+      }
+    },
+    "upscale": {
+      "cer": {
+        "diff": -0.0019695242044158803,
+        "high": 0.013875864591250713,
+        "improves": null,
+        "items": 10,
+        "low": -0.03271873687565538,
+        "mean_a": 0.05079299264019903,
+        "mean_b": 0.04882346843578315,
+        "n": 10,
+        "p": 0.8697825543614096,
+        "p_holm": 1.0
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 10,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 10,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 3.3156,
+        "high": 4.1165075,
+        "improves": false,
+        "low": 2.60348,
+        "mean_a": 1.9636,
+        "mean_b": 5.279199999999999,
+        "n": 10,
+        "p": 0.002749312671832042
+      },
+      "wer": {
+        "diff": 0.0192102454642476,
+        "high": 0.0400383123699611,
+        "improves": null,
+        "items": 10,
+        "low": -0.00928493904102369,
+        "mean_a": 0.09018143009605123,
+        "mean_b": 0.10939167556029883,
+        "n": 10,
+        "p": 0.31842039490127466
+      }
+    }
+  },
+  "computed_at": 1796034709.9120576,
+  "confusion_matrix": null,
+  "dataset": {
+    "description": "Hard pages of two public-domain books (Ward 1874, Collier 1828) with hand-typed text; seed 1. Missing: none",
+    "filtered": false,
+    "item_id_prefixes": [
+      "ward1874-",
+      "collier1828-"
+    ],
+    "name": "ocr-pages",
+    "public_items": 10,
+    "total_items": 10,
+    "version": "b45ceecbb088"
+  },
+  "decision": {
+    "change": true,
+    "per_candidate": {
+      "adaptive": {
+        "gain": 0.008292733492277396,
+        "verdict": "adopt",
+        "why": "cer better by 0.83 points (95 % interval 0.13 points to 2.31 points)"
+      },
+      "denoise": {
+        "gain": 0.006737845962475383,
+        "verdict": "unclear",
+        "why": "difference 0.67 points on 10 items, interval includes no change; about 5657 items would show a 0.50 points difference"
+      },
+      "flatten": {
+        "gain": 0.016792785321861722,
+        "verdict": "unclear",
+        "why": "difference 1.68 points on 10 items, interval includes no change; about 5722 items would show a 0.50 points difference"
+      },
+      "flatten-denoise-psm4": {
+        "gain": 0.019487923706851873,
+        "verdict": "unclear",
+        "why": "difference 1.95 points on 10 items, interval includes no change; about 6556 items would show a 0.50 points difference"
+      },
+      "flatten-psm4": {
+        "gain": 0.019487923706851873,
+        "verdict": "adopt",
+        "why": "cer better by 1.95 points (95 % interval 0.30 points to 6.61 points)"
+      },
+      "flatten-qwen-fix": {
+        "gain": 0.04789053591790194,
+        "verdict": "adopt",
+        "why": "cer better by 4.79 points (95 % interval 1.71 points to 11.24 points)"
+      },
+      "flatten-sharpen": {
+        "gain": 0.018762309526277603,
+        "verdict": "unclear",
+        "why": "difference 1.88 points on 10 items, interval includes no change; about 6140 items would show a 0.50 points difference"
+      },
+      "gemma-read": {
+        "gain": 0.03006115890950555,
+        "verdict": "unclear",
+        "why": "difference 3.01 points on 10 items, interval includes no change; about 17186 items would show a 0.50 points difference"
+      },
+      "psm4": {
+        "gain": 0.017518399502435993,
+        "verdict": "adopt",
+        "why": "cer better by 1.75 points (95 % interval 0.12 points to 5.99 points)"
+      },
+      "qwen-read": {
+        "gain": 0.049238105110397015,
+        "verdict": "adopt",
+        "why": "cer better by 4.92 points (95 % interval 1.75 points to 11.38 points)"
+      },
+      "tesseract-qwen-fix": {
+        "gain": 0.047994195086555405,
+        "verdict": "adopt",
+        "why": "cer better by 4.80 points (95 % interval 1.71 points to 11.25 points)"
+      },
+      "upscale": {
+        "gain": 0.0019695242044158803,
+        "verdict": "unclear",
+        "why": "difference 0.20 points on 10 items, interval includes no change; about 1378 items would show a 0.50 points difference"
+      }
+    },
+    "recommendation": "qwen-read"
+  },
+  "domain": "Document AI",
+  "examples": [
+    {
+      "input_media": "media/ocr-pages/ward1874-p031__input.webp",
+      "input_text": null,
+      "item_id": "ward1874-p031",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "tesseract",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.987,
+          "text": "ADVERTISEMENTS. \u201chl\nF. LOGUE, JR.\n\u2014DEALER IN\u2014\nEATS, CAPS\nAND\nNo. 926 Market Street,\nPFI, ADBITSE TA.\nF. EBERHARDT,\nIMPORTER AND DEALER IN\nFRENCH AND GERMAN\nBASKETS,\nTOYS AND\nPUNCH AND JUDY FIGURES.\nNo. 928 Arch Street.\nPHILADELPHIA.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.987,
+          "text": "ADVERTISEMENTS. \u201chl\nF. LOGUE, JR.\n\u2014DEALER IN\u2014\nEATS, CAPS\nAND\nNo. 926 Market Street,\nPFI, ADBITSE TA.\nF. EBERHARDT,\nIMPORTER AND DEALER IN\nFRENCH AND GERMAN\nBASKETS,\nTOYS AND\nPUNCH AND JUDY FIGURES.\nNo. 928 Arch Street.\nPHILADELPHIA.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "adaptive",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.987,
+          "text": "ADVERTISEMENTS. \u201chl\nF. LOGUE, JR.\n\u2014DEALER IN\u2014\nEATS, CAPS\nAND\nNo. 926 Market Street,\nPFI, ADBITSE TA.\nF. EBERHARDT,\nIMPORTER AND DEALER IN\nFRENCH AND GERMAN\nBASKETS,\nTOYS AND\nPUNCH AND JUDY FIGURES.\nNo. 928 Arch Street.\nPHILADELPHIA.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "flatten-psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.987,
+          "text": "ADVERTISEMENTS. \u201chl\nF. LOGUE, JR.\n\u2014DEALER IN\u2014\nEATS, CAPS\nAND\nNo. 926 Market Street,\nPFI, ADBITSE TA.\nF. EBERHARDT,\nIMPORTER AND DEALER IN\nFRENCH AND GERMAN\nBASKETS,\nTOYS AND\nPUNCH AND JUDY FIGURES.\nNo. 928 Arch Street.\nPHILADELPHIA.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen-read",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 7224,
+          "run_s": 14.63,
+          "text": "ADVERTISEMENTS. 21\n\nF. LOGUE, JR.,\n\n\u2014DEALER IN\u2014\n\nHATS, CAPS\n\nAND\n\nSTRAW GOODS.\n\nNo. 926 Market Street,\n\nPHILADELPHIA.\n\nF. EBERHARDT,\n\nIMPORTER AND DEALER IN\n\nFRENCH AND GERMAN\n\nBASKETS,\n\nTOYS AND\n\nPUNCH AND JUDY FIGURES.\n\nNo. 928 Arch Street.\n\nPHILADELPHIA.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "tesseract-qwen-fix",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 7224,
+          "run_s": 14.63,
+          "text": "ADVERTISEMENTS. 21\n\nF. LOGUE, JR.,\n\n\u2014DEALER IN\u2014\n\nHATS, CAPS\n\nAND\n\nSTRAW GOODS.\n\nNo. 926 Market Street,\n\nPHILADELPHIA.\n\nF. EBERHARDT,\n\nIMPORTER AND DEALER IN\n\nFRENCH AND GERMAN\n\nBASKETS,\n\nTOYS AND\n\nPUNCH AND JUDY FIGURES.\n\nNo. 928 Arch Street.\n\nPHILADELPHIA.",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "ADVERTISEMENTS. 21\nF. LOGUE, JR.,\n\u2014DEALER IN\u2014\nHATS, CAPS\nAND\nSTRAW GOODS.\nNo. 926 Market Street,\nPHILADELPHIA.\nF. EBERHARDT,\nIMPORTER AND DEALER IN\nFRENCH AND GERMAN\nBASKETS,\nTOYS AND\nPUNCH AND JUDY FIGURES.\nNo. 928 Arch Street.\nPHILADELPHIA.",
+      "reference_turns": null,
+      "tags": {
+        "book": "ward1874",
+        "dpi": 500,
+        "hard": "display"
+      }
+    },
+    {
+      "input_media": "media/ocr-pages/collier1828-p112__input.webp",
+      "input_text": null,
+      "item_id": "collier1828-p112",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "tesseract",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 2.268,
+          "text": "98 . THE TRAGICAL COMEDY OF\n| Toby. [Snarls.] Arr! Arr!*\n| Punch. What! Toby! you cross this morning ?\n( You get out of bed the wrong way upwards ?\nToby. [Snarls again.] Arr! Arr!\nPunch. Poor Toby. [Putting his hand out cantionsly,\nand trying to coax the dog, who snaps at it.] Toby,\nyou're one nasty cross dog: get away with you!\n[Strikes at him.]\nToby. Bow, wow, wow! [Seizing Punch by the\n| nose. |\nPunch. Oh dear! Oh dear! My nose! my poor\nnose ! my beautiful nose! Get away! get away, you\nnasty dog\u2014I tell your master. Oh dear! dear !\u2014\nJudy! Judy!\n[Punch shakes his nose, but cannot shake off the dog,\nwho follows him as he retreats round the stage.\nHe continues to call \u201cJudy! Judy, my dear!\u201d\nuntil the dog quits its hold, and exit.]\nPunch. [ Solus, and rubbing his nose with both\nhands.] Oh my nose ! my pretty littel nose !T Judy!\n* In reference to this sound, Shakspeare tell us that \u00a2\u201c R is\nthe dog\u2019s letter.\u201d Rom. and Jul. Act ii. Scene 5.\n\\ + Punch\u2019s nose, which he here calls \u00a2little,\u201d\u201d ironically,\naccording to the authority of one of our old play-wrights,\nwould lead us to conclude him rather of Florentine than of\nNeapolitan origin.\u2014Lod. Barry, in his laughable comedy of",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 2.268,
+          "text": "98 . THE TRAGICAL COMEDY OF\n| Toby. [Snarls.] Arr! Arr!*\n| Punch. What! Toby! you cross this morning ?\n( You get out of bed the wrong way upwards ?\nToby. [Snarls again.] Arr! Arr!\nPunch. Poor Toby. [Putting his hand out cantionsly,\nand trying to coax the dog, who snaps at it.] Toby,\nyou're one nasty cross dog: get away with you!\n[Strikes at him.]\nToby. Bow, wow, wow! [Seizing Punch by the\n| nose. |\nPunch. Oh dear! Oh dear! My nose! my poor\nnose ! my beautiful nose! Get away! get away, you\nnasty dog\u2014I tell your master. Oh dear! dear !\u2014\nJudy! Judy!\n[Punch shakes his nose, but cannot shake off the dog,\nwho follows him as he retreats round the stage.\nHe continues to call \u201cJudy! Judy, my dear!\u201d\nuntil the dog quits its hold, and exit.]\nPunch. [ Solus, and rubbing his nose with both\nhands.] Oh my nose ! my pretty littel nose !T Judy!\n* In reference to this sound, Shakspeare tell us that \u00a2\u201c R is\nthe dog\u2019s letter.\u201d Rom. and Jul. Act ii. Scene 5.\n\\ + Punch\u2019s nose, which he here calls \u00a2little,\u201d\u201d ironically,\naccording to the authority of one of our old play-wrights,\nwould lead us to conclude him rather of Florentine than of\nNeapolitan origin.\u2014Lod. Barry, in his laughable comedy of",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "adaptive",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 2.268,
+          "text": "98 . THE TRAGICAL COMEDY OF\n| Toby. [Snarls.] Arr! Arr!*\n| Punch. What! Toby! you cross this morning ?\n( You get out of bed the wrong way upwards ?\nToby. [Snarls again.] Arr! Arr!\nPunch. Poor Toby. [Putting his hand out cantionsly,\nand trying to coax the dog, who snaps at it.] Toby,\nyou're one nasty cross dog: get away with you!\n[Strikes at him.]\nToby. Bow, wow, wow! [Seizing Punch by the\n| nose. |\nPunch. Oh dear! Oh dear! My nose! my poor\nnose ! my beautiful nose! Get away! get away, you\nnasty dog\u2014I tell your master. Oh dear! dear !\u2014\nJudy! Judy!\n[Punch shakes his nose, but cannot shake off the dog,\nwho follows him as he retreats round the stage.\nHe continues to call \u201cJudy! Judy, my dear!\u201d\nuntil the dog quits its hold, and exit.]\nPunch. [ Solus, and rubbing his nose with both\nhands.] Oh my nose ! my pretty littel nose !T Judy!\n* In reference to this sound, Shakspeare tell us that \u00a2\u201c R is\nthe dog\u2019s letter.\u201d Rom. and Jul. Act ii. Scene 5.\n\\ + Punch\u2019s nose, which he here calls \u00a2little,\u201d\u201d ironically,\naccording to the authority of one of our old play-wrights,\nwould lead us to conclude him rather of Florentine than of\nNeapolitan origin.\u2014Lod. Barry, in his laughable comedy of",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "flatten-psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 2.268,
+          "text": "98 . THE TRAGICAL COMEDY OF\n| Toby. [Snarls.] Arr! Arr!*\n| Punch. What! Toby! you cross this morning ?\n( You get out of bed the wrong way upwards ?\nToby. [Snarls again.] Arr! Arr!\nPunch. Poor Toby. [Putting his hand out cantionsly,\nand trying to coax the dog, who snaps at it.] Toby,\nyou're one nasty cross dog: get away with you!\n[Strikes at him.]\nToby. Bow, wow, wow! [Seizing Punch by the\n| nose. |\nPunch. Oh dear! Oh dear! My nose! my poor\nnose ! my beautiful nose! Get away! get away, you\nnasty dog\u2014I tell your master. Oh dear! dear !\u2014\nJudy! Judy!\n[Punch shakes his nose, but cannot shake off the dog,\nwho follows him as he retreats round the stage.\nHe continues to call \u201cJudy! Judy, my dear!\u201d\nuntil the dog quits its hold, and exit.]\nPunch. [ Solus, and rubbing his nose with both\nhands.] Oh my nose ! my pretty littel nose !T Judy!\n* In reference to this sound, Shakspeare tell us that \u00a2\u201c R is\nthe dog\u2019s letter.\u201d Rom. and Jul. Act ii. Scene 5.\n\\ + Punch\u2019s nose, which he here calls \u00a2little,\u201d\u201d ironically,\naccording to the authority of one of our old play-wrights,\nwould lead us to conclude him rather of Florentine than of\nNeapolitan origin.\u2014Lod. Barry, in his laughable comedy of",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen-read",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 7234,
+          "run_s": 19.556,
+          "text": "98. THE TRAGICAL COMEDY OF\n\nToby. [Snarls.] Arr! Arr!*\nPunch. What! Toby! you cross this morning?\nYou get out of bed the wrong way upwards?\nToby. [Snarls again.] Arr! Arr!\nPunch. Poor Toby. [Putting his hand out cautiously,\nand trying to coax the dog, who snaps at it.] Toby,\nyou're one nasty cross dog: get away with you!\n[Strikes at him.]\nToby. Bow, wow, wow! [Seizing Punch by the\nnose.]\nPunch. Oh dear! Oh dear! My nose! my poor\nnose! my beautiful nose! Get away! get away, you\nnasty dog\u2014I tell your master. Oh dear! dear!\u2014\nJudy! Judy!\n[Punch shakes his nose, but cannot shake off the dog,\nwho follows him as he retreats round the stage.\nHe continues to call \"Judy! Judy, my dear!\"\nuntil the dog quits its hold, and exit.]\nPunch. [Solus, and rubbing his nose with both\nhands.] Oh my nose! my pretty littel nose!\u2020 Judy!\n\n* In reference to this sound, Shakspeare tell us that \"R is\nthe dog's letter.\" Rom. and Jul. Act ii. Scene 5.\n\u2020 Punch's nose, which he here calls \"little,\" ironically,\naccording to the authority of one of our old play-wrights,\nwould lead us to conclude him rather of Florentine than of\nNeapolitan origin.\u2014Lod. Barry, in his laughable comedy of",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "tesseract-qwen-fix",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 7234,
+          "run_s": 19.556,
+          "text": "98. THE TRAGICAL COMEDY OF\n\nToby. [Snarls.] Arr! Arr!*\nPunch. What! Toby! you cross this morning?\nYou get out of bed the wrong way upwards?\nToby. [Snarls again.] Arr! Arr!\nPunch. Poor Toby. [Putting his hand out cautiously,\nand trying to coax the dog, who snaps at it.] Toby,\nyou're one nasty cross dog: get away with you!\n[Strikes at him.]\nToby. Bow, wow, wow! [Seizing Punch by the\nnose.]\nPunch. Oh dear! Oh dear! My nose! my poor\nnose! my beautiful nose! Get away! get away, you\nnasty dog\u2014I tell your master. Oh dear! dear!\u2014\nJudy! Judy!\n[Punch shakes his nose, but cannot shake off the dog,\nwho follows him as he retreats round the stage.\nHe continues to call \"Judy! Judy, my dear!\"\nuntil the dog quits its hold, and exit.]\nPunch. [Solus, and rubbing his nose with both\nhands.] Oh my nose! my pretty littel nose!\u2020 Judy!\n\n* In reference to this sound, Shakspeare tell us that \"R is\nthe dog's letter.\" Rom. and Jul. Act ii. Scene 5.\n\u2020 Punch's nose, which he here calls \"little,\" ironically,\naccording to the authority of one of our old play-wrights,\nwould lead us to conclude him rather of Florentine than of\nNeapolitan origin.\u2014Lod. Barry, in his laughable comedy of",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "98 THE TRAGICAL COMEDY OF\nToby. [Snarls.] Arr! Arr!*\nPunch. What! Toby! you cross this morning?\nYou get out of bed the wrong way upwards?\nToby. [Snarls again.] Arr! Arr!\nPunch. Poor Toby. [Putting his hand out cautiously,\nand trying to coax the dog, who snaps at it.] Toby,\nyou're one nasty cross dog: get away with you!\n[Strikes at him.]\nToby. Bow, wow, wow! [Seizing Punch by the\nnose.]\nPunch. Oh dear! Oh dear! My nose! my poor\nnose! my beautiful nose! Get away! get away, you\nnasty dog\u2014I tell your master. Oh dear! dear!\u2014\nJudy! Judy!\n[Punch shakes his nose, but cannot shake off the dog,\nwho follows him as he retreats round the stage.\nHe continues to call \"Judy! Judy, my dear!\"\nuntil the dog quits its hold, and exit.]\nPunch. [Solus, and rubbing his nose with both\nhands.] Oh my nose! my pretty littel nose!\u2020 Judy!\n* In reference to this sound, Shakspeare tell us that \"R is\nthe dog's letter.\" Rom. and Jul. Act ii. Scene 5.\n\u2020 Punch's nose, which he here calls \"little,\" ironically,\naccording to the authority of one of our old play-wrights,\nwould lead us to conclude him rather of Florentine than of\nNeapolitan origin.\u2014Lod. Barry, in his laughable comedy of",
+      "reference_turns": null,
+      "tags": {
+        "book": "collier1828",
+        "dpi": 360,
+        "hard": "footnotes"
+      }
+    },
+    {
+      "input_media": "media/ocr-pages/ward1874-p022__input.webp",
+      "input_text": null,
+      "item_id": "ward1874-p022",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "tesseract",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 4.001,
+          "text": "12 PUNCH AND JUDY.\nJor the darkie falls asleep. Jor slily crawls up to him and\nplants a fearful blcw on the right side of Fuxcu's head; and\nsuddenly dedges cut of sight. Tuvxcm, springs vp Lut too late\nto get a sight of his encmy, he conceals himself behind the\nscenes and remains on watch. JOE slily crawls up to his side ||\nof the stage and conceals himself\u2019 behind the curtains. But ||\nPuxcu sees him and crawling over unseen, on his hands and\nknees, to JOE's corner, returns for his clut\u2014as before\u2014returns\nand hits the negro an awful blcw and flies to his cun corner.)\nJoe.\u2014You nasty ole tmikey nose\u2014I'll catch you yet\u2014I'll put |\nhot lead in your ear. (JoE Aides behind the curtain.) ||\n(Puxcu crawls over to Joe's side again and deals him two | |\nblows in rapid succession. JoE falls dcun and Pusch, sup- ||\nposing the fellcw to be dead, thrcws kim over the stage; and |\nthen sings,\nOh, lay me in my little bed. (Ewit Prxen.)\n(Enter Buinp Max: at the same time an IRISUMAN from the\nopposite side of the stage.)\nIr1samaN.\u2014Is your name Prxcn?\nBrixp Ma~x.\u2014No, I am blind. |\nIrisa.\u2014Sure, and how should I know that? troth I would\nrather see than be blind\u2014it is an unlucky counthry\u2014this that\nmakes a man go blind before he gets hungry\u2014bad luck to the |\nday I left Ireland. (Zwit IrisHMAN.) |\n(Enter Puxcu.) Puxcu.\u2014Ab, is that you Brixpy. Where\nare you from last?\nBrixp Man.\u2014From beyond the sea.\nPrxcn.\u2014Old man, you used to be good at jumping once,\nhow is it now?\nB. M.\u2014I was something of a jumper in my day. |\nPuxen.\u2014(Leading him to an old well) Now, here is a\nlevel place, let me see how far you can jump\u2014there\u2019s a half a |\ndollar for you. | |\n(B. M. gets ready, makes a jump and lands at the bottom of ||\nthe well.)\nB. M.\u2014Help\u2014-help, help me out, I am blind!\nPuncn.\u2014Stick to it old fellow\u2014keep the thing going and I",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 4.001,
+          "text": "12 PUNCH AND JUDY.\nJor the darkie falls asleep. Jor slily crawls up to him and\nplants a fearful blcw on the right side of Fuxcu's head; and\nsuddenly dedges cut of sight. Tuvxcm, springs vp Lut too late\nto get a sight of his encmy, he conceals himself behind the\nscenes and remains on watch. JOE slily crawls up to his side ||\nof the stage and conceals himself\u2019 behind the curtains. But ||\nPuxcu sees him and crawling over unseen, on his hands and\nknees, to JOE's corner, returns for his clut\u2014as before\u2014returns\nand hits the negro an awful blcw and flies to his cun corner.)\nJoe.\u2014You nasty ole tmikey nose\u2014I'll catch you yet\u2014I'll put |\nhot lead in your ear. (JoE Aides behind the curtain.) ||\n(Puxcu crawls over to Joe's side again and deals him two | |\nblows in rapid succession. JoE falls dcun and Pusch, sup- ||\nposing the fellcw to be dead, thrcws kim over the stage; and |\nthen sings,\nOh, lay me in my little bed. (Ewit Prxen.)\n(Enter Buinp Max: at the same time an IRISUMAN from the\nopposite side of the stage.)\nIr1samaN.\u2014Is your name Prxcn?\nBrixp Ma~x.\u2014No, I am blind. |\nIrisa.\u2014Sure, and how should I know that? troth I would\nrather see than be blind\u2014it is an unlucky counthry\u2014this that\nmakes a man go blind before he gets hungry\u2014bad luck to the |\nday I left Ireland. (Zwit IrisHMAN.) |\n(Enter Puxcu.) Puxcu.\u2014Ab, is that you Brixpy. Where\nare you from last?\nBrixp Man.\u2014From beyond the sea.\nPrxcn.\u2014Old man, you used to be good at jumping once,\nhow is it now?\nB. M.\u2014I was something of a jumper in my day. |\nPuxen.\u2014(Leading him to an old well) Now, here is a\nlevel place, let me see how far you can jump\u2014there\u2019s a half a |\ndollar for you. | |\n(B. M. gets ready, makes a jump and lands at the bottom of ||\nthe well.)\nB. M.\u2014Help\u2014-help, help me out, I am blind!\nPuncn.\u2014Stick to it old fellow\u2014keep the thing going and I",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "adaptive",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 4.001,
+          "text": "12 PUNCH AND JUDY.\nJor the darkie falls asleep. Jor slily crawls up to him and\nplants a fearful blcw on the right side of Fuxcu's head; and\nsuddenly dedges cut of sight. Tuvxcm, springs vp Lut too late\nto get a sight of his encmy, he conceals himself behind the\nscenes and remains on watch. JOE slily crawls up to his side ||\nof the stage and conceals himself\u2019 behind the curtains. But ||\nPuxcu sees him and crawling over unseen, on his hands and\nknees, to JOE's corner, returns for his clut\u2014as before\u2014returns\nand hits the negro an awful blcw and flies to his cun corner.)\nJoe.\u2014You nasty ole tmikey nose\u2014I'll catch you yet\u2014I'll put |\nhot lead in your ear. (JoE Aides behind the curtain.) ||\n(Puxcu crawls over to Joe's side again and deals him two | |\nblows in rapid succession. JoE falls dcun and Pusch, sup- ||\nposing the fellcw to be dead, thrcws kim over the stage; and |\nthen sings,\nOh, lay me in my little bed. (Ewit Prxen.)\n(Enter Buinp Max: at the same time an IRISUMAN from the\nopposite side of the stage.)\nIr1samaN.\u2014Is your name Prxcn?\nBrixp Ma~x.\u2014No, I am blind. |\nIrisa.\u2014Sure, and how should I know that? troth I would\nrather see than be blind\u2014it is an unlucky counthry\u2014this that\nmakes a man go blind before he gets hungry\u2014bad luck to the |\nday I left Ireland. (Zwit IrisHMAN.) |\n(Enter Puxcu.) Puxcu.\u2014Ab, is that you Brixpy. Where\nare you from last?\nBrixp Man.\u2014From beyond the sea.\nPrxcn.\u2014Old man, you used to be good at jumping once,\nhow is it now?\nB. M.\u2014I was something of a jumper in my day. |\nPuxen.\u2014(Leading him to an old well) Now, here is a\nlevel place, let me see how far you can jump\u2014there\u2019s a half a |\ndollar for you. | |\n(B. M. gets ready, makes a jump and lands at the bottom of ||\nthe well.)\nB. M.\u2014Help\u2014-help, help me out, I am blind!\nPuncn.\u2014Stick to it old fellow\u2014keep the thing going and I",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "flatten-psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 4.001,
+          "text": "12 PUNCH AND JUDY.\nJor the darkie falls asleep. Jor slily crawls up to him and\nplants a fearful blcw on the right side of Fuxcu's head; and\nsuddenly dedges cut of sight. Tuvxcm, springs vp Lut too late\nto get a sight of his encmy, he conceals himself behind the\nscenes and remains on watch. JOE slily crawls up to his side ||\nof the stage and conceals himself\u2019 behind the curtains. But ||\nPuxcu sees him and crawling over unseen, on his hands and\nknees, to JOE's corner, returns for his clut\u2014as before\u2014returns\nand hits the negro an awful blcw and flies to his cun corner.)\nJoe.\u2014You nasty ole tmikey nose\u2014I'll catch you yet\u2014I'll put |\nhot lead in your ear. (JoE Aides behind the curtain.) ||\n(Puxcu crawls over to Joe's side again and deals him two | |\nblows in rapid succession. JoE falls dcun and Pusch, sup- ||\nposing the fellcw to be dead, thrcws kim over the stage; and |\nthen sings,\nOh, lay me in my little bed. (Ewit Prxen.)\n(Enter Buinp Max: at the same time an IRISUMAN from the\nopposite side of the stage.)\nIr1samaN.\u2014Is your name Prxcn?\nBrixp Ma~x.\u2014No, I am blind. |\nIrisa.\u2014Sure, and how should I know that? troth I would\nrather see than be blind\u2014it is an unlucky counthry\u2014this that\nmakes a man go blind before he gets hungry\u2014bad luck to the |\nday I left Ireland. (Zwit IrisHMAN.) |\n(Enter Puxcu.) Puxcu.\u2014Ab, is that you Brixpy. Where\nare you from last?\nBrixp Man.\u2014From beyond the sea.\nPrxcn.\u2014Old man, you used to be good at jumping once,\nhow is it now?\nB. M.\u2014I was something of a jumper in my day. |\nPuxen.\u2014(Leading him to an old well) Now, here is a\nlevel place, let me see how far you can jump\u2014there\u2019s a half a |\ndollar for you. | |\n(B. M. gets ready, makes a jump and lands at the bottom of ||\nthe well.)\nB. M.\u2014Help\u2014-help, help me out, I am blind!\nPuncn.\u2014Stick to it old fellow\u2014keep the thing going and I",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen-read",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 7226,
+          "run_s": 22.666,
+          "text": "for the darkie falls asleep. Joe slily crawls up to him and plants a fearful blow on the right side of Punch's head; and suddenly dodges cut of sight. Punch, springs up but too late to get a sight of his enemy, he conceals himself behind the scenes and remains on watch. Joe slily crawls up to his side of the stage and conceals himself behind the curtains. But Punch sees him and crawling over unseen, on his hands and knees, to Joe's corner, returns for his club\u2014as before\u2014returns and hits the negro an awful blow and flies to his own corner.)\n\nJoe.\u2014You nasty ole turkey nose\u2014I'll catch you yet\u2014I'll put hot lead in your ear. (Joe hides behind the curtain.)\n\n(Punch crawls over to Joe's side again and deals him two blows in rapid succession. Joe falls down and Punch, supposing the fellow to be dead, throws him over the stage; and then sings,\n\nOh, lay me in my little bed. (Exit Punch.)\n\n(Enter Blind Man: at the same time an IRISHMAN from the opposite side of the stage.)\n\nIRISHMAN.\u2014Is your name Punch?\n\nBLIND MAN.\u2014No, I am blind.\n\nIRISH.\u2014Sure, and how should I know that? troth I would rather see than be blind\u2014it is an unlucky country\u2014this that makes a man go blind before he gets hungry\u2014bad luck to the day I left Ireland. (Exit IRISHMAN.)\n\n(Enter Punch.) Punch.\u2014Ah, is that you Blindy. Where are you from last?\n\nBLIND MAN.\u2014From beyond the sea.\n\nPunch.\u2014Old man, you used to be good at jumping once, how is it now?\n\nB. M.\u2014I was something of a jumper in my day.\n\nPunch.\u2014(Leading him to an old well.) Now, here is a level place, let me see how far you can jump\u2014there's a half a dollar for you.\n\n(B. M. gets ready, makes a jump and lands at the bottom of the well.)\n\nB. M.\u2014Help\u2014help, help me out, I am blind!\n\nPunch.\u2014Stick to it old fellow\u2014keep the thing going and I",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "tesseract-qwen-fix",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 7226,
+          "run_s": 22.666,
+          "text": "for the darkie falls asleep. Joe slily crawls up to him and plants a fearful blow on the right side of Punch's head; and suddenly dodges cut of sight. Punch, springs up but too late to get a sight of his enemy, he conceals himself behind the scenes and remains on watch. Joe slily crawls up to his side of the stage and conceals himself behind the curtains. But Punch sees him and crawling over unseen, on his hands and knees, to Joe's corner, returns for his club\u2014as before\u2014returns and hits the negro an awful blow and flies to his own corner.)\n\nJoe.\u2014You nasty ole turkey nose\u2014I'll catch you yet\u2014I'll put hot lead in your ear. (Joe hides behind the curtain.)\n\n(Punch crawls over to Joe's side again and deals him two blows in rapid succession. Joe falls down and Punch, supposing the fellow to be dead, throws him over the stage; and then sings,\n\nOh, lay me in my little bed. (Exit Punch.)\n\n(Enter Blind Man: at the same time an IRISHMAN from the opposite side of the stage.)\n\nIRISHMAN.\u2014Is your name Punch?\n\nBLIND MAN.\u2014No, I am blind.\n\nIRISH.\u2014Sure, and how should I know that? troth I would rather see than be blind\u2014it is an unlucky country\u2014this that makes a man go blind before he gets hungry\u2014bad luck to the day I left Ireland. (Exit IRISHMAN.)\n\n(Enter Punch.) Punch.\u2014Ah, is that you Blindy. Where are you from last?\n\nBLIND MAN.\u2014From beyond the sea.\n\nPunch.\u2014Old man, you used to be good at jumping once, how is it now?\n\nB. M.\u2014I was something of a jumper in my day.\n\nPunch.\u2014(Leading him to an old well.) Now, here is a level place, let me see how far you can jump\u2014there's a half a dollar for you.\n\n(B. M. gets ready, makes a jump and lands at the bottom of the well.)\n\nB. M.\u2014Help\u2014help, help me out, I am blind!\n\nPunch.\u2014Stick to it old fellow\u2014keep the thing going and I",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "12 PUNCH AND JUDY.\nfor the darkie falls asleep. Joe slily crawls up to him and\nplants a fearful blow on the right side of Punch's head; and\nsuddenly dodges out of sight. Punch, springs up but too late\nto get a sight of his enemy, he conceals himself behind the\nscenes and remains on watch. Joe slily crawls up to his side\nof the stage and conceals himself behind the curtains. But\nPunch sees him and crawling over unseen, on his hands and\nknees, to Joe's corner, returns for his club\u2014as before\u2014returns\nand hits the negro an awful blow and flies to his own corner.)\nJoe.\u2014You nasty ole turkey nose\u2014I'll catch you yet\u2014I'll put\nhot lead in your ear. (Joe hides behind the curtain.)\n(Punch crawls over to Joe's side again and deals him two\nblows in rapid succession. Joe falls down and Punch, sup-\nposing the fellow to be dead, throws him over the stage; and\nthen sings,\nOh, lay me in my little bed. (Exit Punch.)\n(Enter Blind Man: at the same time an Irishman from the\nopposite side of the stage.)\nIrishman.\u2014Is your name Punch?\nBlind Man.\u2014No, I am blind.\nIrish.\u2014Sure, and how should I know that? troth I would\nrather see than be blind\u2014it is an unlucky counthry\u2014this that\nmakes a man go blind before he gets hungry\u2014bad luck to the\nday I left Ireland. (Exit Irishman.)\n(Enter Punch.) Punch.\u2014Ah, is that you Blindy. Where\nare you from last?\nBlind Man.\u2014From beyond the sea.\nPunch.\u2014Old man, you used to be good at jumping once,\nhow is it now?\nB. M.\u2014I was something of a jumper in my day.\nPunch.\u2014(Leading him to an old well.) Now, here is a\nlevel place, let me see how far you can jump\u2014there's a half a\ndollar for you.\n(B. M. gets ready, makes a jump and lands at the bottom of\nthe well.)\nB. M.\u2014Help\u2014help, help me out, I am blind!\nPunch.\u2014Stick to it old fellow\u2014keep the thing going and I",
+      "reference_turns": null,
+      "tags": {
+        "book": "ward1874",
+        "dpi": 500,
+        "hard": "italic"
+      }
+    },
+    {
+      "input_media": "media/ocr-pages/collier1828-p047__input.webp",
+      "input_text": null,
+      "item_id": "collier1828-p047",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "tesseract",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.745,
+          "text": "CHAPTER III.\nARRIVAL OF PUNCH IN ENGLAND.\nWe now come to a point of great national importance\n\u2014when Punch made his d\u00e9but, or first appearance, in\nEngland. Great events are usually recorded on the\npage of history, but this is one, that, by some strange\nfatality, has escaped all notice; and, after the lapse of\nmore than a century, we have been called upon to\nexamine forgotten records, and to furnish detailed in-\nformation. The documents in the State Paper Office,\nthe Records in the Tower, the Rolls of Parliament,\nand the MSS. in the British Museum, and in the Li-\nbraries of the Universities, we are sorry to observe,\nhave supplied us with no intelligence regarding Mr.\nPunch, Mrs. Judy, or any other member of his family.\nWe have also patiently gone through Evelyn's and\nPepys\u2019s Diaries, with many other works of the same\nkind, in print and out of print; but though they dwell\nD",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.745,
+          "text": "CHAPTER III.\nARRIVAL OF PUNCH IN ENGLAND.\nWe now come to a point of great national importance\n\u2014when Punch made his d\u00e9but, or first appearance, in\nEngland. Great events are usually recorded on the\npage of history, but this is one, that, by some strange\nfatality, has escaped all notice; and, after the lapse of\nmore than a century, we have been called upon to\nexamine forgotten records, and to furnish detailed in-\nformation. The documents in the State Paper Office,\nthe Records in the Tower, the Rolls of Parliament,\nand the MSS. in the British Museum, and in the Li-\nbraries of the Universities, we are sorry to observe,\nhave supplied us with no intelligence regarding Mr.\nPunch, Mrs. Judy, or any other member of his family.\nWe have also patiently gone through Evelyn's and\nPepys\u2019s Diaries, with many other works of the same\nkind, in print and out of print; but though they dwell\nD",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "adaptive",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.745,
+          "text": "CHAPTER III.\nARRIVAL OF PUNCH IN ENGLAND.\nWe now come to a point of great national importance\n\u2014when Punch made his d\u00e9but, or first appearance, in\nEngland. Great events are usually recorded on the\npage of history, but this is one, that, by some strange\nfatality, has escaped all notice; and, after the lapse of\nmore than a century, we have been called upon to\nexamine forgotten records, and to furnish detailed in-\nformation. The documents in the State Paper Office,\nthe Records in the Tower, the Rolls of Parliament,\nand the MSS. in the British Museum, and in the Li-\nbraries of the Universities, we are sorry to observe,\nhave supplied us with no intelligence regarding Mr.\nPunch, Mrs. Judy, or any other member of his family.\nWe have also patiently gone through Evelyn's and\nPepys\u2019s Diaries, with many other works of the same\nkind, in print and out of print; but though they dwell\nD",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "flatten-psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.745,
+          "text": "CHAPTER III.\nARRIVAL OF PUNCH IN ENGLAND.\nWe now come to a point of great national importance\n\u2014when Punch made his d\u00e9but, or first appearance, in\nEngland. Great events are usually recorded on the\npage of history, but this is one, that, by some strange\nfatality, has escaped all notice; and, after the lapse of\nmore than a century, we have been called upon to\nexamine forgotten records, and to furnish detailed in-\nformation. The documents in the State Paper Office,\nthe Records in the Tower, the Rolls of Parliament,\nand the MSS. in the British Museum, and in the Li-\nbraries of the Universities, we are sorry to observe,\nhave supplied us with no intelligence regarding Mr.\nPunch, Mrs. Judy, or any other member of his family.\nWe have also patiently gone through Evelyn's and\nPepys\u2019s Diaries, with many other works of the same\nkind, in print and out of print; but though they dwell\nD",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen-read",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 4682,
+          "run_s": 49.03,
+          "text": "CHAPTER III.\n\nARRIVAL OF PUNCH IN ENGLAND.\n\nWE now come to a point of great national importance\n\u2014when Punch made his d\u00e9but, or first appearance, in\nEngland. Great events are usually recorded on the\npage of history, but this is one, that, by some strange\nfatality, has escaped all notice; and, after the lapse of\nmore than a century, we have been called upon to\nexamine forgotten records, and to furnish detailed in-\nformation. The documents in the State Paper Office,\nthe Records in the Tower, the Rolls of Parliament,\nand the MSS. in the British Museum, and in the Li-\nbraries of the Universities, we are sorry to observe,\nhave supplied us with no intelligence regarding Mr.\nPunch, Mrs. Judy, or any other member of his family.\nWe have also patiently gone through Evelyn's and\nPepys's Diaries, with many other works of the same\nkind, in print and out of print; but though they dwell",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "tesseract-qwen-fix",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 4682,
+          "run_s": 49.03,
+          "text": "CHAPTER III.\n\nARRIVAL OF PUNCH IN ENGLAND.\n\nWE now come to a point of great national importance\n\u2014when Punch made his d\u00e9but, or first appearance, in\nEngland. Great events are usually recorded on the\npage of history, but this is one, that, by some strange\nfatality, has escaped all notice; and, after the lapse of\nmore than a century, we have been called upon to\nexamine forgotten records, and to furnish detailed in-\nformation. The documents in the State Paper Office,\nthe Records in the Tower, the Rolls of Parliament,\nand the MSS. in the British Museum, and in the Li-\nbraries of the Universities, we are sorry to observe,\nhave supplied us with no intelligence regarding Mr.\nPunch, Mrs. Judy, or any other member of his family.\nWe have also patiently gone through Evelyn's and\nPepys's Diaries, with many other works of the same\nkind, in print and out of print; but though they dwell",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "CHAPTER III.\n\nARRIVAL OF PUNCH IN ENGLAND.\n\nWe now come to a point of great national importance\n\u2014when Punch made his d\u00e9but, or first appearance, in\nEngland. Great events are usually recorded on the\npage of history, but this is one, that, by some strange\nfatality, has escaped all notice; and, after the lapse of\nmore than a century, we have been called upon to\nexamine forgotten records, and to furnish detailed in-\nformation. The documents in the State Paper Office,\nthe Records in the Tower, the Rolls of Parliament,\nand the MSS. in the British Museum, and in the Li-\nbraries of the Universities, we are sorry to observe,\nhave supplied us with no intelligence regarding Mr.\nPunch, Mrs. Judy, or any other member of his family.\nWe have also patiently gone through Evelyn\u2019s and\nPepys\u2019s Diaries, with many other works of the same\n\nkind, in print and out of print; but though they dwell\nD",
+      "reference_turns": null,
+      "tags": {
+        "book": "collier1828",
+        "dpi": 360,
+        "hard": "prose"
+      }
+    },
+    {
+      "input_media": "media/ocr-pages/ward1874-p019__input.webp",
+      "input_text": null,
+      "item_id": "ward1874-p019",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "tesseract",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.434,
+          "text": "PUNCH AND JUDY. 9\n(hits her again\u2014she falls to the floor; Puxcu is alarmed.)\nNo, no; I won't hit you again. Jupy (he lifts her up) don't\ncry\u2014Ilet\u2019s make up and never quarrel again! (He kisses her,\nJupy puts her arms around his neck and lovingly forgives\nhim.)\nJupy.\u2014Don't you never strike me any more.\nPuxcr.\u2014No never! now my dear go down stairs and take\ncare of the baby\u2014you be good to me and I'll be good to you.\n(Fxit Jupy. Punch sings)\nI am a jolly shoe-maker my name is Dick Ale,\nI am a bit of a beast for I live in a stall,\nWith an ugly old wife and a tortoise shell cat,\nI mend boots and shoes with a rat-a-tat-tat.\n(Re-enter Jrtpy.) Jupy.\u2014Mr. Prxch, have you seen Polly\nHopkins ?\nPrxcr.\u2014No I haven't seen her since she had the measles.\nJtpr.\u2014Well now since you are in such good humor let us\njoin in a nice little dance.\nPexcn.\u2014Of woman kind I do admire but one and you are\nshe my dearest dear, therefore it shall be done. (Zhey bow to\nthe audience, then to thzmselves and dance off + PuxcH sing-\ning the tune and both Keeping time to the music. KErit Purxcn\nand Jupy.)\n(Enter Doctor and SErRvaxt.) Docror.\u2014He is not here (fo\nthe negro) Jog, you go through the house\u20144nd Mr. Poxch\nand tell him I want to see him.\nJoe.\u2014Yes sir\u2014I spec he is in de house. (Exit JoE.)\n(Enter Poxcn, who is adlressed by the Dr.) Dr.\u2014Is your\nname Poxca?\nPexcn.\u2014Yes I am Poxca\u2014who are you ?\nDr.\u2014Well sir I am a Doctor.\nPoxca.\u2014Why I am not sick!\nDr.\u2014That may be\u2014I have restored to health your little child.\nPuxen.\u2014Dr. you are a good fellow. Come and see me some\ntime when I am not at home.\nDr.\u2014Mr. Poxca, my charge for curing the child is fifty\ndollars. |\nPuxcu.\u2014Sir: do you take me for the Bank of England?\nAN",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.434,
+          "text": "PUNCH AND JUDY. 9\n(hits her again\u2014she falls to the floor; Puxcu is alarmed.)\nNo, no; I won't hit you again. Jupy (he lifts her up) don't\ncry\u2014Ilet\u2019s make up and never quarrel again! (He kisses her,\nJupy puts her arms around his neck and lovingly forgives\nhim.)\nJupy.\u2014Don't you never strike me any more.\nPuxcr.\u2014No never! now my dear go down stairs and take\ncare of the baby\u2014you be good to me and I'll be good to you.\n(Fxit Jupy. Punch sings)\nI am a jolly shoe-maker my name is Dick Ale,\nI am a bit of a beast for I live in a stall,\nWith an ugly old wife and a tortoise shell cat,\nI mend boots and shoes with a rat-a-tat-tat.\n(Re-enter Jrtpy.) Jupy.\u2014Mr. Prxch, have you seen Polly\nHopkins ?\nPrxcr.\u2014No I haven't seen her since she had the measles.\nJtpr.\u2014Well now since you are in such good humor let us\njoin in a nice little dance.\nPexcn.\u2014Of woman kind I do admire but one and you are\nshe my dearest dear, therefore it shall be done. (Zhey bow to\nthe audience, then to thzmselves and dance off + PuxcH sing-\ning the tune and both Keeping time to the music. KErit Purxcn\nand Jupy.)\n(Enter Doctor and SErRvaxt.) Docror.\u2014He is not here (fo\nthe negro) Jog, you go through the house\u20144nd Mr. Poxch\nand tell him I want to see him.\nJoe.\u2014Yes sir\u2014I spec he is in de house. (Exit JoE.)\n(Enter Poxcn, who is adlressed by the Dr.) Dr.\u2014Is your\nname Poxca?\nPexcn.\u2014Yes I am Poxca\u2014who are you ?\nDr.\u2014Well sir I am a Doctor.\nPoxca.\u2014Why I am not sick!\nDr.\u2014That may be\u2014I have restored to health your little child.\nPuxen.\u2014Dr. you are a good fellow. Come and see me some\ntime when I am not at home.\nDr.\u2014Mr. Poxca, my charge for curing the child is fifty\ndollars. |\nPuxcu.\u2014Sir: do you take me for the Bank of England?\nAN",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "adaptive",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.434,
+          "text": "PUNCH AND JUDY. 9\n(hits her again\u2014she falls to the floor; Puxcu is alarmed.)\nNo, no; I won't hit you again. Jupy (he lifts her up) don't\ncry\u2014Ilet\u2019s make up and never quarrel again! (He kisses her,\nJupy puts her arms around his neck and lovingly forgives\nhim.)\nJupy.\u2014Don't you never strike me any more.\nPuxcr.\u2014No never! now my dear go down stairs and take\ncare of the baby\u2014you be good to me and I'll be good to you.\n(Fxit Jupy. Punch sings)\nI am a jolly shoe-maker my name is Dick Ale,\nI am a bit of a beast for I live in a stall,\nWith an ugly old wife and a tortoise shell cat,\nI mend boots and shoes with a rat-a-tat-tat.\n(Re-enter Jrtpy.) Jupy.\u2014Mr. Prxch, have you seen Polly\nHopkins ?\nPrxcr.\u2014No I haven't seen her since she had the measles.\nJtpr.\u2014Well now since you are in such good humor let us\njoin in a nice little dance.\nPexcn.\u2014Of woman kind I do admire but one and you are\nshe my dearest dear, therefore it shall be done. (Zhey bow to\nthe audience, then to thzmselves and dance off + PuxcH sing-\ning the tune and both Keeping time to the music. KErit Purxcn\nand Jupy.)\n(Enter Doctor and SErRvaxt.) Docror.\u2014He is not here (fo\nthe negro) Jog, you go through the house\u20144nd Mr. Poxch\nand tell him I want to see him.\nJoe.\u2014Yes sir\u2014I spec he is in de house. (Exit JoE.)\n(Enter Poxcn, who is adlressed by the Dr.) Dr.\u2014Is your\nname Poxca?\nPexcn.\u2014Yes I am Poxca\u2014who are you ?\nDr.\u2014Well sir I am a Doctor.\nPoxca.\u2014Why I am not sick!\nDr.\u2014That may be\u2014I have restored to health your little child.\nPuxen.\u2014Dr. you are a good fellow. Come and see me some\ntime when I am not at home.\nDr.\u2014Mr. Poxca, my charge for curing the child is fifty\ndollars. |\nPuxcu.\u2014Sir: do you take me for the Bank of England?\nAN",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "flatten-psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.434,
+          "text": "PUNCH AND JUDY. 9\n(hits her again\u2014she falls to the floor; Puxcu is alarmed.)\nNo, no; I won't hit you again. Jupy (he lifts her up) don't\ncry\u2014Ilet\u2019s make up and never quarrel again! (He kisses her,\nJupy puts her arms around his neck and lovingly forgives\nhim.)\nJupy.\u2014Don't you never strike me any more.\nPuxcr.\u2014No never! now my dear go down stairs and take\ncare of the baby\u2014you be good to me and I'll be good to you.\n(Fxit Jupy. Punch sings)\nI am a jolly shoe-maker my name is Dick Ale,\nI am a bit of a beast for I live in a stall,\nWith an ugly old wife and a tortoise shell cat,\nI mend boots and shoes with a rat-a-tat-tat.\n(Re-enter Jrtpy.) Jupy.\u2014Mr. Prxch, have you seen Polly\nHopkins ?\nPrxcr.\u2014No I haven't seen her since she had the measles.\nJtpr.\u2014Well now since you are in such good humor let us\njoin in a nice little dance.\nPexcn.\u2014Of woman kind I do admire but one and you are\nshe my dearest dear, therefore it shall be done. (Zhey bow to\nthe audience, then to thzmselves and dance off + PuxcH sing-\ning the tune and both Keeping time to the music. KErit Purxcn\nand Jupy.)\n(Enter Doctor and SErRvaxt.) Docror.\u2014He is not here (fo\nthe negro) Jog, you go through the house\u20144nd Mr. Poxch\nand tell him I want to see him.\nJoe.\u2014Yes sir\u2014I spec he is in de house. (Exit JoE.)\n(Enter Poxcn, who is adlressed by the Dr.) Dr.\u2014Is your\nname Poxca?\nPexcn.\u2014Yes I am Poxca\u2014who are you ?\nDr.\u2014Well sir I am a Doctor.\nPoxca.\u2014Why I am not sick!\nDr.\u2014That may be\u2014I have restored to health your little child.\nPuxen.\u2014Dr. you are a good fellow. Come and see me some\ntime when I am not at home.\nDr.\u2014Mr. Poxca, my charge for curing the child is fifty\ndollars. |\nPuxcu.\u2014Sir: do you take me for the Bank of England?\nAN",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen-read",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 7224,
+          "run_s": 24.02,
+          "text": "PUNCH AND JUDY. 9\n(hits her again\u2014she falls to the floor; PUNCH is alarmed.)\nNo, no; I won't hit you again. JUDY (he lifts her up) don't\ncry\u2014let's make up and never quarrel again! (He kisses her,\nJUDY puts her arms around his neck and lovingly forgives\nhim.)\nJUDY.\u2014Don't you never strike me any more.\nPUNCH.\u2014No never! now my dear go down stairs and take\ncare of the baby\u2014you be good to me and I'll be good to you.\n(Exit JUDY. PUNCH sings)\nI am a jolly shoe-maker my name is Dick Ale,\nI am a bit of a beast for I live in a stall,\nWith an ugly old wife and a tortoise shell cat,\nI mend boots and shoes with a rat-a-tat-tat.\n(Re-enter JUDY.) JUDY.\u2014Mr. PUNCH, have you seen Polly\nHopkins?\nPUNCH.\u2014No I haven't seen her since she had the measles.\nJUDY.\u2014Well now since you are in such good humor let us\njoin in a nice little dance.\nPUNCH.\u2014Of woman kind I do admire but one and you are\nshe my dearest dear, therefore it shall be done. (They bow to\nthe audience, then to themselves and dance off: PUNCH sing-\ning the tune and both keeping time to the music. Exit PUNCH\nand JUDY.)\n(Enter DOCTOR and SERVANT.) DOCTOR.\u2014He is not here (to\nthe negro) JOE, you go through the house\u2014find Mr. PUNCH\nand tell him I want to see him.\nJOE.\u2014Yes sir\u2014I spec he is in de house. (Exit JOE.)\n(Enter PUNCH, who is addressed by the DR.) DR.\u2014Is your\nname PUNCH?\nPUNCH.\u2014Yes I am PUNCH\u2014who are you?\nDR.\u2014Well sir I am a Doctor.\nPUNCH.\u2014Why I am not sick!\nDR.\u2014That may be\u2014I have restored to health your little child.\nPUNCH.\u2014DR. you are a good fellow. Come and see me some\ntime when I am not at home.\nDR.\u2014Mr. PUNCH, my charge for curing the child is fifty\ndollars.\nPUNCH.\u2014Sir: do you take me for the Bank of England?",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "tesseract-qwen-fix",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 7224,
+          "run_s": 24.02,
+          "text": "PUNCH AND JUDY. 9\n(hits her again\u2014she falls to the floor; PUNCH is alarmed.)\nNo, no; I won't hit you again. JUDY (he lifts her up) don't\ncry\u2014let's make up and never quarrel again! (He kisses her,\nJUDY puts her arms around his neck and lovingly forgives\nhim.)\nJUDY.\u2014Don't you never strike me any more.\nPUNCH.\u2014No never! now my dear go down stairs and take\ncare of the baby\u2014you be good to me and I'll be good to you.\n(Exit JUDY. PUNCH sings)\nI am a jolly shoe-maker my name is Dick Ale,\nI am a bit of a beast for I live in a stall,\nWith an ugly old wife and a tortoise shell cat,\nI mend boots and shoes with a rat-a-tat-tat.\n(Re-enter JUDY.) JUDY.\u2014Mr. PUNCH, have you seen Polly\nHopkins?\nPUNCH.\u2014No I haven't seen her since she had the measles.\nJUDY.\u2014Well now since you are in such good humor let us\njoin in a nice little dance.\nPUNCH.\u2014Of woman kind I do admire but one and you are\nshe my dearest dear, therefore it shall be done. (They bow to\nthe audience, then to themselves and dance off: PUNCH sing-\ning the tune and both keeping time to the music. Exit PUNCH\nand JUDY.)\n(Enter DOCTOR and SERVANT.) DOCTOR.\u2014He is not here (to\nthe negro) JOE, you go through the house\u2014find Mr. PUNCH\nand tell him I want to see him.\nJOE.\u2014Yes sir\u2014I spec he is in de house. (Exit JOE.)\n(Enter PUNCH, who is addressed by the DR.) DR.\u2014Is your\nname PUNCH?\nPUNCH.\u2014Yes I am PUNCH\u2014who are you?\nDR.\u2014Well sir I am a Doctor.\nPUNCH.\u2014Why I am not sick!\nDR.\u2014That may be\u2014I have restored to health your little child.\nPUNCH.\u2014DR. you are a good fellow. Come and see me some\ntime when I am not at home.\nDR.\u2014Mr. PUNCH, my charge for curing the child is fifty\ndollars.\nPUNCH.\u2014Sir: do you take me for the Bank of England?",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "PUNCH AND JUDY. 9\n(hits her again\u2014she falls to the floor; Punch is alarmed.)\nNo, no; I won't hit you again. Judy (he lifts her up) don't\ncry\u2014let's make up and never quarrel again! (He kisses her,\nJudy puts her arms around his neck and lovingly forgives\nhim.)\nJudy.\u2014Don't you never strike me any more.\nPunch.\u2014No never! now my dear go down stairs and take\ncare of the baby\u2014you be good to me and I'll be good to you.\n(Exit Judy. Punch sings)\nI am a jolly shoe-maker my name is Dick Ale,\nI am a bit of a beast for I live in a stall,\nWith an ugly old wife and a tortoise shell cat,\nI mend boots and shoes with a rat-a-tat-tat.\n(Re-enter Judy.) Judy.\u2014Mr. Punch, have you seen Polly\nHopkins?\nPunch.\u2014No I haven't seen her since she had the measles.\nJudy.\u2014Well now since you are in such good humor let us\njoin in a nice little dance.\nPunch.\u2014Of woman kind I do admire but one and you are\nshe my dearest dear, therefore it shall be done. (They bow to\nthe audience, then to themselves and dance off: Punch sing-\ning the tune and both keeping time to the music. Exit Punch\nand Judy.)\n(Enter Doctor and Servant.) Doctor.\u2014He is not here (to\nthe negro) Joe, you go through the house\u2014find Mr. Punch\nand tell him I want to see him.\nJoe.\u2014Yes sir\u2014I spec he is in de house. (Exit Joe.)\n(Enter Punch, who is addressed by the Dr.) Dr.\u2014Is your\nname Punch?\nPunch.\u2014Yes I am Punch\u2014who are you?\nDr.\u2014Well sir I am a Doctor.\nPunch.\u2014Why I am not sick!\nDr.\u2014That may be\u2014I have restored to health your little child.\nPunch.\u2014Dr. you are a good fellow. Come and see me some\ntime when I am not at home.\nDr.\u2014Mr. Punch, my charge for curing the child is fifty\ndollars.\nPunch.\u2014Sir: do you take me for the Bank of England?",
+      "reference_turns": null,
+      "tags": {
+        "book": "ward1874",
+        "dpi": 501,
+        "hard": "small-caps"
+      }
+    },
+    {
+      "input_media": "media/ocr-pages/collier1828-p013__input.webp",
+      "input_text": null,
+      "item_id": "collier1828-p013",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "tesseract",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.264,
+          "text": "PUNCH AND JUDY,\nWITH ILLUSTRATIONS\nDRAWN AND ENGRAVED\nBY\nGEORGE CRUIKSHANK.\nACCOMPANIED BY THE DIALOGUE OF THE PUFPET-SHOW.\nAN ACCOUNT OF ITS ORIGIN, AND OF PUPPET-PLAYS\nIN ENGLAND.\nSECOND EDITION.\nLONDON:\nPRINTED FOR S. PROWETT, 55, PALL MALL.\n1828.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.264,
+          "text": "PUNCH AND JUDY,\nWITH ILLUSTRATIONS\nDRAWN AND ENGRAVED\nBY\nGEORGE CRUIKSHANK.\nACCOMPANIED BY THE DIALOGUE OF THE PUFPET-SHOW.\nAN ACCOUNT OF ITS ORIGIN, AND OF PUPPET-PLAYS\nIN ENGLAND.\nSECOND EDITION.\nLONDON:\nPRINTED FOR S. PROWETT, 55, PALL MALL.\n1828.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "adaptive",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.264,
+          "text": "PUNCH AND JUDY,\nWITH ILLUSTRATIONS\nDRAWN AND ENGRAVED\nBY\nGEORGE CRUIKSHANK.\nACCOMPANIED BY THE DIALOGUE OF THE PUFPET-SHOW.\nAN ACCOUNT OF ITS ORIGIN, AND OF PUPPET-PLAYS\nIN ENGLAND.\nSECOND EDITION.\nLONDON:\nPRINTED FOR S. PROWETT, 55, PALL MALL.\n1828.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "flatten-psm4",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "tesseract-eng",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.264,
+          "text": "PUNCH AND JUDY,\nWITH ILLUSTRATIONS\nDRAWN AND ENGRAVED\nBY\nGEORGE CRUIKSHANK.\nACCOMPANIED BY THE DIALOGUE OF THE PUFPET-SHOW.\nAN ACCOUNT OF ITS ORIGIN, AND OF PUPPET-PLAYS\nIN ENGLAND.\nSECOND EDITION.\nLONDON:\nPRINTED FOR S. PROWETT, 55, PALL MALL.\n1828.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen-read",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 7234,
+          "run_s": 13.606,
+          "text": "PUNCH AND JUDY,\nWITH ILLUSTRATIONS\nDRAWN AND ENGRAVED\nBY\nGEORGE CRUIKSHANK.\nACCOMPANIED BY THE DIALOGUE OF THE PUPPET-SHOW,\nAN ACCOUNT OF ITS ORIGIN, AND OF PUPPET-PLAYS\nIN ENGLAND.\nSECOND EDITION.\nLONDON:\nPRINTED FOR S. PROWETT, 55, PALL MALL.\n1828.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "tesseract-qwen-fix",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "qwen3.5-9b-vl",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": 7234,
+          "run_s": 13.606,
+          "text": "PUNCH AND JUDY,\nWITH ILLUSTRATIONS\nDRAWN AND ENGRAVED\nBY\nGEORGE CRUIKSHANK.\nACCOMPANIED BY THE DIALOGUE OF THE PUPPET-SHOW,\nAN ACCOUNT OF ITS ORIGIN, AND OF PUPPET-PLAYS\nIN ENGLAND.\nSECOND EDITION.\nLONDON:\nPRINTED FOR S. PROWETT, 55, PALL MALL.\n1828.",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "PUNCH AND JUDY,\nWITH ILLUSTRATIONS\nDRAWN AND ENGRAVED\nBY\nGEORGE CRUIKSHANK.\nACCOMPANIED BY THE DIALOGUE OF THE PUPPET-SHOW,\nAN ACCOUNT OF ITS ORIGIN, AND OF PUPPET-PLAYS\nIN ENGLAND.\nSECOND EDITION.\nLONDON:\nPRINTED FOR S. PROWETT, 55, PALL MALL.\n1828.",
+      "reference_turns": null,
+      "tags": {
+        "book": "collier1828",
+        "dpi": 360,
+        "hard": "title"
+      }
+    }
+  ],
+  "featured": false,
+  "featured_summary": "Tests page flattening, Tesseract PSM modes, direct VLM reading, and VLM correction of Tesseract output on degraded 19th-century typography.",
+  "guards": {
+    "failed": 1.0
+  },
+  "human_judgments_on_public_items": 0,
+  "id": "ocr-pages",
+  "judgments": {},
+  "latency_distributions": {
+    "adaptive": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 3.434
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 1.987
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 2.647
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 4.001
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 5.341
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 2.268
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 1.264
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 2.072
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 1.745
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 2.17
+        }
+      ],
+      "missing": 0
+    },
+    "denoise": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 3.434
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 1.987
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 2.647
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 4.001
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 5.341
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 2.268
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 1.264
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 2.072
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 1.745
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 2.17
+        }
+      ],
+      "missing": 0
+    },
+    "flatten": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 3.434
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 1.987
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 2.647
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 4.001
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 5.341
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 2.268
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 1.264
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 2.072
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 1.745
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 2.17
+        }
+      ],
+      "missing": 0
+    },
+    "flatten-denoise-psm4": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 3.434
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 1.987
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 2.647
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 4.001
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 5.341
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 2.268
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 1.264
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 2.072
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 1.745
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 2.17
+        }
+      ],
+      "missing": 0
+    },
+    "flatten-psm4": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 3.434
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 1.987
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 2.647
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 4.001
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 5.341
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 2.268
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 1.264
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 2.072
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 1.745
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 2.17
+        }
+      ],
+      "missing": 0
+    },
+    "flatten-qwen-fix": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 24.02
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 14.63
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 16.092
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 22.666
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 23.165
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 19.556
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 13.606
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 14.879
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 49.03
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 55.438
+        }
+      ],
+      "missing": 0
+    },
+    "flatten-sharpen": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 3.434
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 1.987
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 2.647
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 4.001
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 5.341
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 2.268
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 1.264
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 2.072
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 1.745
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 2.17
+        }
+      ],
+      "missing": 0
+    },
+    "gemma-read": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 13.635
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 3.616
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 4.814
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 13.611
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 12.479
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 9.285
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 3.318
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 3.728
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 6.001
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 9.365
+        }
+      ],
+      "missing": 0
+    },
+    "psm4": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 3.434
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 1.987
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 2.647
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 4.001
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 5.341
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 2.268
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 1.264
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 2.072
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 1.745
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 2.17
+        }
+      ],
+      "missing": 0
+    },
+    "qwen-read": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 24.02
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 14.63
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 16.092
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 22.666
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 23.165
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 19.556
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 13.606
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 14.879
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 49.03
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 55.438
+        }
+      ],
+      "missing": 0
+    },
+    "tesseract": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 3.434
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 1.987
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 2.647
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 4.001
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 5.341
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 2.268
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 1.264
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 2.072
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 1.745
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 2.17
+        }
+      ],
+      "missing": 0
+    },
+    "tesseract-qwen-fix": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 24.02
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 14.63
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 16.092
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 22.666
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 23.165
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 19.556
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 13.606
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 14.879
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 49.03
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 55.438
+        }
+      ],
+      "missing": 0
+    },
+    "upscale": {
+      "items": [
+        {
+          "id": "ward1874-p019",
+          "value": 3.434
+        },
+        {
+          "id": "ward1874-p031",
+          "value": 1.987
+        },
+        {
+          "id": "ward1874-p036",
+          "value": 2.647
+        },
+        {
+          "id": "ward1874-p022",
+          "value": 4.001
+        },
+        {
+          "id": "ward1874-p014",
+          "value": 5.341
+        },
+        {
+          "id": "collier1828-p112",
+          "value": 2.268
+        },
+        {
+          "id": "collier1828-p013",
+          "value": 1.264
+        },
+        {
+          "id": "ward1874-p011",
+          "value": 2.072
+        },
+        {
+          "id": "collier1828-p047",
+          "value": 1.745
+        },
+        {
+          "id": "collier1828-p053",
+          "value": 2.17
+        }
+      ],
+      "missing": 0
+    }
+  },
+  "license": "Public domain scans (Ward 1874, Collier 1828)",
+  "limitations": [
+    "10 pages across two historical books is exploratory for broader corpus generalisation.",
+    "Text-only VLM outputs do not produce word/line bounding boxes, so a VLM win complements rather than replaces Tesseract's geometry stage."
+  ],
+  "metrics": {
+    "cer": {
+      "better": "lower",
+      "description": "Character error rate, the same on characters",
+      "name": "cer",
+      "shape": "ratio",
+      "unit": "%"
+    },
+    "failed": {
+      "better": "lower",
+      "description": "The job failed",
+      "name": "failed",
+      "shape": "binary",
+      "unit": "%"
+    },
+    "latency_s": {
+      "better": "lower",
+      "description": "Seconds the model ran per item (model already loaded; load time is reported apart)",
+      "name": "latency_s",
+      "shape": "mean",
+      "unit": "s"
+    },
+    "wer": {
+      "better": "lower",
+      "description": "Word error rate: word substitutions, deletions and insertions over the reference words, after normalise()",
+      "name": "wer",
+      "shape": "ratio",
+      "unit": "%"
+    }
+  },
+  "min_effect": 0.005,
+  "primary_metric": "cer",
+  "provenance": "10 difficult pages from Ward (1874) and Collier (1828) with hand-typed ground truth.",
+  "question": "On hard pages of old printed books, does cleaning the page before Tesseract, or a vision-language model reading or correcting it, give fewer wrong words than Tesseract on the page as scanned?",
+  "reproduce": {
+    "code_revision": "317e420",
+    "report": "uv run strata-models eval report ocr-pages",
+    "run": "uv run strata-models eval run ocr-pages",
+    "setup": "uv sync",
+    "spec_path": "evals/specs/ocr-pages.toml"
+  },
+  "reproducibility": "reproducible",
+  "results": {
+    "adaptive": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": null,
+      "metrics": {
+        "cer": {
+          "high": 0.09524664748633173,
+          "low": 0.01386436820024688,
+          "n": 10,
+          "value": 0.04250025914792163
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 3.1537049999999995,
+          "low": 2.2201924999999996,
+          "n": 10,
+          "p95": 3.91315,
+          "value": 2.666
+        },
+        "wer": {
+          "high": 0.14524447357417758,
+          "low": 0.029023040638606695,
+          "n": 10,
+          "value": 0.0784418356456777
+        }
+      },
+      "sample": null
+    },
+    "denoise": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": null,
+      "metrics": {
+        "cer": {
+          "high": 0.0847889006966246,
+          "low": 0.014259184493631219,
+          "n": 10,
+          "value": 0.044055146677723644
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 2.701705,
+          "low": 1.8147000000000002,
+          "n": 10,
+          "p95": 3.30475,
+          "value": 2.2394000000000003
+        },
+        "wer": {
+          "high": 0.1582403151674327,
+          "low": 0.029906392181550955,
+          "n": 10,
+          "value": 0.08804695837780149
+        }
+      },
+      "sample": null
+    },
+    "flatten": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": null,
+      "metrics": {
+        "cer": {
+          "high": 0.06311763054463786,
+          "low": 0.011441000137537361,
+          "n": 10,
+          "value": 0.034000207318337305
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 2.5833,
+          "low": 1.7078775000000002,
+          "n": 10,
+          "p95": 3.15135,
+          "value": 2.1292
+        },
+        "wer": {
+          "high": 0.12867343175738183,
+          "low": 0.027327118976100306,
+          "n": 10,
+          "value": 0.07577374599786553
+        }
+      },
+      "sample": null
+    },
+    "flatten-denoise-psm4": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": null,
+      "metrics": {
+        "cer": {
+          "high": 0.0656047982412237,
+          "low": 0.009506630009089221,
+          "n": 10,
+          "value": 0.031305068933347155
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 3.44896,
+          "low": 2.039005000000001,
+          "n": 10,
+          "p95": 4.737999999999999,
+          "value": 2.6929000000000003
+        },
+        "wer": {
+          "high": 0.13114754098360656,
+          "low": 0.02512787408308939,
+          "n": 10,
+          "value": 0.07150480256136606
+        }
+      },
+      "sample": null
+    },
+    "flatten-psm4": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": null,
+      "metrics": {
+        "cer": {
+          "high": 0.06256882519588886,
+          "low": 0.011258105668128602,
+          "n": 10,
+          "value": 0.031305068933347155
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 2.5432400000000004,
+          "low": 1.7203,
+          "n": 10,
+          "p95": 3.1019,
+          "value": 2.1129000000000002
+        },
+        "wer": {
+          "high": 0.12294002787140264,
+          "low": 0.027618845057962194,
+          "n": 10,
+          "value": 0.07043756670224119
+        }
+      },
+      "sample": null
+    },
+    "flatten-qwen-fix": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": 6.102,
+      "metrics": {
+        "cer": {
+          "high": 0.006804412868913467,
+          "low": 0.00046719227737694163,
+          "n": 10,
+          "value": 0.002902456722297087
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 34.280390000000004,
+          "low": 17.768964999999994,
+          "n": 10,
+          "p95": 52.554399999999994,
+          "value": 25.3082
+        },
+        "wer": {
+          "high": 0.01400567770211533,
+          "low": 0.001667523701353385,
+          "n": 10,
+          "value": 0.006937033084311633
+        }
+      },
+      "sample": null
+    },
+    "flatten-sharpen": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": null,
+      "metrics": {
+        "cer": {
+          "high": 0.06805546582297858,
+          "low": 0.00944929203438393,
+          "n": 10,
+          "value": 0.032030683113921425
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 3.6444075000000002,
+          "low": 2.0658925,
+          "n": 10,
+          "p95": 5.0775999999999994,
+          "value": 2.8074000000000003
+        },
+        "wer": {
+          "high": 0.11476352400326904,
+          "low": 0.02376315723116773,
+          "n": 10,
+          "value": 0.06563500533617929
+        }
+      },
+      "sample": null
+    },
+    "gemma-read": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": 7.52,
+      "metrics": {
+        "cer": {
+          "high": 0.06557237121687211,
+          "low": 0.0028429057007963335,
+          "n": 10,
+          "value": 0.02073183373069348
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 10.500327500000001,
+          "low": 5.595599999999999,
+          "n": 10,
+          "p95": 13.6242,
+          "value": 7.985200000000001
+        },
+        "wer": {
+          "high": 0.024489620110902607,
+          "low": 0.006496745826622651,
+          "n": 10,
+          "value": 0.013340448239060833
+        }
+      },
+      "sample": null
+    },
+    "psm4": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": null,
+      "metrics": {
+        "cer": {
+          "high": 0.06456169163247934,
+          "low": 0.013804220112651217,
+          "n": 10,
+          "value": 0.033274593137763035
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 2.44983,
+          "low": 1.5921824999999998,
+          "n": 10,
+          "p95": 3.0416499999999997,
+          "value": 2.003
+        },
+        "wer": {
+          "high": 0.1369290753453296,
+          "low": 0.033971823946158636,
+          "n": 10,
+          "value": 0.0768409818569904
+        }
+      },
+      "sample": null
+    },
+    "qwen-read": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": 7.576,
+      "metrics": {
+        "cer": {
+          "high": 0.0026178142283945736,
+          "low": 0.0005552611186518101,
+          "n": 10,
+          "value": 0.001554887529802011
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 17.679012500000002,
+          "low": 14.141652500000001,
+          "n": 10,
+          "p95": 19.97965,
+          "value": 15.857
+        },
+        "wer": {
+          "high": 0.021726596146339282,
+          "low": 0.0041962666425999,
+          "n": 10,
+          "value": 0.012273212379935965
+        }
+      },
+      "sample": null
+    },
+    "tesseract": {
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": null,
+      "metrics": {
+        "cer": {
+          "high": 0.1152976111494436,
+          "low": 0.01921523272926746,
+          "n": 10,
+          "value": 0.05079299264019903
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 2.3885475,
+          "low": 1.57396,
+          "n": 10,
+          "p95": 2.9371,
+          "value": 1.9636
+        },
+        "wer": {
+          "high": 0.16684028838715131,
+          "low": 0.04045223960177684,
+          "n": 10,
+          "value": 0.09018143009605123
+        }
+      },
+      "sample": null
+    },
+    "tesseract-qwen-fix": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": 8.323,
+      "metrics": {
+        "cer": {
+          "high": 0.006717582895354923,
+          "low": 0.00032650868048921113,
+          "n": 10,
+          "value": 0.0027987975536436197
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 20.573280000000004,
+          "low": 16.1619925,
+          "n": 10,
+          "p95": 23.2735,
+          "value": 18.3358
+        },
+        "wer": {
+          "high": 0.013405358997364364,
+          "low": 0.0010903206531975287,
+          "n": 10,
+          "value": 0.0064034151547491995
+        }
+      },
+      "sample": null
+    },
+    "upscale": {
+      "baseline_on_items": {
+        "failed": 0.0
+      },
+      "compared": 10,
+      "done": 10,
+      "failed": 0,
+      "load_s": null,
+      "metrics": {
+        "cer": {
+          "high": 0.08898427217528421,
+          "low": 0.02111018164435947,
+          "n": 10,
+          "value": 0.04882346843578315
+        },
+        "failed": {
+          "high": 0.2775327998628892,
+          "low": 0.0,
+          "n": 10,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 6.4212050000000005,
+          "low": 4.251892499999999,
+          "n": 10,
+          "p95": 7.954849999999997,
+          "value": 5.279199999999999
+        },
+        "wer": {
+          "high": 0.18680990565620878,
+          "low": 0.0499139986522887,
+          "n": 10,
+          "value": 0.10939167556029883
+        }
+      },
+      "sample": null
+    }
+  },
+  "role": "ocr",
+  "schema_version": 1,
+  "title": "Historical Book OCR & VLM Correction"
+}

@@ -1,0 +1,4037 @@
+{
+  "baseline": "pyannote-community-1",
+  "candidates": [
+    {
+      "items": null,
+      "model": "pyannote-community-1",
+      "name": "pyannote-community-1",
+      "note": "",
+      "options": {},
+      "params": {},
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "diarizen-large-v2",
+      "name": "diarizen-large-v2",
+      "note": "",
+      "options": {},
+      "params": {},
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "nemotron-3-diarization",
+      "name": "nemotron-3",
+      "note": "offline settings (30.4 s chunks), its most accurate",
+      "options": {},
+      "params": {},
+      "steps": []
+    }
+  ],
+  "capability_id": "diarize",
+  "comparisons": {
+    "diarizen-large-v2": {
+      "der": {
+        "diff": 0.008582057823129277,
+        "high": 0.023253427392726053,
+        "improves": null,
+        "items": 60,
+        "low": -0.005461555626888644,
+        "mean_a": 0.10890306122448978,
+        "mean_b": 0.11748511904761906,
+        "n": 60,
+        "p": 0.24843789052736817,
+        "p_holm": 0.24843789052736817
+      },
+      "der_confusion": {
+        "diff": -0.018409863945578225,
+        "high": -0.005598978673684129,
+        "improves": true,
+        "items": 60,
+        "low": -0.030908829521471434,
+        "mean_a": 0.044815051020408156,
+        "mean_b": 0.02640518707482993,
+        "n": 60,
+        "p": 0.005748562859285179
+      },
+      "der_false": {
+        "diff": -0.004936224489795919,
+        "high": -0.0032415302449582397,
+        "improves": true,
+        "items": 60,
+        "low": -0.00675035373339707,
+        "mean_a": 0.007062074829931973,
+        "mean_b": 0.0021258503401360546,
+        "n": 60,
+        "p": 0.00024993751562109475
+      },
+      "der_miss": {
+        "diff": 0.03192814625850339,
+        "high": 0.03787600348269397,
+        "improves": false,
+        "items": 60,
+        "low": 0.025875875546629262,
+        "mean_a": 0.05702593537414967,
+        "mean_b": 0.08895408163265306,
+        "n": 60,
+        "p": 0.00024993751562109475
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 60,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 60,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": 2.8746499999999995,
+        "high": 3.0213062500000007,
+        "improves": false,
+        "low": 2.727647500000001,
+        "mean_a": 3.8734499999999996,
+        "mean_b": 6.748099999999999,
+        "n": 60,
+        "p": 0.00024993751562109475
+      },
+      "speaker_count_err": {
+        "diff": -0.03333333333333333,
+        "high": 0.11666666666666667,
+        "improves": null,
+        "items": 60,
+        "low": -0.16666666666666666,
+        "mean_a": 0.2,
+        "mean_b": 0.16666666666666666,
+        "n": 60,
+        "p": 0.8252936765808548
+      }
+    },
+    "nemotron-3": {
+      "der": {
+        "diff": -0.04604166666666666,
+        "high": -0.033671714356852234,
+        "improves": true,
+        "items": 60,
+        "low": -0.058720860448331656,
+        "mean_a": 0.10890306122448978,
+        "mean_b": 0.06286139455782312,
+        "n": 60,
+        "p": 0.00024993751562109475,
+        "p_holm": 0.0004998750312421895
+      },
+      "der_confusion": {
+        "diff": -0.044530187074829926,
+        "high": -0.03305399757941708,
+        "improves": true,
+        "items": 60,
+        "low": -0.056656394373697995,
+        "mean_a": 0.044815051020408156,
+        "mean_b": 0.00028486394557823133,
+        "n": 60,
+        "p": 0.00024993751562109475
+      },
+      "der_false": {
+        "diff": -0.005378401360544217,
+        "high": -0.0037862784890268083,
+        "improves": true,
+        "items": 60,
+        "low": -0.0071101830309062645,
+        "mean_a": 0.007062074829931973,
+        "mean_b": 0.0016836734693877551,
+        "n": 60,
+        "p": 0.00024993751562109475
+      },
+      "der_miss": {
+        "diff": 0.003866921768707475,
+        "high": 0.009990614615683674,
+        "improves": null,
+        "items": 60,
+        "low": -0.001960328715782466,
+        "mean_a": 0.05702593537414967,
+        "mean_b": 0.060892857142857144,
+        "n": 60,
+        "p": 0.21069732566858285
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 60,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 60,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": -3.2097499999999997,
+        "high": -2.9462658333333334,
+        "improves": true,
+        "low": -3.4206499999999997,
+        "mean_a": 3.8734499999999996,
+        "mean_b": 0.6637000000000001,
+        "n": 60,
+        "p": 0.00024993751562109475
+      },
+      "speaker_count_err": {
+        "diff": -0.1,
+        "high": 0.016666666666666666,
+        "improves": null,
+        "items": 60,
+        "low": -0.21666666666666667,
+        "mean_a": 0.2,
+        "mean_b": 0.1,
+        "n": 60,
+        "p": 0.2034491377155711
+      }
+    }
+  },
+  "computed_at": 1796073773.093817,
+  "confusion_matrix": null,
+  "dataset": {
+    "description": "30 conversations of 2-5 LibriSpeech readers with known turns, as clean and vhs (simulated VHS soundtrack)",
+    "filtered": false,
+    "item_id_prefixes": [],
+    "name": "diarize-vhs-mix",
+    "public_items": 60,
+    "total_items": 60,
+    "version": "9f08de77ba18"
+  },
+  "decision": {
+    "change": true,
+    "per_candidate": {
+      "diarizen-large-v2": {
+        "gain": -0.008582057823129277,
+        "verdict": "unclear",
+        "why": "difference -0.86 points on 60 items, interval includes no change; about 72 items would show a 2.00 points difference"
+      },
+      "nemotron-3": {
+        "gain": 0.04604166666666666,
+        "verdict": "adopt",
+        "why": "der better by 4.60 points (95 % interval 3.37 points to 5.87 points)"
+      }
+    },
+    "recommendation": "nemotron-3"
+  },
+  "domain": "Speech & Audio",
+  "examples": [
+    {
+      "input_media": "media/diarize-vhs-mix/conv-001-clean__input.flac",
+      "input_text": null,
+      "item_id": "conv-001-clean",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "pyannote-community-1",
+          "duration": 86.466,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "pyannote-community-1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 5.216,
+          "text": null,
+          "turns": [
+            {
+              "end": 3.355,
+              "speaker": "S1",
+              "start": 0.723
+            },
+            {
+              "end": 11.793,
+              "speaker": "S2",
+              "start": 4.722
+            },
+            {
+              "end": 15.185,
+              "speaker": "S1",
+              "start": 12.62
+            },
+            {
+              "end": 21.884,
+              "speaker": "S2",
+              "start": 16.501
+            },
+            {
+              "end": 23.453,
+              "speaker": "S1",
+              "start": 22.863
+            },
+            {
+              "end": 24.179,
+              "speaker": "S2",
+              "start": 23.622
+            },
+            {
+              "end": 28.027,
+              "speaker": "S2",
+              "start": 24.989
+            },
+            {
+              "end": 31.756,
+              "speaker": "S1",
+              "start": 29.36
+            },
+            {
+              "end": 35.806,
+              "speaker": "S1",
+              "start": 31.958
+            },
+            {
+              "end": 42.32,
+              "speaker": "S2",
+              "start": 36.532
+            },
+            {
+              "end": 48.547,
+              "speaker": "S2",
+              "start": 42.623
+            },
+            {
+              "end": 51.652,
+              "speaker": "S1",
+              "start": 49.12
+            },
+            {
+              "end": 55.145,
+              "speaker": "S2",
+              "start": 52.31
+            },
+            {
+              "end": 58.148,
+              "speaker": "S1",
+              "start": 55.516
+            },
+            {
+              "end": 60.967,
+              "speaker": "S1",
+              "start": 59.127
+            },
+            {
+              "end": 61.861,
+              "speaker": "S2",
+              "start": 60.967
+            },
+            {
+              "end": 61.878,
+              "speaker": "S1",
+              "start": 61.861
+            },
+            {
+              "end": 69.269,
+              "speaker": "S1",
+              "start": 62.654
+            },
+            {
+              "end": 76.188,
+              "speaker": "S2",
+              "start": 70.433
+            },
+            {
+              "end": 78.078,
+              "speaker": "S2",
+              "start": 76.525
+            },
+            {
+              "end": 82.398,
+              "speaker": "S2",
+              "start": 78.112
+            },
+            {
+              "end": 85.958,
+              "speaker": "S1",
+              "start": 83.461
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "nemotron-3",
+          "duration": 86.466,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "nemotron-3-diarization",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 7.56,
+          "text": null,
+          "turns": [
+            {
+              "end": 3.3,
+              "speaker": "S1",
+              "start": 0.68
+            },
+            {
+              "end": 11.83,
+              "speaker": "S2",
+              "start": 4.65
+            },
+            {
+              "end": 15.19,
+              "speaker": "S1",
+              "start": 12.6
+            },
+            {
+              "end": 21.88,
+              "speaker": "S2",
+              "start": 16.5
+            },
+            {
+              "end": 24.23,
+              "speaker": "S1",
+              "start": 22.82
+            },
+            {
+              "end": 28.02,
+              "speaker": "S2",
+              "start": 24.98
+            },
+            {
+              "end": 35.83,
+              "speaker": "S1",
+              "start": 29.34
+            },
+            {
+              "end": 48.54,
+              "speaker": "S2",
+              "start": 36.52
+            },
+            {
+              "end": 51.6,
+              "speaker": "S1",
+              "start": 49.1
+            },
+            {
+              "end": 55.14,
+              "speaker": "S2",
+              "start": 52.3
+            },
+            {
+              "end": 58.14,
+              "speaker": "S1",
+              "start": 55.52
+            },
+            {
+              "end": 61.87,
+              "speaker": "S2",
+              "start": 59.04
+            },
+            {
+              "end": 67.86,
+              "speaker": "S1",
+              "start": 62.63
+            },
+            {
+              "end": 68.1,
+              "speaker": "S1",
+              "start": 67.97
+            },
+            {
+              "end": 69.26,
+              "speaker": "S1",
+              "start": 68.12
+            },
+            {
+              "end": 82.41,
+              "speaker": "S2",
+              "start": 70.4
+            },
+            {
+              "end": 85.97,
+              "speaker": "S1",
+              "start": 83.45
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "diarizen-large-v2",
+          "duration": 86.466,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "diarizen-large-v2",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 6.801,
+          "text": null,
+          "turns": [
+            {
+              "end": 3.372,
+              "speaker": "S1",
+              "start": 0.713
+            },
+            {
+              "end": 11.893,
+              "speaker": "S2",
+              "start": 4.713
+            },
+            {
+              "end": 15.332,
+              "speaker": "S1",
+              "start": 12.633
+            },
+            {
+              "end": 21.913,
+              "speaker": "S2",
+              "start": 16.532
+            },
+            {
+              "end": 24.332,
+              "speaker": "S1",
+              "start": 22.852
+            },
+            {
+              "end": 28.073,
+              "speaker": "S2",
+              "start": 25.032
+            },
+            {
+              "end": 35.912,
+              "speaker": "S1",
+              "start": 29.372
+            },
+            {
+              "end": 48.633,
+              "speaker": "S2",
+              "start": 36.552
+            },
+            {
+              "end": 51.692,
+              "speaker": "S1",
+              "start": 49.133
+            },
+            {
+              "end": 55.373,
+              "speaker": "S2",
+              "start": 52.332
+            },
+            {
+              "end": 58.233,
+              "speaker": "S1",
+              "start": 55.552
+            },
+            {
+              "end": 61.993,
+              "speaker": "S2",
+              "start": 59.153
+            },
+            {
+              "end": 69.312,
+              "speaker": "S1",
+              "start": 62.653
+            },
+            {
+              "end": 82.473,
+              "speaker": "S2",
+              "start": 70.433
+            },
+            {
+              "end": 86.013,
+              "speaker": "S1",
+              "start": 83.493
+            }
+          ]
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": null,
+      "reference_turns": [
+        [
+          0.682,
+          3.362,
+          "8455"
+        ],
+        [
+          4.53,
+          11.85,
+          "1284"
+        ],
+        [
+          12.58,
+          15.38,
+          "8455"
+        ],
+        [
+          16.503,
+          21.883,
+          "1284"
+        ],
+        [
+          22.793,
+          24.293,
+          "8455"
+        ],
+        [
+          24.969,
+          28.009,
+          "1284"
+        ],
+        [
+          29.181,
+          35.841,
+          "8455"
+        ],
+        [
+          36.495,
+          48.555,
+          "1284"
+        ],
+        [
+          49.09,
+          51.61,
+          "8455"
+        ],
+        [
+          52.294,
+          55.334,
+          "1284"
+        ],
+        [
+          55.515,
+          58.195,
+          "8455"
+        ],
+        [
+          58.873,
+          61.903,
+          "1284"
+        ],
+        [
+          62.628,
+          69.268,
+          "8455"
+        ],
+        [
+          70.374,
+          82.434,
+          "1284"
+        ],
+        [
+          83.445,
+          85.965,
+          "8455"
+        ]
+      ],
+      "tags": {
+        "channel": "clean",
+        "overlap": 0.0,
+        "voices": 2
+      }
+    },
+    {
+      "input_media": "media/diarize-vhs-mix/conv-001-vhs__input.flac",
+      "input_text": null,
+      "item_id": "conv-001-vhs",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "pyannote-community-1",
+          "duration": 86.466,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "pyannote-community-1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 5.343,
+          "text": null,
+          "turns": [
+            {
+              "end": 3.44,
+              "speaker": "S1",
+              "start": 0.723
+            },
+            {
+              "end": 11.877,
+              "speaker": "S2",
+              "start": 4.688
+            },
+            {
+              "end": 15.252,
+              "speaker": "S1",
+              "start": 12.603
+            },
+            {
+              "end": 21.918,
+              "speaker": "S2",
+              "start": 16.484
+            },
+            {
+              "end": 23.605,
+              "speaker": "S1",
+              "start": 22.846
+            },
+            {
+              "end": 24.247,
+              "speaker": "S2",
+              "start": 23.605
+            },
+            {
+              "end": 28.027,
+              "speaker": "S2",
+              "start": 24.989
+            },
+            {
+              "end": 35.84,
+              "speaker": "S1",
+              "start": 29.343
+            },
+            {
+              "end": 48.361,
+              "speaker": "S2",
+              "start": 36.515
+            },
+            {
+              "end": 48.597,
+              "speaker": "S1",
+              "start": 48.361
+            },
+            {
+              "end": 48.614,
+              "speaker": "S2",
+              "start": 48.597
+            },
+            {
+              "end": 48.631,
+              "speaker": "S1",
+              "start": 48.614
+            },
+            {
+              "end": 51.702,
+              "speaker": "S1",
+              "start": 49.07
+            },
+            {
+              "end": 55.246,
+              "speaker": "S2",
+              "start": 52.293
+            },
+            {
+              "end": 58.216,
+              "speaker": "S1",
+              "start": 55.246
+            },
+            {
+              "end": 61.928,
+              "speaker": "S1",
+              "start": 59.093
+            },
+            {
+              "end": 69.32,
+              "speaker": "S1",
+              "start": 62.62
+            },
+            {
+              "end": 69.083,
+              "speaker": "S2",
+              "start": 69.033
+            },
+            {
+              "end": 82.651,
+              "speaker": "S2",
+              "start": 70.4
+            },
+            {
+              "end": 86.009,
+              "speaker": "S1",
+              "start": 83.444
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "nemotron-3",
+          "duration": 86.466,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "nemotron-3-diarization",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.535,
+          "text": null,
+          "turns": [
+            {
+              "end": 3.33,
+              "speaker": "S1",
+              "start": 0.73
+            },
+            {
+              "end": 7.45,
+              "speaker": "S2",
+              "start": 4.75
+            },
+            {
+              "end": 7.52,
+              "speaker": "S2",
+              "start": 7.51
+            },
+            {
+              "end": 11.85,
+              "speaker": "S2",
+              "start": 7.59
+            },
+            {
+              "end": 15.22,
+              "speaker": "S1",
+              "start": 12.64
+            },
+            {
+              "end": 21.9,
+              "speaker": "S2",
+              "start": 16.57
+            },
+            {
+              "end": 24.28,
+              "speaker": "S1",
+              "start": 22.88
+            },
+            {
+              "end": 28.03,
+              "speaker": "S2",
+              "start": 25.04
+            },
+            {
+              "end": 31.8,
+              "speaker": "S1",
+              "start": 29.38
+            },
+            {
+              "end": 35.87,
+              "speaker": "S1",
+              "start": 32.11
+            },
+            {
+              "end": 48.54,
+              "speaker": "S2",
+              "start": 36.6
+            },
+            {
+              "end": 51.67,
+              "speaker": "S1",
+              "start": 49.15
+            },
+            {
+              "end": 55.18,
+              "speaker": "S2",
+              "start": 52.37
+            },
+            {
+              "end": 58.18,
+              "speaker": "S1",
+              "start": 55.57
+            },
+            {
+              "end": 61.88,
+              "speaker": "S2",
+              "start": 59.16
+            },
+            {
+              "end": 65.93,
+              "speaker": "S1",
+              "start": 62.68
+            },
+            {
+              "end": 69.29,
+              "speaker": "S1",
+              "start": 66.2
+            },
+            {
+              "end": 82.44,
+              "speaker": "S2",
+              "start": 70.47
+            },
+            {
+              "end": 86.02,
+              "speaker": "S1",
+              "start": 83.49
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "diarizen-large-v2",
+          "duration": 86.466,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "diarizen-large-v2",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 6.968,
+          "text": null,
+          "turns": [
+            {
+              "end": 3.372,
+              "speaker": "S1",
+              "start": 0.732
+            },
+            {
+              "end": 11.832,
+              "speaker": "S2",
+              "start": 4.753
+            },
+            {
+              "end": 15.273,
+              "speaker": "S1",
+              "start": 12.633
+            },
+            {
+              "end": 21.933,
+              "speaker": "S2",
+              "start": 16.552
+            },
+            {
+              "end": 24.293,
+              "speaker": "S1",
+              "start": 22.852
+            },
+            {
+              "end": 28.052,
+              "speaker": "S2",
+              "start": 25.032
+            },
+            {
+              "end": 35.873,
+              "speaker": "S1",
+              "start": 29.372
+            },
+            {
+              "end": 48.573,
+              "speaker": "S2",
+              "start": 36.573
+            },
+            {
+              "end": 51.672,
+              "speaker": "S1",
+              "start": 49.153
+            },
+            {
+              "end": 55.172,
+              "speaker": "S2",
+              "start": 52.332
+            },
+            {
+              "end": 58.172,
+              "speaker": "S1",
+              "start": 55.552
+            },
+            {
+              "end": 61.892,
+              "speaker": "S2",
+              "start": 59.153
+            },
+            {
+              "end": 69.333,
+              "speaker": "S1",
+              "start": 62.672
+            },
+            {
+              "end": 82.493,
+              "speaker": "S2",
+              "start": 70.453
+            },
+            {
+              "end": 86.032,
+              "speaker": "S1",
+              "start": 83.493
+            }
+          ]
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": null,
+      "reference_turns": [
+        [
+          0.682,
+          3.362,
+          "8455"
+        ],
+        [
+          4.53,
+          11.85,
+          "1284"
+        ],
+        [
+          12.58,
+          15.38,
+          "8455"
+        ],
+        [
+          16.503,
+          21.883,
+          "1284"
+        ],
+        [
+          22.793,
+          24.293,
+          "8455"
+        ],
+        [
+          24.969,
+          28.009,
+          "1284"
+        ],
+        [
+          29.181,
+          35.841,
+          "8455"
+        ],
+        [
+          36.495,
+          48.555,
+          "1284"
+        ],
+        [
+          49.09,
+          51.61,
+          "8455"
+        ],
+        [
+          52.294,
+          55.334,
+          "1284"
+        ],
+        [
+          55.515,
+          58.195,
+          "8455"
+        ],
+        [
+          58.873,
+          61.903,
+          "1284"
+        ],
+        [
+          62.628,
+          69.268,
+          "8455"
+        ],
+        [
+          70.374,
+          82.434,
+          "1284"
+        ],
+        [
+          83.445,
+          85.965,
+          "8455"
+        ]
+      ],
+      "tags": {
+        "channel": "vhs",
+        "overlap": 0.0,
+        "voices": 2
+      }
+    },
+    {
+      "input_media": "media/diarize-vhs-mix/conv-002-clean__input.flac",
+      "input_text": null,
+      "item_id": "conv-002-clean",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "pyannote-community-1",
+          "duration": 88.096,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "pyannote-community-1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 5.791,
+          "text": null,
+          "turns": [
+            {
+              "end": 9.937,
+              "speaker": "S1",
+              "start": 1.55
+            },
+            {
+              "end": 14.122,
+              "speaker": "S2",
+              "start": 10.915
+            },
+            {
+              "end": 15.742,
+              "speaker": "S1",
+              "start": 12.907
+            },
+            {
+              "end": 18.728,
+              "speaker": "S2",
+              "start": 16.248
+            },
+            {
+              "end": 28.01,
+              "speaker": "S1",
+              "start": 19.589
+            },
+            {
+              "end": 30.271,
+              "speaker": "S3",
+              "start": 28.702
+            },
+            {
+              "end": 31.739,
+              "speaker": "S3",
+              "start": 30.507
+            },
+            {
+              "end": 37.409,
+              "speaker": "S1",
+              "start": 32.802
+            },
+            {
+              "end": 42.573,
+              "speaker": "S2",
+              "start": 37.763
+            },
+            {
+              "end": 44.429,
+              "speaker": "S1",
+              "start": 42.573
+            },
+            {
+              "end": 47.146,
+              "speaker": "S1",
+              "start": 44.767
+            },
+            {
+              "end": 53.069,
+              "speaker": "S1",
+              "start": 47.753
+            },
+            {
+              "end": 55.533,
+              "speaker": "S3",
+              "start": 53.963
+            },
+            {
+              "end": 57.018,
+              "speaker": "S3",
+              "start": 55.752
+            },
+            {
+              "end": 59.465,
+              "speaker": "S1",
+              "start": 57.76
+            },
+            {
+              "end": 60.528,
+              "speaker": "S3",
+              "start": 60.494
+            },
+            {
+              "end": 66.367,
+              "speaker": "S2",
+              "start": 60.528
+            },
+            {
+              "end": 70.957,
+              "speaker": "S1",
+              "start": 66.67
+            },
+            {
+              "end": 74.028,
+              "speaker": "S2",
+              "start": 70.957
+            },
+            {
+              "end": 74.045,
+              "speaker": "S3",
+              "start": 74.028
+            },
+            {
+              "end": 74.602,
+              "speaker": "S2",
+              "start": 74.045
+            },
+            {
+              "end": 76.323,
+              "speaker": "S3",
+              "start": 74.602
+            },
+            {
+              "end": 82.162,
+              "speaker": "S2",
+              "start": 76.998
+            },
+            {
+              "end": 87.477,
+              "speaker": "S1",
+              "start": 83.225
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "nemotron-3",
+          "duration": 88.096,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "nemotron-3-diarization",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.777,
+          "text": null,
+          "turns": [
+            {
+              "end": 9.96,
+              "speaker": "S1",
+              "start": 1.51
+            },
+            {
+              "end": 14.05,
+              "speaker": "S2",
+              "start": 10.92
+            },
+            {
+              "end": 15.75,
+              "speaker": "S1",
+              "start": 12.9
+            },
+            {
+              "end": 18.7,
+              "speaker": "S2",
+              "start": 16.23
+            },
+            {
+              "end": 28.01,
+              "speaker": "S1",
+              "start": 19.56
+            },
+            {
+              "end": 31.77,
+              "speaker": "S2",
+              "start": 28.66
+            },
+            {
+              "end": 37.37,
+              "speaker": "S1",
+              "start": 32.74
+            },
+            {
+              "end": 42.92,
+              "speaker": "S2",
+              "start": 37.79
+            },
+            {
+              "end": 44.36,
+              "speaker": "S1",
+              "start": 42.46
+            },
+            {
+              "end": 45.77,
+              "speaker": "S1",
+              "start": 44.84
+            },
+            {
+              "end": 47.11,
+              "speaker": "S1",
+              "start": 45.8
+            },
+            {
+              "end": 53.07,
+              "speaker": "S1",
+              "start": 47.73
+            },
+            {
+              "end": 57.04,
+              "speaker": "S2",
+              "start": 53.91
+            },
+            {
+              "end": 59.5,
+              "speaker": "S1",
+              "start": 57.71
+            },
+            {
+              "end": 66.37,
+              "speaker": "S2",
+              "start": 60.48
+            },
+            {
+              "end": 68.47,
+              "speaker": "S1",
+              "start": 66.65
+            },
+            {
+              "end": 71.04,
+              "speaker": "S1",
+              "start": 68.81
+            },
+            {
+              "end": 76.29,
+              "speaker": "S2",
+              "start": 70.67
+            },
+            {
+              "end": 82.11,
+              "speaker": "S2",
+              "start": 76.99
+            },
+            {
+              "end": 85.01,
+              "speaker": "S1",
+              "start": 83.18
+            },
+            {
+              "end": 87.54,
+              "speaker": "S1",
+              "start": 85.33
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "diarizen-large-v2",
+          "duration": 88.096,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "diarizen-large-v2",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 6.927,
+          "text": null,
+          "turns": [
+            {
+              "end": 6.833,
+              "speaker": "S1",
+              "start": 1.552
+            },
+            {
+              "end": 7.853,
+              "speaker": "S1",
+              "start": 7.232
+            },
+            {
+              "end": 9.913,
+              "speaker": "S1",
+              "start": 8.093
+            },
+            {
+              "end": 13.992,
+              "speaker": "S2",
+              "start": 10.953
+            },
+            {
+              "end": 13.492,
+              "speaker": "S1",
+              "start": 12.953
+            },
+            {
+              "end": 15.733,
+              "speaker": "S1",
+              "start": 13.933
+            },
+            {
+              "end": 18.712,
+              "speaker": "S2",
+              "start": 16.293
+            },
+            {
+              "end": 24.892,
+              "speaker": "S1",
+              "start": 19.593
+            },
+            {
+              "end": 25.913,
+              "speaker": "S1",
+              "start": 25.273
+            },
+            {
+              "end": 27.973,
+              "speaker": "S1",
+              "start": 26.152
+            },
+            {
+              "end": 31.793,
+              "speaker": "S2",
+              "start": 28.712
+            },
+            {
+              "end": 37.353,
+              "speaker": "S1",
+              "start": 32.812
+            },
+            {
+              "end": 42.873,
+              "speaker": "S2",
+              "start": 37.832
+            },
+            {
+              "end": 44.272,
+              "speaker": "S1",
+              "start": 42.532
+            },
+            {
+              "end": 45.733,
+              "speaker": "S1",
+              "start": 44.892
+            },
+            {
+              "end": 47.093,
+              "speaker": "S1",
+              "start": 45.993
+            },
+            {
+              "end": 48.972,
+              "speaker": "S1",
+              "start": 47.812
+            },
+            {
+              "end": 50.073,
+              "speaker": "S1",
+              "start": 49.293
+            },
+            {
+              "end": 53.073,
+              "speaker": "S1",
+              "start": 50.433
+            },
+            {
+              "end": 55.493,
+              "speaker": "S2",
+              "start": 53.972
+            },
+            {
+              "end": 57.032,
+              "speaker": "S2",
+              "start": 55.772
+            },
+            {
+              "end": 59.472,
+              "speaker": "S1",
+              "start": 57.752
+            },
+            {
+              "end": 61.433,
+              "speaker": "S2",
+              "start": 60.532
+            },
+            {
+              "end": 66.333,
+              "speaker": "S2",
+              "start": 61.552
+            },
+            {
+              "end": 68.433,
+              "speaker": "S1",
+              "start": 66.713
+            },
+            {
+              "end": 70.973,
+              "speaker": "S1",
+              "start": 68.873
+            },
+            {
+              "end": 76.293,
+              "speaker": "S2",
+              "start": 70.773
+            },
+            {
+              "end": 82.093,
+              "speaker": "S2",
+              "start": 77.032
+            },
+            {
+              "end": 84.953,
+              "speaker": "S1",
+              "start": 83.233
+            },
+            {
+              "end": 87.553,
+              "speaker": "S1",
+              "start": 85.413
+            }
+          ]
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": null,
+      "reference_turns": [
+        [
+          1.487,
+          9.947,
+          "7021"
+        ],
+        [
+          10.804,
+          14.074,
+          "5142"
+        ],
+        [
+          12.867,
+          15.767,
+          "7021"
+        ],
+        [
+          16.222,
+          18.702,
+          "5142"
+        ],
+        [
+          19.541,
+          28.001,
+          "7021"
+        ],
+        [
+          28.673,
+          31.773,
+          "5142"
+        ],
+        [
+          32.759,
+          37.379,
+          "7021"
+        ],
+        [
+          37.748,
+          42.948,
+          "5142"
+        ],
+        [
+          42.472,
+          53.072,
+          "7021"
+        ],
+        [
+          53.935,
+          57.035,
+          "5142"
+        ],
+        [
+          57.727,
+          59.487,
+          "7021"
+        ],
+        [
+          60.48,
+          66.38,
+          "5142"
+        ],
+        [
+          66.662,
+          71.062,
+          "7021"
+        ],
+        [
+          70.671,
+          76.636,
+          "5142"
+        ],
+        [
+          76.952,
+          82.152,
+          "5142"
+        ],
+        [
+          83.195,
+          87.595,
+          "7021"
+        ]
+      ],
+      "tags": {
+        "channel": "clean",
+        "overlap": 0.0,
+        "voices": 2
+      }
+    },
+    {
+      "input_media": "media/diarize-vhs-mix/conv-002-vhs__input.flac",
+      "input_text": null,
+      "item_id": "conv-002-vhs",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "pyannote-community-1",
+          "duration": 88.096,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "pyannote-community-1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.757,
+          "text": null,
+          "turns": [
+            {
+              "end": 9.97,
+              "speaker": "S1",
+              "start": 1.533
+            },
+            {
+              "end": 14.02,
+              "speaker": "S2",
+              "start": 10.915
+            },
+            {
+              "end": 15.826,
+              "speaker": "S1",
+              "start": 12.974
+            },
+            {
+              "end": 18.745,
+              "speaker": "S2",
+              "start": 16.214
+            },
+            {
+              "end": 28.01,
+              "speaker": "S1",
+              "start": 19.555
+            },
+            {
+              "end": 30.254,
+              "speaker": "S3",
+              "start": 28.685
+            },
+            {
+              "end": 31.604,
+              "speaker": "S3",
+              "start": 30.457
+            },
+            {
+              "end": 31.638,
+              "speaker": "S2",
+              "start": 31.604
+            },
+            {
+              "end": 37.409,
+              "speaker": "S1",
+              "start": 32.802
+            },
+            {
+              "end": 44.007,
+              "speaker": "S2",
+              "start": 37.763
+            },
+            {
+              "end": 44.311,
+              "speaker": "S1",
+              "start": 44.007
+            },
+            {
+              "end": 44.817,
+              "speaker": "S2",
+              "start": 44.8
+            },
+            {
+              "end": 47.112,
+              "speaker": "S1",
+              "start": 44.817
+            },
+            {
+              "end": 53.018,
+              "speaker": "S1",
+              "start": 47.737
+            },
+            {
+              "end": 55.482,
+              "speaker": "S3",
+              "start": 53.963
+            },
+            {
+              "end": 56.967,
+              "speaker": "S3",
+              "start": 55.786
+            },
+            {
+              "end": 56.984,
+              "speaker": "S2",
+              "start": 56.967
+            },
+            {
+              "end": 57.001,
+              "speaker": "S3",
+              "start": 56.984
+            },
+            {
+              "end": 59.431,
+              "speaker": "S1",
+              "start": 57.743
+            },
+            {
+              "end": 60.562,
+              "speaker": "S3",
+              "start": 60.511
+            },
+            {
+              "end": 66.35,
+              "speaker": "S2",
+              "start": 60.562
+            },
+            {
+              "end": 70.957,
+              "speaker": "S1",
+              "start": 66.67
+            },
+            {
+              "end": 70.973,
+              "speaker": "S2",
+              "start": 70.957
+            },
+            {
+              "end": 76.34,
+              "speaker": "S3",
+              "start": 70.973
+            },
+            {
+              "end": 82.145,
+              "speaker": "S2",
+              "start": 76.998
+            },
+            {
+              "end": 87.528,
+              "speaker": "S1",
+              "start": 83.225
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "nemotron-3",
+          "duration": 88.096,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "nemotron-3-diarization",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.588,
+          "text": null,
+          "turns": [
+            {
+              "end": 9.97,
+              "speaker": "S1",
+              "start": 1.52
+            },
+            {
+              "end": 14.06,
+              "speaker": "S2",
+              "start": 10.93
+            },
+            {
+              "end": 13.57,
+              "speaker": "S1",
+              "start": 12.94
+            },
+            {
+              "end": 15.77,
+              "speaker": "S1",
+              "start": 13.89
+            },
+            {
+              "end": 18.71,
+              "speaker": "S2",
+              "start": 16.25
+            },
+            {
+              "end": 28.03,
+              "speaker": "S1",
+              "start": 19.58
+            },
+            {
+              "end": 31.75,
+              "speaker": "S2",
+              "start": 28.68
+            },
+            {
+              "end": 37.39,
+              "speaker": "S1",
+              "start": 32.77
+            },
+            {
+              "end": 42.87,
+              "speaker": "S2",
+              "start": 37.8
+            },
+            {
+              "end": 44.4,
+              "speaker": "S1",
+              "start": 42.52
+            },
+            {
+              "end": 47.13,
+              "speaker": "S1",
+              "start": 44.87
+            },
+            {
+              "end": 53.08,
+              "speaker": "S1",
+              "start": 47.79
+            },
+            {
+              "end": 57.04,
+              "speaker": "S2",
+              "start": 53.94
+            },
+            {
+              "end": 59.5,
+              "speaker": "S1",
+              "start": 57.72
+            },
+            {
+              "end": 66.38,
+              "speaker": "S2",
+              "start": 60.49
+            },
+            {
+              "end": 71.09,
+              "speaker": "S1",
+              "start": 66.66
+            },
+            {
+              "end": 76.29,
+              "speaker": "S2",
+              "start": 70.73
+            },
+            {
+              "end": 82.14,
+              "speaker": "S2",
+              "start": 76.99
+            },
+            {
+              "end": 87.59,
+              "speaker": "S1",
+              "start": 83.21
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "diarizen-large-v2",
+          "duration": 88.096,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "diarizen-large-v2",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 6.793,
+          "text": null,
+          "turns": [
+            {
+              "end": 9.933,
+              "speaker": "S1",
+              "start": 1.532
+            },
+            {
+              "end": 14.032,
+              "speaker": "S2",
+              "start": 10.953
+            },
+            {
+              "end": 13.532,
+              "speaker": "S1",
+              "start": 12.933
+            },
+            {
+              "end": 15.753,
+              "speaker": "S1",
+              "start": 13.973
+            },
+            {
+              "end": 18.753,
+              "speaker": "S2",
+              "start": 16.293
+            },
+            {
+              "end": 27.992,
+              "speaker": "S1",
+              "start": 19.593
+            },
+            {
+              "end": 31.793,
+              "speaker": "S2",
+              "start": 28.732
+            },
+            {
+              "end": 37.353,
+              "speaker": "S1",
+              "start": 32.812
+            },
+            {
+              "end": 42.812,
+              "speaker": "S2",
+              "start": 37.832
+            },
+            {
+              "end": 44.252,
+              "speaker": "S1",
+              "start": 42.532
+            },
+            {
+              "end": 45.692,
+              "speaker": "S1",
+              "start": 44.912
+            },
+            {
+              "end": 47.032,
+              "speaker": "S1",
+              "start": 45.993
+            },
+            {
+              "end": 48.873,
+              "speaker": "S1",
+              "start": 47.832
+            },
+            {
+              "end": 49.993,
+              "speaker": "S1",
+              "start": 49.672
+            },
+            {
+              "end": 52.272,
+              "speaker": "S1",
+              "start": 50.912
+            },
+            {
+              "end": 55.472,
+              "speaker": "S2",
+              "start": 53.993
+            },
+            {
+              "end": 57.032,
+              "speaker": "S2",
+              "start": 55.793
+            },
+            {
+              "end": 59.472,
+              "speaker": "S1",
+              "start": 57.752
+            },
+            {
+              "end": 66.333,
+              "speaker": "S2",
+              "start": 60.612
+            },
+            {
+              "end": 68.433,
+              "speaker": "S1",
+              "start": 66.713
+            },
+            {
+              "end": 70.993,
+              "speaker": "S1",
+              "start": 68.873
+            },
+            {
+              "end": 76.273,
+              "speaker": "S2",
+              "start": 70.773
+            },
+            {
+              "end": 82.093,
+              "speaker": "S2",
+              "start": 77.032
+            },
+            {
+              "end": 84.953,
+              "speaker": "S1",
+              "start": 83.233
+            },
+            {
+              "end": 87.532,
+              "speaker": "S1",
+              "start": 85.413
+            }
+          ]
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": null,
+      "reference_turns": [
+        [
+          1.487,
+          9.947,
+          "7021"
+        ],
+        [
+          10.804,
+          14.074,
+          "5142"
+        ],
+        [
+          12.867,
+          15.767,
+          "7021"
+        ],
+        [
+          16.222,
+          18.702,
+          "5142"
+        ],
+        [
+          19.541,
+          28.001,
+          "7021"
+        ],
+        [
+          28.673,
+          31.773,
+          "5142"
+        ],
+        [
+          32.759,
+          37.379,
+          "7021"
+        ],
+        [
+          37.748,
+          42.948,
+          "5142"
+        ],
+        [
+          42.472,
+          53.072,
+          "7021"
+        ],
+        [
+          53.935,
+          57.035,
+          "5142"
+        ],
+        [
+          57.727,
+          59.487,
+          "7021"
+        ],
+        [
+          60.48,
+          66.38,
+          "5142"
+        ],
+        [
+          66.662,
+          71.062,
+          "7021"
+        ],
+        [
+          70.671,
+          76.636,
+          "5142"
+        ],
+        [
+          76.952,
+          82.152,
+          "5142"
+        ],
+        [
+          83.195,
+          87.595,
+          "7021"
+        ]
+      ],
+      "tags": {
+        "channel": "vhs",
+        "overlap": 0.0,
+        "voices": 2
+      }
+    },
+    {
+      "input_media": "media/diarize-vhs-mix/conv-003-clean__input.flac",
+      "input_text": null,
+      "item_id": "conv-003-clean",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "pyannote-community-1",
+          "duration": 88.955,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "pyannote-community-1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 4.016,
+          "text": null,
+          "turns": [
+            {
+              "end": 3.423,
+              "speaker": "S1",
+              "start": 0.908
+            },
+            {
+              "end": 5.279,
+              "speaker": "S1",
+              "start": 3.811
+            },
+            {
+              "end": 10.983,
+              "speaker": "S2",
+              "start": 6.832
+            },
+            {
+              "end": 14.037,
+              "speaker": "S2",
+              "start": 11.422
+            },
+            {
+              "end": 19.353,
+              "speaker": "S3",
+              "start": 14.948
+            },
+            {
+              "end": 21.817,
+              "speaker": "S2",
+              "start": 20.618
+            },
+            {
+              "end": 23.858,
+              "speaker": "S2",
+              "start": 21.968
+            },
+            {
+              "end": 28.162,
+              "speaker": "S4",
+              "start": 23.538
+            },
+            {
+              "end": 36.869,
+              "speaker": "S1",
+              "start": 29.512
+            },
+            {
+              "end": 39.502,
+              "speaker": "S2",
+              "start": 37.814
+            },
+            {
+              "end": 44.243,
+              "speaker": "S3",
+              "start": 40.43
+            },
+            {
+              "end": 46.083,
+              "speaker": "S3",
+              "start": 44.378
+            },
+            {
+              "end": 47.062,
+              "speaker": "S3",
+              "start": 47.045
+            },
+            {
+              "end": 50.42,
+              "speaker": "S4",
+              "start": 47.062
+            },
+            {
+              "end": 53.288,
+              "speaker": "S4",
+              "start": 50.875
+            },
+            {
+              "end": 58.638,
+              "speaker": "S1",
+              "start": 54.605
+            },
+            {
+              "end": 69.91,
+              "speaker": "S4",
+              "start": 59.566
+            },
+            {
+              "end": 73.252,
+              "speaker": "S3",
+              "start": 70.552
+            },
+            {
+              "end": 82.077,
+              "speaker": "S5",
+              "start": 75.023
+            },
+            {
+              "end": 87.967,
+              "speaker": "S5",
+              "start": 83.512
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "nemotron-3",
+          "duration": 88.955,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "nemotron-3-diarization",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.567,
+          "text": null,
+          "turns": [
+            {
+              "end": 3.39,
+              "speaker": "S1",
+              "start": 0.85
+            },
+            {
+              "end": 3.44,
+              "speaker": "S1",
+              "start": 3.43
+            },
+            {
+              "end": 3.52,
+              "speaker": "S1",
+              "start": 3.45
+            },
+            {
+              "end": 5.46,
+              "speaker": "S1",
+              "start": 3.53
+            },
+            {
+              "end": 11.0,
+              "speaker": "S2",
+              "start": 6.79
+            },
+            {
+              "end": 14.02,
+              "speaker": "S2",
+              "start": 11.42
+            },
+            {
+              "end": 19.36,
+              "speaker": "S3",
+              "start": 14.83
+            },
+            {
+              "end": 21.43,
+              "speaker": "S2",
+              "start": 20.58
+            },
+            {
+              "end": 23.84,
+              "speaker": "S2",
+              "start": 22.12
+            },
+            {
+              "end": 28.24,
+              "speaker": "S4",
+              "start": 23.48
+            },
+            {
+              "end": 36.84,
+              "speaker": "S1",
+              "start": 29.47
+            },
+            {
+              "end": 39.53,
+              "speaker": "S2",
+              "start": 37.77
+            },
+            {
+              "end": 44.02,
+              "speaker": "S3",
+              "start": 40.39
+            },
+            {
+              "end": 46.09,
+              "speaker": "S3",
+              "start": 44.4
+            },
+            {
+              "end": 50.49,
+              "speaker": "S4",
+              "start": 47.0
+            },
+            {
+              "end": 53.31,
+              "speaker": "S2",
+              "start": 50.88
+            },
+            {
+              "end": 58.67,
+              "speaker": "S1",
+              "start": 54.57
+            },
+            {
+              "end": 67.87,
+              "speaker": "S4",
+              "start": 59.54
+            },
+            {
+              "end": 69.96,
+              "speaker": "S2",
+              "start": 67.53
+            },
+            {
+              "end": 73.25,
+              "speaker": "S3",
+              "start": 70.54
+            },
+            {
+              "end": 81.96,
+              "speaker": "S5",
+              "start": 74.88
+            },
+            {
+              "end": 87.97,
+              "speaker": "S3",
+              "start": 83.44
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "diarizen-large-v2",
+          "duration": 88.955,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "diarizen-large-v2",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 6.91,
+          "text": null,
+          "turns": [
+            {
+              "end": 5.493,
+              "speaker": "S1",
+              "start": 0.893
+            },
+            {
+              "end": 14.012,
+              "speaker": "S2",
+              "start": 6.732
+            },
+            {
+              "end": 19.392,
+              "speaker": "S3",
+              "start": 14.953
+            },
+            {
+              "end": 21.532,
+              "speaker": "S2",
+              "start": 20.613
+            },
+            {
+              "end": 23.753,
+              "speaker": "S2",
+              "start": 22.152
+            },
+            {
+              "end": 28.293,
+              "speaker": "S4",
+              "start": 23.552
+            },
+            {
+              "end": 36.912,
+              "speaker": "S1",
+              "start": 29.532
+            },
+            {
+              "end": 39.532,
+              "speaker": "S2",
+              "start": 37.832
+            },
+            {
+              "end": 44.032,
+              "speaker": "S3",
+              "start": 40.433
+            },
+            {
+              "end": 46.132,
+              "speaker": "S3",
+              "start": 44.453
+            },
+            {
+              "end": 50.532,
+              "speaker": "S4",
+              "start": 47.052
+            },
+            {
+              "end": 53.353,
+              "speaker": "S2",
+              "start": 50.912
+            },
+            {
+              "end": 58.793,
+              "speaker": "S1",
+              "start": 54.593
+            },
+            {
+              "end": 67.713,
+              "speaker": "S4",
+              "start": 59.593
+            },
+            {
+              "end": 70.013,
+              "speaker": "S2",
+              "start": 67.633
+            },
+            {
+              "end": 73.293,
+              "speaker": "S2",
+              "start": 70.573
+            },
+            {
+              "end": 81.953,
+              "speaker": "S5",
+              "start": 75.032
+            },
+            {
+              "end": 88.053,
+              "speaker": "S3",
+              "start": 83.553
+            }
+          ]
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": null,
+      "reference_turns": [
+        [
+          0.691,
+          5.866,
+          "908"
+        ],
+        [
+          6.662,
+          14.052,
+          "121"
+        ],
+        [
+          14.437,
+          19.852,
+          "2830"
+        ],
+        [
+          20.595,
+          23.855,
+          "121"
+        ],
+        [
+          23.5,
+          28.22,
+          "5639"
+        ],
+        [
+          29.237,
+          36.997,
+          "908"
+        ],
+        [
+          37.763,
+          39.543,
+          "121"
+        ],
+        [
+          39.86,
+          46.3,
+          "2830"
+        ],
+        [
+          47.02,
+          50.48,
+          "5639"
+        ],
+        [
+          50.848,
+          53.328,
+          "121"
+        ],
+        [
+          54.45,
+          59.01,
+          "908"
+        ],
+        [
+          59.579,
+          68.059,
+          "5639"
+        ],
+        [
+          67.5,
+          69.98,
+          "121"
+        ],
+        [
+          70.323,
+          73.743,
+          "2830"
+        ],
+        [
+          74.754,
+          82.214,
+          "7176"
+        ],
+        [
+          83.039,
+          88.454,
+          "2830"
+        ]
+      ],
+      "tags": {
+        "channel": "clean",
+        "overlap": 0.0,
+        "voices": 5
+      }
+    },
+    {
+      "input_media": "media/diarize-vhs-mix/conv-003-vhs__input.flac",
+      "input_text": null,
+      "item_id": "conv-003-vhs",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "pyannote-community-1",
+          "duration": 88.955,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "pyannote-community-1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.831,
+          "text": null,
+          "turns": [
+            {
+              "end": 5.363,
+              "speaker": "S1",
+              "start": 0.892
+            },
+            {
+              "end": 11.101,
+              "speaker": "S2",
+              "start": 6.798
+            },
+            {
+              "end": 14.037,
+              "speaker": "S2",
+              "start": 11.354
+            },
+            {
+              "end": 19.37,
+              "speaker": "S3",
+              "start": 14.948
+            },
+            {
+              "end": 24.128,
+              "speaker": "S2",
+              "start": 20.618
+            },
+            {
+              "end": 28.128,
+              "speaker": "S4",
+              "start": 23.521
+            },
+            {
+              "end": 26.153,
+              "speaker": "S2",
+              "start": 26.069
+            },
+            {
+              "end": 36.481,
+              "speaker": "S1",
+              "start": 29.495
+            },
+            {
+              "end": 39.637,
+              "speaker": "S2",
+              "start": 37.797
+            },
+            {
+              "end": 46.117,
+              "speaker": "S3",
+              "start": 40.396
+            },
+            {
+              "end": 47.045,
+              "speaker": "S3",
+              "start": 47.011
+            },
+            {
+              "end": 50.504,
+              "speaker": "S4",
+              "start": 47.045
+            },
+            {
+              "end": 53.305,
+              "speaker": "S4",
+              "start": 50.842
+            },
+            {
+              "end": 58.621,
+              "speaker": "S1",
+              "start": 54.588
+            },
+            {
+              "end": 69.961,
+              "speaker": "S4",
+              "start": 59.549
+            },
+            {
+              "end": 73.268,
+              "speaker": "S3",
+              "start": 70.552
+            },
+            {
+              "end": 82.027,
+              "speaker": "S5",
+              "start": 75.007
+            },
+            {
+              "end": 84.068,
+              "speaker": "S5",
+              "start": 83.512
+            },
+            {
+              "end": 84.676,
+              "speaker": "S3",
+              "start": 84.068
+            },
+            {
+              "end": 84.693,
+              "speaker": "S5",
+              "start": 84.676
+            },
+            {
+              "end": 84.811,
+              "speaker": "S3",
+              "start": 84.693
+            },
+            {
+              "end": 85.098,
+              "speaker": "S5",
+              "start": 84.811
+            },
+            {
+              "end": 85.722,
+              "speaker": "S3",
+              "start": 85.098
+            },
+            {
+              "end": 86.279,
+              "speaker": "S5",
+              "start": 85.722
+            },
+            {
+              "end": 86.228,
+              "speaker": "S3",
+              "start": 85.79
+            },
+            {
+              "end": 87.95,
+              "speaker": "S3",
+              "start": 86.279
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "nemotron-3",
+          "duration": 88.955,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "nemotron-3-diarization",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.86,
+          "text": null,
+          "turns": [
+            {
+              "end": 3.4,
+              "speaker": "S1",
+              "start": 0.89
+            },
+            {
+              "end": 5.45,
+              "speaker": "S1",
+              "start": 3.8
+            },
+            {
+              "end": 10.99,
+              "speaker": "S2",
+              "start": 6.77
+            },
+            {
+              "end": 14.01,
+              "speaker": "S2",
+              "start": 11.46
+            },
+            {
+              "end": 16.5,
+              "speaker": "S3",
+              "start": 14.94
+            },
+            {
+              "end": 19.37,
+              "speaker": "S3",
+              "start": 16.53
+            },
+            {
+              "end": 21.42,
+              "speaker": "S2",
+              "start": 20.65
+            },
+            {
+              "end": 23.77,
+              "speaker": "S2",
+              "start": 22.19
+            },
+            {
+              "end": 28.25,
+              "speaker": "S4",
+              "start": 23.57
+            },
+            {
+              "end": 36.86,
+              "speaker": "S1",
+              "start": 29.51
+            },
+            {
+              "end": 39.5,
+              "speaker": "S2",
+              "start": 37.85
+            },
+            {
+              "end": 44.03,
+              "speaker": "S3",
+              "start": 40.42
+            },
+            {
+              "end": 46.11,
+              "speaker": "S3",
+              "start": 44.44
+            },
+            {
+              "end": 50.46,
+              "speaker": "S4",
+              "start": 47.05
+            },
+            {
+              "end": 53.3,
+              "speaker": "S2",
+              "start": 50.91
+            },
+            {
+              "end": 58.7,
+              "speaker": "S1",
+              "start": 54.61
+            },
+            {
+              "end": 67.72,
+              "speaker": "S4",
+              "start": 59.6
+            },
+            {
+              "end": 69.97,
+              "speaker": "S2",
+              "start": 67.61
+            },
+            {
+              "end": 73.28,
+              "speaker": "S3",
+              "start": 70.58
+            },
+            {
+              "end": 82.02,
+              "speaker": "S5",
+              "start": 75.05
+            },
+            {
+              "end": 87.97,
+              "speaker": "S3",
+              "start": 83.59
+            },
+            {
+              "end": 88.76,
+              "speaker": "S6",
+              "start": 88.61
+            }
+          ]
+        },
+        {
+          "bytes": null,
+          "candidate": "diarizen-large-v2",
+          "duration": 88.955,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "diarizen-large-v2",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 6.91,
+          "text": null,
+          "turns": [
+            {
+              "end": 1.992,
+              "speaker": "S1",
+              "start": 0.913
+            },
+            {
+              "end": 2.133,
+              "speaker": "S2",
+              "start": 1.992
+            },
+            {
+              "end": 2.293,
+              "speaker": "S1",
+              "start": 2.133
+            },
+            {
+              "end": 3.372,
+              "speaker": "S2",
+              "start": 2.293
+            },
+            {
+              "end": 5.272,
+              "speaker": "S2",
+              "start": 3.793
+            },
+            {
+              "end": 7.893,
+              "speaker": "S3",
+              "start": 6.732
+            },
+            {
+              "end": 9.273,
+              "speaker": "S3",
+              "start": 8.113
+            },
+            {
+              "end": 10.973,
+              "speaker": "S3",
+              "start": 9.453
+            },
+            {
+              "end": 13.992,
+              "speaker": "S3",
+              "start": 11.473
+            },
+            {
+              "end": 16.293,
+              "speaker": "S1",
+              "start": 14.953
+            },
+            {
+              "end": 19.352,
+              "speaker": "S1",
+              "start": 16.572
+            },
+            {
+              "end": 21.413,
+              "speaker": "S3",
+              "start": 20.652
+            },
+            {
+              "end": 23.572,
+              "speaker": "S3",
+              "start": 22.172
+            },
+            {
+              "end": 28.192,
+              "speaker": "S4",
+              "start": 23.572
+            },
+            {
+              "end": 32.032,
+              "speaker": "S2",
+              "start": 29.573
+            },
+            {
+              "end": 36.832,
+              "speaker": "S2",
+              "start": 32.252
+            },
+            {
+              "end": 38.612,
+              "speaker": "S3",
+              "start": 37.892
+            },
+            {
+              "end": 39.513,
+              "speaker": "S4",
+              "start": 38.612
+            },
+            {
+              "end": 44.013,
+              "speaker": "S1",
+              "start": 40.433
+            },
+            {
+              "end": 46.093,
+              "speaker": "S1",
+              "start": 44.472
+            },
+            {
+              "end": 50.453,
+              "speaker": "S4",
+              "start": 47.073
+            },
+            {
+              "end": 53.293,
+              "speaker": "S3",
+              "start": 50.953
+            },
+            {
+              "end": 58.633,
+              "speaker": "S2",
+              "start": 54.612
+            },
+            {
+              "end": 67.612,
+              "speaker": "S4",
+              "start": 59.633
+            },
+            {
+              "end": 69.933,
+              "speaker": "S3",
+              "start": 67.612
+            },
+            {
+              "end": 71.373,
+              "speaker": "S3",
+              "start": 70.593
+            },
+            {
+              "end": 71.693,
+              "speaker": "S1",
+              "start": 71.672
+            },
+            {
+              "end": 73.233,
+              "speaker": "S3",
+              "start": 71.693
+            },
+            {
+              "end": 76.093,
+              "speaker": "S5",
+              "start": 75.053
+            },
+            {
+              "end": 81.933,
+              "speaker": "S5",
+              "start": 76.213
+            },
+            {
+              "end": 84.973,
+              "speaker": "S1",
+              "start": 83.553
+            },
+            {
+              "end": 87.973,
+              "speaker": "S1",
+              "start": 85.172
+            }
+          ]
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": null,
+      "reference_turns": [
+        [
+          0.691,
+          5.866,
+          "908"
+        ],
+        [
+          6.662,
+          14.052,
+          "121"
+        ],
+        [
+          14.437,
+          19.852,
+          "2830"
+        ],
+        [
+          20.595,
+          23.855,
+          "121"
+        ],
+        [
+          23.5,
+          28.22,
+          "5639"
+        ],
+        [
+          29.237,
+          36.997,
+          "908"
+        ],
+        [
+          37.763,
+          39.543,
+          "121"
+        ],
+        [
+          39.86,
+          46.3,
+          "2830"
+        ],
+        [
+          47.02,
+          50.48,
+          "5639"
+        ],
+        [
+          50.848,
+          53.328,
+          "121"
+        ],
+        [
+          54.45,
+          59.01,
+          "908"
+        ],
+        [
+          59.579,
+          68.059,
+          "5639"
+        ],
+        [
+          67.5,
+          69.98,
+          "121"
+        ],
+        [
+          70.323,
+          73.743,
+          "2830"
+        ],
+        [
+          74.754,
+          82.214,
+          "7176"
+        ],
+        [
+          83.039,
+          88.454,
+          "2830"
+        ]
+      ],
+      "tags": {
+        "channel": "vhs",
+        "overlap": 0.0,
+        "voices": 5
+      }
+    }
+  ],
+  "featured": true,
+  "featured_summary": "Nemotron 3 cuts DER from 10.9% to 6.3% (-4.6 pts, p < 0.001) by eliminating speaker confusion (4.5% -> 0.0%) while running 6x faster in under 1 GB VRAM.",
+  "guards": {
+    "failed": 1.0,
+    "latency_s": 10.0
+  },
+  "human_judgments_on_public_items": 0,
+  "id": "diarize-vhs-mix",
+  "judgments": {},
+  "latency_distributions": {
+    "diarizen-large-v2": {
+      "items": [
+        {
+          "id": "conv-001-clean",
+          "value": 6.801
+        },
+        {
+          "id": "conv-001-vhs",
+          "value": 6.968
+        },
+        {
+          "id": "conv-002-clean",
+          "value": 6.927
+        },
+        {
+          "id": "conv-002-vhs",
+          "value": 6.793
+        },
+        {
+          "id": "conv-003-clean",
+          "value": 6.91
+        },
+        {
+          "id": "conv-003-vhs",
+          "value": 6.91
+        },
+        {
+          "id": "conv-004-clean",
+          "value": 7.226
+        },
+        {
+          "id": "conv-004-vhs",
+          "value": 7.247
+        },
+        {
+          "id": "conv-005-clean",
+          "value": 6.494
+        },
+        {
+          "id": "conv-005-vhs",
+          "value": 6.219
+        },
+        {
+          "id": "conv-006-clean",
+          "value": 7.136
+        },
+        {
+          "id": "conv-006-vhs",
+          "value": 6.944
+        },
+        {
+          "id": "conv-007-clean",
+          "value": 7.32
+        },
+        {
+          "id": "conv-007-vhs",
+          "value": 7.951
+        },
+        {
+          "id": "conv-008-clean",
+          "value": 6.145
+        },
+        {
+          "id": "conv-008-vhs",
+          "value": 6.077
+        },
+        {
+          "id": "conv-009-clean",
+          "value": 7.211
+        },
+        {
+          "id": "conv-009-vhs",
+          "value": 7.181
+        },
+        {
+          "id": "conv-010-clean",
+          "value": 7.987
+        },
+        {
+          "id": "conv-010-vhs",
+          "value": 7.787
+        },
+        {
+          "id": "conv-011-clean",
+          "value": 8.371
+        },
+        {
+          "id": "conv-011-vhs",
+          "value": 8.497
+        },
+        {
+          "id": "conv-012-clean",
+          "value": 7.273
+        },
+        {
+          "id": "conv-012-vhs",
+          "value": 7.085
+        },
+        {
+          "id": "conv-013-clean",
+          "value": 4.93
+        },
+        {
+          "id": "conv-013-vhs",
+          "value": 5.136
+        },
+        {
+          "id": "conv-014-clean",
+          "value": 7.909
+        },
+        {
+          "id": "conv-014-vhs",
+          "value": 8.052
+        },
+        {
+          "id": "conv-015-clean",
+          "value": 5.078
+        },
+        {
+          "id": "conv-015-vhs",
+          "value": 5.081
+        },
+        {
+          "id": "conv-016-clean",
+          "value": 6.887
+        },
+        {
+          "id": "conv-016-vhs",
+          "value": 7.184
+        },
+        {
+          "id": "conv-017-clean",
+          "value": 5.686
+        },
+        {
+          "id": "conv-017-vhs",
+          "value": 5.755
+        },
+        {
+          "id": "conv-018-clean",
+          "value": 7.571
+        },
+        {
+          "id": "conv-018-vhs",
+          "value": 7.475
+        },
+        {
+          "id": "conv-019-clean",
+          "value": 6.236
+        },
+        {
+          "id": "conv-019-vhs",
+          "value": 6.731
+        },
+        {
+          "id": "conv-020-clean",
+          "value": 5.251
+        },
+        {
+          "id": "conv-020-vhs",
+          "value": 5.511
+        },
+        {
+          "id": "conv-021-clean",
+          "value": 5.209
+        },
+        {
+          "id": "conv-021-vhs",
+          "value": 5.094
+        },
+        {
+          "id": "conv-022-clean",
+          "value": 8.281
+        },
+        {
+          "id": "conv-022-vhs",
+          "value": 8.145
+        },
+        {
+          "id": "conv-023-clean",
+          "value": 6.847
+        },
+        {
+          "id": "conv-023-vhs",
+          "value": 6.337
+        },
+        {
+          "id": "conv-024-clean",
+          "value": 8.03
+        },
+        {
+          "id": "conv-024-vhs",
+          "value": 7.843
+        },
+        {
+          "id": "conv-025-clean",
+          "value": 7.089
+        },
+        {
+          "id": "conv-025-vhs",
+          "value": 7.357
+        },
+        {
+          "id": "conv-026-clean",
+          "value": 6.968
+        },
+        {
+          "id": "conv-026-vhs",
+          "value": 7.431
+        },
+        {
+          "id": "conv-027-clean",
+          "value": 7.386
+        },
+        {
+          "id": "conv-027-vhs",
+          "value": 7.259
+        },
+        {
+          "id": "conv-028-clean",
+          "value": 5.035
+        },
+        {
+          "id": "conv-028-vhs",
+          "value": 4.929
+        },
+        {
+          "id": "conv-029-clean",
+          "value": 5.61
+        },
+        {
+          "id": "conv-029-vhs",
+          "value": 6.058
+        },
+        {
+          "id": "conv-030-clean",
+          "value": 5.929
+        },
+        {
+          "id": "conv-030-vhs",
+          "value": 6.116
+        }
+      ],
+      "missing": 0
+    },
+    "nemotron-3": {
+      "items": [
+        {
+          "id": "conv-001-clean",
+          "value": 7.56
+        },
+        {
+          "id": "conv-001-vhs",
+          "value": 0.535
+        },
+        {
+          "id": "conv-002-clean",
+          "value": 0.777
+        },
+        {
+          "id": "conv-002-vhs",
+          "value": 0.588
+        },
+        {
+          "id": "conv-003-clean",
+          "value": 0.567
+        },
+        {
+          "id": "conv-003-vhs",
+          "value": 0.86
+        },
+        {
+          "id": "conv-004-clean",
+          "value": 0.346
+        },
+        {
+          "id": "conv-004-vhs",
+          "value": 0.684
+        },
+        {
+          "id": "conv-005-clean",
+          "value": 0.615
+        },
+        {
+          "id": "conv-005-vhs",
+          "value": 0.46
+        },
+        {
+          "id": "conv-006-clean",
+          "value": 0.82
+        },
+        {
+          "id": "conv-006-vhs",
+          "value": 0.337
+        },
+        {
+          "id": "conv-007-clean",
+          "value": 0.613
+        },
+        {
+          "id": "conv-007-vhs",
+          "value": 0.361
+        },
+        {
+          "id": "conv-008-clean",
+          "value": 0.538
+        },
+        {
+          "id": "conv-008-vhs",
+          "value": 0.422
+        },
+        {
+          "id": "conv-009-clean",
+          "value": 0.834
+        },
+        {
+          "id": "conv-009-vhs",
+          "value": 0.366
+        },
+        {
+          "id": "conv-010-clean",
+          "value": 0.661
+        },
+        {
+          "id": "conv-010-vhs",
+          "value": 0.65
+        },
+        {
+          "id": "conv-011-clean",
+          "value": 0.585
+        },
+        {
+          "id": "conv-011-vhs",
+          "value": 0.808
+        },
+        {
+          "id": "conv-012-clean",
+          "value": 0.509
+        },
+        {
+          "id": "conv-012-vhs",
+          "value": 0.581
+        },
+        {
+          "id": "conv-013-clean",
+          "value": 0.667
+        },
+        {
+          "id": "conv-013-vhs",
+          "value": 0.385
+        },
+        {
+          "id": "conv-014-clean",
+          "value": 0.842
+        },
+        {
+          "id": "conv-014-vhs",
+          "value": 0.646
+        },
+        {
+          "id": "conv-015-clean",
+          "value": 0.422
+        },
+        {
+          "id": "conv-015-vhs",
+          "value": 0.709
+        },
+        {
+          "id": "conv-016-clean",
+          "value": 0.307
+        },
+        {
+          "id": "conv-016-vhs",
+          "value": 0.745
+        },
+        {
+          "id": "conv-017-clean",
+          "value": 0.35
+        },
+        {
+          "id": "conv-017-vhs",
+          "value": 0.492
+        },
+        {
+          "id": "conv-018-clean",
+          "value": 0.452
+        },
+        {
+          "id": "conv-018-vhs",
+          "value": 0.704
+        },
+        {
+          "id": "conv-019-clean",
+          "value": 0.615
+        },
+        {
+          "id": "conv-019-vhs",
+          "value": 0.388
+        },
+        {
+          "id": "conv-020-clean",
+          "value": 0.545
+        },
+        {
+          "id": "conv-020-vhs",
+          "value": 0.447
+        },
+        {
+          "id": "conv-021-clean",
+          "value": 0.387
+        },
+        {
+          "id": "conv-021-vhs",
+          "value": 0.419
+        },
+        {
+          "id": "conv-022-clean",
+          "value": 0.509
+        },
+        {
+          "id": "conv-022-vhs",
+          "value": 0.399
+        },
+        {
+          "id": "conv-023-clean",
+          "value": 0.597
+        },
+        {
+          "id": "conv-023-vhs",
+          "value": 0.355
+        },
+        {
+          "id": "conv-024-clean",
+          "value": 0.673
+        },
+        {
+          "id": "conv-024-vhs",
+          "value": 0.781
+        },
+        {
+          "id": "conv-025-clean",
+          "value": 0.335
+        },
+        {
+          "id": "conv-025-vhs",
+          "value": 0.679
+        },
+        {
+          "id": "conv-026-clean",
+          "value": 0.38
+        },
+        {
+          "id": "conv-026-vhs",
+          "value": 0.599
+        },
+        {
+          "id": "conv-027-clean",
+          "value": 0.375
+        },
+        {
+          "id": "conv-027-vhs",
+          "value": 0.742
+        },
+        {
+          "id": "conv-028-clean",
+          "value": 0.24
+        },
+        {
+          "id": "conv-028-vhs",
+          "value": 0.549
+        },
+        {
+          "id": "conv-029-clean",
+          "value": 0.342
+        },
+        {
+          "id": "conv-029-vhs",
+          "value": 0.512
+        },
+        {
+          "id": "conv-030-clean",
+          "value": 0.438
+        },
+        {
+          "id": "conv-030-vhs",
+          "value": 0.718
+        }
+      ],
+      "missing": 0
+    },
+    "pyannote-community-1": {
+      "items": [
+        {
+          "id": "conv-001-clean",
+          "value": 5.216
+        },
+        {
+          "id": "conv-001-vhs",
+          "value": 5.343
+        },
+        {
+          "id": "conv-002-clean",
+          "value": 5.791
+        },
+        {
+          "id": "conv-002-vhs",
+          "value": 3.757
+        },
+        {
+          "id": "conv-003-clean",
+          "value": 4.016
+        },
+        {
+          "id": "conv-003-vhs",
+          "value": 3.831
+        },
+        {
+          "id": "conv-004-clean",
+          "value": 4.19
+        },
+        {
+          "id": "conv-004-vhs",
+          "value": 4.01
+        },
+        {
+          "id": "conv-005-clean",
+          "value": 3.711
+        },
+        {
+          "id": "conv-005-vhs",
+          "value": 3.743
+        },
+        {
+          "id": "conv-006-clean",
+          "value": 4.225
+        },
+        {
+          "id": "conv-006-vhs",
+          "value": 3.797
+        },
+        {
+          "id": "conv-007-clean",
+          "value": 4.024
+        },
+        {
+          "id": "conv-007-vhs",
+          "value": 4.259
+        },
+        {
+          "id": "conv-008-clean",
+          "value": 3.54
+        },
+        {
+          "id": "conv-008-vhs",
+          "value": 3.762
+        },
+        {
+          "id": "conv-009-clean",
+          "value": 4.037
+        },
+        {
+          "id": "conv-009-vhs",
+          "value": 3.901
+        },
+        {
+          "id": "conv-010-clean",
+          "value": 4.621
+        },
+        {
+          "id": "conv-010-vhs",
+          "value": 4.946
+        },
+        {
+          "id": "conv-011-clean",
+          "value": 4.729
+        },
+        {
+          "id": "conv-011-vhs",
+          "value": 4.532
+        },
+        {
+          "id": "conv-012-clean",
+          "value": 4.384
+        },
+        {
+          "id": "conv-012-vhs",
+          "value": 4.111
+        },
+        {
+          "id": "conv-013-clean",
+          "value": 2.644
+        },
+        {
+          "id": "conv-013-vhs",
+          "value": 2.929
+        },
+        {
+          "id": "conv-014-clean",
+          "value": 4.809
+        },
+        {
+          "id": "conv-014-vhs",
+          "value": 4.345
+        },
+        {
+          "id": "conv-015-clean",
+          "value": 2.969
+        },
+        {
+          "id": "conv-015-vhs",
+          "value": 2.733
+        },
+        {
+          "id": "conv-016-clean",
+          "value": 3.759
+        },
+        {
+          "id": "conv-016-vhs",
+          "value": 4.01
+        },
+        {
+          "id": "conv-017-clean",
+          "value": 3.126
+        },
+        {
+          "id": "conv-017-vhs",
+          "value": 3.271
+        },
+        {
+          "id": "conv-018-clean",
+          "value": 3.886
+        },
+        {
+          "id": "conv-018-vhs",
+          "value": 4.128
+        },
+        {
+          "id": "conv-019-clean",
+          "value": 3.593
+        },
+        {
+          "id": "conv-019-vhs",
+          "value": 3.496
+        },
+        {
+          "id": "conv-020-clean",
+          "value": 3.241
+        },
+        {
+          "id": "conv-020-vhs",
+          "value": 2.93
+        },
+        {
+          "id": "conv-021-clean",
+          "value": 2.689
+        },
+        {
+          "id": "conv-021-vhs",
+          "value": 2.744
+        },
+        {
+          "id": "conv-022-clean",
+          "value": 4.802
+        },
+        {
+          "id": "conv-022-vhs",
+          "value": 4.71
+        },
+        {
+          "id": "conv-023-clean",
+          "value": 3.45
+        },
+        {
+          "id": "conv-023-vhs",
+          "value": 3.447
+        },
+        {
+          "id": "conv-024-clean",
+          "value": 4.387
+        },
+        {
+          "id": "conv-024-vhs",
+          "value": 4.272
+        },
+        {
+          "id": "conv-025-clean",
+          "value": 4.198
+        },
+        {
+          "id": "conv-025-vhs",
+          "value": 3.843
+        },
+        {
+          "id": "conv-026-clean",
+          "value": 3.636
+        },
+        {
+          "id": "conv-026-vhs",
+          "value": 3.926
+        },
+        {
+          "id": "conv-027-clean",
+          "value": 4.177
+        },
+        {
+          "id": "conv-027-vhs",
+          "value": 4.277
+        },
+        {
+          "id": "conv-028-clean",
+          "value": 3.193
+        },
+        {
+          "id": "conv-028-vhs",
+          "value": 3.023
+        },
+        {
+          "id": "conv-029-clean",
+          "value": 3.202
+        },
+        {
+          "id": "conv-029-vhs",
+          "value": 3.356
+        },
+        {
+          "id": "conv-030-clean",
+          "value": 3.221
+        },
+        {
+          "id": "conv-030-vhs",
+          "value": 3.509
+        }
+      ],
+      "missing": 0
+    }
+  },
+  "license": "CC BY 4.0 synthetic conversations",
+  "limitations": [
+    "Synthetic read speech lacks children's voices, laughter, and heavy spontaneous crosstalk; real family VHS footage (`diarize-vhs`) stays private."
+  ],
+  "metrics": {
+    "der": {
+      "better": "lower",
+      "description": "Diarization error rate: missed speech, false alarm and speaker confusion (after the best one-to-one mapping of voices) over the reference speech, overlap scored, no collar unless the item gives one",
+      "name": "der",
+      "shape": "ratio",
+      "unit": "%"
+    },
+    "der_confusion": {
+      "better": "lower",
+      "description": "Diarization: speech given to the wrong voice after the best one-to-one mapping",
+      "name": "der_confusion",
+      "shape": "ratio",
+      "unit": "%"
+    },
+    "der_false": {
+      "better": "lower",
+      "description": "Diarization: answered speech where the reference has none (or fewer voices)",
+      "name": "der_false",
+      "shape": "ratio",
+      "unit": "%"
+    },
+    "der_miss": {
+      "better": "lower",
+      "description": "Diarization: reference speech no answered voice covers (a failed job misses it all)",
+      "name": "der_miss",
+      "shape": "ratio",
+      "unit": "%"
+    },
+    "failed": {
+      "better": "lower",
+      "description": "The job failed",
+      "name": "failed",
+      "shape": "binary",
+      "unit": "%"
+    },
+    "latency_s": {
+      "better": "lower",
+      "description": "Seconds the model ran per item (model already loaded; load time is reported apart)",
+      "name": "latency_s",
+      "shape": "mean",
+      "unit": "s"
+    },
+    "speaker_count_err": {
+      "better": "lower",
+      "description": "Diarization: how many voices the answer is out by in the scored stretch (answered against marked)",
+      "name": "speaker_count_err",
+      "shape": "mean",
+      "unit": "voices"
+    }
+  },
+  "min_effect": 0.02,
+  "primary_metric": "der",
+  "provenance": "60 synthetic multi-speaker conversations (30 clean, 30 simulated VHS channel degradation) with exact ground-truth turns.",
+  "question": "Which diarization model tells voices apart best in conversations whose turns are known exactly, heard clean and through a simulated VHS soundtrack?",
+  "reproduce": {
+    "code_revision": "317e420",
+    "report": "uv run strata-models eval report diarize-vhs-mix",
+    "run": "uv run strata-models eval run diarize-vhs-mix",
+    "setup": "uv sync",
+    "spec_path": "evals/specs/diarize-vhs-mix.toml"
+  },
+  "reproducibility": "reproducible",
+  "results": {
+    "diarizen-large-v2": {
+      "baseline_on_items": {
+        "failed": 0.0,
+        "latency_s": 3.8734499999999996
+      },
+      "compared": 60,
+      "done": 60,
+      "failed": 0,
+      "load_s": null,
+      "metrics": {
+        "der": {
+          "high": 0.13340458445818937,
+          "low": 0.10287040095076197,
+          "n": 60,
+          "value": 0.11748511904761906
+        },
+        "der_confusion": {
+          "high": 0.03969205144673727,
+          "low": 0.015346370251929344,
+          "n": 60,
+          "value": 0.02640518707482993
+        },
+        "der_false": {
+          "high": 0.002800346488611568,
+          "low": 0.0015059307973058018,
+          "n": 60,
+          "value": 0.0021258503401360546
+        },
+        "der_miss": {
+          "high": 0.09651375765326714,
+          "low": 0.08107803785989588,
+          "n": 60,
+          "value": 0.08895408163265306
+        },
+        "failed": {
+          "high": 0.06017185214208986,
+          "low": 0.0,
+          "n": 60,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 6.986265833333334,
+          "low": 6.505327083333334,
+          "n": 60,
+          "p95": 8.1518,
+          "value": 6.748099999999999
+        },
+        "speaker_count_err": {
+          "high": 0.2833333333333333,
+          "low": 0.06666666666666667,
+          "n": 60,
+          "p95": 1.0,
+          "value": 0.16666666666666666
+        }
+      },
+      "sample": null
+    },
+    "nemotron-3": {
+      "baseline_on_items": {
+        "failed": 0.0,
+        "latency_s": 3.8734499999999996
+      },
+      "compared": 60,
+      "done": 60,
+      "failed": 0,
+      "load_s": 17.529,
+      "metrics": {
+        "der": {
+          "high": 0.07038899282215456,
+          "low": 0.05565147708227964,
+          "n": 60,
+          "value": 0.06286139455782312
+        },
+        "der_confusion": {
+          "high": 0.0008526453513053208,
+          "low": 0.0,
+          "n": 60,
+          "value": 0.00028486394557823133
+        },
+        "der_false": {
+          "high": 0.0022465755385868784,
+          "low": 0.0012221076937438808,
+          "n": 60,
+          "value": 0.0016836734693877551
+        },
+        "der_miss": {
+          "high": 0.06834708848836825,
+          "low": 0.05383412633434279,
+          "n": 60,
+          "value": 0.060892857142857144
+        },
+        "failed": {
+          "high": 0.06017185214208986,
+          "low": 0.0,
+          "n": 60,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 0.9239837500000001,
+          "low": 0.5172466666666667,
+          "n": 60,
+          "p95": 0.8343999999999999,
+          "value": 0.6637000000000001
+        },
+        "speaker_count_err": {
+          "high": 0.18333333333333332,
+          "low": 0.03333333333333333,
+          "n": 60,
+          "p95": 1.0,
+          "value": 0.1
+        }
+      },
+      "sample": null
+    },
+    "pyannote-community-1": {
+      "compared": 60,
+      "done": 60,
+      "failed": 0,
+      "load_s": 15.522,
+      "metrics": {
+        "der": {
+          "high": 0.12319843913528124,
+          "low": 0.0944073729445263,
+          "n": 60,
+          "value": 0.10890306122448978
+        },
+        "der_confusion": {
+          "high": 0.056907266572821545,
+          "low": 0.03318113409270187,
+          "n": 60,
+          "value": 0.044815051020408156
+        },
+        "der_false": {
+          "high": 0.008949543180246006,
+          "low": 0.00535062040053153,
+          "n": 60,
+          "value": 0.007062074829931973
+        },
+        "der_miss": {
+          "high": 0.06387173796519899,
+          "low": 0.05027542254057758,
+          "n": 60,
+          "value": 0.05702593537414967
+        },
+        "failed": {
+          "high": 0.06017185214208986,
+          "low": 0.0,
+          "n": 60,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 4.042205,
+          "low": 3.7084466666666662,
+          "n": 60,
+          "p95": 4.959499999999999,
+          "value": 3.8734499999999996
+        },
+        "speaker_count_err": {
+          "high": 0.3,
+          "low": 0.1,
+          "n": 60,
+          "p95": 1.0,
+          "value": 0.2
+        }
+      },
+      "sample": null
+    }
+  },
+  "role": "diarize",
+  "schema_version": 1,
+  "title": "Speaker Diarisation on Clean & Simulated VHS Audio"
+}

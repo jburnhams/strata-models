@@ -1,0 +1,4666 @@
+{
+  "baseline": "large-v3",
+  "candidates": [
+    {
+      "items": null,
+      "model": "whisper-large-v3",
+      "name": "large-v3",
+      "note": "what serves transcribe today",
+      "options": {},
+      "params": {
+        "language": "en"
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "whisper-large-v3-turbo",
+      "name": "large-v3-turbo",
+      "note": "",
+      "options": {},
+      "params": {
+        "language": "en"
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "whisper-large-v3-turbo",
+      "name": "large-v3-turbo-beam1",
+      "note": "greedy decoding: faster",
+      "options": {},
+      "params": {
+        "beam_size": 1,
+        "language": "en"
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "whisper-small",
+      "name": "small",
+      "note": "",
+      "options": {},
+      "params": {
+        "language": "en"
+      },
+      "steps": []
+    },
+    {
+      "items": 100,
+      "model": "gemini-3.8-flash-transcribe-en-v1",
+      "name": "gemini-3.8-flash",
+      "note": "recorded: Gemini 3.8 Flash (low) through agy, first 100 clips; 4 are always blocked by Gemini's filters (missing)",
+      "options": {},
+      "params": {
+        "language": "en"
+      },
+      "steps": []
+    }
+  ],
+  "capability_id": "transcribe",
+  "comparisons": {
+    "gemini-3.8-flash": {
+      "cer": {
+        "diff": 0.03823839662447257,
+        "high": 0.0965870698387401,
+        "improves": null,
+        "items": 100,
+        "low": -0.007314139377734983,
+        "mean_a": 0.025931786216596343,
+        "mean_b": 0.06417018284106892,
+        "n": 100,
+        "p": 0.15371157210697325
+      },
+      "failed": {
+        "diff": 0.04,
+        "high": 0.08,
+        "improves": false,
+        "items": 100,
+        "low": 0.01,
+        "mean_a": 0.0,
+        "mean_b": 0.04,
+        "n": 100,
+        "only_baseline": 0,
+        "only_candidate": 4,
+        "p": 0.125
+      },
+      "latency_s": {
+        "diff": 5.9976666666666665,
+        "high": 6.18419375,
+        "improves": false,
+        "low": 5.81583984375,
+        "mean_a": 1.2038958333333332,
+        "mean_b": 7.2015625000000005,
+        "n": 96,
+        "p": 0.00024993751562109475
+      },
+      "wer": {
+        "diff": 0.038991916310033285,
+        "high": 0.09632635218755546,
+        "improves": null,
+        "items": 100,
+        "low": -0.006432641259416421,
+        "mean_a": 0.034236804564907276,
+        "mean_b": 0.07322872087494056,
+        "n": 100,
+        "p": 0.1472131967008248,
+        "p_holm": 0.2944263934016496
+      }
+    },
+    "large-v3-turbo": {
+      "cer": {
+        "diff": -0.01657868330352079,
+        "high": -0.011232689248908878,
+        "improves": true,
+        "items": 200,
+        "low": -0.022268770880858987,
+        "mean_a": 0.023820950220321976,
+        "mean_b": 0.007242266916801187,
+        "n": 200,
+        "p": 0.00024993751562109475
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 200,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 200,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": -0.7405600000000001,
+        "high": -0.6531968749999999,
+        "improves": true,
+        "low": -0.82955325,
+        "mean_a": 1.3451049999999998,
+        "mean_b": 0.604545,
+        "n": 200,
+        "p": 0.00024993751562109475
+      },
+      "wer": {
+        "diff": -0.01661985018726592,
+        "high": -0.010824939417257368,
+        "improves": true,
+        "items": 200,
+        "low": -0.022899332321550267,
+        "mean_a": 0.03441011235955056,
+        "mean_b": 0.017790262172284643,
+        "n": 200,
+        "p": 0.00024993751562109475,
+        "p_holm": 0.000999750062484379
+      }
+    },
+    "large-v3-turbo-beam1": {
+      "cer": {
+        "diff": -0.017276733126826926,
+        "high": -0.011937731044784803,
+        "improves": true,
+        "items": 200,
+        "low": -0.022814911609856426,
+        "mean_a": 0.023820950220321976,
+        "mean_b": 0.006544217093495048,
+        "n": 200,
+        "p": 0.00024993751562109475
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 200,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 200,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": -0.9050049999999998,
+        "high": -0.820475875,
+        "improves": true,
+        "low": -0.9924006249999999,
+        "mean_a": 1.3451049999999998,
+        "mean_b": 0.44010000000000005,
+        "n": 200,
+        "p": 0.00024993751562109475
+      },
+      "wer": {
+        "diff": -0.0175561797752809,
+        "high": -0.012130304855418866,
+        "improves": true,
+        "items": 200,
+        "low": -0.023439413424850862,
+        "mean_a": 0.03441011235955056,
+        "mean_b": 0.016853932584269662,
+        "n": 200,
+        "p": 0.00024993751562109475,
+        "p_holm": 0.000999750062484379
+      }
+    },
+    "small": {
+      "cer": {
+        "diff": -0.010165350551895642,
+        "high": -0.0038403127809473266,
+        "improves": true,
+        "items": 200,
+        "low": -0.016397304237319377,
+        "mean_a": 0.023820950220321976,
+        "mean_b": 0.013655599668426334,
+        "n": 200,
+        "p": 0.0012496875781054736
+      },
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 200,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 200,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "latency_s": {
+        "diff": -0.71333,
+        "high": -0.62212925,
+        "improves": true,
+        "low": -0.811098,
+        "mean_a": 1.3451049999999998,
+        "mean_b": 0.6317750000000001,
+        "n": 200,
+        "p": 0.00024993751562109475
+      },
+      "wer": {
+        "diff": 0.0,
+        "high": 0.006826063461745019,
+        "improves": null,
+        "items": 200,
+        "low": -0.006592564867032282,
+        "mean_a": 0.03441011235955056,
+        "mean_b": 0.03441011235955056,
+        "n": 200,
+        "p": 1.0,
+        "p_holm": 1.0
+      }
+    }
+  },
+  "computed_at": 1795610028.9298427,
+  "confusion_matrix": null,
+  "dataset": {
+    "description": "LibriSpeech test-clean (CC BY 4.0): 5 utterances from each of 40 speakers, seed 1; read audiobook English",
+    "filtered": false,
+    "item_id_prefixes": [],
+    "name": "librispeech-clean-200",
+    "public_items": 200,
+    "total_items": 200,
+    "version": "33469be1f25f"
+  },
+  "decision": {
+    "change": true,
+    "per_candidate": {
+      "gemini-3.8-flash": {
+        "gain": -0.038991916310033285,
+        "verdict": "reject",
+        "why": "latency_s 5.86x the baseline (limit 2x)"
+      },
+      "large-v3-turbo": {
+        "gain": 0.01661985018726592,
+        "verdict": "adopt",
+        "why": "wer better by 1.66 points (95 % interval 1.08 points to 2.29 points)"
+      },
+      "large-v3-turbo-beam1": {
+        "gain": 0.0175561797752809,
+        "verdict": "adopt",
+        "why": "wer better by 1.76 points (95 % interval 1.21 points to 2.34 points)"
+      },
+      "small": {
+        "gain": -0.0,
+        "verdict": "unclear",
+        "why": "difference -0.00 points on 200 items, interval includes no change; about 2114 items would show a 0.30 points difference"
+      }
+    },
+    "recommendation": "large-v3-turbo-beam1"
+  },
+  "domain": "Speech & Audio",
+  "examples": [
+    {
+      "input_media": "media/transcribe-en/1089-134686-0017__input.flac",
+      "input_text": null,
+      "item_id": "1089-134686-0017",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "large-v3",
+          "duration": 8.87,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 2.934,
+          "text": "stephen leaning back and drawing idly on his scribbler listened to the talk about him which heron checked from time to time by saying being.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo",
+          "duration": 8.87,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.442,
+          "text": "Stephen, leaning back and drawing idly on his scribbler, listened to the talk about him which Heron checked from time to time by saying,",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo-beam1",
+          "duration": 8.87,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.442,
+          "text": "Stephen, leaning back and drawing idly on his scribbler, listened to the talk about him which Heron checked from time to time by saying,",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "small",
+          "duration": 8.87,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-small",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.369,
+          "text": "Stephen, leaning back and drawing idly on his scribbler, listened to the talk about him, which Heron checked from time to time by saying,",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "gemini-3.8-flash",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "gemini-3.8-flash-transcribe-en-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.0,
+          "text": "Stephen, leaning back and drawing idly on his scribbler, listened to the talk about him, which Heron checked from time to time by saying:",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "stephen leaning back and drawing idly on his scribbler listened to the talk about him which heron checked from time to time by saying",
+      "reference_turns": null,
+      "tags": {
+        "speaker": "1089"
+      }
+    },
+    {
+      "input_media": "media/transcribe-en/2094-142345-0060__input.flac",
+      "input_text": null,
+      "item_id": "2094-142345-0060",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "large-v3",
+          "duration": 2.71,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.936,
+          "text": "Oh, I've no doubt. It's in capital order.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo",
+          "duration": 2.71,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.4,
+          "text": "oh I've no doubt it's in capital order",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo-beam1",
+          "duration": 2.71,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.4,
+          "text": "oh I've no doubt it's in capital order",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "small",
+          "duration": 2.71,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-small",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.606,
+          "text": "Oh, I've no doubt it's in capital order.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "gemini-3.8-flash",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "gemini-3.8-flash-transcribe-en-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.0,
+          "text": "Oh, I've no doubt it's in capital order.",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "oh i've no doubt it's in capital order",
+      "reference_turns": null,
+      "tags": {
+        "speaker": "2094"
+      }
+    },
+    {
+      "input_media": "media/transcribe-en/3729-6852-0044__input.flac",
+      "input_text": null,
+      "item_id": "3729-6852-0044",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "large-v3",
+          "duration": 6.98,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.738,
+          "text": "I will make you translate them into French, and you need not be afraid of my finding you insatiable.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo",
+          "duration": 6.98,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.412,
+          "text": "I will make you translate them into French, and you need not be afraid of my finding you insatiable.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo-beam1",
+          "duration": 6.98,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.412,
+          "text": "I will make you translate them into French, and you need not be afraid of my finding you insatiable.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "small",
+          "duration": 6.98,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-small",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.792,
+          "text": "I will make you translate them into French and you need not be afraid of my finding you insatiable.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "gemini-3.8-flash",
+          "duration": null,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "gemini-3.8-flash-transcribe-en-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.0,
+          "text": "I will make you translate them into French, and you need not be afraid of my finding you insatiable.",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "i will make you translate them into french and you need not be afraid of my finding you insatiable",
+      "reference_turns": null,
+      "tags": {
+        "speaker": "3729"
+      }
+    },
+    {
+      "input_media": "media/transcribe-en/5142-33396-0034__input.flac",
+      "input_text": null,
+      "item_id": "5142-33396-0034",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "large-v3",
+          "duration": 6.615,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.362,
+          "text": "then i drank half of the hornful and set the rest across the fire to the farmer he took it and smiled saying",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo",
+          "duration": 6.615,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.416,
+          "text": "then i drank half of the hornful and set the rest across the fire to the farmer he took it and smiled saying",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo-beam1",
+          "duration": 6.615,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.416,
+          "text": "then i drank half of the hornful and set the rest across the fire to the farmer he took it and smiled saying",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "small",
+          "duration": 6.615,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-small",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.676,
+          "text": "Then I drank half of the hornful, and set the rest across the fire to the farmer. He took it and smiled, saying,",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "then i drank half of the hornful and sent the rest across the fire to the farmer he took it and smiled saying",
+      "reference_turns": null,
+      "tags": {
+        "speaker": "5142"
+      }
+    },
+    {
+      "input_media": "media/transcribe-en/7127-75946-0009__input.flac",
+      "input_text": null,
+      "item_id": "7127-75946-0009",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "large-v3",
+          "duration": 4.72,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.541,
+          "text": "Not at all. You are, on the contrary, most agreeable to me.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo",
+          "duration": 4.72,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.419,
+          "text": "Not at all. You are, on the contrary, most agreeable to me.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo-beam1",
+          "duration": 4.72,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.419,
+          "text": "Not at all. You are, on the contrary, most agreeable to me.",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "small",
+          "duration": 4.72,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-small",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.213,
+          "text": "Not at all. You are, on the contrary, most agreeable to me.",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "not at all you are on the contrary most agreeable to me",
+      "reference_turns": null,
+      "tags": {
+        "speaker": "7127"
+      }
+    },
+    {
+      "input_media": "media/transcribe-en/908-31957-0007__input.flac",
+      "input_text": null,
+      "item_id": "908-31957-0007",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "large-v3",
+          "duration": 5.8,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.913,
+          "text": "Could it mean, to last, a love set pendulous between sorrow and sorrow?",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo",
+          "duration": 5.8,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.405,
+          "text": "Could it mean, to last, a love-set pendulous between sorrow and sorrow?",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "large-v3-turbo-beam1",
+          "duration": 5.8,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-large-v3-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.405,
+          "text": "Could it mean, to last, a love-set pendulous between sorrow and sorrow?",
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "small",
+          "duration": 5.8,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "whisper-small",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.228,
+          "text": "Could it mean, to last, a love set pendulous between sorrow and sorrow?",
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "could it mean to last a love set pendulous between sorrow and sorrow",
+      "reference_turns": null,
+      "tags": {
+        "speaker": "908"
+      }
+    }
+  ],
+  "featured": true,
+  "featured_summary": "Whisper large-v3-turbo with greedy decoding (beam 1) improves WER over large-v3 while running substantially faster within the 2x latency guard.",
+  "guards": {
+    "latency_s": 2.0
+  },
+  "human_judgments_on_public_items": 3,
+  "id": "transcribe-en",
+  "judgments": {
+    "n": 3,
+    "strength": {
+      "gemini-3.8-flash": [
+        0.8333333328888889,
+        0.8333333328888889,
+        0.9999999996
+      ],
+      "large-v3": [
+        9.999999996333334e-10,
+        9.999999996333334e-10,
+        9.999999998e-10
+      ],
+      "large-v3-turbo": [
+        1.6666666666111112,
+        0.9999999996,
+        2.0000000002
+      ],
+      "large-v3-turbo-beam1": [
+        1.6666666666111112,
+        0.9999999996,
+        2.0000000002
+      ],
+      "small": [
+        0.8333333328888889,
+        0.8333333328888889,
+        0.9999999996
+      ]
+    }
+  },
+  "latency_distributions": {
+    "gemini-3.8-flash": {
+      "items": [
+        {
+          "id": "1089-134686-0017",
+          "value": 0.0
+        },
+        {
+          "id": "1089-134686-0008",
+          "value": 0.0
+        },
+        {
+          "id": "1089-134686-0032",
+          "value": 0.0
+        },
+        {
+          "id": "1089-134686-0015",
+          "value": 0.0
+        },
+        {
+          "id": "1089-134691-0025",
+          "value": 0.0
+        },
+        {
+          "id": "1188-133604-0028",
+          "value": 0.0
+        },
+        {
+          "id": "1188-133604-0030",
+          "value": 0.0
+        },
+        {
+          "id": "1188-133604-0041",
+          "value": 0.0
+        },
+        {
+          "id": "1188-133604-0024",
+          "value": 0.0
+        },
+        {
+          "id": "1188-133604-0013",
+          "value": 0.0
+        },
+        {
+          "id": "121-121726-0006",
+          "value": 0.0
+        },
+        {
+          "id": "121-127105-0006",
+          "value": 0.0
+        },
+        {
+          "id": "121-121726-0001",
+          "value": 0.0
+        },
+        {
+          "id": "121-127105-0032",
+          "value": 0.0
+        },
+        {
+          "id": "121-127105-0028",
+          "value": 0.0
+        },
+        {
+          "id": "1221-135767-0008",
+          "value": 0.0
+        },
+        {
+          "id": "1221-135767-0011",
+          "value": 0.0
+        },
+        {
+          "id": "1221-135767-0022",
+          "value": 0.0
+        },
+        {
+          "id": "1221-135766-0000",
+          "value": 0.0
+        },
+        {
+          "id": "1221-135767-0012",
+          "value": 0.0
+        },
+        {
+          "id": "1284-1180-0017",
+          "value": 0.0
+        },
+        {
+          "id": "1284-1181-0018",
+          "value": 0.0
+        },
+        {
+          "id": "1284-1180-0014",
+          "value": 0.0
+        },
+        {
+          "id": "1284-1181-0004",
+          "value": 0.0
+        },
+        {
+          "id": "1320-122612-0006",
+          "value": 0.0
+        },
+        {
+          "id": "1320-122617-0040",
+          "value": 0.0
+        },
+        {
+          "id": "1320-122617-0003",
+          "value": 0.0
+        },
+        {
+          "id": "1320-122612-0001",
+          "value": 0.0
+        },
+        {
+          "id": "1320-122617-0024",
+          "value": 0.0
+        },
+        {
+          "id": "1580-141084-0015",
+          "value": 0.0
+        },
+        {
+          "id": "1580-141083-0001",
+          "value": 0.0
+        },
+        {
+          "id": "1580-141083-0048",
+          "value": 0.0
+        },
+        {
+          "id": "1580-141084-0033",
+          "value": 0.0
+        },
+        {
+          "id": "1580-141083-0027",
+          "value": 0.0
+        },
+        {
+          "id": "1995-1837-0012",
+          "value": 0.0
+        },
+        {
+          "id": "1995-1826-0003",
+          "value": 0.0
+        },
+        {
+          "id": "1995-1837-0014",
+          "value": 0.0
+        },
+        {
+          "id": "2094-142345-0060",
+          "value": 0.0
+        },
+        {
+          "id": "2094-142345-0031",
+          "value": 0.0
+        },
+        {
+          "id": "2094-142345-0035",
+          "value": 0.0
+        },
+        {
+          "id": "2094-142345-0014",
+          "value": 0.0
+        },
+        {
+          "id": "2094-142345-0022",
+          "value": 0.0
+        },
+        {
+          "id": "2300-131720-0014",
+          "value": 0.0
+        },
+        {
+          "id": "2300-131720-0029",
+          "value": 0.0
+        },
+        {
+          "id": "2300-131720-0018",
+          "value": 0.0
+        },
+        {
+          "id": "2300-131720-0001",
+          "value": 0.0
+        },
+        {
+          "id": "2300-131720-0026",
+          "value": 0.0
+        },
+        {
+          "id": "237-134500-0026",
+          "value": 0.0
+        },
+        {
+          "id": "237-134500-0037",
+          "value": 0.0
+        },
+        {
+          "id": "237-126133-0012",
+          "value": 0.0
+        },
+        {
+          "id": "237-126133-0023",
+          "value": 0.0
+        },
+        {
+          "id": "237-134500-0035",
+          "value": 0.0
+        },
+        {
+          "id": "260-123288-0005",
+          "value": 0.0
+        },
+        {
+          "id": "260-123286-0015",
+          "value": 0.0
+        },
+        {
+          "id": "260-123288-0010",
+          "value": 0.0
+        },
+        {
+          "id": "260-123440-0003",
+          "value": 0.0
+        },
+        {
+          "id": "260-123288-0022",
+          "value": 0.0
+        },
+        {
+          "id": "2830-3980-0051",
+          "value": 0.0
+        },
+        {
+          "id": "2830-3980-0072",
+          "value": 0.0
+        },
+        {
+          "id": "2830-3980-0011",
+          "value": 0.0
+        },
+        {
+          "id": "2830-3980-0025",
+          "value": 0.0
+        },
+        {
+          "id": "2830-3980-0023",
+          "value": 0.0
+        },
+        {
+          "id": "2961-961-0014",
+          "value": 0.0
+        },
+        {
+          "id": "2961-961-0008",
+          "value": 0.0
+        },
+        {
+          "id": "2961-961-0009",
+          "value": 0.0
+        },
+        {
+          "id": "2961-961-0002",
+          "value": 0.0
+        },
+        {
+          "id": "2961-960-0002",
+          "value": 0.0
+        },
+        {
+          "id": "3570-5695-0007",
+          "value": 0.0
+        },
+        {
+          "id": "3570-5694-0015",
+          "value": 0.0
+        },
+        {
+          "id": "3570-5696-0008",
+          "value": 0.0
+        },
+        {
+          "id": "3570-5695-0002",
+          "value": 0.0
+        },
+        {
+          "id": "3570-5695-0003",
+          "value": 0.0
+        },
+        {
+          "id": "3575-170457-0042",
+          "value": 0.0
+        },
+        {
+          "id": "3575-170457-0011",
+          "value": 0.0
+        },
+        {
+          "id": "3575-170457-0023",
+          "value": 0.0
+        },
+        {
+          "id": "3575-170457-0056",
+          "value": 0.0
+        },
+        {
+          "id": "3729-6852-0044",
+          "value": 0.0
+        },
+        {
+          "id": "3729-6852-0043",
+          "value": 0.0
+        },
+        {
+          "id": "3729-6852-0023",
+          "value": 0.0
+        },
+        {
+          "id": "3729-6852-0005",
+          "value": 0.0
+        },
+        {
+          "id": "3729-6852-0028",
+          "value": 0.0
+        },
+        {
+          "id": "4077-13754-0010",
+          "value": 0.0
+        },
+        {
+          "id": "4077-13751-0006",
+          "value": 0.0
+        },
+        {
+          "id": "4077-13751-0010",
+          "value": 0.0
+        },
+        {
+          "id": "4077-13754-0011",
+          "value": 0.0
+        },
+        {
+          "id": "4077-13754-0003",
+          "value": 0.0
+        },
+        {
+          "id": "4446-2273-0022",
+          "value": 0.0
+        },
+        {
+          "id": "4446-2275-0000",
+          "value": 0.0
+        },
+        {
+          "id": "4446-2275-0031",
+          "value": 0.0
+        },
+        {
+          "id": "4446-2271-0003",
+          "value": 0.0
+        },
+        {
+          "id": "4446-2273-0035",
+          "value": 0.0
+        },
+        {
+          "id": "4507-16021-0002",
+          "value": 0.0
+        },
+        {
+          "id": "4507-16021-0019",
+          "value": 0.0
+        },
+        {
+          "id": "4507-16021-0045",
+          "value": 0.0
+        },
+        {
+          "id": "4507-16021-0054",
+          "value": 0.0
+        },
+        {
+          "id": "4507-16021-0039",
+          "value": 0.0
+        }
+      ],
+      "missing": 104
+    },
+    "large-v3": {
+      "items": [
+        {
+          "id": "1089-134686-0017",
+          "value": 2.934
+        },
+        {
+          "id": "1089-134686-0008",
+          "value": 0.968
+        },
+        {
+          "id": "1089-134686-0032",
+          "value": 0.716
+        },
+        {
+          "id": "1089-134686-0015",
+          "value": 0.976
+        },
+        {
+          "id": "1089-134691-0025",
+          "value": 1.308
+        },
+        {
+          "id": "1188-133604-0028",
+          "value": 3.031
+        },
+        {
+          "id": "1188-133604-0030",
+          "value": 1.131
+        },
+        {
+          "id": "1188-133604-0041",
+          "value": 2.104
+        },
+        {
+          "id": "1188-133604-0024",
+          "value": 1.911
+        },
+        {
+          "id": "1188-133604-0013",
+          "value": 0.664
+        },
+        {
+          "id": "121-121726-0006",
+          "value": 0.768
+        },
+        {
+          "id": "121-127105-0006",
+          "value": 1.172
+        },
+        {
+          "id": "121-121726-0001",
+          "value": 1.321
+        },
+        {
+          "id": "121-127105-0032",
+          "value": 0.792
+        },
+        {
+          "id": "121-127105-0028",
+          "value": 1.29
+        },
+        {
+          "id": "1221-135767-0008",
+          "value": 0.784
+        },
+        {
+          "id": "1221-135767-0011",
+          "value": 2.556
+        },
+        {
+          "id": "1221-135767-0022",
+          "value": 2.699
+        },
+        {
+          "id": "1221-135766-0000",
+          "value": 2.281
+        },
+        {
+          "id": "1221-135767-0012",
+          "value": 2.499
+        },
+        {
+          "id": "1284-1180-0017",
+          "value": 2.032
+        },
+        {
+          "id": "1284-1181-0013",
+          "value": 2.335
+        },
+        {
+          "id": "1284-1181-0018",
+          "value": 0.742
+        },
+        {
+          "id": "1284-1180-0014",
+          "value": 0.884
+        },
+        {
+          "id": "1284-1181-0004",
+          "value": 0.821
+        },
+        {
+          "id": "1320-122612-0006",
+          "value": 1.153
+        },
+        {
+          "id": "1320-122617-0040",
+          "value": 1.09
+        },
+        {
+          "id": "1320-122617-0003",
+          "value": 1.202
+        },
+        {
+          "id": "1320-122612-0001",
+          "value": 2.015
+        },
+        {
+          "id": "1320-122617-0024",
+          "value": 1.3
+        },
+        {
+          "id": "1580-141084-0015",
+          "value": 0.764
+        },
+        {
+          "id": "1580-141083-0001",
+          "value": 1.743
+        },
+        {
+          "id": "1580-141083-0048",
+          "value": 0.839
+        },
+        {
+          "id": "1580-141084-0033",
+          "value": 2.17
+        },
+        {
+          "id": "1580-141083-0027",
+          "value": 1.043
+        },
+        {
+          "id": "1995-1837-0012",
+          "value": 1.389
+        },
+        {
+          "id": "1995-1826-0003",
+          "value": 0.915
+        },
+        {
+          "id": "1995-1837-0025",
+          "value": 2.154
+        },
+        {
+          "id": "1995-1836-0001",
+          "value": 1.805
+        },
+        {
+          "id": "1995-1837-0014",
+          "value": 1.928
+        },
+        {
+          "id": "2094-142345-0060",
+          "value": 0.936
+        },
+        {
+          "id": "2094-142345-0031",
+          "value": 0.76
+        },
+        {
+          "id": "2094-142345-0035",
+          "value": 0.856
+        },
+        {
+          "id": "2094-142345-0014",
+          "value": 1.594
+        },
+        {
+          "id": "2094-142345-0022",
+          "value": 0.836
+        },
+        {
+          "id": "2300-131720-0014",
+          "value": 1.158
+        },
+        {
+          "id": "2300-131720-0029",
+          "value": 0.752
+        },
+        {
+          "id": "2300-131720-0018",
+          "value": 1.343
+        },
+        {
+          "id": "2300-131720-0001",
+          "value": 1.587
+        },
+        {
+          "id": "2300-131720-0026",
+          "value": 1.616
+        },
+        {
+          "id": "237-134500-0026",
+          "value": 0.625
+        },
+        {
+          "id": "237-134500-0037",
+          "value": 0.838
+        },
+        {
+          "id": "237-126133-0012",
+          "value": 0.806
+        },
+        {
+          "id": "237-126133-0023",
+          "value": 1.241
+        },
+        {
+          "id": "237-134500-0035",
+          "value": 0.591
+        },
+        {
+          "id": "260-123288-0005",
+          "value": 1.576
+        },
+        {
+          "id": "260-123286-0015",
+          "value": 0.707
+        },
+        {
+          "id": "260-123288-0010",
+          "value": 1.665
+        },
+        {
+          "id": "260-123440-0003",
+          "value": 0.658
+        },
+        {
+          "id": "260-123288-0022",
+          "value": 0.811
+        },
+        {
+          "id": "2830-3980-0051",
+          "value": 0.733
+        },
+        {
+          "id": "2830-3980-0072",
+          "value": 0.704
+        },
+        {
+          "id": "2830-3980-0011",
+          "value": 0.732
+        },
+        {
+          "id": "2830-3980-0025",
+          "value": 0.799
+        },
+        {
+          "id": "2830-3980-0023",
+          "value": 0.76
+        },
+        {
+          "id": "2961-961-0014",
+          "value": 1.241
+        },
+        {
+          "id": "2961-961-0008",
+          "value": 1.252
+        },
+        {
+          "id": "2961-961-0009",
+          "value": 1.272
+        },
+        {
+          "id": "2961-961-0002",
+          "value": 1.617
+        },
+        {
+          "id": "2961-960-0002",
+          "value": 1.483
+        },
+        {
+          "id": "3570-5695-0007",
+          "value": 0.948
+        },
+        {
+          "id": "3570-5694-0015",
+          "value": 1.43
+        },
+        {
+          "id": "3570-5696-0008",
+          "value": 0.921
+        },
+        {
+          "id": "3570-5695-0002",
+          "value": 1.223
+        },
+        {
+          "id": "3570-5695-0003",
+          "value": 0.839
+        },
+        {
+          "id": "3575-170457-0042",
+          "value": 1.258
+        },
+        {
+          "id": "3575-170457-0011",
+          "value": 0.754
+        },
+        {
+          "id": "3575-170457-0023",
+          "value": 0.932
+        },
+        {
+          "id": "3575-170457-0035",
+          "value": 0.944
+        },
+        {
+          "id": "3575-170457-0056",
+          "value": 0.607
+        },
+        {
+          "id": "3729-6852-0044",
+          "value": 0.738
+        },
+        {
+          "id": "3729-6852-0043",
+          "value": 0.648
+        },
+        {
+          "id": "3729-6852-0023",
+          "value": 0.905
+        },
+        {
+          "id": "3729-6852-0005",
+          "value": 1.558
+        },
+        {
+          "id": "3729-6852-0028",
+          "value": 0.691
+        },
+        {
+          "id": "4077-13754-0010",
+          "value": 1.559
+        },
+        {
+          "id": "4077-13751-0006",
+          "value": 1.776
+        },
+        {
+          "id": "4077-13751-0010",
+          "value": 1.034
+        },
+        {
+          "id": "4077-13754-0011",
+          "value": 1.313
+        },
+        {
+          "id": "4077-13754-0003",
+          "value": 0.982
+        },
+        {
+          "id": "4446-2273-0022",
+          "value": 1.473
+        },
+        {
+          "id": "4446-2275-0000",
+          "value": 1.063
+        },
+        {
+          "id": "4446-2275-0031",
+          "value": 0.713
+        },
+        {
+          "id": "4446-2271-0003",
+          "value": 0.732
+        },
+        {
+          "id": "4446-2273-0035",
+          "value": 0.865
+        },
+        {
+          "id": "4507-16021-0002",
+          "value": 0.692
+        },
+        {
+          "id": "4507-16021-0019",
+          "value": 0.649
+        },
+        {
+          "id": "4507-16021-0045",
+          "value": 0.972
+        },
+        {
+          "id": "4507-16021-0054",
+          "value": 0.926
+        },
+        {
+          "id": "4507-16021-0039",
+          "value": 1.889
+        },
+        {
+          "id": "4970-29095-0013",
+          "value": 0.613
+        },
+        {
+          "id": "4970-29095-0001",
+          "value": 2.033
+        },
+        {
+          "id": "4970-29095-0017",
+          "value": 0.949
+        },
+        {
+          "id": "4970-29093-0010",
+          "value": 2.492
+        },
+        {
+          "id": "4970-29095-0008",
+          "value": 0.889
+        },
+        {
+          "id": "4992-23283-0014",
+          "value": 1.198
+        },
+        {
+          "id": "4992-23283-0000",
+          "value": 1.071
+        },
+        {
+          "id": "4992-41806-0005",
+          "value": 0.66
+        },
+        {
+          "id": "4992-23283-0012",
+          "value": 3.015
+        },
+        {
+          "id": "4992-41797-0013",
+          "value": 1.935
+        },
+        {
+          "id": "5105-28241-0019",
+          "value": 0.83
+        },
+        {
+          "id": "5105-28240-0024",
+          "value": 1.213
+        },
+        {
+          "id": "5105-28240-0003",
+          "value": 0.883
+        },
+        {
+          "id": "5105-28240-0014",
+          "value": 0.996
+        },
+        {
+          "id": "5105-28240-0021",
+          "value": 1.589
+        },
+        {
+          "id": "5142-33396-0044",
+          "value": 1.145
+        },
+        {
+          "id": "5142-36377-0004",
+          "value": 1.091
+        },
+        {
+          "id": "5142-33396-0045",
+          "value": 0.917
+        },
+        {
+          "id": "5142-33396-0058",
+          "value": 0.926
+        },
+        {
+          "id": "5142-33396-0034",
+          "value": 1.362
+        },
+        {
+          "id": "5639-40744-0035",
+          "value": 2.448
+        },
+        {
+          "id": "5639-40744-0038",
+          "value": 2.328
+        },
+        {
+          "id": "5639-40744-0000",
+          "value": 2.274
+        },
+        {
+          "id": "5639-40744-0024",
+          "value": 1.805
+        },
+        {
+          "id": "5639-40744-0032",
+          "value": 3.953
+        },
+        {
+          "id": "5683-32865-0016",
+          "value": 0.791
+        },
+        {
+          "id": "5683-32879-0017",
+          "value": 1.77
+        },
+        {
+          "id": "5683-32879-0022",
+          "value": 1.121
+        },
+        {
+          "id": "5683-32866-0008",
+          "value": 1.465
+        },
+        {
+          "id": "5683-32879-0005",
+          "value": 1.114
+        },
+        {
+          "id": "61-70968-0007",
+          "value": 0.871
+        },
+        {
+          "id": "61-70968-0061",
+          "value": 1.068
+        },
+        {
+          "id": "61-70968-0046",
+          "value": 0.861
+        },
+        {
+          "id": "61-70970-0009",
+          "value": 0.946
+        },
+        {
+          "id": "61-70970-0007",
+          "value": 1.198
+        },
+        {
+          "id": "672-122797-0025",
+          "value": 2.172
+        },
+        {
+          "id": "672-122797-0064",
+          "value": 2.147
+        },
+        {
+          "id": "672-122797-0052",
+          "value": 1.442
+        },
+        {
+          "id": "672-122797-0062",
+          "value": 0.615
+        },
+        {
+          "id": "672-122797-0045",
+          "value": 3.077
+        },
+        {
+          "id": "6829-68769-0053",
+          "value": 1.168
+        },
+        {
+          "id": "6829-68769-0044",
+          "value": 0.611
+        },
+        {
+          "id": "6829-68769-0000",
+          "value": 2.574
+        },
+        {
+          "id": "6829-68771-0014",
+          "value": 0.864
+        },
+        {
+          "id": "6829-68771-0015",
+          "value": 1.569
+        },
+        {
+          "id": "6930-76324-0021",
+          "value": 1.028
+        },
+        {
+          "id": "6930-81414-0008",
+          "value": 0.938
+        },
+        {
+          "id": "6930-81414-0026",
+          "value": 0.878
+        },
+        {
+          "id": "6930-75918-0003",
+          "value": 2.723
+        },
+        {
+          "id": "6930-76324-0008",
+          "value": 1.264
+        },
+        {
+          "id": "7021-85628-0009",
+          "value": 1.189
+        },
+        {
+          "id": "7021-79740-0001",
+          "value": 1.777
+        },
+        {
+          "id": "7021-85628-0004",
+          "value": 0.799
+        },
+        {
+          "id": "7021-85628-0006",
+          "value": 0.752
+        },
+        {
+          "id": "7021-85628-0024",
+          "value": 0.71
+        },
+        {
+          "id": "7127-75946-0011",
+          "value": 0.894
+        },
+        {
+          "id": "7127-75947-0040",
+          "value": 2.259
+        },
+        {
+          "id": "7127-75947-0002",
+          "value": 0.801
+        },
+        {
+          "id": "7127-75946-0004",
+          "value": 0.795
+        },
+        {
+          "id": "7127-75946-0009",
+          "value": 1.541
+        },
+        {
+          "id": "7176-88083-0010",
+          "value": 1.325
+        },
+        {
+          "id": "7176-88083-0002",
+          "value": 1.625
+        },
+        {
+          "id": "7176-92135-0029",
+          "value": 0.929
+        },
+        {
+          "id": "7176-88083-0001",
+          "value": 2.835
+        },
+        {
+          "id": "7176-92135-0007",
+          "value": 1.384
+        },
+        {
+          "id": "7729-102255-0015",
+          "value": 2.237
+        },
+        {
+          "id": "7729-102255-0017",
+          "value": 2.001
+        },
+        {
+          "id": "7729-102255-0007",
+          "value": 1.756
+        },
+        {
+          "id": "7729-102255-0039",
+          "value": 1.177
+        },
+        {
+          "id": "7729-102255-0011",
+          "value": 2.632
+        },
+        {
+          "id": "8224-274384-0004",
+          "value": 1.651
+        },
+        {
+          "id": "8224-274384-0000",
+          "value": 1.662
+        },
+        {
+          "id": "8224-274381-0004",
+          "value": 2.668
+        },
+        {
+          "id": "8224-274381-0010",
+          "value": 2.432
+        },
+        {
+          "id": "8224-274381-0016",
+          "value": 3.034
+        },
+        {
+          "id": "8230-279154-0033",
+          "value": 1.569
+        },
+        {
+          "id": "8230-279154-0010",
+          "value": 1.555
+        },
+        {
+          "id": "8230-279154-0042",
+          "value": 1.817
+        },
+        {
+          "id": "8230-279154-0017",
+          "value": 1.049
+        },
+        {
+          "id": "8230-279154-0041",
+          "value": 2.554
+        },
+        {
+          "id": "8455-210777-0037",
+          "value": 0.939
+        },
+        {
+          "id": "8455-210777-0058",
+          "value": 1.519
+        },
+        {
+          "id": "8455-210777-0041",
+          "value": 1.085
+        },
+        {
+          "id": "8455-210777-0063",
+          "value": 0.548
+        },
+        {
+          "id": "8455-210777-0060",
+          "value": 1.744
+        },
+        {
+          "id": "8463-287645-0014",
+          "value": 0.778
+        },
+        {
+          "id": "8463-287645-0003",
+          "value": 1.135
+        },
+        {
+          "id": "8463-294828-0004",
+          "value": 0.679
+        },
+        {
+          "id": "8463-294828-0014",
+          "value": 0.802
+        },
+        {
+          "id": "8463-294828-0008",
+          "value": 0.866
+        },
+        {
+          "id": "8555-284449-0001",
+          "value": 2.083
+        },
+        {
+          "id": "8555-292519-0004",
+          "value": 0.986
+        },
+        {
+          "id": "8555-284447-0012",
+          "value": 0.796
+        },
+        {
+          "id": "8555-284447-0016",
+          "value": 0.784
+        },
+        {
+          "id": "8555-284447-0006",
+          "value": 2.182
+        },
+        {
+          "id": "908-157963-0016",
+          "value": 0.786
+        },
+        {
+          "id": "908-31957-0015",
+          "value": 2.371
+        },
+        {
+          "id": "908-31957-0001",
+          "value": 1.899
+        },
+        {
+          "id": "908-157963-0013",
+          "value": 1.015
+        },
+        {
+          "id": "908-31957-0007",
+          "value": 0.913
+        }
+      ],
+      "missing": 0
+    },
+    "large-v3-turbo": {
+      "items": [
+        {
+          "id": "1089-134686-0017",
+          "value": 0.442
+        },
+        {
+          "id": "1089-134686-0008",
+          "value": 0.393
+        },
+        {
+          "id": "1089-134686-0032",
+          "value": 0.378
+        },
+        {
+          "id": "1089-134686-0015",
+          "value": 0.482
+        },
+        {
+          "id": "1089-134691-0025",
+          "value": 0.428
+        },
+        {
+          "id": "1188-133604-0028",
+          "value": 0.491
+        },
+        {
+          "id": "1188-133604-0030",
+          "value": 0.369
+        },
+        {
+          "id": "1188-133604-0041",
+          "value": 0.428
+        },
+        {
+          "id": "1188-133604-0024",
+          "value": 0.459
+        },
+        {
+          "id": "1188-133604-0013",
+          "value": 0.404
+        },
+        {
+          "id": "121-121726-0006",
+          "value": 0.395
+        },
+        {
+          "id": "121-127105-0006",
+          "value": 0.426
+        },
+        {
+          "id": "121-121726-0001",
+          "value": 0.474
+        },
+        {
+          "id": "121-127105-0032",
+          "value": 0.409
+        },
+        {
+          "id": "121-127105-0028",
+          "value": 0.42
+        },
+        {
+          "id": "1221-135767-0008",
+          "value": 0.394
+        },
+        {
+          "id": "1221-135767-0011",
+          "value": 0.566
+        },
+        {
+          "id": "1221-135767-0022",
+          "value": 0.506
+        },
+        {
+          "id": "1221-135766-0000",
+          "value": 0.459
+        },
+        {
+          "id": "1221-135767-0012",
+          "value": 0.644
+        },
+        {
+          "id": "1284-1180-0017",
+          "value": 0.439
+        },
+        {
+          "id": "1284-1181-0013",
+          "value": 0.479
+        },
+        {
+          "id": "1284-1181-0018",
+          "value": 0.411
+        },
+        {
+          "id": "1284-1180-0014",
+          "value": 0.399
+        },
+        {
+          "id": "1284-1181-0004",
+          "value": 0.412
+        },
+        {
+          "id": "1320-122612-0006",
+          "value": 0.469
+        },
+        {
+          "id": "1320-122617-0040",
+          "value": 0.483
+        },
+        {
+          "id": "1320-122617-0003",
+          "value": 0.467
+        },
+        {
+          "id": "1320-122612-0001",
+          "value": 0.466
+        },
+        {
+          "id": "1320-122617-0024",
+          "value": 0.434
+        },
+        {
+          "id": "1580-141084-0015",
+          "value": 0.399
+        },
+        {
+          "id": "1580-141083-0001",
+          "value": 0.461
+        },
+        {
+          "id": "1580-141083-0048",
+          "value": 0.39
+        },
+        {
+          "id": "1580-141084-0033",
+          "value": 0.46
+        },
+        {
+          "id": "1580-141083-0027",
+          "value": 0.4
+        },
+        {
+          "id": "1995-1837-0012",
+          "value": 0.413
+        },
+        {
+          "id": "1995-1826-0003",
+          "value": 0.418
+        },
+        {
+          "id": "1995-1837-0025",
+          "value": 0.506
+        },
+        {
+          "id": "1995-1836-0001",
+          "value": 0.506
+        },
+        {
+          "id": "1995-1837-0014",
+          "value": 0.471
+        },
+        {
+          "id": "2094-142345-0060",
+          "value": 0.4
+        },
+        {
+          "id": "2094-142345-0031",
+          "value": 0.368
+        },
+        {
+          "id": "2094-142345-0035",
+          "value": 0.382
+        },
+        {
+          "id": "2094-142345-0014",
+          "value": 0.454
+        },
+        {
+          "id": "2094-142345-0022",
+          "value": 0.36
+        },
+        {
+          "id": "2300-131720-0014",
+          "value": 0.377
+        },
+        {
+          "id": "2300-131720-0029",
+          "value": 0.403
+        },
+        {
+          "id": "2300-131720-0018",
+          "value": 0.456
+        },
+        {
+          "id": "2300-131720-0001",
+          "value": 0.621
+        },
+        {
+          "id": "2300-131720-0026",
+          "value": 0.495
+        },
+        {
+          "id": "237-134500-0026",
+          "value": 0.375
+        },
+        {
+          "id": "237-134500-0037",
+          "value": 0.426
+        },
+        {
+          "id": "237-126133-0012",
+          "value": 0.367
+        },
+        {
+          "id": "237-126133-0023",
+          "value": 0.462
+        },
+        {
+          "id": "237-134500-0035",
+          "value": 0.405
+        },
+        {
+          "id": "260-123288-0005",
+          "value": 0.448
+        },
+        {
+          "id": "260-123286-0015",
+          "value": 0.415
+        },
+        {
+          "id": "260-123288-0010",
+          "value": 0.431
+        },
+        {
+          "id": "260-123440-0003",
+          "value": 0.402
+        },
+        {
+          "id": "260-123288-0022",
+          "value": 0.4
+        },
+        {
+          "id": "2830-3980-0051",
+          "value": 0.408
+        },
+        {
+          "id": "2830-3980-0072",
+          "value": 0.373
+        },
+        {
+          "id": "2830-3980-0011",
+          "value": 0.431
+        },
+        {
+          "id": "2830-3980-0025",
+          "value": 0.408
+        },
+        {
+          "id": "2830-3980-0023",
+          "value": 0.4
+        },
+        {
+          "id": "2961-961-0014",
+          "value": 0.399
+        },
+        {
+          "id": "2961-961-0008",
+          "value": 0.418
+        },
+        {
+          "id": "2961-961-0009",
+          "value": 0.385
+        },
+        {
+          "id": "2961-961-0002",
+          "value": 0.473
+        },
+        {
+          "id": "2961-960-0002",
+          "value": 0.498
+        },
+        {
+          "id": "3570-5695-0007",
+          "value": 0.429
+        },
+        {
+          "id": "3570-5694-0015",
+          "value": 0.428
+        },
+        {
+          "id": "3570-5696-0008",
+          "value": 0.404
+        },
+        {
+          "id": "3570-5695-0002",
+          "value": 0.494
+        },
+        {
+          "id": "3570-5695-0003",
+          "value": 0.448
+        },
+        {
+          "id": "3575-170457-0042",
+          "value": 0.455
+        },
+        {
+          "id": "3575-170457-0011",
+          "value": 0.427
+        },
+        {
+          "id": "3575-170457-0023",
+          "value": 0.433
+        },
+        {
+          "id": "3575-170457-0035",
+          "value": 0.477
+        },
+        {
+          "id": "3575-170457-0056",
+          "value": 0.454
+        },
+        {
+          "id": "3729-6852-0044",
+          "value": 0.412
+        },
+        {
+          "id": "3729-6852-0043",
+          "value": 0.404
+        },
+        {
+          "id": "3729-6852-0023",
+          "value": 0.478
+        },
+        {
+          "id": "3729-6852-0005",
+          "value": 0.487
+        },
+        {
+          "id": "3729-6852-0028",
+          "value": 0.396
+        },
+        {
+          "id": "4077-13754-0010",
+          "value": 0.524
+        },
+        {
+          "id": "4077-13751-0006",
+          "value": 0.512
+        },
+        {
+          "id": "4077-13751-0010",
+          "value": 0.432
+        },
+        {
+          "id": "4077-13754-0011",
+          "value": 0.471
+        },
+        {
+          "id": "4077-13754-0003",
+          "value": 0.408
+        },
+        {
+          "id": "4446-2273-0022",
+          "value": 0.433
+        },
+        {
+          "id": "4446-2275-0000",
+          "value": 0.454
+        },
+        {
+          "id": "4446-2275-0031",
+          "value": 0.387
+        },
+        {
+          "id": "4446-2271-0003",
+          "value": 0.499
+        },
+        {
+          "id": "4446-2273-0035",
+          "value": 0.439
+        },
+        {
+          "id": "4507-16021-0002",
+          "value": 0.383
+        },
+        {
+          "id": "4507-16021-0019",
+          "value": 0.674
+        },
+        {
+          "id": "4507-16021-0045",
+          "value": 0.425
+        },
+        {
+          "id": "4507-16021-0054",
+          "value": 0.386
+        },
+        {
+          "id": "4507-16021-0039",
+          "value": 0.426
+        },
+        {
+          "id": "4970-29095-0013",
+          "value": 0.391
+        },
+        {
+          "id": "4970-29095-0001",
+          "value": 0.449
+        },
+        {
+          "id": "4970-29095-0017",
+          "value": 0.38
+        },
+        {
+          "id": "4970-29093-0010",
+          "value": 0.464
+        },
+        {
+          "id": "4970-29095-0008",
+          "value": 0.394
+        },
+        {
+          "id": "4992-23283-0014",
+          "value": 0.407
+        },
+        {
+          "id": "4992-23283-0000",
+          "value": 0.395
+        },
+        {
+          "id": "4992-41806-0005",
+          "value": 0.397
+        },
+        {
+          "id": "4992-23283-0012",
+          "value": 0.58
+        },
+        {
+          "id": "4992-41797-0013",
+          "value": 0.528
+        },
+        {
+          "id": "5105-28241-0019",
+          "value": 0.412
+        },
+        {
+          "id": "5105-28240-0024",
+          "value": 0.42
+        },
+        {
+          "id": "5105-28240-0003",
+          "value": 0.424
+        },
+        {
+          "id": "5105-28240-0014",
+          "value": 0.408
+        },
+        {
+          "id": "5105-28240-0021",
+          "value": 0.462
+        },
+        {
+          "id": "5142-33396-0044",
+          "value": 0.429
+        },
+        {
+          "id": "5142-36377-0004",
+          "value": 0.401
+        },
+        {
+          "id": "5142-33396-0045",
+          "value": 0.384
+        },
+        {
+          "id": "5142-33396-0058",
+          "value": 0.401
+        },
+        {
+          "id": "5142-33396-0034",
+          "value": 0.416
+        },
+        {
+          "id": "5639-40744-0035",
+          "value": 0.477
+        },
+        {
+          "id": "5639-40744-0038",
+          "value": 0.468
+        },
+        {
+          "id": "5639-40744-0000",
+          "value": 0.549
+        },
+        {
+          "id": "5639-40744-0024",
+          "value": 0.452
+        },
+        {
+          "id": "5639-40744-0032",
+          "value": 0.517
+        },
+        {
+          "id": "5683-32865-0016",
+          "value": 0.42
+        },
+        {
+          "id": "5683-32879-0017",
+          "value": 0.48
+        },
+        {
+          "id": "5683-32879-0022",
+          "value": 0.436
+        },
+        {
+          "id": "5683-32866-0008",
+          "value": 0.42
+        },
+        {
+          "id": "5683-32879-0005",
+          "value": 0.4
+        },
+        {
+          "id": "61-70968-0007",
+          "value": 0.38
+        },
+        {
+          "id": "61-70968-0061",
+          "value": 0.415
+        },
+        {
+          "id": "61-70968-0046",
+          "value": 0.406
+        },
+        {
+          "id": "61-70970-0009",
+          "value": 0.394
+        },
+        {
+          "id": "61-70970-0007",
+          "value": 0.404
+        },
+        {
+          "id": "672-122797-0025",
+          "value": 0.431
+        },
+        {
+          "id": "672-122797-0064",
+          "value": 0.499
+        },
+        {
+          "id": "672-122797-0052",
+          "value": 0.425
+        },
+        {
+          "id": "672-122797-0062",
+          "value": 0.379
+        },
+        {
+          "id": "672-122797-0045",
+          "value": 0.478
+        },
+        {
+          "id": "6829-68769-0053",
+          "value": 0.416
+        },
+        {
+          "id": "6829-68769-0044",
+          "value": 0.405
+        },
+        {
+          "id": "6829-68769-0000",
+          "value": 0.505
+        },
+        {
+          "id": "6829-68771-0014",
+          "value": 0.407
+        },
+        {
+          "id": "6829-68771-0015",
+          "value": 0.448
+        },
+        {
+          "id": "6930-76324-0021",
+          "value": 0.459
+        },
+        {
+          "id": "6930-81414-0008",
+          "value": 0.426
+        },
+        {
+          "id": "6930-81414-0026",
+          "value": 0.398
+        },
+        {
+          "id": "6930-75918-0003",
+          "value": 0.546
+        },
+        {
+          "id": "6930-76324-0008",
+          "value": 0.396
+        },
+        {
+          "id": "7021-85628-0009",
+          "value": 0.42
+        },
+        {
+          "id": "7021-79740-0001",
+          "value": 0.407
+        },
+        {
+          "id": "7021-85628-0004",
+          "value": 0.394
+        },
+        {
+          "id": "7021-85628-0006",
+          "value": 0.417
+        },
+        {
+          "id": "7021-85628-0024",
+          "value": 0.407
+        },
+        {
+          "id": "7127-75946-0011",
+          "value": 0.428
+        },
+        {
+          "id": "7127-75947-0040",
+          "value": 0.509
+        },
+        {
+          "id": "7127-75947-0002",
+          "value": 0.398
+        },
+        {
+          "id": "7127-75946-0004",
+          "value": 0.412
+        },
+        {
+          "id": "7127-75946-0009",
+          "value": 0.419
+        },
+        {
+          "id": "7176-88083-0010",
+          "value": 0.432
+        },
+        {
+          "id": "7176-88083-0002",
+          "value": 0.456
+        },
+        {
+          "id": "7176-92135-0029",
+          "value": 0.443
+        },
+        {
+          "id": "7176-88083-0001",
+          "value": 0.583
+        },
+        {
+          "id": "7176-92135-0007",
+          "value": 0.426
+        },
+        {
+          "id": "7729-102255-0015",
+          "value": 0.501
+        },
+        {
+          "id": "7729-102255-0017",
+          "value": 0.445
+        },
+        {
+          "id": "7729-102255-0007",
+          "value": 0.468
+        },
+        {
+          "id": "7729-102255-0039",
+          "value": 0.409
+        },
+        {
+          "id": "7729-102255-0011",
+          "value": 0.492
+        },
+        {
+          "id": "8224-274384-0004",
+          "value": 0.519
+        },
+        {
+          "id": "8224-274384-0000",
+          "value": 0.416
+        },
+        {
+          "id": "8224-274381-0004",
+          "value": 0.641
+        },
+        {
+          "id": "8224-274381-0010",
+          "value": 0.516
+        },
+        {
+          "id": "8224-274381-0016",
+          "value": 0.629
+        },
+        {
+          "id": "8230-279154-0033",
+          "value": 0.448
+        },
+        {
+          "id": "8230-279154-0010",
+          "value": 0.531
+        },
+        {
+          "id": "8230-279154-0042",
+          "value": 0.521
+        },
+        {
+          "id": "8230-279154-0017",
+          "value": 0.431
+        },
+        {
+          "id": "8230-279154-0041",
+          "value": 0.527
+        },
+        {
+          "id": "8455-210777-0037",
+          "value": 0.415
+        },
+        {
+          "id": "8455-210777-0058",
+          "value": 0.412
+        },
+        {
+          "id": "8455-210777-0041",
+          "value": 0.424
+        },
+        {
+          "id": "8455-210777-0063",
+          "value": 0.417
+        },
+        {
+          "id": "8455-210777-0060",
+          "value": 0.425
+        },
+        {
+          "id": "8463-287645-0014",
+          "value": 0.399
+        },
+        {
+          "id": "8463-287645-0003",
+          "value": 0.412
+        },
+        {
+          "id": "8463-294828-0004",
+          "value": 0.517
+        },
+        {
+          "id": "8463-294828-0014",
+          "value": 0.522
+        },
+        {
+          "id": "8463-294828-0008",
+          "value": 0.37
+        },
+        {
+          "id": "8555-284449-0001",
+          "value": 0.419
+        },
+        {
+          "id": "8555-292519-0004",
+          "value": 0.382
+        },
+        {
+          "id": "8555-284447-0012",
+          "value": 0.381
+        },
+        {
+          "id": "8555-284447-0016",
+          "value": 0.383
+        },
+        {
+          "id": "8555-284447-0006",
+          "value": 0.517
+        },
+        {
+          "id": "908-157963-0016",
+          "value": 0.388
+        },
+        {
+          "id": "908-31957-0015",
+          "value": 0.477
+        },
+        {
+          "id": "908-31957-0001",
+          "value": 0.448
+        },
+        {
+          "id": "908-157963-0013",
+          "value": 0.415
+        },
+        {
+          "id": "908-31957-0007",
+          "value": 0.405
+        }
+      ],
+      "missing": 0
+    },
+    "large-v3-turbo-beam1": {
+      "items": [
+        {
+          "id": "1089-134686-0017",
+          "value": 0.442
+        },
+        {
+          "id": "1089-134686-0008",
+          "value": 0.393
+        },
+        {
+          "id": "1089-134686-0032",
+          "value": 0.378
+        },
+        {
+          "id": "1089-134686-0015",
+          "value": 0.482
+        },
+        {
+          "id": "1089-134691-0025",
+          "value": 0.428
+        },
+        {
+          "id": "1188-133604-0028",
+          "value": 0.491
+        },
+        {
+          "id": "1188-133604-0030",
+          "value": 0.369
+        },
+        {
+          "id": "1188-133604-0041",
+          "value": 0.428
+        },
+        {
+          "id": "1188-133604-0024",
+          "value": 0.459
+        },
+        {
+          "id": "1188-133604-0013",
+          "value": 0.404
+        },
+        {
+          "id": "121-121726-0006",
+          "value": 0.395
+        },
+        {
+          "id": "121-127105-0006",
+          "value": 0.426
+        },
+        {
+          "id": "121-121726-0001",
+          "value": 0.474
+        },
+        {
+          "id": "121-127105-0032",
+          "value": 0.409
+        },
+        {
+          "id": "121-127105-0028",
+          "value": 0.42
+        },
+        {
+          "id": "1221-135767-0008",
+          "value": 0.394
+        },
+        {
+          "id": "1221-135767-0011",
+          "value": 0.566
+        },
+        {
+          "id": "1221-135767-0022",
+          "value": 0.506
+        },
+        {
+          "id": "1221-135766-0000",
+          "value": 0.459
+        },
+        {
+          "id": "1221-135767-0012",
+          "value": 0.644
+        },
+        {
+          "id": "1284-1180-0017",
+          "value": 0.439
+        },
+        {
+          "id": "1284-1181-0013",
+          "value": 0.479
+        },
+        {
+          "id": "1284-1181-0018",
+          "value": 0.411
+        },
+        {
+          "id": "1284-1180-0014",
+          "value": 0.399
+        },
+        {
+          "id": "1284-1181-0004",
+          "value": 0.412
+        },
+        {
+          "id": "1320-122612-0006",
+          "value": 0.469
+        },
+        {
+          "id": "1320-122617-0040",
+          "value": 0.483
+        },
+        {
+          "id": "1320-122617-0003",
+          "value": 0.467
+        },
+        {
+          "id": "1320-122612-0001",
+          "value": 0.466
+        },
+        {
+          "id": "1320-122617-0024",
+          "value": 0.434
+        },
+        {
+          "id": "1580-141084-0015",
+          "value": 0.399
+        },
+        {
+          "id": "1580-141083-0001",
+          "value": 0.461
+        },
+        {
+          "id": "1580-141083-0048",
+          "value": 0.39
+        },
+        {
+          "id": "1580-141084-0033",
+          "value": 0.46
+        },
+        {
+          "id": "1580-141083-0027",
+          "value": 0.4
+        },
+        {
+          "id": "1995-1837-0012",
+          "value": 0.413
+        },
+        {
+          "id": "1995-1826-0003",
+          "value": 0.418
+        },
+        {
+          "id": "1995-1837-0025",
+          "value": 0.506
+        },
+        {
+          "id": "1995-1836-0001",
+          "value": 0.506
+        },
+        {
+          "id": "1995-1837-0014",
+          "value": 0.471
+        },
+        {
+          "id": "2094-142345-0060",
+          "value": 0.4
+        },
+        {
+          "id": "2094-142345-0031",
+          "value": 0.368
+        },
+        {
+          "id": "2094-142345-0035",
+          "value": 0.382
+        },
+        {
+          "id": "2094-142345-0014",
+          "value": 0.454
+        },
+        {
+          "id": "2094-142345-0022",
+          "value": 0.36
+        },
+        {
+          "id": "2300-131720-0014",
+          "value": 0.377
+        },
+        {
+          "id": "2300-131720-0029",
+          "value": 0.403
+        },
+        {
+          "id": "2300-131720-0018",
+          "value": 0.456
+        },
+        {
+          "id": "2300-131720-0001",
+          "value": 0.621
+        },
+        {
+          "id": "2300-131720-0026",
+          "value": 0.495
+        },
+        {
+          "id": "237-134500-0026",
+          "value": 0.375
+        },
+        {
+          "id": "237-134500-0037",
+          "value": 0.426
+        },
+        {
+          "id": "237-126133-0012",
+          "value": 0.367
+        },
+        {
+          "id": "237-126133-0023",
+          "value": 0.462
+        },
+        {
+          "id": "237-134500-0035",
+          "value": 0.405
+        },
+        {
+          "id": "260-123288-0005",
+          "value": 0.448
+        },
+        {
+          "id": "260-123286-0015",
+          "value": 0.415
+        },
+        {
+          "id": "260-123288-0010",
+          "value": 0.431
+        },
+        {
+          "id": "260-123440-0003",
+          "value": 0.402
+        },
+        {
+          "id": "260-123288-0022",
+          "value": 0.4
+        },
+        {
+          "id": "2830-3980-0051",
+          "value": 0.408
+        },
+        {
+          "id": "2830-3980-0072",
+          "value": 0.373
+        },
+        {
+          "id": "2830-3980-0011",
+          "value": 0.431
+        },
+        {
+          "id": "2830-3980-0025",
+          "value": 0.408
+        },
+        {
+          "id": "2830-3980-0023",
+          "value": 0.4
+        },
+        {
+          "id": "2961-961-0014",
+          "value": 0.399
+        },
+        {
+          "id": "2961-961-0008",
+          "value": 0.418
+        },
+        {
+          "id": "2961-961-0009",
+          "value": 0.385
+        },
+        {
+          "id": "2961-961-0002",
+          "value": 0.473
+        },
+        {
+          "id": "2961-960-0002",
+          "value": 0.498
+        },
+        {
+          "id": "3570-5695-0007",
+          "value": 0.429
+        },
+        {
+          "id": "3570-5694-0015",
+          "value": 0.428
+        },
+        {
+          "id": "3570-5696-0008",
+          "value": 0.404
+        },
+        {
+          "id": "3570-5695-0002",
+          "value": 0.494
+        },
+        {
+          "id": "3570-5695-0003",
+          "value": 0.448
+        },
+        {
+          "id": "3575-170457-0042",
+          "value": 0.455
+        },
+        {
+          "id": "3575-170457-0011",
+          "value": 0.427
+        },
+        {
+          "id": "3575-170457-0023",
+          "value": 0.433
+        },
+        {
+          "id": "3575-170457-0035",
+          "value": 0.477
+        },
+        {
+          "id": "3575-170457-0056",
+          "value": 0.454
+        },
+        {
+          "id": "3729-6852-0044",
+          "value": 0.412
+        },
+        {
+          "id": "3729-6852-0043",
+          "value": 0.404
+        },
+        {
+          "id": "3729-6852-0023",
+          "value": 0.478
+        },
+        {
+          "id": "3729-6852-0005",
+          "value": 0.487
+        },
+        {
+          "id": "3729-6852-0028",
+          "value": 0.396
+        },
+        {
+          "id": "4077-13754-0010",
+          "value": 0.524
+        },
+        {
+          "id": "4077-13751-0006",
+          "value": 0.512
+        },
+        {
+          "id": "4077-13751-0010",
+          "value": 0.432
+        },
+        {
+          "id": "4077-13754-0011",
+          "value": 0.471
+        },
+        {
+          "id": "4077-13754-0003",
+          "value": 0.408
+        },
+        {
+          "id": "4446-2273-0022",
+          "value": 0.433
+        },
+        {
+          "id": "4446-2275-0000",
+          "value": 0.454
+        },
+        {
+          "id": "4446-2275-0031",
+          "value": 0.387
+        },
+        {
+          "id": "4446-2271-0003",
+          "value": 0.499
+        },
+        {
+          "id": "4446-2273-0035",
+          "value": 0.439
+        },
+        {
+          "id": "4507-16021-0002",
+          "value": 0.383
+        },
+        {
+          "id": "4507-16021-0019",
+          "value": 0.674
+        },
+        {
+          "id": "4507-16021-0045",
+          "value": 0.425
+        },
+        {
+          "id": "4507-16021-0054",
+          "value": 0.386
+        },
+        {
+          "id": "4507-16021-0039",
+          "value": 0.426
+        },
+        {
+          "id": "4970-29095-0013",
+          "value": 0.391
+        },
+        {
+          "id": "4970-29095-0001",
+          "value": 0.449
+        },
+        {
+          "id": "4970-29095-0017",
+          "value": 0.38
+        },
+        {
+          "id": "4970-29093-0010",
+          "value": 0.464
+        },
+        {
+          "id": "4970-29095-0008",
+          "value": 0.394
+        },
+        {
+          "id": "4992-23283-0014",
+          "value": 0.407
+        },
+        {
+          "id": "4992-23283-0000",
+          "value": 0.395
+        },
+        {
+          "id": "4992-41806-0005",
+          "value": 0.397
+        },
+        {
+          "id": "4992-23283-0012",
+          "value": 0.58
+        },
+        {
+          "id": "4992-41797-0013",
+          "value": 0.528
+        },
+        {
+          "id": "5105-28241-0019",
+          "value": 0.412
+        },
+        {
+          "id": "5105-28240-0024",
+          "value": 0.42
+        },
+        {
+          "id": "5105-28240-0003",
+          "value": 0.424
+        },
+        {
+          "id": "5105-28240-0014",
+          "value": 0.408
+        },
+        {
+          "id": "5105-28240-0021",
+          "value": 0.462
+        },
+        {
+          "id": "5142-33396-0044",
+          "value": 0.429
+        },
+        {
+          "id": "5142-36377-0004",
+          "value": 0.401
+        },
+        {
+          "id": "5142-33396-0045",
+          "value": 0.384
+        },
+        {
+          "id": "5142-33396-0058",
+          "value": 0.401
+        },
+        {
+          "id": "5142-33396-0034",
+          "value": 0.416
+        },
+        {
+          "id": "5639-40744-0035",
+          "value": 0.477
+        },
+        {
+          "id": "5639-40744-0038",
+          "value": 0.468
+        },
+        {
+          "id": "5639-40744-0000",
+          "value": 0.549
+        },
+        {
+          "id": "5639-40744-0024",
+          "value": 0.452
+        },
+        {
+          "id": "5639-40744-0032",
+          "value": 0.517
+        },
+        {
+          "id": "5683-32865-0016",
+          "value": 0.42
+        },
+        {
+          "id": "5683-32879-0017",
+          "value": 0.48
+        },
+        {
+          "id": "5683-32879-0022",
+          "value": 0.436
+        },
+        {
+          "id": "5683-32866-0008",
+          "value": 0.42
+        },
+        {
+          "id": "5683-32879-0005",
+          "value": 0.4
+        },
+        {
+          "id": "61-70968-0007",
+          "value": 0.38
+        },
+        {
+          "id": "61-70968-0061",
+          "value": 0.415
+        },
+        {
+          "id": "61-70968-0046",
+          "value": 0.406
+        },
+        {
+          "id": "61-70970-0009",
+          "value": 0.394
+        },
+        {
+          "id": "61-70970-0007",
+          "value": 0.404
+        },
+        {
+          "id": "672-122797-0025",
+          "value": 0.431
+        },
+        {
+          "id": "672-122797-0064",
+          "value": 0.499
+        },
+        {
+          "id": "672-122797-0052",
+          "value": 0.425
+        },
+        {
+          "id": "672-122797-0062",
+          "value": 0.379
+        },
+        {
+          "id": "672-122797-0045",
+          "value": 0.478
+        },
+        {
+          "id": "6829-68769-0053",
+          "value": 0.416
+        },
+        {
+          "id": "6829-68769-0044",
+          "value": 0.405
+        },
+        {
+          "id": "6829-68769-0000",
+          "value": 0.505
+        },
+        {
+          "id": "6829-68771-0014",
+          "value": 0.407
+        },
+        {
+          "id": "6829-68771-0015",
+          "value": 0.448
+        },
+        {
+          "id": "6930-76324-0021",
+          "value": 0.459
+        },
+        {
+          "id": "6930-81414-0008",
+          "value": 0.426
+        },
+        {
+          "id": "6930-81414-0026",
+          "value": 0.398
+        },
+        {
+          "id": "6930-75918-0003",
+          "value": 0.546
+        },
+        {
+          "id": "6930-76324-0008",
+          "value": 0.396
+        },
+        {
+          "id": "7021-85628-0009",
+          "value": 0.42
+        },
+        {
+          "id": "7021-79740-0001",
+          "value": 0.407
+        },
+        {
+          "id": "7021-85628-0004",
+          "value": 0.394
+        },
+        {
+          "id": "7021-85628-0006",
+          "value": 0.417
+        },
+        {
+          "id": "7021-85628-0024",
+          "value": 0.407
+        },
+        {
+          "id": "7127-75946-0011",
+          "value": 0.428
+        },
+        {
+          "id": "7127-75947-0040",
+          "value": 0.509
+        },
+        {
+          "id": "7127-75947-0002",
+          "value": 0.398
+        },
+        {
+          "id": "7127-75946-0004",
+          "value": 0.412
+        },
+        {
+          "id": "7127-75946-0009",
+          "value": 0.419
+        },
+        {
+          "id": "7176-88083-0010",
+          "value": 0.432
+        },
+        {
+          "id": "7176-88083-0002",
+          "value": 0.456
+        },
+        {
+          "id": "7176-92135-0029",
+          "value": 0.443
+        },
+        {
+          "id": "7176-88083-0001",
+          "value": 0.583
+        },
+        {
+          "id": "7176-92135-0007",
+          "value": 0.426
+        },
+        {
+          "id": "7729-102255-0015",
+          "value": 0.501
+        },
+        {
+          "id": "7729-102255-0017",
+          "value": 0.445
+        },
+        {
+          "id": "7729-102255-0007",
+          "value": 0.468
+        },
+        {
+          "id": "7729-102255-0039",
+          "value": 0.409
+        },
+        {
+          "id": "7729-102255-0011",
+          "value": 0.492
+        },
+        {
+          "id": "8224-274384-0004",
+          "value": 0.519
+        },
+        {
+          "id": "8224-274384-0000",
+          "value": 0.416
+        },
+        {
+          "id": "8224-274381-0004",
+          "value": 0.641
+        },
+        {
+          "id": "8224-274381-0010",
+          "value": 0.516
+        },
+        {
+          "id": "8224-274381-0016",
+          "value": 0.629
+        },
+        {
+          "id": "8230-279154-0033",
+          "value": 0.448
+        },
+        {
+          "id": "8230-279154-0010",
+          "value": 0.531
+        },
+        {
+          "id": "8230-279154-0042",
+          "value": 0.521
+        },
+        {
+          "id": "8230-279154-0017",
+          "value": 0.431
+        },
+        {
+          "id": "8230-279154-0041",
+          "value": 0.527
+        },
+        {
+          "id": "8455-210777-0037",
+          "value": 0.415
+        },
+        {
+          "id": "8455-210777-0058",
+          "value": 0.412
+        },
+        {
+          "id": "8455-210777-0041",
+          "value": 0.424
+        },
+        {
+          "id": "8455-210777-0063",
+          "value": 0.417
+        },
+        {
+          "id": "8455-210777-0060",
+          "value": 0.425
+        },
+        {
+          "id": "8463-287645-0014",
+          "value": 0.399
+        },
+        {
+          "id": "8463-287645-0003",
+          "value": 0.412
+        },
+        {
+          "id": "8463-294828-0004",
+          "value": 0.517
+        },
+        {
+          "id": "8463-294828-0014",
+          "value": 0.522
+        },
+        {
+          "id": "8463-294828-0008",
+          "value": 0.37
+        },
+        {
+          "id": "8555-284449-0001",
+          "value": 0.419
+        },
+        {
+          "id": "8555-292519-0004",
+          "value": 0.382
+        },
+        {
+          "id": "8555-284447-0012",
+          "value": 0.381
+        },
+        {
+          "id": "8555-284447-0016",
+          "value": 0.383
+        },
+        {
+          "id": "8555-284447-0006",
+          "value": 0.517
+        },
+        {
+          "id": "908-157963-0016",
+          "value": 0.388
+        },
+        {
+          "id": "908-31957-0015",
+          "value": 0.477
+        },
+        {
+          "id": "908-31957-0001",
+          "value": 0.448
+        },
+        {
+          "id": "908-157963-0013",
+          "value": 0.415
+        },
+        {
+          "id": "908-31957-0007",
+          "value": 0.405
+        }
+      ],
+      "missing": 0
+    },
+    "small": {
+      "items": [
+        {
+          "id": "1089-134686-0017",
+          "value": 0.369
+        },
+        {
+          "id": "1089-134686-0008",
+          "value": 0.472
+        },
+        {
+          "id": "1089-134686-0032",
+          "value": 0.292
+        },
+        {
+          "id": "1089-134686-0015",
+          "value": 0.422
+        },
+        {
+          "id": "1089-134691-0025",
+          "value": 0.426
+        },
+        {
+          "id": "1188-133604-0028",
+          "value": 0.568
+        },
+        {
+          "id": "1188-133604-0030",
+          "value": 0.226
+        },
+        {
+          "id": "1188-133604-0041",
+          "value": 0.442
+        },
+        {
+          "id": "1188-133604-0024",
+          "value": 0.505
+        },
+        {
+          "id": "1188-133604-0013",
+          "value": 0.261
+        },
+        {
+          "id": "121-121726-0006",
+          "value": 0.276
+        },
+        {
+          "id": "121-127105-0006",
+          "value": 0.343
+        },
+        {
+          "id": "121-121726-0001",
+          "value": 0.342
+        },
+        {
+          "id": "121-127105-0032",
+          "value": 0.287
+        },
+        {
+          "id": "121-127105-0028",
+          "value": 0.507
+        },
+        {
+          "id": "1221-135767-0008",
+          "value": 0.306
+        },
+        {
+          "id": "1221-135767-0011",
+          "value": 0.891
+        },
+        {
+          "id": "1221-135767-0022",
+          "value": 0.507
+        },
+        {
+          "id": "1221-135766-0000",
+          "value": 0.598
+        },
+        {
+          "id": "1221-135767-0012",
+          "value": 0.641
+        },
+        {
+          "id": "1284-1180-0017",
+          "value": 0.54
+        },
+        {
+          "id": "1284-1181-0013",
+          "value": 0.54
+        },
+        {
+          "id": "1284-1181-0018",
+          "value": 0.34
+        },
+        {
+          "id": "1284-1180-0014",
+          "value": 0.561
+        },
+        {
+          "id": "1284-1181-0004",
+          "value": 0.386
+        },
+        {
+          "id": "1320-122612-0006",
+          "value": 0.435
+        },
+        {
+          "id": "1320-122617-0040",
+          "value": 0.357
+        },
+        {
+          "id": "1320-122617-0003",
+          "value": 0.329
+        },
+        {
+          "id": "1320-122612-0001",
+          "value": 0.386
+        },
+        {
+          "id": "1320-122617-0024",
+          "value": 0.38
+        },
+        {
+          "id": "1580-141084-0015",
+          "value": 0.276
+        },
+        {
+          "id": "1580-141083-0001",
+          "value": 0.687
+        },
+        {
+          "id": "1580-141083-0048",
+          "value": 0.424
+        },
+        {
+          "id": "1580-141084-0033",
+          "value": 0.825
+        },
+        {
+          "id": "1580-141083-0027",
+          "value": 0.63
+        },
+        {
+          "id": "1995-1837-0012",
+          "value": 0.82
+        },
+        {
+          "id": "1995-1826-0003",
+          "value": 0.584
+        },
+        {
+          "id": "1995-1837-0025",
+          "value": 1.022
+        },
+        {
+          "id": "1995-1836-0001",
+          "value": 0.666
+        },
+        {
+          "id": "1995-1837-0014",
+          "value": 1.672
+        },
+        {
+          "id": "2094-142345-0060",
+          "value": 0.606
+        },
+        {
+          "id": "2094-142345-0031",
+          "value": 0.646
+        },
+        {
+          "id": "2094-142345-0035",
+          "value": 0.6
+        },
+        {
+          "id": "2094-142345-0014",
+          "value": 1.051
+        },
+        {
+          "id": "2094-142345-0022",
+          "value": 0.439
+        },
+        {
+          "id": "2300-131720-0014",
+          "value": 0.522
+        },
+        {
+          "id": "2300-131720-0029",
+          "value": 0.527
+        },
+        {
+          "id": "2300-131720-0018",
+          "value": 0.931
+        },
+        {
+          "id": "2300-131720-0001",
+          "value": 1.499
+        },
+        {
+          "id": "2300-131720-0026",
+          "value": 1.612
+        },
+        {
+          "id": "237-134500-0026",
+          "value": 0.464
+        },
+        {
+          "id": "237-134500-0037",
+          "value": 0.726
+        },
+        {
+          "id": "237-126133-0012",
+          "value": 0.614
+        },
+        {
+          "id": "237-126133-0023",
+          "value": 1.025
+        },
+        {
+          "id": "237-134500-0035",
+          "value": 0.493
+        },
+        {
+          "id": "260-123288-0005",
+          "value": 1.223
+        },
+        {
+          "id": "260-123286-0015",
+          "value": 0.865
+        },
+        {
+          "id": "260-123288-0010",
+          "value": 1.288
+        },
+        {
+          "id": "260-123440-0003",
+          "value": 0.593
+        },
+        {
+          "id": "260-123288-0022",
+          "value": 0.533
+        },
+        {
+          "id": "2830-3980-0051",
+          "value": 0.788
+        },
+        {
+          "id": "2830-3980-0072",
+          "value": 0.75
+        },
+        {
+          "id": "2830-3980-0011",
+          "value": 0.486
+        },
+        {
+          "id": "2830-3980-0025",
+          "value": 0.947
+        },
+        {
+          "id": "2830-3980-0023",
+          "value": 0.926
+        },
+        {
+          "id": "2961-961-0014",
+          "value": 1.154
+        },
+        {
+          "id": "2961-961-0008",
+          "value": 0.566
+        },
+        {
+          "id": "2961-961-0009",
+          "value": 0.706
+        },
+        {
+          "id": "2961-961-0002",
+          "value": 2.317
+        },
+        {
+          "id": "2961-960-0002",
+          "value": 1.461
+        },
+        {
+          "id": "3570-5695-0007",
+          "value": 0.967
+        },
+        {
+          "id": "3570-5694-0015",
+          "value": 0.899
+        },
+        {
+          "id": "3570-5696-0008",
+          "value": 0.977
+        },
+        {
+          "id": "3570-5695-0002",
+          "value": 1.124
+        },
+        {
+          "id": "3570-5695-0003",
+          "value": 0.623
+        },
+        {
+          "id": "3575-170457-0042",
+          "value": 1.19
+        },
+        {
+          "id": "3575-170457-0011",
+          "value": 0.958
+        },
+        {
+          "id": "3575-170457-0023",
+          "value": 1.207
+        },
+        {
+          "id": "3575-170457-0035",
+          "value": 1.234
+        },
+        {
+          "id": "3575-170457-0056",
+          "value": 0.37
+        },
+        {
+          "id": "3729-6852-0044",
+          "value": 0.792
+        },
+        {
+          "id": "3729-6852-0043",
+          "value": 0.614
+        },
+        {
+          "id": "3729-6852-0023",
+          "value": 0.927
+        },
+        {
+          "id": "3729-6852-0005",
+          "value": 2.518
+        },
+        {
+          "id": "3729-6852-0028",
+          "value": 0.749
+        },
+        {
+          "id": "4077-13754-0010",
+          "value": 1.819
+        },
+        {
+          "id": "4077-13751-0006",
+          "value": 1.178
+        },
+        {
+          "id": "4077-13751-0010",
+          "value": 0.892
+        },
+        {
+          "id": "4077-13754-0011",
+          "value": 1.578
+        },
+        {
+          "id": "4077-13754-0003",
+          "value": 0.706
+        },
+        {
+          "id": "4446-2273-0022",
+          "value": 0.817
+        },
+        {
+          "id": "4446-2275-0000",
+          "value": 1.126
+        },
+        {
+          "id": "4446-2275-0031",
+          "value": 0.487
+        },
+        {
+          "id": "4446-2271-0003",
+          "value": 0.808
+        },
+        {
+          "id": "4446-2273-0035",
+          "value": 0.879
+        },
+        {
+          "id": "4507-16021-0002",
+          "value": 0.681
+        },
+        {
+          "id": "4507-16021-0019",
+          "value": 0.367
+        },
+        {
+          "id": "4507-16021-0045",
+          "value": 0.578
+        },
+        {
+          "id": "4507-16021-0054",
+          "value": 0.523
+        },
+        {
+          "id": "4507-16021-0039",
+          "value": 1.21
+        },
+        {
+          "id": "4970-29095-0013",
+          "value": 0.425
+        },
+        {
+          "id": "4970-29095-0001",
+          "value": 0.973
+        },
+        {
+          "id": "4970-29095-0017",
+          "value": 0.454
+        },
+        {
+          "id": "4970-29093-0010",
+          "value": 1.607
+        },
+        {
+          "id": "4970-29095-0008",
+          "value": 0.52
+        },
+        {
+          "id": "4992-23283-0014",
+          "value": 0.565
+        },
+        {
+          "id": "4992-23283-0000",
+          "value": 1.153
+        },
+        {
+          "id": "4992-41806-0005",
+          "value": 0.495
+        },
+        {
+          "id": "4992-23283-0012",
+          "value": 2.608
+        },
+        {
+          "id": "4992-41797-0013",
+          "value": 1.485
+        },
+        {
+          "id": "5105-28241-0019",
+          "value": 0.725
+        },
+        {
+          "id": "5105-28240-0024",
+          "value": 0.913
+        },
+        {
+          "id": "5105-28240-0003",
+          "value": 0.883
+        },
+        {
+          "id": "5105-28240-0014",
+          "value": 0.489
+        },
+        {
+          "id": "5105-28240-0021",
+          "value": 1.335
+        },
+        {
+          "id": "5142-33396-0044",
+          "value": 0.734
+        },
+        {
+          "id": "5142-36377-0004",
+          "value": 1.006
+        },
+        {
+          "id": "5142-33396-0045",
+          "value": 0.432
+        },
+        {
+          "id": "5142-33396-0058",
+          "value": 0.515
+        },
+        {
+          "id": "5142-33396-0034",
+          "value": 0.676
+        },
+        {
+          "id": "5639-40744-0035",
+          "value": 1.55
+        },
+        {
+          "id": "5639-40744-0038",
+          "value": 1.047
+        },
+        {
+          "id": "5639-40744-0000",
+          "value": 1.413
+        },
+        {
+          "id": "5639-40744-0024",
+          "value": 0.78
+        },
+        {
+          "id": "5639-40744-0032",
+          "value": 1.721
+        },
+        {
+          "id": "5683-32865-0016",
+          "value": 0.457
+        },
+        {
+          "id": "5683-32879-0017",
+          "value": 1.203
+        },
+        {
+          "id": "5683-32879-0022",
+          "value": 0.679
+        },
+        {
+          "id": "5683-32866-0008",
+          "value": 0.526
+        },
+        {
+          "id": "5683-32879-0005",
+          "value": 0.748
+        },
+        {
+          "id": "61-70968-0007",
+          "value": 0.469
+        },
+        {
+          "id": "61-70968-0061",
+          "value": 0.886
+        },
+        {
+          "id": "61-70968-0046",
+          "value": 0.621
+        },
+        {
+          "id": "61-70970-0009",
+          "value": 0.815
+        },
+        {
+          "id": "61-70970-0007",
+          "value": 0.614
+        },
+        {
+          "id": "672-122797-0025",
+          "value": 1.074
+        },
+        {
+          "id": "672-122797-0064",
+          "value": 0.329
+        },
+        {
+          "id": "672-122797-0052",
+          "value": 0.19
+        },
+        {
+          "id": "672-122797-0062",
+          "value": 0.175
+        },
+        {
+          "id": "672-122797-0045",
+          "value": 0.376
+        },
+        {
+          "id": "6829-68769-0053",
+          "value": 0.218
+        },
+        {
+          "id": "6829-68769-0044",
+          "value": 0.188
+        },
+        {
+          "id": "6829-68769-0000",
+          "value": 0.316
+        },
+        {
+          "id": "6829-68771-0014",
+          "value": 0.203
+        },
+        {
+          "id": "6829-68771-0015",
+          "value": 0.232
+        },
+        {
+          "id": "6930-76324-0021",
+          "value": 0.256
+        },
+        {
+          "id": "6930-81414-0008",
+          "value": 0.237
+        },
+        {
+          "id": "6930-81414-0026",
+          "value": 0.192
+        },
+        {
+          "id": "6930-75918-0003",
+          "value": 0.49
+        },
+        {
+          "id": "6930-76324-0008",
+          "value": 0.241
+        },
+        {
+          "id": "7021-85628-0009",
+          "value": 0.246
+        },
+        {
+          "id": "7021-79740-0001",
+          "value": 0.216
+        },
+        {
+          "id": "7021-85628-0004",
+          "value": 0.183
+        },
+        {
+          "id": "7021-85628-0006",
+          "value": 0.197
+        },
+        {
+          "id": "7021-85628-0024",
+          "value": 0.166
+        },
+        {
+          "id": "7127-75946-0011",
+          "value": 0.177
+        },
+        {
+          "id": "7127-75947-0040",
+          "value": 0.37
+        },
+        {
+          "id": "7127-75947-0002",
+          "value": 0.2
+        },
+        {
+          "id": "7127-75946-0004",
+          "value": 0.247
+        },
+        {
+          "id": "7127-75946-0009",
+          "value": 0.213
+        },
+        {
+          "id": "7176-88083-0010",
+          "value": 0.257
+        },
+        {
+          "id": "7176-88083-0002",
+          "value": 0.235
+        },
+        {
+          "id": "7176-92135-0029",
+          "value": 0.198
+        },
+        {
+          "id": "7176-88083-0001",
+          "value": 0.39
+        },
+        {
+          "id": "7176-92135-0007",
+          "value": 0.222
+        },
+        {
+          "id": "7729-102255-0015",
+          "value": 0.329
+        },
+        {
+          "id": "7729-102255-0017",
+          "value": 0.366
+        },
+        {
+          "id": "7729-102255-0007",
+          "value": 0.291
+        },
+        {
+          "id": "7729-102255-0039",
+          "value": 0.433
+        },
+        {
+          "id": "7729-102255-0011",
+          "value": 0.616
+        },
+        {
+          "id": "8224-274384-0004",
+          "value": 0.438
+        },
+        {
+          "id": "8224-274384-0000",
+          "value": 0.282
+        },
+        {
+          "id": "8224-274381-0004",
+          "value": 0.483
+        },
+        {
+          "id": "8224-274381-0010",
+          "value": 0.324
+        },
+        {
+          "id": "8224-274381-0016",
+          "value": 0.669
+        },
+        {
+          "id": "8230-279154-0033",
+          "value": 0.332
+        },
+        {
+          "id": "8230-279154-0010",
+          "value": 0.342
+        },
+        {
+          "id": "8230-279154-0042",
+          "value": 0.4
+        },
+        {
+          "id": "8230-279154-0017",
+          "value": 0.264
+        },
+        {
+          "id": "8230-279154-0041",
+          "value": 0.334
+        },
+        {
+          "id": "8455-210777-0037",
+          "value": 0.219
+        },
+        {
+          "id": "8455-210777-0058",
+          "value": 0.243
+        },
+        {
+          "id": "8455-210777-0041",
+          "value": 0.251
+        },
+        {
+          "id": "8455-210777-0063",
+          "value": 0.181
+        },
+        {
+          "id": "8455-210777-0060",
+          "value": 0.26
+        },
+        {
+          "id": "8463-287645-0014",
+          "value": 0.19
+        },
+        {
+          "id": "8463-287645-0003",
+          "value": 0.259
+        },
+        {
+          "id": "8463-294828-0004",
+          "value": 0.181
+        },
+        {
+          "id": "8463-294828-0014",
+          "value": 0.217
+        },
+        {
+          "id": "8463-294828-0008",
+          "value": 0.216
+        },
+        {
+          "id": "8555-284449-0001",
+          "value": 0.317
+        },
+        {
+          "id": "8555-292519-0004",
+          "value": 0.224
+        },
+        {
+          "id": "8555-284447-0012",
+          "value": 0.181
+        },
+        {
+          "id": "8555-284447-0016",
+          "value": 0.178
+        },
+        {
+          "id": "8555-284447-0006",
+          "value": 0.428
+        },
+        {
+          "id": "908-157963-0016",
+          "value": 0.244
+        },
+        {
+          "id": "908-31957-0015",
+          "value": 0.374
+        },
+        {
+          "id": "908-31957-0001",
+          "value": 0.329
+        },
+        {
+          "id": "908-157963-0013",
+          "value": 0.279
+        },
+        {
+          "id": "908-31957-0007",
+          "value": 0.228
+        }
+      ],
+      "missing": 0
+    }
+  },
+  "license": "CC BY 4.0 (LibriSpeech test-clean)",
+  "limitations": [
+    "Clean read audiobook English does not measure robustness to wind, breathing, or noisy outdoor audio."
+  ],
+  "metrics": {
+    "cer": {
+      "better": "lower",
+      "description": "Character error rate, the same on characters",
+      "name": "cer",
+      "shape": "ratio",
+      "unit": "%"
+    },
+    "failed": {
+      "better": "lower",
+      "description": "The job failed",
+      "name": "failed",
+      "shape": "binary",
+      "unit": "%"
+    },
+    "latency_s": {
+      "better": "lower",
+      "description": "Seconds the model ran per item (model already loaded; load time is reported apart)",
+      "name": "latency_s",
+      "shape": "mean",
+      "unit": "s"
+    },
+    "wer": {
+      "better": "lower",
+      "description": "Word error rate: word substitutions, deletions and insertions over the reference words, after normalise()",
+      "name": "wer",
+      "shape": "ratio",
+      "unit": "%"
+    }
+  },
+  "min_effect": 0.003,
+  "primary_metric": "wer",
+  "provenance": "LibriSpeech test-clean: 200 utterances (5 per speaker across 40 speakers, seed 1).",
+  "question": "Which Whisper model and beam size should serve the transcribe role for English speech?",
+  "reproduce": {
+    "code_revision": "317e420",
+    "report": "uv run strata-models eval report transcribe-en",
+    "run": "uv run strata-models eval run transcribe-en",
+    "setup": "uv sync",
+    "spec_path": "evals/specs/transcribe-en.toml"
+  },
+  "reproducibility": "reproducible",
+  "results": {
+    "gemini-3.8-flash": {
+      "baseline_on_items": {
+        "latency_s": 1.2281199999999999
+      },
+      "compared": 100,
+      "done": 100,
+      "failed": 4,
+      "load_s": 0.006,
+      "metrics": {
+        "cer": {
+          "high": 0.12172045495765668,
+          "low": 0.019903580858767114,
+          "n": 100,
+          "value": 0.06417018284106892
+        },
+        "failed": {
+          "high": 0.0983707143588792,
+          "low": 0.01566330399154762,
+          "n": 100,
+          "value": 0.04
+        },
+        "latency_s": {
+          "high": 7.374583333333334,
+          "low": 7.035520833333334,
+          "n": 96,
+          "p95": 8.7,
+          "value": 7.2015625000000005
+        },
+        "wer": {
+          "high": 0.13031469392782363,
+          "low": 0.028610279150624113,
+          "n": 100,
+          "value": 0.07322872087494056
+        }
+      },
+      "sample": 100
+    },
+    "large-v3": {
+      "compared": 200,
+      "done": 200,
+      "failed": 0,
+      "load_s": 4.956,
+      "metrics": {
+        "cer": {
+          "high": 0.029657630128916583,
+          "low": 0.018349617383754225,
+          "n": 200,
+          "value": 0.023820950220321976
+        },
+        "failed": {
+          "high": 0.018845326377266575,
+          "low": 1.734723475976807e-18,
+          "n": 200,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 1.4369613750000003,
+          "low": 1.2553854999999998,
+          "n": 200,
+          "p95": 2.6337999999999995,
+          "value": 1.3451049999999998
+        },
+        "wer": {
+          "high": 0.041696300051347904,
+          "low": 0.02768808180483006,
+          "n": 200,
+          "value": 0.03441011235955056
+        }
+      },
+      "sample": null
+    },
+    "large-v3-turbo": {
+      "baseline_on_items": {
+        "latency_s": 1.3451049999999998
+      },
+      "compared": 200,
+      "done": 200,
+      "failed": 0,
+      "load_s": 33.305,
+      "metrics": {
+        "cer": {
+          "high": 0.010264452783053019,
+          "low": 0.004777053171322363,
+          "n": 200,
+          "value": 0.007242266916801187
+        },
+        "failed": {
+          "high": 0.018845326377266575,
+          "low": 1.734723475976807e-18,
+          "n": 200,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 0.6351905,
+          "low": 0.577803125,
+          "n": 200,
+          "p95": 1.0896499999999998,
+          "value": 0.604545
+        },
+        "wer": {
+          "high": 0.02334942828063465,
+          "low": 0.012899761114410985,
+          "n": 200,
+          "value": 0.017790262172284643
+        }
+      },
+      "sample": null
+    },
+    "large-v3-turbo-beam1": {
+      "baseline_on_items": {
+        "latency_s": 1.3451049999999998
+      },
+      "compared": 200,
+      "done": 200,
+      "failed": 0,
+      "load_s": 2.458,
+      "metrics": {
+        "cer": {
+          "high": 0.009483669239649783,
+          "low": 0.004104367679290488,
+          "n": 200,
+          "value": 0.006544217093495048
+        },
+        "failed": {
+          "high": 0.018845326377266575,
+          "low": 1.734723475976807e-18,
+          "n": 200,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 0.44770562499999994,
+          "low": 0.43280487500000003,
+          "n": 200,
+          "p95": 0.52815,
+          "value": 0.44010000000000005
+        },
+        "wer": {
+          "high": 0.02229520030218305,
+          "low": 0.011888654396679268,
+          "n": 200,
+          "value": 0.016853932584269662
+        }
+      },
+      "sample": null
+    },
+    "small": {
+      "baseline_on_items": {
+        "latency_s": 1.3451049999999998
+      },
+      "compared": 200,
+      "done": 200,
+      "failed": 0,
+      "load_s": 0.896,
+      "metrics": {
+        "cer": {
+          "high": 0.018300152989352402,
+          "low": 0.009691842742807735,
+          "n": 200,
+          "value": 0.013655599668426334
+        },
+        "failed": {
+          "high": 0.018845326377266575,
+          "low": 1.734723475976807e-18,
+          "n": 200,
+          "value": 0.0
+        },
+        "latency_s": {
+          "high": 0.6943577500000001,
+          "low": 0.5719126250000001,
+          "n": 200,
+          "p95": 1.5015499999999993,
+          "value": 0.6317750000000001
+        },
+        "wer": {
+          "high": 0.0417392331662995,
+          "low": 0.027412376158531215,
+          "n": 200,
+          "value": 0.03441011235955056
+        }
+      },
+      "sample": null
+    }
+  },
+  "role": "transcribe",
+  "schema_version": 1,
+  "title": "English Speech Transcription (Whisper)"
+}

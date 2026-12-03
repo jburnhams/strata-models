@@ -1,0 +1,1660 @@
+{
+  "lanes": [
+    {
+      "id": "gpu",
+      "label": "GPU Lane",
+      "metrics": [
+        {
+          "label": "Priority",
+          "value": "high / normal / low (evals)"
+        }
+      ],
+      "subtitle": "Measured VRAM budget (nvidia-smi) + LRU eviction + exclusive leases"
+    },
+    {
+      "id": "cpu",
+      "label": "CPU Lane",
+      "metrics": [
+        {
+          "label": "Concurrency",
+          "value": "Parallel CPU workers"
+        }
+      ],
+      "subtitle": "Zero-VRAM classical runtimes (Tesseract, Potrace, FFmpeg)"
+    },
+    {
+      "id": "wait",
+      "label": "Wait Lane",
+      "metrics": [
+        {
+          "label": "Ledger",
+          "value": "Token + spend tracked"
+        }
+      ],
+      "subtitle": "Cloud API calls batched asynchronously without holding GPU slots"
+    }
+  ],
+  "models": [
+    {
+      "id": "buffalo_l",
+      "licence": "insightface models: non-commercial research only (fine for private use)",
+      "note": "",
+      "roles": [
+        "faces"
+      ],
+      "runtime": "insightface",
+      "vram_gb": 1.0
+    },
+    {
+      "id": "buffalo_l-tracks",
+      "licence": "insightface models: non-commercial research only (fine for private use); ffmpeg LGPL/GPL",
+      "note": "",
+      "roles": [
+        "face-tracks"
+      ],
+      "runtime": "face-tracks",
+      "vram_gb": 1.0
+    },
+    {
+      "id": "whisper-large-v3",
+      "licence": "MIT",
+      "note": "",
+      "roles": [
+        "transcribe"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 4.5
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "licence": "MIT",
+      "note": "",
+      "roles": [
+        "transcribe",
+        "transcribe-fast"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.5
+    },
+    {
+      "id": "whisper-small",
+      "licence": "MIT",
+      "note": "",
+      "roles": [
+        "transcribe-fast",
+        "transcribe"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.0
+    },
+    {
+      "id": "qwen3.5-9b-vl",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "vision-language",
+        "photo-fields",
+        "scene-describe",
+        "chapter-name",
+        "text",
+        "summarise",
+        "judge-text",
+        "judge-vision",
+        "ocr"
+      ],
+      "runtime": "llama-server",
+      "vram_gb": 7.5
+    },
+    {
+      "id": "gemma-4-12b-vl",
+      "licence": "Gemma Terms of Use",
+      "note": "",
+      "roles": [
+        "vision-language",
+        "text",
+        "summarise",
+        "judge-text",
+        "judge-vision",
+        "ocr"
+      ],
+      "runtime": "llama-server",
+      "vram_gb": 9.0
+    },
+    {
+      "id": "gemma-4-26b-a4b-vl",
+      "licence": "Gemma Terms of Use",
+      "note": "",
+      "roles": [
+        "vision-language",
+        "text",
+        "summarise",
+        "judge-text",
+        "judge-vision"
+      ],
+      "runtime": "llama-server",
+      "vram_gb": 11.0
+    },
+    {
+      "id": "qwen3.8-27b-vl",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "vision-language",
+        "text",
+        "summarise",
+        "judge-text",
+        "judge-vision"
+      ],
+      "runtime": "llama-server",
+      "vram_gb": 11.0
+    },
+    {
+      "id": "flux3-klein-pup",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "text"
+      ],
+      "runtime": "llama-server",
+      "vram_gb": 7.0
+    },
+    {
+      "id": "sonnet-photos-v1",
+      "licence": "outputs recorded from the Claude API",
+      "note": "",
+      "roles": [
+        "vision-language"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gemini-3.8-flash-image-v1",
+      "licence": "outputs recorded through Antigravity CLI on Google AI Pro",
+      "note": "",
+      "roles": [
+        "image-generate"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "writing-pilot-v1",
+      "licence": "outputs recorded by strata-voice through the write role (Claude API); the real replies are the person's own",
+      "note": "",
+      "roles": [
+        "write"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gpt-image-codex-image-v1",
+      "licence": "outputs recorded through Codex CLI on ChatGPT Plus",
+      "note": "",
+      "roles": [
+        "image-generate"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gemini-3.8-flash-transcribe-en-v1",
+      "licence": "outputs recorded through Antigravity CLI on Google AI Pro",
+      "note": "",
+      "roles": [
+        "transcribe"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gemini-3.8-flash-transcribe-race-v1",
+      "licence": "outputs recorded through Antigravity CLI on Google AI Pro",
+      "note": "",
+      "roles": [
+        "transcribe"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gpt-6-luna-photos-v1",
+      "licence": "outputs recorded from ChatGPT Plus (codex exec -m gpt-6-luna)",
+      "note": "",
+      "roles": [
+        "vision-language"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gemini-3.8-flash-photos-v1",
+      "licence": "outputs recorded from Google AI Pro (agy -p --model gemini-3.8-flash-low)",
+      "note": "",
+      "roles": [
+        "vision-language"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gpt-6.1-terra-photos-v1",
+      "licence": "outputs recorded from ChatGPT Plus (codex exec -m gpt-6.1-terra)",
+      "note": "",
+      "roles": [
+        "vision-language"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gemini-4-argon-photos-v1",
+      "licence": "outputs recorded from Google AI Pro (agy -p --model gemini-4-argon-medium)",
+      "note": "",
+      "roles": [
+        "vision-language"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "claude-sonnet-5.5-agy-photos-v1",
+      "licence": "outputs recorded from Google AI Pro (agy -p --model claude-sonnet-5-5-low)",
+      "note": "",
+      "roles": [
+        "vision-language"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gpt-6.1-sol-photos-v1",
+      "licence": "outputs recorded from ChatGPT Plus (codex exec -m gpt-6.1-sol)",
+      "note": "",
+      "roles": [
+        "vision-language"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gpt-6-astra-photos-v1",
+      "licence": "outputs recorded from ChatGPT Plus (codex exec -m gpt-6-astra)",
+      "note": "",
+      "roles": [
+        "vision-language"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "claude-opus-5.5-agy-photos-v1",
+      "licence": "outputs recorded from Google AI Pro (agy -p --model claude-opus-5-5-low)",
+      "note": "",
+      "roles": [
+        "vision-language"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "ast-audioset",
+      "licence": "BSD-3-Clause",
+      "note": "",
+      "roles": [
+        "sound-events"
+      ],
+      "runtime": "transformers",
+      "vram_gb": 0.5
+    },
+    {
+      "id": "ecapa-voxceleb",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "speaker-embedding"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.3
+    },
+    {
+      "id": "adaface-ir101-webface12m",
+      "licence": "MIT (code); WebFace12M research-only weights (private use only)",
+      "note": "",
+      "roles": [
+        "face-judge"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.8
+    },
+    {
+      "id": "face-restore-lanczos",
+      "licence": "MIT (Pillow)",
+      "note": "",
+      "roles": [
+        "face-restore-blind"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "codeformer",
+      "licence": "NTU S-Lab License 1.0 (non-commercial private use only)",
+      "note": "",
+      "roles": [
+        "face-restore-blind"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.0
+    },
+    {
+      "id": "gfpgan-v14",
+      "licence": "Apache-2.0 + NVIDIA/DFDNet non-commercial (private use only)",
+      "note": "",
+      "roles": [
+        "face-restore-blind"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.0
+    },
+    {
+      "id": "ref-ldm",
+      "licence": "Non-commercial research only (private family archive use only)",
+      "note": "",
+      "roles": [
+        "face-restore-ref"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 3.5
+    },
+    {
+      "id": "face-restore-c5-blend",
+      "licence": "MIT (Pillow)",
+      "note": "",
+      "roles": [
+        "face-restore-ref"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "pyannote-community-1",
+      "licence": "CC-BY-4.0 (weights, gated: accept the conditions on Hugging Face, HF_TOKEN); pyannote.audio MIT",
+      "note": "",
+      "roles": [
+        "diarize"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.5
+    },
+    {
+      "id": "diarizen-large-v2",
+      "licence": "CC-BY-NC-4.0 (weights); code MIT: non-commercial, fine for a private archive",
+      "note": "",
+      "roles": [
+        "diarize"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 3.5
+    },
+    {
+      "id": "nemotron-3-diarization",
+      "licence": "OpenMDW-1.1",
+      "note": "",
+      "roles": [
+        "diarize"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.0
+    },
+    {
+      "id": "yolo11s-pose",
+      "licence": "AGPL-3.0",
+      "note": "",
+      "roles": [
+        "detect-people"
+      ],
+      "runtime": "ultralytics",
+      "vram_gb": 0.5
+    },
+    {
+      "id": "realplksr-nomos",
+      "licence": "CC-BY-4.0 (Phhofm)",
+      "note": "",
+      "roles": [
+        "upscale"
+      ],
+      "runtime": "spandrel",
+      "vram_gb": 1.5
+    },
+    {
+      "id": "scunet-real",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "denoise"
+      ],
+      "runtime": "spandrel",
+      "vram_gb": 1.5
+    },
+    {
+      "id": "nsfw-marqo-384",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "nsfw"
+      ],
+      "runtime": "nsfw",
+      "vram_gb": 0.3
+    },
+    {
+      "id": "nudenet-320n",
+      "licence": "AGPL-3.0",
+      "note": "",
+      "roles": [
+        "nsfw"
+      ],
+      "runtime": "nudenet",
+      "vram_gb": 0.3
+    },
+    {
+      "id": "tesseract-eng",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "ocr"
+      ],
+      "runtime": "tesseract",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "doctr-db-parseq",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "ocr"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.0
+    },
+    {
+      "id": "doctr-db-parseq-layout",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "ocr"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.2
+    },
+    {
+      "id": "doctr-db-parseq-cpu",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "ocr"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "doctr-haiku-fix",
+      "licence": "Apache-2.0 (docTR); Anthropic API",
+      "note": "",
+      "roles": [
+        "ocr"
+      ],
+      "runtime": "ocr-fix",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "doctr-sonnet-fix",
+      "licence": "Apache-2.0 (docTR); Anthropic API",
+      "note": "",
+      "roles": [
+        "ocr"
+      ],
+      "runtime": "ocr-fix",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "ffmpeg-scene-score",
+      "licence": "LGPL/GPL (ffmpeg)",
+      "note": "",
+      "roles": [
+        "shot-boundaries"
+      ],
+      "runtime": "ffmpeg-scenes",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "transnetv2",
+      "licence": "MIT (code and weights)",
+      "note": "",
+      "roles": [
+        "shot-boundaries"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.6
+    },
+    {
+      "id": "transnetv2-cpu",
+      "licence": "MIT (code and weights)",
+      "note": "",
+      "roles": [
+        "shot-boundaries"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "pyscenedetect-adaptive",
+      "licence": "BSD-3-Clause",
+      "note": "",
+      "roles": [
+        "shot-boundaries"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "pyscenedetect-content",
+      "licence": "BSD-3-Clause",
+      "note": "",
+      "roles": [
+        "shot-boundaries"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "pagebuild",
+      "licence": "BSD-3-Clause (ReportLab), Apache-2.0 (pdfium)",
+      "note": "",
+      "roles": [
+        "page-build"
+      ],
+      "runtime": "page-build",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "pagebuild-opus-layout",
+      "licence": "BSD-3-Clause (ReportLab), Apache-2.0 (pdfium); the layout call: Anthropic commercial terms (paid per token)",
+      "note": "",
+      "roles": [
+        "page-build"
+      ],
+      "runtime": "page-build",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "fontfit",
+      "licence": "fonts: SIL Open Font License (Fontsource / Google Fonts faces) or GUST Font License (TeX Gyre, Latin Modern), each face's own",
+      "note": "",
+      "roles": [
+        "font-match"
+      ],
+      "runtime": "fontfit",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "flux3-klein",
+      "licence": "FLUX Kommunity licence (accept it on Hugging Face: black-forest-labs/flux-3-image-klein is gated)",
+      "note": "",
+      "roles": [
+        "image-generate"
+      ],
+      "runtime": "sd-cpp",
+      "vram_gb": 9.0
+    },
+    {
+      "id": "qwen-image-2.1-turbo",
+      "licence": "Qwen Research licence (non-commercial)",
+      "note": "",
+      "roles": [
+        "image-generate"
+      ],
+      "runtime": "sd-cpp",
+      "vram_gb": 9.0
+    },
+    {
+      "id": "clip-vit-b-32",
+      "licence": "MIT (weights: LAION, CC-BY-4.0 data)",
+      "note": "",
+      "roles": [
+        "image-embed"
+      ],
+      "runtime": "open-clip",
+      "vram_gb": 0.6
+    },
+    {
+      "id": "clip-vit-bigg",
+      "licence": "MIT (weights: LAION)",
+      "note": "",
+      "roles": [
+        "image-embed"
+      ],
+      "runtime": "open-clip",
+      "vram_gb": 6.0
+    },
+    {
+      "id": "kokoro-v1",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "speak"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "phonics-person",
+      "licence": "recordings made for this eval",
+      "note": "",
+      "roles": [
+        "speak"
+      ],
+      "runtime": "recorded",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "chatterbox",
+      "licence": "MIT",
+      "note": "",
+      "roles": [
+        "speak"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 4.0
+    },
+    {
+      "id": "chatterbox-turbo",
+      "licence": "MIT",
+      "note": "",
+      "roles": [
+        "speak"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 3.0
+    },
+    {
+      "id": "qwen3-tts-custom",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "speak"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 6.0
+    },
+    {
+      "id": "qwen3-tts-design",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "speak"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 6.0
+    },
+    {
+      "id": "qwen3-tts-clone",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "speak"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 6.0
+    },
+    {
+      "id": "face-kind-clip-b32",
+      "licence": "MIT (CLIP weights: LAION); the head is trained here from the apps' own labels",
+      "note": "",
+      "roles": [
+        "face-kind"
+      ],
+      "runtime": "face-kind",
+      "vram_gb": 0.6
+    },
+    {
+      "id": "deepfilternet3",
+      "licence": "MIT or Apache-2.0",
+      "note": "",
+      "roles": [
+        "denoise-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.5
+    },
+    {
+      "id": "mossformer2-se-48k",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "denoise-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.5
+    },
+    {
+      "id": "mossformergan-se-16k",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "denoise-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.5
+    },
+    {
+      "id": "frcrn-se-16k",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "denoise-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.0
+    },
+    {
+      "id": "resemble-enhance",
+      "licence": "MIT",
+      "note": "",
+      "roles": [
+        "denoise-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.5
+    },
+    {
+      "id": "audio-passthrough",
+      "licence": "-",
+      "note": "",
+      "roles": [
+        "denoise-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "afftdn",
+      "licence": "LGPL-2.1 (ffmpeg)",
+      "note": "",
+      "roles": [
+        "denoise-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "noisereduce",
+      "licence": "MIT",
+      "note": "",
+      "roles": [
+        "denoise-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "dnsmos-squim",
+      "licence": "DNSMOS: Microsoft DNS Challenge (see source); SQUIM: BSD-2-Clause (torchaudio)",
+      "note": "",
+      "roles": [
+        "audio-quality"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "qwen3-omni-30b-a3b",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "judge-audio"
+      ],
+      "runtime": "llama-server",
+      "vram_gb": 10.0
+    },
+    {
+      "id": "gemma-4-e4b",
+      "licence": "Gemma Terms of Use",
+      "note": "",
+      "roles": [
+        "judge-audio"
+      ],
+      "runtime": "llama-server",
+      "vram_gb": 6.5
+    },
+    {
+      "id": "video-lanczos",
+      "licence": "LGPL/GPL (ffmpeg)",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "video-lanczos-hqdn3d",
+      "licence": "LGPL/GPL (ffmpeg)",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "video-lanczos-cleanup",
+      "licence": "LGPL/GPL (ffmpeg); the cleanup model's own (see scripts/setup_worker_venv.sh video)",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.5
+    },
+    {
+      "id": "video-refine",
+      "licence": "this repository's",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "video-realesrgan-x4plus",
+      "licence": "BSD-3-Clause",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 3.0
+    },
+    {
+      "id": "video-realesrgan-x2plus",
+      "licence": "BSD-3-Clause",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.0
+    },
+    {
+      "id": "video-realesr-general-x4v3",
+      "licence": "BSD-3-Clause",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.5
+    },
+    {
+      "id": "video-realplksr-nomos",
+      "licence": "CC-BY-4.0",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 3.0
+    },
+    {
+      "id": "video-swinir-real-x4",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 5.0
+    },
+    {
+      "id": "video-seedvr2-3b",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 10.0
+    },
+    {
+      "id": "video-flashvsr-plus-turbo",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 10.0
+    },
+    {
+      "id": "video-flashvsr-plus-base",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "video-enhance"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 10.0
+    },
+    {
+      "id": "image-kind-rules",
+      "licence": "this repository",
+      "note": "",
+      "roles": [
+        "image-kind"
+      ],
+      "runtime": "image-kind",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "image-kind-clip",
+      "licence": "MIT (weights: LAION)",
+      "note": "",
+      "roles": [
+        "image-kind"
+      ],
+      "runtime": "image-kind",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "image-kind-vlm",
+      "licence": "the vision-language model's",
+      "note": "",
+      "roles": [
+        "image-kind"
+      ],
+      "runtime": "image-kind",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "image-kind-qwen",
+      "licence": "Apache-2.0 (Qwen 3.5)",
+      "note": "",
+      "roles": [
+        "image-kind"
+      ],
+      "runtime": "image-kind",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "image-kind-flash-lite",
+      "licence": "Google's API terms (free tier, rate-limited)",
+      "note": "",
+      "roles": [
+        "image-kind"
+      ],
+      "runtime": "image-kind",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "vectorise-potrace",
+      "licence": "GPL-2.0 (potrace, run as a separate program)",
+      "note": "",
+      "roles": [
+        "vectorise"
+      ],
+      "runtime": "vectorise",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "vectorise-potrace-tones",
+      "licence": "GPL-2.0 (potrace, run as a separate program)",
+      "note": "",
+      "roles": [
+        "vectorise"
+      ],
+      "runtime": "vectorise",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "vectorise-vtracer",
+      "licence": "MIT",
+      "note": "",
+      "roles": [
+        "vectorise"
+      ],
+      "runtime": "vectorise",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "vectorise-llm",
+      "licence": "the vision-language model's; potrace GPL-2.0 for the hybrids",
+      "note": "",
+      "roles": [
+        "vectorise"
+      ],
+      "runtime": "vectorise",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "vectorise-starvector-1b",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "vectorise"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 4.5
+    },
+    {
+      "id": "claude-haiku-5-5-api",
+      "licence": "Anthropic commercial terms (paid per token)",
+      "note": "",
+      "roles": [
+        "chat",
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "photo-caption",
+        "scene-describe",
+        "chapter-name",
+        "judge-text",
+        "judge-vision",
+        "ocr"
+      ],
+      "runtime": "claude-api",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "claude-sonnet-5-5-api",
+      "licence": "Anthropic commercial terms (paid per token)",
+      "note": "",
+      "roles": [
+        "chat",
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision",
+        "ocr"
+      ],
+      "runtime": "claude-api",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "claude-opus-5-5-api",
+      "licence": "Anthropic commercial terms (paid per token)",
+      "note": "",
+      "roles": [
+        "chat",
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision",
+        "ocr"
+      ],
+      "runtime": "claude-api",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gemini-3.8-flash-api",
+      "licence": "Google AI Studio terms (free tier, then paid per token)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision",
+        "ocr"
+      ],
+      "runtime": "gemini-api",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gemini-3.5-flash-lite-api",
+      "licence": "Google AI Studio terms (free tier)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "vision-language",
+        "judge-text",
+        "ocr"
+      ],
+      "runtime": "gemini-api",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gemini-4-argon-api",
+      "licence": "Google AI Studio terms (paid per token)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision",
+        "ocr"
+      ],
+      "runtime": "gemini-api",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "nim-nemotron-3.5-super-vl",
+      "licence": "NVIDIA Open Model License (hosted, free tier)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision",
+        "ocr"
+      ],
+      "runtime": "nvidia-nim",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "nim-mistral-large-4",
+      "licence": "Mistral licence (hosted, free tier)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "judge-text"
+      ],
+      "runtime": "nvidia-nim",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "nim-gemma-4-31b",
+      "licence": "Gemma terms (hosted, free tier)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "vision-language",
+        "judge-text",
+        "ocr"
+      ],
+      "runtime": "nvidia-nim",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gemini-3.8-flash-agy",
+      "licence": "Google AI Pro plan terms (agy, the official binary only)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision"
+      ],
+      "runtime": "agy-cli",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gemini-4-argon-agy",
+      "licence": "Google AI Pro plan terms (agy, the official binary only)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision"
+      ],
+      "runtime": "agy-cli",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "claude-sonnet-5.5-agy",
+      "licence": "Google AI Pro plan terms (agy, the official binary only)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision"
+      ],
+      "runtime": "agy-cli",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "claude-opus-5.5-agy",
+      "licence": "Google AI Pro plan terms (agy, the official binary only)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision"
+      ],
+      "runtime": "agy-cli",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gpt-6.1-sol-codex",
+      "licence": "ChatGPT Plus plan terms (codex exec, the official binary only)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision"
+      ],
+      "runtime": "codex-cli",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "gpt-6.1-terra-codex",
+      "licence": "ChatGPT Plus plan terms (codex exec, the official binary only)",
+      "note": "",
+      "roles": [
+        "text",
+        "summarise",
+        "write",
+        "vision-language",
+        "judge-text",
+        "judge-vision"
+      ],
+      "runtime": "codex-cli",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "qwen3-embedding-0.6b",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "text-embed"
+      ],
+      "runtime": "llama-embed",
+      "vram_gb": 1.2
+    },
+    {
+      "id": "qwen3-embedding-4b",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "text-embed"
+      ],
+      "runtime": "llama-embed",
+      "vram_gb": 3.5
+    },
+    {
+      "id": "bge-m3",
+      "licence": "MIT",
+      "note": "",
+      "roles": [
+        "text-embed"
+      ],
+      "runtime": "llama-embed",
+      "vram_gb": 1.0
+    },
+    {
+      "id": "embeddinggemma-300m",
+      "licence": "Gemma Terms of Use",
+      "note": "",
+      "roles": [
+        "text-embed"
+      ],
+      "runtime": "llama-embed",
+      "vram_gb": 0.5
+    },
+    {
+      "id": "nomic-embed-v1_5",
+      "licence": "Apache-2.0",
+      "note": "",
+      "roles": [
+        "text-embed"
+      ],
+      "runtime": "llama-embed",
+      "vram_gb": 0.4
+    },
+    {
+      "id": "insightface-genderage",
+      "licence": "Non-commercial research (InsightFace buffalo_l)",
+      "note": "",
+      "roles": [
+        "face-age"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.2
+    },
+    {
+      "id": "fahr-faceage",
+      "licence": "Apache-2.0 code, CC BY-NC-SA 4.0 weights",
+      "note": "",
+      "roles": [
+        "face-age"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.8
+    },
+    {
+      "id": "mivolo-v2",
+      "licence": "CC BY-NC 4.0",
+      "note": "",
+      "roles": [
+        "face-age"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.0
+    },
+    {
+      "id": "face-gen-nearest-ref",
+      "licence": "MIT (Pillow)",
+      "note": "",
+      "roles": [
+        "face-generate"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "ip-adapter-faceid-sd15",
+      "licence": "Apache-2.0 code, InsightFace non-commercial weights (private family archive use only)",
+      "note": "",
+      "roles": [
+        "face-generate"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 4.5
+    },
+    {
+      "id": "photomaker-v2",
+      "licence": "Apache-2.0 code, InsightFace non-commercial weights (private family archive use only)",
+      "note": "",
+      "roles": [
+        "face-generate"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 8.5
+    },
+    {
+      "id": "instantid-sdxl",
+      "licence": "Apache-2.0 code, research-only checkpoints (private family archive use only)",
+      "note": "",
+      "roles": [
+        "face-generate"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 9.5
+    }
+  ],
+  "roles": [
+    {
+      "apps": [],
+      "description": "Find faces, their landmarks and an ArcFace identity embedding",
+      "id": "faces",
+      "model": "buffalo_l"
+    },
+    {
+      "apps": [],
+      "description": "Untouched judge face embeddings and pre-normalisation quality norms ({items: [{path, kps?, box?}]}); never steers selection or generation",
+      "id": "face-judge",
+      "model": "adaface-ir101-webface12m"
+    },
+    {
+      "apps": [],
+      "description": "Blind single-face restoration baselines (C0 classical observed, C1 CodeFormer / GFPGAN synthesised) with honest D15 evidence class",
+      "id": "face-restore-blind",
+      "model": "face-restore-lanczos"
+    },
+    {
+      "apps": [],
+      "description": "Reference-guided face restoration (C2/C3 ReF-LDM, C5 reference-aware blend) with D15 evidence masks and D24 C2PA provenance sidecars",
+      "id": "face-restore-ref",
+      "model": "ref-ldm"
+    },
+    {
+      "apps": [],
+      "description": "Speech to text with word timings",
+      "id": "transcribe",
+      "model": "whisper-large-v3-turbo"
+    },
+    {
+      "apps": [],
+      "description": "Speech to text where speed matters more than the last few words (lyrics, previews)",
+      "id": "transcribe-fast",
+      "model": "whisper-small"
+    },
+    {
+      "apps": [],
+      "description": "Answer questions about pictures: scenes, objects, regions",
+      "id": "vision-language",
+      "model": "qwen3.5-9b-vl"
+    },
+    {
+      "apps": [],
+      "description": "Classify a photo into flat fields (setting, people, light, sharpness, quality) with preset photo-fields-v2",
+      "id": "photo-fields",
+      "model": "qwen3.5-9b-vl"
+    },
+    {
+      "apps": [],
+      "description": "What happens in one scene of a home video, from its frames and speech, with preset scene-describe-v2, v3 with the people the family named (who does what), or v4 whose summary names them too: what is seen kept apart from what is guessed (for strata-reels)",
+      "id": "scene-describe",
+      "model": "qwen3.5-9b-vl"
+    },
+    {
+      "apps": [],
+      "description": "A title and summary for one chapter of a home video (neighbouring scenes of one occasion), from the scenes' descriptions and speech, with preset chapter-name-v1 (nobody named) or v2 (the people the scenes name): what the scenes say kept apart from what is guessed (for strata-reels)",
+      "id": "chapter-name",
+      "model": "qwen3.5-9b-vl"
+    },
+    {
+      "apps": [],
+      "description": "Caption, description, search tags and legible text of a photo with preset photo-caption-v1",
+      "id": "photo-caption",
+      "model": "claude-haiku-5-5-api"
+    },
+    {
+      "apps": [],
+      "description": "Text in, text out: rewrite, expand or summarise (e.g. a short image prompt into a detailed caption, system_preset image-prompt-*)",
+      "id": "text",
+      "model": "qwen3.5-9b-vl"
+    },
+    {
+      "apps": [],
+      "description": "Distill a set of input texts (e.g. synopses and reviews) for a stated purpose, audience and target size",
+      "id": "summarise",
+      "model": "claude-haiku-5-5-api"
+    },
+    {
+      "apps": [],
+      "description": "Write new short texts to a brief: natural, plausible prose under constraints (strata-voice's recording prompts, a JSON list through `schema`)",
+      "id": "write",
+      "model": "claude-sonnet-5-5-api"
+    },
+    {
+      "apps": [],
+      "description": "Judge two answers to the same task, blind (transcripts, captions, JSON): an eval's model judge of kind text (evals.judges)",
+      "id": "judge-text",
+      "model": "qwen3.5-9b-vl"
+    },
+    {
+      "apps": [],
+      "description": "Judge two answers about a picture, or two pictures, blind: an eval's model judge of kind vision (evals.judges)",
+      "id": "judge-vision",
+      "model": "qwen3.5-9b-vl"
+    },
+    {
+      "apps": [],
+      "description": "Label sounds in audio windows (AudioSet classes)",
+      "id": "sound-events",
+      "model": "ast-audioset"
+    },
+    {
+      "apps": [],
+      "description": "Voice embeddings to tell speakers apart: one normalised vector per stretch of speech ({items: [{path, clip?}]})",
+      "id": "speaker-embedding",
+      "model": "ecapa-voxceleb"
+    },
+    {
+      "apps": [],
+      "description": "People and their pose keypoints",
+      "id": "detect-people",
+      "model": "yolo11s-pose"
+    },
+    {
+      "apps": [],
+      "description": "Enlarge frames that hold too few pixels",
+      "id": "upscale",
+      "model": "realplksr-nomos"
+    },
+    {
+      "apps": [],
+      "description": "Learned denoise of developed raw pictures",
+      "id": "denoise",
+      "model": "scunet-real"
+    },
+    {
+      "apps": [],
+      "description": "Make old video look better: deinterlace, then upscale and restore (digitised VHS); the result is a playable MP4 at the asked size",
+      "id": "video-enhance",
+      "model": "video-lanczos"
+    },
+    {
+      "apps": [],
+      "description": "How sensitive a picture is (nudity, sexual content): a 0-1 probability per picture, for filters and for cataloguing",
+      "id": "nsfw",
+      "model": "nsfw-marqo-384"
+    },
+    {
+      "apps": [],
+      "description": "Printed text from a page picture: lines and words with boxes and confidences (scanned books)",
+      "id": "ocr",
+      "model": "tesseract-eng"
+    },
+    {
+      "apps": [],
+      "description": "Where a video cuts from one shot to the next, and its black stretches (home video and digitised VHS, for strata-reels)",
+      "id": "shot-boundaries",
+      "model": "ffmpeg-scene-score"
+    },
+    {
+      "apps": [],
+      "description": "Who spoke when: each voice's stretches of a recording (anonymous S1, S2, ... in order of first speech, overlap kept), and on request one audio track per voice (strata-reels)",
+      "id": "diarize",
+      "model": "pyannote-community-1"
+    },
+    {
+      "apps": [],
+      "description": "Faces in a video followed from frame to frame: one track per person per shot, with its span, boxes, embedding and best stills",
+      "id": "face-tracks",
+      "model": "buffalo_l-tracks"
+    },
+    {
+      "apps": [],
+      "description": "A scanned page rebuilt as a PDF with real text, from a page description (layout, text, styles, fonts, figures) or a plain OCR answer",
+      "id": "page-build",
+      "model": "pagebuild-opus-layout"
+    },
+    {
+      "apps": [],
+      "description": "What kind of picture this is (engraving, woodcut, halftone, hand-coloured plate, marbled pattern... 20 kinds) and its group: illustration, photo or other; and whether it is line art to vectorise (for strata-scan)",
+      "id": "image-kind",
+      "model": "image-kind-qwen"
+    },
+    {
+      "apps": [],
+      "description": "A picture redrawn as an SVG over its own pixels: book illustrations (engravings, woodcuts, line drawings, ornaments, coloured plates) printed sharp at any size",
+      "id": "vectorise",
+      "model": "vectorise-potrace-tones"
+    },
+    {
+      "apps": [],
+      "description": "Multi-turn chat and tool calling for agentic loops (strata-agent)",
+      "id": "chat",
+      "model": "claude-haiku-5-5-api"
+    },
+    {
+      "apps": [],
+      "description": "Which typeface a scanned block is printed in, and its size, width, spacing and weight, line by line, with each word's style (page rebuilds)",
+      "id": "font-match",
+      "model": "fontfit"
+    },
+    {
+      "apps": [],
+      "description": "Pictures from a prompt, optionally edited from reference images",
+      "id": "image-generate",
+      "model": "flux3-klein"
+    },
+    {
+      "apps": [],
+      "description": "One vector per picture or prompt (CLIP): scene labels by similarity to prompts, search, near duplicates",
+      "id": "image-embed",
+      "model": "clip-vit-b-32"
+    },
+    {
+      "apps": [],
+      "description": "Text to speech: narration from a script line, in a preset, described or cloned voice",
+      "id": "speak",
+      "model": "kokoro-v1"
+    },
+    {
+      "apps": [],
+      "description": "Is a detected face a real person, or a statue, picture, toy or animal (before judging skin colour or matching people)",
+      "id": "face-kind",
+      "model": "face-kind-clip-b32"
+    },
+    {
+      "apps": [],
+      "description": "Take noise out of recorded sound (wind, hiss, hum, rumble) and keep the speech clear, for listening and for films",
+      "id": "denoise-audio",
+      "model": "deepfilternet3"
+    },
+    {
+      "apps": [],
+      "description": "How good a recording of speech sounds, by models rather than people (DNSMOS, SQUIM; SI-SDR, PESQ, STOI against a clean reference): an eval's [score]",
+      "id": "audio-quality",
+      "model": "dnsmos-squim"
+    },
+    {
+      "apps": [],
+      "description": "Judge two recordings made from the same one, blind (cleaned sound, speech): an eval's model judge of kind audio (evals.judges)",
+      "id": "judge-audio",
+      "model": "qwen3-omni-30b-a3b"
+    },
+    {
+      "apps": [],
+      "description": "One vector per text (email and chat chunks, queries): retrieval over kept mail and messages; params {texts} or {query, docs}",
+      "id": "text-embed",
+      "model": "bge-m3"
+    },
+    {
+      "apps": [],
+      "description": "Dedicated chronological facial age estimation (years) for age-band grouping, photo dating and reference selection (visual-research F7 / D9)",
+      "id": "face-age",
+      "model": "mivolo-v2"
+    },
+    {
+      "apps": [],
+      "description": "Identity-conditioned target-age portrait generation (C8: InstantID, PhotoMaker v2, IP-Adapter FaceID) for building clean reference packs (visual-research F18 / D20)",
+      "id": "face-generate",
+      "model": "instantid-sdxl"
+    }
+  ],
+  "schema_version": 1,
+  "summary": "Single GPU owner with priority queue, VRAM budget + LRU eviction, exclusive leases, and three execution lanes (GPU, CPU, Wait/Cloud-batch)."
+}

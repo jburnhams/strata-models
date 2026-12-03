@@ -1,0 +1,2823 @@
+{
+  "baseline": "kokoro-lewis",
+  "candidates": [
+    {
+      "items": null,
+      "model": "kokoro-v1",
+      "name": "kokoro-lewis",
+      "note": "today, unpaced",
+      "options": {},
+      "params": {
+        "voice": "bm_lewis"
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "kokoro-v1",
+      "name": "kokoro-lewis-160",
+      "note": "Kokoro says it again at the speed that lands on 160",
+      "options": {},
+      "params": {
+        "voice": "bm_lewis",
+        "wpm": 160
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "chatterbox",
+      "name": "chatterbox-runner",
+      "note": "unpaced, as in speak-narration",
+      "options": {},
+      "params": {
+        "cfg_weight": 0.5,
+        "exaggeration": 0.5,
+        "voice": "{data}/evals/voices/runner.wav"
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "chatterbox",
+      "name": "chatterbox-runner-160",
+      "note": "3 takes, the nearest to 160 kept, then stretched",
+      "options": {},
+      "params": {
+        "cfg_weight": 0.5,
+        "exaggeration": 0.5,
+        "tries": 3,
+        "voice": "{data}/evals/voices/runner.wav",
+        "wpm": 160
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "chatterbox-turbo",
+      "name": "chatterbox-turbo-runner-160",
+      "note": "",
+      "options": {},
+      "params": {
+        "tries": 3,
+        "voice": "{data}/evals/voices/runner.wav",
+        "wpm": 160
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "qwen3-tts-design",
+      "name": "qwen3-design-narrator-160",
+      "note": "",
+      "options": {},
+      "params": {
+        "instruct": "A British man in his forties, warm and calm, telling his own story as a documentary narrator, unhurried",
+        "tries": 2,
+        "wpm": 160
+      },
+      "steps": []
+    },
+    {
+      "items": null,
+      "model": "qwen3-tts-clone",
+      "name": "qwen3-clone-runner-160",
+      "note": "",
+      "options": {},
+      "params": {
+        "tries": 2,
+        "voice": "{data}/evals/voices/runner.wav",
+        "voice_text_file": "{data}/evals/voices/runner.txt",
+        "wpm": 160
+      },
+      "steps": []
+    }
+  ],
+  "capability_id": "speak",
+  "comparisons": {
+    "chatterbox-runner": {
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 40,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "fit_err": {
+        "diff": null,
+        "high": null,
+        "improves": null,
+        "items": 40,
+        "low": null,
+        "mean_a": null,
+        "mean_b": null,
+        "n": 0,
+        "p": null
+      },
+      "long_pauses": {
+        "diff": 0.125,
+        "high": 0.275,
+        "improves": null,
+        "items": 40,
+        "low": 0.0,
+        "mean_a": 0.025,
+        "mean_b": 0.15,
+        "n": 40,
+        "p": 0.18770307423144214
+      },
+      "max_pause_s": {
+        "diff": 0.020999999999999974,
+        "high": 0.2274999999999999,
+        "improves": null,
+        "items": 40,
+        "low": -0.10500000000000001,
+        "mean_a": 0.262,
+        "mean_b": 0.28300000000000003,
+        "n": 40,
+        "p": 0.9847538115471132
+      },
+      "pace_spread": {
+        "diff": 0.11108523521303607,
+        "high": 0.15958441789700614,
+        "improves": false,
+        "items": 40,
+        "low": 0.06645994810240595,
+        "mean_a": 0.09573081527650895,
+        "mean_b": 0.20681605048954502,
+        "n": 40,
+        "p": 0.004975124378109453,
+        "p_holm": 0.029850746268656716
+      },
+      "rtf": {
+        "diff": 0.482130540972701,
+        "high": 0.5475002863115671,
+        "improves": false,
+        "items": 40,
+        "low": 0.416855792934063,
+        "mean_a": 0.48010299255163585,
+        "mean_b": 0.962233533524337,
+        "n": 40,
+        "p": 0.00024993751562109475
+      },
+      "tts_wer": {
+        "diff": 0.030232558139534883,
+        "high": 0.051766884531590424,
+        "improves": false,
+        "items": 40,
+        "low": 0.010442507883761153,
+        "mean_a": 0.05813953488372093,
+        "mean_b": 0.08837209302325581,
+        "n": 40,
+        "p": 0.01274681329667583
+      }
+    },
+    "chatterbox-runner-160": {
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 40,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "fit_err": {
+        "diff": null,
+        "high": null,
+        "improves": null,
+        "items": 40,
+        "low": null,
+        "mean_a": null,
+        "mean_b": null,
+        "n": 0,
+        "p": null
+      },
+      "long_pauses": {
+        "diff": -0.025,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": -0.075,
+        "mean_a": 0.025,
+        "mean_b": 0.0,
+        "n": 40,
+        "p": 1.0
+      },
+      "max_pause_s": {
+        "diff": -0.0385,
+        "high": 0.006999999999999997,
+        "improves": null,
+        "items": 40,
+        "low": -0.08349999999999999,
+        "mean_a": 0.262,
+        "mean_b": 0.22350000000000003,
+        "n": 40,
+        "p": 0.11022244438890277
+      },
+      "pace_spread": {
+        "diff": -0.0763265241019864,
+        "high": -0.054670562649274716,
+        "improves": true,
+        "items": 40,
+        "low": -0.09929781594613461,
+        "mean_a": 0.09573081527650895,
+        "mean_b": 0.019404291174522557,
+        "n": 40,
+        "p": 0.004975124378109453,
+        "p_holm": 0.029850746268656716
+      },
+      "rtf": {
+        "diff": 3.3514720741440867,
+        "high": 3.914585768521754,
+        "improves": false,
+        "items": 40,
+        "low": 2.8221896136174163,
+        "mean_a": 0.48010299255163585,
+        "mean_b": 3.8315750666957227,
+        "n": 40,
+        "p": 0.00024993751562109475
+      },
+      "tts_wer": {
+        "diff": 0.02325581395348838,
+        "high": 0.042463913706379405,
+        "improves": false,
+        "items": 40,
+        "low": 0.006535592497868714,
+        "mean_a": 0.05813953488372093,
+        "mean_b": 0.08139534883720931,
+        "n": 40,
+        "p": 0.025243689077730568
+      }
+    },
+    "chatterbox-turbo-runner-160": {
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 40,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "fit_err": {
+        "diff": null,
+        "high": null,
+        "improves": null,
+        "items": 40,
+        "low": null,
+        "mean_a": null,
+        "mean_b": null,
+        "n": 0,
+        "p": null
+      },
+      "long_pauses": {
+        "diff": -0.025,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": -0.075,
+        "mean_a": 0.025,
+        "mean_b": 0.0,
+        "n": 40,
+        "p": 1.0
+      },
+      "max_pause_s": {
+        "diff": -0.0905,
+        "high": -0.05550000000000001,
+        "improves": true,
+        "items": 40,
+        "low": -0.1255,
+        "mean_a": 0.262,
+        "mean_b": 0.1715,
+        "n": 40,
+        "p": 0.00024993751562109475
+      },
+      "pace_spread": {
+        "diff": -0.041615848164006944,
+        "high": -0.014525716663047106,
+        "improves": true,
+        "items": 40,
+        "low": -0.07776067046437027,
+        "mean_a": 0.09573081527650895,
+        "mean_b": 0.05411496711250201,
+        "n": 40,
+        "p": 0.004975124378109453,
+        "p_holm": 0.029850746268656716
+      },
+      "rtf": {
+        "diff": 0.830057328054718,
+        "high": 0.9458146018093861,
+        "improves": false,
+        "items": 40,
+        "low": 0.7262035165946824,
+        "mean_a": 0.48010299255163585,
+        "mean_b": 1.3101603206063541,
+        "n": 40,
+        "p": 0.00024993751562109475
+      },
+      "tts_wer": {
+        "diff": 0.03255813953488373,
+        "high": 0.060001501501501506,
+        "improves": false,
+        "items": 40,
+        "low": 0.009973210538011415,
+        "mean_a": 0.05813953488372093,
+        "mean_b": 0.09069767441860466,
+        "n": 40,
+        "p": 0.019995001249687578
+      }
+    },
+    "kokoro-lewis-160": {
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 40,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "fit_err": {
+        "diff": null,
+        "high": null,
+        "improves": null,
+        "items": 40,
+        "low": null,
+        "mean_a": null,
+        "mean_b": null,
+        "n": 0,
+        "p": null
+      },
+      "long_pauses": {
+        "diff": -0.025,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": -0.075,
+        "mean_a": 0.025,
+        "mean_b": 0.0,
+        "n": 40,
+        "p": 1.0
+      },
+      "max_pause_s": {
+        "diff": -0.006999999999999995,
+        "high": 0.011000000000000005,
+        "improves": null,
+        "items": 40,
+        "low": -0.027000000000000003,
+        "mean_a": 0.262,
+        "mean_b": 0.255,
+        "n": 40,
+        "p": 0.49937515621094725
+      },
+      "pace_spread": {
+        "diff": -0.08682255444761794,
+        "high": -0.06933573633914525,
+        "improves": true,
+        "items": 40,
+        "low": -0.10810584115107698,
+        "mean_a": 0.09573081527650895,
+        "mean_b": 0.00890826082889102,
+        "n": 40,
+        "p": 0.004975124378109453,
+        "p_holm": 0.029850746268656716
+      },
+      "rtf": {
+        "diff": 1.2489773766865049,
+        "high": 1.4410330966342628,
+        "improves": false,
+        "items": 40,
+        "low": 1.0735961908946732,
+        "mean_a": 0.48010299255163585,
+        "mean_b": 1.7290803692381407,
+        "n": 40,
+        "p": 0.00024993751562109475
+      },
+      "tts_wer": {
+        "diff": 0.0069767441860465115,
+        "high": 0.021148036253776436,
+        "improves": null,
+        "items": 40,
+        "low": -0.007029973211126634,
+        "mean_a": 0.05813953488372093,
+        "mean_b": 0.06511627906976744,
+        "n": 40,
+        "p": 0.5358660334916271
+      }
+    },
+    "qwen3-clone-runner-160": {
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 40,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "fit_err": {
+        "diff": null,
+        "high": null,
+        "improves": null,
+        "items": 40,
+        "low": null,
+        "mean_a": null,
+        "mean_b": null,
+        "n": 0,
+        "p": null
+      },
+      "long_pauses": {
+        "diff": -0.025,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": -0.075,
+        "mean_a": 0.025,
+        "mean_b": 0.0,
+        "n": 40,
+        "p": 1.0
+      },
+      "max_pause_s": {
+        "diff": -0.11749999999999998,
+        "high": -0.074,
+        "improves": true,
+        "items": 40,
+        "low": -0.1605,
+        "mean_a": 0.262,
+        "mean_b": 0.14450000000000002,
+        "n": 40,
+        "p": 0.00024993751562109475
+      },
+      "pace_spread": {
+        "diff": -0.03333010326520288,
+        "high": 0.010879843397763416,
+        "improves": null,
+        "items": 40,
+        "low": -0.07982416731805682,
+        "mean_a": 0.09573081527650895,
+        "mean_b": 0.06240071201130607,
+        "n": 40,
+        "p": 0.17412935323383086,
+        "p_holm": 0.17412935323383086
+      },
+      "rtf": {
+        "diff": 3.271682179260199,
+        "high": 3.5260576902142455,
+        "improves": false,
+        "items": 40,
+        "low": 3.0165027739192625,
+        "mean_a": 0.48010299255163585,
+        "mean_b": 3.751785171811835,
+        "n": 40,
+        "p": 0.00024993751562109475
+      },
+      "tts_wer": {
+        "diff": 0.020930232558139535,
+        "high": 0.0356453323903819,
+        "improves": false,
+        "items": 40,
+        "low": 0.0070249422708439134,
+        "mean_a": 0.05813953488372093,
+        "mean_b": 0.07906976744186046,
+        "n": 40,
+        "p": 0.018745313671582105
+      }
+    },
+    "qwen3-design-narrator-160": {
+      "failed": {
+        "diff": 0.0,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": 0.0,
+        "mean_a": 0.0,
+        "mean_b": 0.0,
+        "n": 40,
+        "only_baseline": 0,
+        "only_candidate": 0,
+        "p": 1.0
+      },
+      "fit_err": {
+        "diff": null,
+        "high": null,
+        "improves": null,
+        "items": 40,
+        "low": null,
+        "mean_a": null,
+        "mean_b": null,
+        "n": 0,
+        "p": null
+      },
+      "long_pauses": {
+        "diff": -0.025,
+        "high": 0.0,
+        "improves": null,
+        "items": 40,
+        "low": -0.075,
+        "mean_a": 0.025,
+        "mean_b": 0.0,
+        "n": 40,
+        "p": 1.0
+      },
+      "max_pause_s": {
+        "diff": -0.083,
+        "high": -0.0495,
+        "improves": true,
+        "items": 40,
+        "low": -0.11599999999999999,
+        "mean_a": 0.262,
+        "mean_b": 0.179,
+        "n": 40,
+        "p": 0.00024993751562109475
+      },
+      "pace_spread": {
+        "diff": -0.08349358082842193,
+        "high": -0.06406090207281133,
+        "improves": true,
+        "items": 40,
+        "low": -0.10722747136610021,
+        "mean_a": 0.09573081527650895,
+        "mean_b": 0.012237234448087022,
+        "n": 40,
+        "p": 0.004975124378109453,
+        "p_holm": 0.029850746268656716
+      },
+      "rtf": {
+        "diff": 3.136242589286536,
+        "high": 3.3387428517878144,
+        "improves": false,
+        "items": 40,
+        "low": 2.9710712283242144,
+        "mean_a": 0.48010299255163585,
+        "mean_b": 3.6163455818381722,
+        "n": 40,
+        "p": 0.00024993751562109475
+      },
+      "tts_wer": {
+        "diff": 0.0069767441860465115,
+        "high": 0.017912124769411376,
+        "improves": null,
+        "items": 40,
+        "low": -0.0026043366514360306,
+        "mean_a": 0.05813953488372093,
+        "mean_b": 0.06511627906976744,
+        "n": 40,
+        "p": 0.3744063984003999
+      }
+    }
+  },
+  "computed_at": 1795610013.9828167,
+  "confusion_matrix": null,
+  "dataset": {
+    "description": "40 narration lines written by strata-360's script writer (2026-02-19 - Legends), sampled with seed 360 from 103 distinct lines of 4+ words",
+    "filtered": false,
+    "item_id_prefixes": [],
+    "name": "narration-40",
+    "public_items": 40,
+    "total_items": 40,
+    "version": "6fb98b3958b3"
+  },
+  "decision": {
+    "change": true,
+    "per_candidate": {
+      "chatterbox-runner": {
+        "gain": -0.11108523521303607,
+        "verdict": "reject",
+        "why": "tts_wer 1.52x the baseline (limit 1.5x)"
+      },
+      "chatterbox-runner-160": {
+        "gain": 0.0763265241019864,
+        "verdict": "reject",
+        "why": "rtf 7.98x the baseline (limit 4x)"
+      },
+      "chatterbox-turbo-runner-160": {
+        "gain": 0.041615848164006944,
+        "verdict": "reject",
+        "why": "tts_wer 1.56x the baseline (limit 1.5x)"
+      },
+      "kokoro-lewis-160": {
+        "gain": 0.08682255444761794,
+        "verdict": "adopt",
+        "why": "pace_spread better by 8.68 points (95 % interval 6.93 points to 10.81 points)"
+      },
+      "qwen3-clone-runner-160": {
+        "gain": 0.03333010326520288,
+        "verdict": "reject",
+        "why": "rtf 7.81x the baseline (limit 4x)"
+      },
+      "qwen3-design-narrator-160": {
+        "gain": 0.08349358082842193,
+        "verdict": "reject",
+        "why": "rtf 7.53x the baseline (limit 4x)"
+      }
+    },
+    "recommendation": "kokoro-lewis-160"
+  },
+  "domain": "Speech & Audio",
+  "examples": [
+    {
+      "input_media": null,
+      "input_text": "I put my spare on the other wrist, but it just confused me further.",
+      "item_id": "n000",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "kokoro-lewis",
+          "duration": 4.9,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n000__kokoro-lewis.wav",
+          "model": "kokoro-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 8.036,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "kokoro-lewis-160",
+          "duration": 4.9,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n000__kokoro-lewis-160.wav",
+          "model": "kokoro-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 8.036,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-runner",
+          "duration": 4.67,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 12.159,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-runner-160",
+          "duration": 4.67,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 12.159,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-turbo-runner-160",
+          "duration": 3.12,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 2.298,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen3-design-narrator-160",
+          "duration": 4.861,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n000__qwen3-design-narrator-160.wav",
+          "model": "qwen3-tts-design",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 16.285,
+          "text": null,
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "I put my spare on the other wrist, but it just confused me further.",
+      "reference_turns": null,
+      "tags": {
+        "numbers": false,
+        "project": "2026-02-19 - Legends",
+        "words": "medium"
+      }
+    },
+    {
+      "input_media": null,
+      "input_text": "Heart rate was steady.",
+      "item_id": "n010",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "kokoro-lewis",
+          "duration": 1.45,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n010__kokoro-lewis.wav",
+          "model": "kokoro-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 5.193,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "kokoro-lewis-160",
+          "duration": 1.45,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n010__kokoro-lewis-160.wav",
+          "model": "kokoro-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 5.193,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-runner",
+          "duration": 1.436,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 8.375,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-runner-160",
+          "duration": 1.436,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 8.375,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-turbo-runner-160",
+          "duration": 1.6,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.805,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen3-design-narrator-160",
+          "duration": 1.44,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n010__qwen3-design-narrator-160.wav",
+          "model": "qwen3-tts-design",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.044,
+          "text": null,
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "Heart rate was steady.",
+      "reference_turns": null,
+      "tags": {
+        "numbers": false,
+        "project": "2026-02-19 - Legends",
+        "words": "short"
+      }
+    },
+    {
+      "input_media": null,
+      "input_text": "Unable to comprehend my own watch.",
+      "item_id": "n020",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "kokoro-lewis",
+          "duration": 2.756,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n020__kokoro-lewis.wav",
+          "model": "kokoro-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.166,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "kokoro-lewis-160",
+          "duration": 2.756,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n020__kokoro-lewis-160.wav",
+          "model": "kokoro-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.166,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-runner",
+          "duration": 2.779,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 11.957,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-runner-160",
+          "duration": 2.779,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 11.957,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-turbo-runner-160",
+          "duration": 2.4,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.038,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen3-design-narrator-160",
+          "duration": 2.48,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n020__qwen3-design-narrator-160.wav",
+          "model": "qwen3-tts-design",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 5.482,
+          "text": null,
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "Unable to comprehend my own watch.",
+      "reference_turns": null,
+      "tags": {
+        "numbers": false,
+        "project": "2026-02-19 - Legends",
+        "words": "short"
+      }
+    },
+    {
+      "input_media": null,
+      "input_text": "The world was solid.",
+      "item_id": "n029",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "kokoro-lewis",
+          "duration": 1.41,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n029__kokoro-lewis.wav",
+          "model": "kokoro-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 2.152,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "kokoro-lewis-160",
+          "duration": 1.41,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n029__kokoro-lewis-160.wav",
+          "model": "kokoro-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 2.152,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-runner",
+          "duration": 1.84,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.903,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-runner-160",
+          "duration": 1.84,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.903,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-turbo-runner-160",
+          "duration": 1.56,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.729,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen3-design-narrator-160",
+          "duration": 1.6,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n029__qwen3-design-narrator-160.wav",
+          "model": "qwen3-tts-design",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 2.84,
+          "text": null,
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "The world was solid.",
+      "reference_turns": null,
+      "tags": {
+        "numbers": false,
+        "project": "2026-02-19 - Legends",
+        "words": "short"
+      }
+    },
+    {
+      "input_media": null,
+      "input_text": "My body kept walking.",
+      "item_id": "n039",
+      "outputs": [
+        {
+          "bytes": null,
+          "candidate": "kokoro-lewis",
+          "duration": 1.683,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n039__kokoro-lewis.wav",
+          "model": "kokoro-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.386,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "kokoro-lewis-160",
+          "duration": 1.683,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n039__kokoro-lewis-160.wav",
+          "model": "kokoro-v1",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.386,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-runner",
+          "duration": 1.84,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.919,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-runner-160",
+          "duration": 1.84,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 1.919,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "chatterbox-turbo-runner-160",
+          "duration": 1.64,
+          "error": null,
+          "kind": null,
+          "media": null,
+          "model": "chatterbox-turbo",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 0.828,
+          "text": null,
+          "turns": null
+        },
+        {
+          "bytes": null,
+          "candidate": "qwen3-design-narrator-160",
+          "duration": 1.68,
+          "error": null,
+          "kind": null,
+          "media": "media/speak-pace/n039__qwen3-design-narrator-160.wav",
+          "model": "qwen3-tts-design",
+          "nodes": null,
+          "paths": null,
+          "peak_vram_mb": null,
+          "run_s": 3.1,
+          "text": null,
+          "turns": null
+        }
+      ],
+      "prompt": null,
+      "reference_kind": null,
+      "reference_text": "My body kept walking.",
+      "reference_turns": null,
+      "tags": {
+        "numbers": false,
+        "project": "2026-02-19 - Legends",
+        "words": "short"
+      }
+    }
+  ],
+  "featured": false,
+  "featured_summary": "Kokoro Lewis at 160 WPM with pause trimming cuts pace spread by 8.68 pts while slower/cloned models trip the 4x RTF or 1.5x WER guardrails.",
+  "guards": {
+    "failed": 1.0,
+    "rtf": 4.0,
+    "tts_wer": 1.5
+  },
+  "human_judgments_on_public_items": 0,
+  "id": "speak-pace",
+  "judgments": {},
+  "latency_distributions": {
+    "chatterbox-runner": {
+      "items": [
+        {
+          "id": "n000",
+          "value": 12.159
+        },
+        {
+          "id": "n001",
+          "value": 8.778
+        },
+        {
+          "id": "n002",
+          "value": 11.019
+        },
+        {
+          "id": "n003",
+          "value": 21.177
+        },
+        {
+          "id": "n004",
+          "value": 14.202
+        },
+        {
+          "id": "n005",
+          "value": 2.194
+        },
+        {
+          "id": "n006",
+          "value": 2.51
+        },
+        {
+          "id": "n007",
+          "value": 22.013
+        },
+        {
+          "id": "n008",
+          "value": 5.804
+        },
+        {
+          "id": "n009",
+          "value": 18.423
+        },
+        {
+          "id": "n010",
+          "value": 8.375
+        },
+        {
+          "id": "n011",
+          "value": 7.996
+        },
+        {
+          "id": "n012",
+          "value": 7.539
+        },
+        {
+          "id": "n013",
+          "value": 26.296
+        },
+        {
+          "id": "n014",
+          "value": 9.733
+        },
+        {
+          "id": "n015",
+          "value": 28.288
+        },
+        {
+          "id": "n016",
+          "value": 28.606
+        },
+        {
+          "id": "n017",
+          "value": 10.217
+        },
+        {
+          "id": "n018",
+          "value": 18.458
+        },
+        {
+          "id": "n019",
+          "value": 12.431
+        },
+        {
+          "id": "n020",
+          "value": 11.957
+        },
+        {
+          "id": "n021",
+          "value": 8.627
+        },
+        {
+          "id": "n022",
+          "value": 9.548
+        },
+        {
+          "id": "n023",
+          "value": 9.483
+        },
+        {
+          "id": "n024",
+          "value": 6.207
+        },
+        {
+          "id": "n025",
+          "value": 2.014
+        },
+        {
+          "id": "n026",
+          "value": 3.079
+        },
+        {
+          "id": "n027",
+          "value": 1.915
+        },
+        {
+          "id": "n028",
+          "value": 9.465
+        },
+        {
+          "id": "n029",
+          "value": 1.903
+        },
+        {
+          "id": "n030",
+          "value": 2.088
+        },
+        {
+          "id": "n031",
+          "value": 2.449
+        },
+        {
+          "id": "n032",
+          "value": 2.114
+        },
+        {
+          "id": "n033",
+          "value": 6.959
+        },
+        {
+          "id": "n034",
+          "value": 5.244
+        },
+        {
+          "id": "n035",
+          "value": 5.805
+        },
+        {
+          "id": "n036",
+          "value": 8.012
+        },
+        {
+          "id": "n037",
+          "value": 2.337
+        },
+        {
+          "id": "n038",
+          "value": 1.526
+        },
+        {
+          "id": "n039",
+          "value": 1.919
+        }
+      ],
+      "missing": 0
+    },
+    "chatterbox-runner-160": {
+      "items": [
+        {
+          "id": "n000",
+          "value": 12.159
+        },
+        {
+          "id": "n001",
+          "value": 8.778
+        },
+        {
+          "id": "n002",
+          "value": 11.019
+        },
+        {
+          "id": "n003",
+          "value": 21.177
+        },
+        {
+          "id": "n004",
+          "value": 14.202
+        },
+        {
+          "id": "n005",
+          "value": 2.194
+        },
+        {
+          "id": "n006",
+          "value": 2.51
+        },
+        {
+          "id": "n007",
+          "value": 22.013
+        },
+        {
+          "id": "n008",
+          "value": 5.804
+        },
+        {
+          "id": "n009",
+          "value": 18.423
+        },
+        {
+          "id": "n010",
+          "value": 8.375
+        },
+        {
+          "id": "n011",
+          "value": 7.996
+        },
+        {
+          "id": "n012",
+          "value": 7.539
+        },
+        {
+          "id": "n013",
+          "value": 26.296
+        },
+        {
+          "id": "n014",
+          "value": 9.733
+        },
+        {
+          "id": "n015",
+          "value": 28.288
+        },
+        {
+          "id": "n016",
+          "value": 28.606
+        },
+        {
+          "id": "n017",
+          "value": 10.217
+        },
+        {
+          "id": "n018",
+          "value": 18.458
+        },
+        {
+          "id": "n019",
+          "value": 12.431
+        },
+        {
+          "id": "n020",
+          "value": 11.957
+        },
+        {
+          "id": "n021",
+          "value": 8.627
+        },
+        {
+          "id": "n022",
+          "value": 9.548
+        },
+        {
+          "id": "n023",
+          "value": 9.483
+        },
+        {
+          "id": "n024",
+          "value": 6.207
+        },
+        {
+          "id": "n025",
+          "value": 2.014
+        },
+        {
+          "id": "n026",
+          "value": 3.079
+        },
+        {
+          "id": "n027",
+          "value": 1.915
+        },
+        {
+          "id": "n028",
+          "value": 9.465
+        },
+        {
+          "id": "n029",
+          "value": 1.903
+        },
+        {
+          "id": "n030",
+          "value": 2.088
+        },
+        {
+          "id": "n031",
+          "value": 2.449
+        },
+        {
+          "id": "n032",
+          "value": 2.114
+        },
+        {
+          "id": "n033",
+          "value": 6.959
+        },
+        {
+          "id": "n034",
+          "value": 5.244
+        },
+        {
+          "id": "n035",
+          "value": 5.805
+        },
+        {
+          "id": "n036",
+          "value": 8.012
+        },
+        {
+          "id": "n037",
+          "value": 2.337
+        },
+        {
+          "id": "n038",
+          "value": 1.526
+        },
+        {
+          "id": "n039",
+          "value": 1.919
+        }
+      ],
+      "missing": 0
+    },
+    "chatterbox-turbo-runner-160": {
+      "items": [
+        {
+          "id": "n000",
+          "value": 2.298
+        },
+        {
+          "id": "n001",
+          "value": 0.728
+        },
+        {
+          "id": "n002",
+          "value": 1.537
+        },
+        {
+          "id": "n003",
+          "value": 2.48
+        },
+        {
+          "id": "n004",
+          "value": 2.154
+        },
+        {
+          "id": "n005",
+          "value": 0.955
+        },
+        {
+          "id": "n006",
+          "value": 0.941
+        },
+        {
+          "id": "n007",
+          "value": 3.057
+        },
+        {
+          "id": "n008",
+          "value": 0.87
+        },
+        {
+          "id": "n009",
+          "value": 2.748
+        },
+        {
+          "id": "n010",
+          "value": 0.805
+        },
+        {
+          "id": "n011",
+          "value": 0.826
+        },
+        {
+          "id": "n012",
+          "value": 1.033
+        },
+        {
+          "id": "n013",
+          "value": 3.76
+        },
+        {
+          "id": "n014",
+          "value": 0.883
+        },
+        {
+          "id": "n015",
+          "value": 3.561
+        },
+        {
+          "id": "n016",
+          "value": 4.312
+        },
+        {
+          "id": "n017",
+          "value": 0.859
+        },
+        {
+          "id": "n018",
+          "value": 2.11
+        },
+        {
+          "id": "n019",
+          "value": 1.681
+        },
+        {
+          "id": "n020",
+          "value": 1.038
+        },
+        {
+          "id": "n021",
+          "value": 1.074
+        },
+        {
+          "id": "n022",
+          "value": 0.914
+        },
+        {
+          "id": "n023",
+          "value": 2.903
+        },
+        {
+          "id": "n024",
+          "value": 3.235
+        },
+        {
+          "id": "n025",
+          "value": 0.888
+        },
+        {
+          "id": "n026",
+          "value": 1.402
+        },
+        {
+          "id": "n027",
+          "value": 0.788
+        },
+        {
+          "id": "n028",
+          "value": 4.307
+        },
+        {
+          "id": "n029",
+          "value": 0.729
+        },
+        {
+          "id": "n030",
+          "value": 0.957
+        },
+        {
+          "id": "n031",
+          "value": 1.056
+        },
+        {
+          "id": "n032",
+          "value": 0.905
+        },
+        {
+          "id": "n033",
+          "value": 0.988
+        },
+        {
+          "id": "n034",
+          "value": 1.01
+        },
+        {
+          "id": "n035",
+          "value": 0.856
+        },
+        {
+          "id": "n036",
+          "value": 2.69
+        },
+        {
+          "id": "n037",
+          "value": 0.833
+        },
+        {
+          "id": "n038",
+          "value": 0.892
+        },
+        {
+          "id": "n039",
+          "value": 0.828
+        }
+      ],
+      "missing": 0
+    },
+    "kokoro-lewis": {
+      "items": [
+        {
+          "id": "n000",
+          "value": 8.036
+        },
+        {
+          "id": "n001",
+          "value": 2.586
+        },
+        {
+          "id": "n002",
+          "value": 5.419
+        },
+        {
+          "id": "n003",
+          "value": 15.541
+        },
+        {
+          "id": "n004",
+          "value": 14.379
+        },
+        {
+          "id": "n005",
+          "value": 7.128
+        },
+        {
+          "id": "n006",
+          "value": 4.876
+        },
+        {
+          "id": "n007",
+          "value": 17.46
+        },
+        {
+          "id": "n008",
+          "value": 3.922
+        },
+        {
+          "id": "n009",
+          "value": 10.699
+        },
+        {
+          "id": "n010",
+          "value": 5.193
+        },
+        {
+          "id": "n011",
+          "value": 6.729
+        },
+        {
+          "id": "n012",
+          "value": 4.811
+        },
+        {
+          "id": "n013",
+          "value": 16.798
+        },
+        {
+          "id": "n014",
+          "value": 2.472
+        },
+        {
+          "id": "n015",
+          "value": 12.175
+        },
+        {
+          "id": "n016",
+          "value": 21.813
+        },
+        {
+          "id": "n017",
+          "value": 3.842
+        },
+        {
+          "id": "n018",
+          "value": 7.923
+        },
+        {
+          "id": "n019",
+          "value": 6.579
+        },
+        {
+          "id": "n020",
+          "value": 3.166
+        },
+        {
+          "id": "n021",
+          "value": 3.996
+        },
+        {
+          "id": "n022",
+          "value": 2.134
+        },
+        {
+          "id": "n023",
+          "value": 3.584
+        },
+        {
+          "id": "n024",
+          "value": 9.342
+        },
+        {
+          "id": "n025",
+          "value": 2.435
+        },
+        {
+          "id": "n026",
+          "value": 4.853
+        },
+        {
+          "id": "n027",
+          "value": 2.402
+        },
+        {
+          "id": "n028",
+          "value": 16.798
+        },
+        {
+          "id": "n029",
+          "value": 2.152
+        },
+        {
+          "id": "n030",
+          "value": 2.643
+        },
+        {
+          "id": "n031",
+          "value": 2.859
+        },
+        {
+          "id": "n032",
+          "value": 2.533
+        },
+        {
+          "id": "n033",
+          "value": 3.002
+        },
+        {
+          "id": "n034",
+          "value": 2.637
+        },
+        {
+          "id": "n035",
+          "value": 2.651
+        },
+        {
+          "id": "n036",
+          "value": 12.025
+        },
+        {
+          "id": "n037",
+          "value": 6.502
+        },
+        {
+          "id": "n038",
+          "value": 3.236
+        },
+        {
+          "id": "n039",
+          "value": 3.386
+        }
+      ],
+      "missing": 0
+    },
+    "kokoro-lewis-160": {
+      "items": [
+        {
+          "id": "n000",
+          "value": 8.036
+        },
+        {
+          "id": "n001",
+          "value": 2.586
+        },
+        {
+          "id": "n002",
+          "value": 5.419
+        },
+        {
+          "id": "n003",
+          "value": 15.541
+        },
+        {
+          "id": "n004",
+          "value": 14.379
+        },
+        {
+          "id": "n005",
+          "value": 7.128
+        },
+        {
+          "id": "n006",
+          "value": 4.876
+        },
+        {
+          "id": "n007",
+          "value": 17.46
+        },
+        {
+          "id": "n008",
+          "value": 3.922
+        },
+        {
+          "id": "n009",
+          "value": 10.699
+        },
+        {
+          "id": "n010",
+          "value": 5.193
+        },
+        {
+          "id": "n011",
+          "value": 6.729
+        },
+        {
+          "id": "n012",
+          "value": 4.811
+        },
+        {
+          "id": "n013",
+          "value": 16.798
+        },
+        {
+          "id": "n014",
+          "value": 2.472
+        },
+        {
+          "id": "n015",
+          "value": 12.175
+        },
+        {
+          "id": "n016",
+          "value": 21.813
+        },
+        {
+          "id": "n017",
+          "value": 3.842
+        },
+        {
+          "id": "n018",
+          "value": 7.923
+        },
+        {
+          "id": "n019",
+          "value": 6.579
+        },
+        {
+          "id": "n020",
+          "value": 3.166
+        },
+        {
+          "id": "n021",
+          "value": 3.996
+        },
+        {
+          "id": "n022",
+          "value": 2.134
+        },
+        {
+          "id": "n023",
+          "value": 3.584
+        },
+        {
+          "id": "n024",
+          "value": 9.342
+        },
+        {
+          "id": "n025",
+          "value": 2.435
+        },
+        {
+          "id": "n026",
+          "value": 4.853
+        },
+        {
+          "id": "n027",
+          "value": 2.402
+        },
+        {
+          "id": "n028",
+          "value": 16.798
+        },
+        {
+          "id": "n029",
+          "value": 2.152
+        },
+        {
+          "id": "n030",
+          "value": 2.643
+        },
+        {
+          "id": "n031",
+          "value": 2.859
+        },
+        {
+          "id": "n032",
+          "value": 2.533
+        },
+        {
+          "id": "n033",
+          "value": 3.002
+        },
+        {
+          "id": "n034",
+          "value": 2.637
+        },
+        {
+          "id": "n035",
+          "value": 2.651
+        },
+        {
+          "id": "n036",
+          "value": 12.025
+        },
+        {
+          "id": "n037",
+          "value": 6.502
+        },
+        {
+          "id": "n038",
+          "value": 3.236
+        },
+        {
+          "id": "n039",
+          "value": 3.386
+        }
+      ],
+      "missing": 0
+    },
+    "qwen3-clone-runner-160": {
+      "items": [
+        {
+          "id": "n000",
+          "value": 9.146
+        },
+        {
+          "id": "n001",
+          "value": 2.959
+        },
+        {
+          "id": "n002",
+          "value": 7.859
+        },
+        {
+          "id": "n003",
+          "value": 10.166
+        },
+        {
+          "id": "n004",
+          "value": 10.113
+        },
+        {
+          "id": "n005",
+          "value": 4.626
+        },
+        {
+          "id": "n006",
+          "value": 4.891
+        },
+        {
+          "id": "n007",
+          "value": 14.239
+        },
+        {
+          "id": "n008",
+          "value": 4.16
+        },
+        {
+          "id": "n009",
+          "value": 11.999
+        },
+        {
+          "id": "n010",
+          "value": 4.222
+        },
+        {
+          "id": "n011",
+          "value": 4.344
+        },
+        {
+          "id": "n012",
+          "value": 5.05
+        },
+        {
+          "id": "n013",
+          "value": 17.548
+        },
+        {
+          "id": "n014",
+          "value": 2.56
+        },
+        {
+          "id": "n015",
+          "value": 14.355
+        },
+        {
+          "id": "n016",
+          "value": 18.696
+        },
+        {
+          "id": "n017",
+          "value": 3.15
+        },
+        {
+          "id": "n018",
+          "value": 8.194
+        },
+        {
+          "id": "n019",
+          "value": 8.66
+        },
+        {
+          "id": "n020",
+          "value": 4.734
+        },
+        {
+          "id": "n021",
+          "value": 6.728
+        },
+        {
+          "id": "n022",
+          "value": 3.438
+        },
+        {
+          "id": "n023",
+          "value": 6.592
+        },
+        {
+          "id": "n024",
+          "value": 11.001
+        },
+        {
+          "id": "n025",
+          "value": 4.216
+        },
+        {
+          "id": "n026",
+          "value": 6.536
+        },
+        {
+          "id": "n027",
+          "value": 3.376
+        },
+        {
+          "id": "n028",
+          "value": 19.764
+        },
+        {
+          "id": "n029",
+          "value": 2.864
+        },
+        {
+          "id": "n030",
+          "value": 3.784
+        },
+        {
+          "id": "n031",
+          "value": 3.638
+        },
+        {
+          "id": "n032",
+          "value": 5.878
+        },
+        {
+          "id": "n033",
+          "value": 4.719
+        },
+        {
+          "id": "n034",
+          "value": 3.286
+        },
+        {
+          "id": "n035",
+          "value": 4.409
+        },
+        {
+          "id": "n036",
+          "value": 11.332
+        },
+        {
+          "id": "n037",
+          "value": 7.614
+        },
+        {
+          "id": "n038",
+          "value": 6.573
+        },
+        {
+          "id": "n039",
+          "value": 7.612
+        }
+      ],
+      "missing": 0
+    },
+    "qwen3-design-narrator-160": {
+      "items": [
+        {
+          "id": "n000",
+          "value": 16.285
+        },
+        {
+          "id": "n001",
+          "value": 6.6
+        },
+        {
+          "id": "n002",
+          "value": 14.193
+        },
+        {
+          "id": "n003",
+          "value": 16.373
+        },
+        {
+          "id": "n004",
+          "value": 11.908
+        },
+        {
+          "id": "n005",
+          "value": 3.297
+        },
+        {
+          "id": "n006",
+          "value": 4.045
+        },
+        {
+          "id": "n007",
+          "value": 17.186
+        },
+        {
+          "id": "n008",
+          "value": 3.212
+        },
+        {
+          "id": "n009",
+          "value": 16.695
+        },
+        {
+          "id": "n010",
+          "value": 3.044
+        },
+        {
+          "id": "n011",
+          "value": 4.664
+        },
+        {
+          "id": "n012",
+          "value": 3.919
+        },
+        {
+          "id": "n013",
+          "value": 25.291
+        },
+        {
+          "id": "n014",
+          "value": 3.009
+        },
+        {
+          "id": "n015",
+          "value": 22.587
+        },
+        {
+          "id": "n016",
+          "value": 27.484
+        },
+        {
+          "id": "n017",
+          "value": 3.917
+        },
+        {
+          "id": "n018",
+          "value": 13.581
+        },
+        {
+          "id": "n019",
+          "value": 10.274
+        },
+        {
+          "id": "n020",
+          "value": 5.482
+        },
+        {
+          "id": "n021",
+          "value": 7.206
+        },
+        {
+          "id": "n022",
+          "value": 3.743
+        },
+        {
+          "id": "n023",
+          "value": 5.143
+        },
+        {
+          "id": "n024",
+          "value": 13.984
+        },
+        {
+          "id": "n025",
+          "value": 2.607
+        },
+        {
+          "id": "n026",
+          "value": 5.91
+        },
+        {
+          "id": "n027",
+          "value": 2.325
+        },
+        {
+          "id": "n028",
+          "value": 22.871
+        },
+        {
+          "id": "n029",
+          "value": 2.84
+        },
+        {
+          "id": "n030",
+          "value": 3.876
+        },
+        {
+          "id": "n031",
+          "value": 3.29
+        },
+        {
+          "id": "n032",
+          "value": 3.293
+        },
+        {
+          "id": "n033",
+          "value": 4.859
+        },
+        {
+          "id": "n034",
+          "value": 2.914
+        },
+        {
+          "id": "n035",
+          "value": 3.046
+        },
+        {
+          "id": "n036",
+          "value": 17.271
+        },
+        {
+          "id": "n037",
+          "value": 2.901
+        },
+        {
+          "id": "n038",
+          "value": 2.555
+        },
+        {
+          "id": "n039",
+          "value": 3.1
+        }
+      ],
+      "missing": 0
+    }
+  },
+  "license": "Project narration scripts + synthetic TTS audio (voice clones excluded)",
+  "limitations": [
+    "Personal voice-clone candidate audio is intentionally withheld from the public media export; only stock synthetic voices are playable."
+  ],
+  "metrics": {
+    "failed": {
+      "better": "lower",
+      "description": "The job failed",
+      "name": "failed",
+      "shape": "binary",
+      "unit": "%"
+    },
+    "fit_err": {
+      "better": "lower",
+      "description": "How far the speech's length is from the length asked for (wpm or fit_s), as a share",
+      "name": "fit_err",
+      "shape": "mean",
+      "unit": "%"
+    },
+    "long_pauses": {
+      "better": "lower",
+      "description": "Pauses over 0.6 s between the first and last sound, per clip",
+      "name": "long_pauses",
+      "shape": "mean",
+      "unit": ""
+    },
+    "max_pause_s": {
+      "better": "lower",
+      "description": "The longest pause between words in a clip",
+      "name": "max_pause_s",
+      "shape": "mean",
+      "unit": "s"
+    },
+    "pace_spread": {
+      "better": "lower",
+      "description": "How much the speaking rate varies from line to line: standard deviation over mean of each clip's rate (syllables of the words as said, over the speech's length; workers/pacing.py)",
+      "name": "pace_spread",
+      "shape": "dataset",
+      "unit": "%"
+    },
+    "rtf": {
+      "better": "lower",
+      "description": "Real-time factor: seconds to make the audio over the audio's length (under 1 is faster than speaking it)",
+      "name": "rtf",
+      "shape": "mean",
+      "unit": ""
+    },
+    "tts_wer": {
+      "better": "lower",
+      "description": "Intelligibility of speech made from text: the [score] model transcribes the audio back, word error rate against the text",
+      "name": "tts_wer",
+      "shape": "ratio",
+      "unit": "%"
+    }
+  },
+  "min_effect": 0.03,
+  "primary_metric": "pace_spread",
+  "provenance": "40 narration lines (`narration-40`) testing pace spread, intelligibility (tts_wer), and real-time factor (rtf).",
+  "question": "Does asking for a pace (160 words a minute) with long pauses cut make narration even from line to line, without making it harder to follow?",
+  "reproduce": {
+    "code_revision": "317e420",
+    "report": "uv run strata-models eval report speak-pace",
+    "run": "uv run strata-models eval run speak-pace",
+    "setup": "uv sync",
+    "spec_path": "evals/specs/speak-pace.toml"
+  },
+  "reproducibility": "reproducible",
+  "results": {
+    "chatterbox-runner": {
+      "baseline_on_items": {
+        "failed": 0.0,
+        "rtf": 0.48010299255163585,
+        "tts_wer": 0.05813953488372093
+      },
+      "compared": 40,
+      "done": 40,
+      "failed": 0,
+      "load_s": 21.84,
+      "metrics": {
+        "failed": {
+          "high": 0.08762160119728664,
+          "low": 0.0,
+          "n": 40,
+          "value": 0.0
+        },
+        "fit_err": {
+          "high": null,
+          "low": null,
+          "n": 0,
+          "value": null
+        },
+        "long_pauses": {
+          "high": 0.3,
+          "low": 0.05,
+          "n": 40,
+          "p95": 1.0,
+          "value": 0.15
+        },
+        "max_pause_s": {
+          "high": 0.5075,
+          "low": 0.14098750000000007,
+          "n": 40,
+          "p95": 0.7909999999999994,
+          "value": 0.28300000000000003
+        },
+        "pace_spread": {
+          "high": 0.2529949199980357,
+          "low": 0.1606239609350092,
+          "n": 40,
+          "value": 0.20681605048954502
+        },
+        "rtf": {
+          "high": 1.0292258559045568,
+          "low": 0.8991233949114696,
+          "n": 40,
+          "p95": 1.229936899038461,
+          "value": 0.962233533524337
+        },
+        "tts_wer": {
+          "high": 0.12307788944723619,
+          "low": 0.059207056406839896,
+          "n": 40,
+          "value": 0.08837209302325581
+        }
+      },
+      "sample": null
+    },
+    "chatterbox-runner-160": {
+      "baseline_on_items": {
+        "failed": 0.0,
+        "rtf": 0.48010299255163585,
+        "tts_wer": 0.05813953488372093
+      },
+      "compared": 40,
+      "done": 40,
+      "failed": 0,
+      "load_s": 44.219,
+      "metrics": {
+        "failed": {
+          "high": 0.08762160119728664,
+          "low": 0.0,
+          "n": 40,
+          "value": 0.0
+        },
+        "fit_err": {
+          "high": 0.016370444538216195,
+          "low": 0.007155511629686655,
+          "n": 40,
+          "p95": 0.0315883537281426,
+          "value": 0.011288001780868796
+        },
+        "long_pauses": {
+          "high": 0.0,
+          "low": 0.0,
+          "n": 40,
+          "p95": 0.0,
+          "value": 0.0
+        },
+        "max_pause_s": {
+          "high": 0.275,
+          "low": 0.173,
+          "n": 40,
+          "p95": 0.46,
+          "value": 0.22350000000000003
+        },
+        "pace_spread": {
+          "high": 0.02769155476593339,
+          "low": 0.00962819181412758,
+          "n": 40,
+          "value": 0.019404291174522557
+        },
+        "rtf": {
+          "high": 4.396645479711006,
+          "low": 3.298202876995727,
+          "n": 40,
+          "p95": 7.705339860666541,
+          "value": 3.8315750666957227
+        },
+        "tts_wer": {
+          "high": 0.11676701341841865,
+          "low": 0.050632148848558794,
+          "n": 40,
+          "value": 0.08139534883720931
+        }
+      },
+      "sample": null
+    },
+    "chatterbox-turbo-runner-160": {
+      "baseline_on_items": {
+        "failed": 0.0,
+        "rtf": 0.48010299255163585,
+        "tts_wer": 0.05813953488372093
+      },
+      "compared": 40,
+      "done": 40,
+      "failed": 0,
+      "load_s": 21.541,
+      "metrics": {
+        "failed": {
+          "high": 0.08762160119728664,
+          "low": 0.0,
+          "n": 40,
+          "value": 0.0
+        },
+        "fit_err": {
+          "high": 0.03784764242110253,
+          "low": 0.01043554454130052,
+          "n": 40,
+          "p95": 0.13437449323709383,
+          "value": 0.022940591922568913
+        },
+        "long_pauses": {
+          "high": 0.0,
+          "low": 0.0,
+          "n": 40,
+          "p95": 0.0,
+          "value": 0.0
+        },
+        "max_pause_s": {
+          "high": 0.229,
+          "low": 0.11948750000000002,
+          "n": 40,
+          "p95": 0.46,
+          "value": 0.1715
+        },
+        "pace_spread": {
+          "high": 0.07432637437220174,
+          "low": 0.024495285663580176,
+          "n": 40,
+          "value": 0.05411496711250201
+        },
+        "rtf": {
+          "high": 1.4245063425343991,
+          "low": 1.2042005170668788,
+          "n": 40,
+          "p95": 2.101012704996186,
+          "value": 1.3101603206063541
+        },
+        "tts_wer": {
+          "high": 0.12755102040816327,
+          "low": 0.060344433587593775,
+          "n": 40,
+          "value": 0.09069767441860466
+        }
+      },
+      "sample": null
+    },
+    "kokoro-lewis": {
+      "compared": 40,
+      "done": 40,
+      "failed": 0,
+      "load_s": 1.604,
+      "metrics": {
+        "failed": {
+          "high": 0.08762160119728664,
+          "low": 0.0,
+          "n": 40,
+          "value": 0.0
+        },
+        "fit_err": {
+          "high": null,
+          "low": null,
+          "n": 0,
+          "value": null
+        },
+        "long_pauses": {
+          "high": 0.075,
+          "low": 0.0,
+          "n": 40,
+          "p95": 0.0,
+          "value": 0.025
+        },
+        "max_pause_s": {
+          "high": 0.3215,
+          "low": 0.20648750000000005,
+          "n": 40,
+          "p95": 0.5429999999999998,
+          "value": 0.262
+        },
+        "pace_spread": {
+          "high": 0.1186513474116691,
+          "low": 0.07812941485177988,
+          "n": 40,
+          "value": 0.09573081527650895
+        },
+        "rtf": {
+          "high": 0.5114453927442808,
+          "low": 0.44941498939804847,
+          "n": 40,
+          "p95": 0.6492153897849462,
+          "value": 0.48010299255163585
+        },
+        "tts_wer": {
+          "high": 0.09281468708153313,
+          "low": 0.028947011516132104,
+          "n": 40,
+          "value": 0.05813953488372093
+        }
+      },
+      "sample": null
+    },
+    "kokoro-lewis-160": {
+      "baseline_on_items": {
+        "failed": 0.0,
+        "rtf": 0.48010299255163585,
+        "tts_wer": 0.05813953488372093
+      },
+      "compared": 40,
+      "done": 40,
+      "failed": 0,
+      "load_s": 1.65,
+      "metrics": {
+        "failed": {
+          "high": 0.08762160119728664,
+          "low": 0.0,
+          "n": 40,
+          "value": 0.0
+        },
+        "fit_err": {
+          "high": 0.00855311248746154,
+          "low": 0.004822364140668611,
+          "n": 40,
+          "p95": 0.019468768884760297,
+          "value": 0.00657241553950203
+        },
+        "long_pauses": {
+          "high": 0.0,
+          "low": 0.0,
+          "n": 40,
+          "p95": 0.0,
+          "value": 0.0
+        },
+        "max_pause_s": {
+          "high": 0.3035,
+          "low": 0.20800000000000002,
+          "n": 40,
+          "p95": 0.46,
+          "value": 0.255
+        },
+        "pace_spread": {
+          "high": 0.011072564733244103,
+          "low": 0.006571412344091354,
+          "n": 40,
+          "value": 0.00890826082889102
+        },
+        "rtf": {
+          "high": 1.9290938947563487,
+          "low": 1.541610791456922,
+          "n": 40,
+          "p95": 3.229773994107802,
+          "value": 1.7290803692381407
+        },
+        "tts_wer": {
+          "high": 0.1023391812865497,
+          "low": 0.03504583427063948,
+          "n": 40,
+          "value": 0.06511627906976744
+        }
+      },
+      "sample": null
+    },
+    "qwen3-clone-runner-160": {
+      "baseline_on_items": {
+        "failed": 0.0,
+        "rtf": 0.48010299255163585,
+        "tts_wer": 0.05813953488372093
+      },
+      "compared": 40,
+      "done": 40,
+      "failed": 0,
+      "load_s": 11.216,
+      "metrics": {
+        "failed": {
+          "high": 0.08762160119728664,
+          "low": 0.0,
+          "n": 40,
+          "value": 0.0
+        },
+        "fit_err": {
+          "high": 0.04384907893910282,
+          "low": 0.014307094952495067,
+          "n": 40,
+          "p95": 0.09201458842166847,
+          "value": 0.026233380310408293
+        },
+        "long_pauses": {
+          "high": 0.0,
+          "low": 0.0,
+          "n": 40,
+          "p95": 0.0,
+          "value": 0.0
+        },
+        "max_pause_s": {
+          "high": 0.1985125000000001,
+          "low": 0.0945,
+          "n": 40,
+          "p95": 0.46,
+          "value": 0.14450000000000002
+        },
+        "pace_spread": {
+          "high": 0.09532938916412871,
+          "low": 0.025196744887263388,
+          "n": 40,
+          "value": 0.06240071201130607
+        },
+        "rtf": {
+          "high": 4.004086450247958,
+          "low": 3.495232248393895,
+          "n": 40,
+          "p95": 5.159498945326435,
+          "value": 3.751785171811835
+        },
+        "tts_wer": {
+          "high": 0.11399077356603945,
+          "low": 0.04921608537792937,
+          "n": 40,
+          "value": 0.07906976744186046
+        }
+      },
+      "sample": null
+    },
+    "qwen3-design-narrator-160": {
+      "baseline_on_items": {
+        "failed": 0.0,
+        "rtf": 0.48010299255163585,
+        "tts_wer": 0.05813953488372093
+      },
+      "compared": 40,
+      "done": 40,
+      "failed": 0,
+      "load_s": 13.422,
+      "metrics": {
+        "failed": {
+          "high": 0.08762160119728664,
+          "low": 0.0,
+          "n": 40,
+          "value": 0.0
+        },
+        "fit_err": {
+          "high": 0.011661393021255783,
+          "low": 0.006548630073855485,
+          "n": 40,
+          "p95": 0.020862275630019658,
+          "value": 0.008845792008948885
+        },
+        "long_pauses": {
+          "high": 0.0,
+          "low": 0.0,
+          "n": 40,
+          "p95": 0.0,
+          "value": 0.0
+        },
+        "max_pause_s": {
+          "high": 0.23700000000000002,
+          "low": 0.12400000000000003,
+          "n": 40,
+          "p95": 0.46,
+          "value": 0.179
+        },
+        "pace_spread": {
+          "high": 0.016439335786017414,
+          "low": 0.008076436564090407,
+          "n": 40,
+          "value": 0.012237234448087022
+        },
+        "rtf": {
+          "high": 3.81620184552201,
+          "low": 3.453300660473422,
+          "n": 40,
+          "p95": 4.684271992846348,
+          "value": 3.6163455818381722
+        },
+        "tts_wer": {
+          "high": 0.10165584805866089,
+          "low": 0.034482758620689655,
+          "n": 40,
+          "value": 0.06511627906976744
+        }
+      },
+      "sample": null
+    }
+  },
+  "role": "speak",
+  "schema_version": 1,
+  "title": "Narration Pace Control (TTS)"
+}
