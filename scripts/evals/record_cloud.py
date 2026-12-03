@@ -17,8 +17,9 @@ pictures, saved under <data>/generated/recorded/<out name>/, keyed by prompt); t
 keyed by path and clip, as plain text in one segment (agy's timings drift, so none are recorded).
 
 Before every item it reads how much of the plan is left, through the CLIs themselves and at no cost (`agy -p /usage`; Codex's own app-server,
-`account/rateLimits/read`), and stops with exit code 75 once a limit the model draws on has --min-left (default 10 %) or less. OpenCode's
-CLI does not report Go's windows without an API key, so `--cli opencode` needs `--min-left 0` (its free models cost nothing).
+`account/rateLimits/read`; OpenCode's own server, `opencode api GET /api/experimental/usage/limits`), and stops with exit code 75 once a
+limit the model draws on has --min-left (default 10 %) or less. OpenCode's free models are outside Go, so `--cli opencode` with one needs
+`--min-left 0`; a Go model uses the real windows.
 
 Resumable: items already in --out are skipped, so rerun it after a quota runs out. A quota or rate-limit answer stops the run with exit code 75
 (EX_TEMPFAIL) and writes nothing for that item; any other failure is recorded as {"error": ...} in the log on stderr and the item is left out,

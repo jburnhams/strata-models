@@ -1490,8 +1490,9 @@ options = { model = "gpt-6.1-terra" }
 
 # OpenCode (runtimes/subscription.py: `opencode run`): its free models, reached through the CLI's own sign-in. Free-tier chat models are
 # served only inside OpenCode; an OPENCODE_API_KEY used from another client gets 403. Go models use the same runtime and the same slug form
-# (opencode-go/<model>), covered by the plan instead of free; add one here and a catalogue offer to route to it. No allowance is read (the
-# CLI does not report Go's windows without a key), so min_left defaults to 0: the CLI's own quota answer fails the call.
+# (opencode-go/<model>), covered by the plan instead of free; add one here and a catalogue offer to route to it. Go's rolling (5 h), weekly
+# and monthly windows are read through the CLI (`opencode api GET /api/experimental/usage/limits`); the free models are outside Go, so they
+# keep min_left = 0 and a Go model sets its own reserve (e.g. 0.10).
 [models."deepseek-v4.1-flash-free-opencode"]
 runtime = "opencode-cli"
 name = "DeepSeek V4.1 Flash (free) through OpenCode"

@@ -153,6 +153,44 @@ def test_opencode_error_events_fail_the_item_and_a_quota_stops(tmp_path):
         )
 
 
+def test_opencode_usage_reads_the_go_windows_from_its_server(monkeypatch):
+    monkeypatch.setenv("OPENCODE_API_KEY", "oc-test")
+    seen = {}
+
+    def run(cmd, **kw):
+        seen.update(cmd=cmd, env=kw["env"])
+        return done(
+            stdout=json.dumps(
+                dict(
+                    location=dict(directory="/tmp"),
+                    data=dict(
+                        go=dict(
+                            rolling=dict(percent=51, limited=False, resetsAt=1796322699000),
+                            weekly=dict(percent=20, limited=False, resetsAt=1796601600000),
+                            monthly=dict(percent=10, limited=True, resetsAt=1798982773000),
+                        )
+                    ),
+                )
+            )
+        )
+
+    got = R.usage_opencode(run=run)
+    assert got == [
+        ("opencode 5h", 0.49, "2026-12-03T18:31:39+00:00"),
+        ("opencode weekly", 0.8, "2026-12-07T00:00:00+00:00"),
+        ("opencode monthly", 0.0, "2027-01-03T13:26:13+00:00"),  # limited: no room, whatever the percent says
+    ]
+    assert seen["cmd"] == ["opencode", "api", "--standalone", "GET", "/api/experimental/usage/limits"]
+    assert "OPENCODE_API_KEY" not in seen["env"]
+
+
+def test_opencode_usage_refuses_a_signed_out_or_no_go_plan():
+    with pytest.raises(R.UsageError, match="gave no usage"):
+        R.usage_opencode(run=lambda *a, **k: done(stdout="not json"))
+    with pytest.raises(R.UsageError, match="no Go plan"):
+        R.usage_opencode(run=lambda *a, **k: done(stdout=json.dumps(dict(data=dict(budgets=[])))))
+
+
 def test_agy_copies_pictures_into_its_workspace_and_reads_the_structured_output(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "g-test")
     img = tmp_path / "Photo.JPG"

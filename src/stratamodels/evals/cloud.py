@@ -469,13 +469,39 @@ def usage_codex(model=None, popen=subprocess.Popen, timeout=60):
     return out
 
 
-def usage_opencode(model=None):
-    """OpenCode's Go allowance is readable only with an OPENCODE_API_KEY (GET /inference/go/v1/usage); the CLI's own sign-in does not expose
-    it. Raise so the queue and the recorder never spend blind when a reserve is asked for; a model sets min_left = 0 to skip the check."""
-    raise UsageError(
-        "OpenCode CLI does not report the Go allowance (set min_left = 0, or read it with an OPENCODE_API_KEY at "
-        "https://opencode.ai/inference/go/v1/usage)"
+def usage_opencode(model=None, run=subprocess.run):
+    """[(window, remaining 0-1, reset)] of the OpenCode Go plan, from the CLI's own server (`opencode api GET
+    /api/experimental/usage/limits`, no model call): the rolling (5 h), weekly and monthly windows. `opencode stats` is local token history,
+    not the plan. The free models are outside Go and cost nothing, so they keep the backend's min_left = 0; a Go model sets a reserve."""
+    p = run(
+        ["opencode", "api", "--standalone", "GET", "/api/experimental/usage/limits"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=clean_env(),
     )
+    try:
+        data = json.loads(p.stdout)["data"]
+    except (ValueError, KeyError, TypeError):
+        raise UsageError(f"opencode usage limits gave no usage: {(p.stderr or p.stdout or '').strip()[-300:]}")
+    go = data.get("go")
+    if not go:
+        raise UsageError("opencode usage limits have no Go plan (is the CLI signed in to OpenCode Go?)")
+    out = []
+    for key, name in (("rolling", "5h"), ("weekly", "weekly"), ("monthly", "monthly")):
+        w = go.get(key)
+        if w and w.get("percent") is not None:
+            at = w.get("resetsAt")
+            out.append(
+                (
+                    f"opencode {name}",
+                    0.0 if w.get("limited") else 1 - float(w["percent"]) / 100,
+                    datetime.datetime.fromtimestamp(at / 1000, datetime.UTC).isoformat() if at else None,
+                )
+            )
+    if not out:
+        raise UsageError(f"opencode usage limits gave no Go windows: {json.dumps(go)[:300]}")
+    return out
 
 
 USAGE = {"codex": usage_codex, "agy": usage_agy, "opencode": usage_opencode}

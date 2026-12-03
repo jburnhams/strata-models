@@ -46,7 +46,7 @@ def test_load_reads_the_options_and_refuses_what_cannot_run(monkeypatch):
         0.0,
         600,
         2,
-    )  # OpenCode has no readable allowance: no reserve, the CLI's quota answer stops a call
+    )  # OpenCode's free models are outside Go: no default reserve; a Go model sets its own min_left
     assert subscription.load(model(min_left=0), "/m")["min_left"] == 0.0
     for bad, msg in (
         (model("claude-api"), "not a subscription CLI"),
@@ -104,11 +104,11 @@ def test_run_sends_the_cloud_params_and_answers_like_an_api_model(tmp_path):
     assert (r["text"], "json" in r, r["tokens_in"], seen["effort"]) == ("hello", False, 0, "low")
 
 
-def test_opencode_runs_without_a_readable_allowance_and_reports_its_tokens():
+def test_opencode_free_models_skip_the_allowance_and_report_their_tokens():
     h = subscription.load(model("opencode-cli", model="opencode/deepseek-v4.1-flash-free"), "/m")
 
     def usage(_m):
-        raise AssertionError("OpenCode has no readable allowance: it must not be asked")
+        raise AssertionError("a free model is outside Go: the allowance must not be read")
 
     r = subscription.run(
         h,
@@ -117,6 +117,28 @@ def test_opencode_runs_without_a_readable_allowance_and_reports_its_tokens():
         usage=usage,
     )
     assert (r["json"], r["tokens_in"], r["tokens_out"], r["provider"]) == ({"ok": True}, 8, 3, "opencode")
+
+
+def test_an_opencode_go_model_reads_the_go_windows_and_stops_at_its_reserve():
+    h = subscription.load(model("opencode-cli", model="opencode-go/kimi-k3", min_left=0.10), "/m")
+
+    def usage(m):
+        assert m == "opencode-go/kimi-k3"
+        return [("opencode 5h", 0.05, "2026-12-03T18:00:00Z"), ("opencode weekly", 0.4, None)]
+
+    called = []
+    with pytest.raises(RunError, match=r"opencode 5h has 5% left \(the reserve is 10%\), resets 2026-12-03T18:00:00Z"):
+        subscription.run(h, dict(prompt="x"), call=lambda *a, **k: called.append(1), usage=usage)
+    assert not called  # nothing is sent once the reserve is reached
+    subscription.forget_allowance()
+    roomy = lambda _m: [("opencode 5h", 0.6, None), ("opencode weekly", 0.4, None)]
+    r = subscription.run(
+        h,
+        dict(prompt="x"),
+        call=lambda *a, **k: dict(text="ok", usage=dict(input_tokens=3, output_tokens=1)),
+        usage=roomy,
+    )
+    assert (r["text"], r["tokens_in"], r["provider"]) == ("ok", 3, "opencode")
 
 
 def test_run_refuses_what_a_cli_cannot_take_and_answers_that_are_not_answers():

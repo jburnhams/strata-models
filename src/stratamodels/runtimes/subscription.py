@@ -11,9 +11,9 @@ anywhere else (Google disables accounts for it), API keys removed from the CLI's
 
 Before each call the plan's remaining allowance is read through the CLI itself (agy -p /usage; codex's app-server), at no cost and at most
 every ALLOWANCE_TTL_S per CLI and quota group, and the call is refused once a window the model draws on has `min_left` or less left:
-Jonathan's rule (10 % for agy, catalogue.toml's 30 % reserve for codex, which he wants used sparingly). OpenCode's Go allowance is not
-readable through its CLI without an API key, so its models default to min_left 0 and the CLI's own quota answer fails the call. A quota
-answer from any CLI fails the job with the reset it names. None of the plans reports tokens reliably or costs per call, so cost_usd is 0
+Jonathan's rule (10 % for agy, catalogue.toml's 30 % reserve for codex, which he wants used sparingly). OpenCode's Go windows are read
+through its own server (`opencode api GET /api/experimental/usage/limits`); its free models are outside Go and cost nothing, so they keep
+min_left 0 and a Go model sets its own reserve. A quota answer from any CLI fails the job with the reset it names. None of the plans reports tokens reliably or costs per call, so cost_usd is 0
 and nothing is written to the API keys' spend ledger (spend.py is money on keys; these jobs are in the job history like any CPU-lane job).
 
 options (models.toml):
@@ -89,7 +89,7 @@ def _group(cli, model):
     from stratamodels.evals import cloud as clis
 
     if cli == "opencode":
-        return "opencode"  # Go: one plan-wide allowance, not readable here (usage_opencode)
+        return "opencode"  # Go: one plan-wide allowance (usage_opencode reads its three windows)
     return clis.agy_group(model) if cli == "agy" else "codex"  # codex: one plan-wide 5 h and weekly window
 
 

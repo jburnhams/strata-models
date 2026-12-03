@@ -97,10 +97,10 @@ kind = "subscription"
 name = "OpenCode (free models and Go) through the OpenCode CLI (opencode run)"
 order = 2
 use = "freely"
-allowance = ""          # the CLI's sign-in does not report Go's windows without an OPENCODE_API_KEY
-min_left = 0.0          # so there is no readable reserve to keep; a quota answer fails the call
+allowance = "opencode"  # the CLI's own server: rolling (5 h), weekly and monthly, at no model call
+min_left = 0.0          # the free models are outside Go and cost nothing; a Go model sets its own reserve in options
 leaves = true
-note = "Free models are served only inside OpenCode (an API key from another client gets 403). Go's 5 h, weekly and monthly allowance is not read here: set an OPENCODE_API_KEY to read it at /inference/go/v1/usage. The CLI is signed in as the user the service runs as."
+note = "Free models are served only inside OpenCode (an API key from another client gets 403). Go's windows are read through the CLI (`opencode api GET /api/experimental/usage/limits`), not `opencode stats`, which is local token history. The CLI is signed in as the user the service runs as."
 
 [backends.gemini-api]
 kind = "api"
