@@ -9,6 +9,11 @@ Adds `ocr_image` (role `ocr`, default `tesseract-eng`, with optional `clean`/`la
 - `src/stratamodels/server/mcp.py`: extracted shared `_parse_image_role_args()` / `_role_sync()` / `_role_start_task()` helpers and registered `ocr_image` and `describe_image`.
 - `tests/unit/test_mcp_endpoint.py`: added `test_mcp_ocr_image_and_describe_image` covering sync, MCP Task polling, text truncation, validation errors, and `QueueError`.
 
+**`GET /api/roles/{role}/models`: the models an app can pick for a role (branch `claude/project-thread-t3xqoh`)**
+Jonathan: strata-voice's writer should offer a choice of model, and strata-models should have an endpoint listing them. `/api/route/{role}` already ranks every way to serve a role, but with costs, allowances and eval evidence an app's picker does not need.
+- `src/stratamodels/server/app.py`: the endpoint answers `{role, current, models: [{key, name, backend, kind, tier, leaves, current}]}`, only the models a job can name by `model=` and that are callable here now (`routing.options`, recorded eval stand-ins and unregistered offers left out); `leaves` says whether the inputs leave this machine; an unknown role is 404. Listed in the module's API summary.
+- `tests/unit/test_server.py`.
+
 **Migrate `POST /mcp` onto `strata_python.mcp.McpServer` (MCP `2026-07-28` + Tasks)**
 Migrates the Streamable HTTP MCP endpoint to the shared `strata_python.mcp.McpServer` implementation and exposes long-running `vectorise_image` and `classify_image_kind` jobs as durable MCP Tasks (`io.modelcontextprotocol/tasks`) backed 1-to-1 by `Scheduler` jobs (`job-<id>`), supporting `tasks/get`, `tasks/result`, `tasks/list`, and `tasks/cancel` without holding open HTTP requests during slow GPU runs.
 - `src/stratamodels/server/mcp.py`: replaced local JSON-RPC/Origin/Content-Type boilerplate with `strata_python.mcp.McpServer`, declared `task_support="forbidden"` on `list_models` and `task_support="optional"` on `vectorise_image` and `classify_image_kind`, and mapped MCP Task handles directly onto `Scheduler` jobs.
