@@ -70,6 +70,75 @@ def test_codex_quota_message_stops_and_other_failures_are_per_item():
         R.call_codex(None, "go", [], None, run=lambda *a, **k: done(stderr="boom", code=2))
 
 
+def test_opencode_attaches_pictures_takes_the_prompt_on_stdin_and_reads_its_event_stream(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    img = tmp_path / "p.jpg"
+    img.write_bytes(b"x")
+    seen = {}
+
+    def run(cmd, input, cwd, env, **kw):
+        seen.update(cmd=cmd, input=input, env=env)
+        return done(
+            stdout="\n".join(
+                [
+                    json.dumps(
+                        dict(
+                            type="text",
+                            part=dict(messageID="m1", text='```json\n{"caption": "c"}\n```'),
+                        )
+                    ),
+                    json.dumps(
+                        dict(
+                            type="step_finish",
+                            part=dict(
+                                messageID="m1",
+                                reason="stop",
+                                cost=0,
+                                tokens=dict(input=11, output=4, reasoning=2, cache=dict(read=7, write=0)),
+                            ),
+                        )
+                    ),
+                ]
+            )
+        )
+
+    r = R.call_opencode("SYS", "go", [str(img)], {"type": "object"}, model="opencode/x", run=run)
+    assert json.loads(r["text"]) == {"caption": "c"}
+    assert r["usage"] == dict(input_tokens=11, output_tokens=4, reasoning=2, cache_read=7, cache_write=0, cost=0.0)
+    c = seen["cmd"]
+    assert (
+        c[:2] == ["opencode", "run"]
+        and c[c.index("-m") + 1] == "opencode/x"
+        and c[c.index("--agent") + 1] == "plan"
+        and c[c.index("--file") + 1] == str(img)
+        and c[-1] == "-"
+    )
+    assert "SYS" in seen["input"] and "go" in seen["input"] and "OPENAI_API_KEY" not in seen["env"]
+
+
+def test_opencode_error_events_fail_the_item_and_a_quota_stops(tmp_path):
+    with pytest.raises(R.CallError, match="Model unavailable"):
+        R.call_opencode(
+            None,
+            "go",
+            [],
+            None,
+            run=lambda *a, **k: done(
+                stdout=json.dumps(dict(type="error", error=dict(type="provider.no-route", message="Model unavailable")))
+            ),
+        )
+    with pytest.raises(R.QuotaError):
+        R.call_opencode(
+            None,
+            "go",
+            [],
+            None,
+            run=lambda *a, **k: done(
+                stdout=json.dumps(dict(type="error", error=dict(type="rate-limit", message="usage limit reached")))
+            ),
+        )
+
+
 def test_agy_copies_pictures_into_its_workspace_and_reads_the_structured_output(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "g-test")
     img = tmp_path / "Photo.JPG"

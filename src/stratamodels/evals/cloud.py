@@ -1,7 +1,7 @@
-"""Calling a cloud model on a subscription plan through its vendor's own agent CLI, run headless: `codex exec` (ChatGPT plans) and `agy -p`
-(Antigravity, Google AI plans; Gemini CLI no longer serves consumer plans since 2026-06-18). The plans have no API credits, so the official
-binaries are the only sanctioned way in: never route their sign-in tokens through anything else (Google disables accounts for it). API keys
-are removed from the CLI's environment so a call is always billed to the plan.
+"""Calling a cloud model on a subscription plan through its vendor's own agent CLI, run headless: `codex exec` (ChatGPT plans), `agy -p`
+(Antigravity, Google AI plans; Gemini CLI no longer serves consumer plans since 2026-06-18) and `opencode run` (OpenCode's free models and
+Go plan). The plans have no API credits, so the official binaries are the only sanctioned way in: never route their sign-in tokens through
+anything else (Google disables accounts for it). API keys are removed from the CLI's environment so a call is always billed to the plan.
 
 Used by scripts/evals/record_cloud.py (record a cloud model's outputs for the `recorded` runtime) and evals.judges (a cloud model as a judge).
 Each call function takes (system, text, images, schema, model=, effort=, timeout=, run=) and returns {text, usage}; QuotaError means the
@@ -165,7 +165,67 @@ def call_agy(system, text, images, schema, model=None, effort=None, timeout=600,
         return dict(text=str(text).strip(), usage=env.get("usage"))
 
 
-CLIS = {"codex": call_codex, "agy": call_agy}
+def call_opencode(system, text, images, schema, model=None, effort=None, timeout=600, run=subprocess.run):
+    """opencode run: its JSON event stream carries the answer text and the token usage; pictures go in with --file. The plan's free and Go
+    models are reached through the CLI's own sign-in, so no API key is needed (and the free tier is only served inside OpenCode)."""
+    prompt = prompt_of(system, text, [os.path.basename(i) for i in images], schema, attached=True)
+    with tempfile.TemporaryDirectory(prefix="strata-cloud-") as d:
+        cmd = ["opencode", "run", "--archived", "--format", "json", "--agent", "plan"]
+        if model:
+            cmd += ["-m", model]
+        for i in images:
+            cmd += ["--file", i]
+        cmd += ["-"]  # the prompt on stdin: no argv length limit
+        p = run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, cwd=d, env=clean_env())
+        events = []
+        for line in (p.stdout or "").splitlines():
+            try:
+                events.append(json.loads(line))
+            except ValueError:
+                continue
+        errors = [e for e in events if e.get("type") == "error"]
+        if errors:
+            msg = json.dumps(errors[0].get("error") or errors[0])
+            if QUOTA.search(msg):
+                raise QuotaError(f"opencode: {msg.strip()[-400:]}")
+            raise CallError(f"opencode: {msg.strip()[-400:]}")
+        _check(p, "opencode run")
+        by_message, order = {}, []
+        for e in events:
+            if e.get("type") == "text":
+                part = e.get("part") or {}
+                mid = part.get("messageID") or ""
+                if mid not in by_message:
+                    by_message[mid] = []
+                    order.append(mid)
+                by_message[mid].append(str(part.get("text") or ""))
+        text = "".join(by_message.get(order[-1], [])) if order else ""
+        usage = None
+        for e in events:
+            if e.get("type") == "step_finish":
+                part = e.get("part") or {}
+                t = part.get("tokens") or {}
+                cache = t.get("cache") or {}
+                usage = dict(
+                    input_tokens=int(t.get("input") or 0),
+                    output_tokens=int(t.get("output") or 0),
+                    reasoning=int(t.get("reasoning") or 0),
+                    cache_read=int(cache.get("read") or 0),
+                    cache_write=int(cache.get("write") or 0),
+                    cost=float(part.get("cost") or 0.0),
+                )
+        if not text.strip():
+            raise CallError(f"opencode answered nothing: {(p.stderr or p.stdout or '').strip()[-300:]}")
+        if schema is not None:
+            # codex enforces its output schema and agy answers structured_output, so both return bare JSON; opencode has no schema
+            # enforcement, so the model usually fences its JSON. Extract it here so every caller sees the same contract.
+            got = parse_json(text)
+            if got is not None:
+                text = json.dumps(got)
+        return dict(text=text.strip(), usage=usage)
+
+
+CLIS = {"codex": call_codex, "agy": call_agy, "opencode": call_opencode}
 
 
 def stage_images(images, d):
@@ -398,7 +458,16 @@ def usage_codex(model=None, popen=subprocess.Popen, timeout=60):
     return out
 
 
-USAGE = {"codex": usage_codex, "agy": usage_agy}
+def usage_opencode(model=None):
+    """OpenCode's Go allowance is readable only with an OPENCODE_API_KEY (GET /inference/go/v1/usage); the CLI's own sign-in does not expose
+    it. Raise so the queue and the recorder never spend blind when a reserve is asked for; a model sets min_left = 0 to skip the check."""
+    raise UsageError(
+        "OpenCode CLI does not report the Go allowance (set min_left = 0, or read it with an OPENCODE_API_KEY at "
+        "https://opencode.ai/inference/go/v1/usage)"
+    )
+
+
+USAGE = {"codex": usage_codex, "agy": usage_agy, "opencode": usage_opencode}
 
 
 def low_bucket(cli, model, min_left, usage=None):

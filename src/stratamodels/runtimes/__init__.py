@@ -32,6 +32,7 @@ RUNTIMES = {
     "vectorise": "stratamodels.runtimes.vectorise",
     "agy-cli": "stratamodels.runtimes.subscription",
     "codex-cli": "stratamodels.runtimes.subscription",
+    "opencode-cli": "stratamodels.runtimes.subscription",
 }
 NEEDS = {
     "fake": (),
@@ -57,6 +58,7 @@ NEEDS = {
     "vectorise": ("vtracer", "resvg_py"),
     "agy-cli": (),
     "codex-cli": (),
+    "opencode-cli": (),
 }  # venv-worker: its libraries are in the model's own venv (checked when it loads)
 
 

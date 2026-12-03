@@ -40,6 +40,13 @@ def test_load_reads_the_options_and_refuses_what_cannot_run(monkeypatch):
         600,
         2,
     )  # codex keeps 30 % (catalogue)
+    o = subscription.load(model("opencode-cli", model="opencode/deepseek-v4.1-flash-free"), "/m")
+    assert (o["cli"], o["min_left"], o["timeout"], o["parallel"]) == (
+        "opencode",
+        0.0,
+        600,
+        2,
+    )  # OpenCode has no readable allowance: no reserve, the CLI's quota answer stops a call
     assert subscription.load(model(min_left=0), "/m")["min_left"] == 0.0
     for bad, msg in (
         (model("claude-api"), "not a subscription CLI"),
@@ -95,6 +102,21 @@ def test_run_sends_the_cloud_params_and_answers_like_an_api_model(tmp_path):
         h, dict(prompt="hi", effort="low"), call=lambda *a, **k: seen.update(k) or dict(text="hello"), usage=roomy
     )
     assert (r["text"], "json" in r, r["tokens_in"], seen["effort"]) == ("hello", False, 0, "low")
+
+
+def test_opencode_runs_without_a_readable_allowance_and_reports_its_tokens():
+    h = subscription.load(model("opencode-cli", model="opencode/deepseek-v4.1-flash-free"), "/m")
+
+    def usage(_m):
+        raise AssertionError("OpenCode has no readable allowance: it must not be asked")
+
+    r = subscription.run(
+        h,
+        dict(prompt="hi", system="be brief", schema={"type": "object"}),
+        call=lambda *a, **k: dict(text='{"ok": true}', usage=dict(input_tokens=8, output_tokens=3)),
+        usage=usage,
+    )
+    assert (r["json"], r["tokens_in"], r["tokens_out"], r["provider"]) == ({"ok": True}, 8, 3, "opencode")
 
 
 def test_run_refuses_what_a_cli_cannot_take_and_answers_that_are_not_answers():
@@ -226,13 +248,13 @@ def test_a_job_that_waited_at_the_gate_reads_the_allowance_after_it():
 def test_the_shipped_models_load_route_to_their_backends_and_match_their_offers():
     reg = registry.Registry.from_dict(registry.file_dict())
     live = [m for m in reg.models.values() if m.runtime in subscription.CLIS]
-    assert {m.runtime for m in live} == {"agy-cli", "codex-cli"} and all(m.vram_gb == 0 for m in live)
+    assert {m.runtime for m in live} == {"agy-cli", "codex-cli", "opencode-cli"} and all(m.vram_gb == 0 for m in live)
     cat = routing.Catalogue.load()
     offers = {(o.backend, o.model) for o in cat.offers.values()}
     for m in live:
         assert m.served and runtimes.get(m.runtime) is subscription
         b = routing._backend_of(cat, m)
-        assert b == {"agy-cli": "agy", "codex-cli": "codex"}[m.runtime]
+        assert b == {"agy-cli": "agy", "codex-cli": "codex", "opencode-cli": "opencode"}[m.runtime]
         assert (b, m.options["model"]) in offers, f"{m.key}: no catalogue offer for {m.options['model']} on {b}"
         subscription.load(m, "/m")  # its options are valid
 
@@ -240,4 +262,8 @@ def test_the_shipped_models_load_route_to_their_backends_and_match_their_offers(
 def test_available_names_a_missing_cli(monkeypatch):
     monkeypatch.setattr(subscription, "binary", lambda cli: None if cli == "codex" else "/usr/bin/agy")
     got = runtimes.available()
-    assert got["agy-cli"] == [] and got["codex-cli"] == ["the codex command, signed in to the plan"]
+    assert (
+        got["agy-cli"] == []
+        and got["codex-cli"] == ["the codex command, signed in to the plan"]
+        and got["opencode-cli"] == []
+    )

@@ -336,6 +336,7 @@ class Allowances:
 SUBSCRIPTION_RUNTIMES = {
     "agy-cli": "agy",
     "codex-cli": "codex",
+    "opencode-cli": "opencode",
 }  # runtimes/subscription.py: a live CLI model spends its backend's allowance
 
 

@@ -2,6 +2,19 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-03
+
+**OpenCode as a third subscription CLI (`opencode-cli`: the free models and the Go plan)**
+Jonathan, 2026-12-03: OpenCode's free models (and later the Go plan) should stand in evals and serve roles beside agy and codex, called only through the vendor's own CLI.
+- `src/stratamodels/models.toml`: added `deepseek-v4.1-flash-free-opencode` (text-only) and `nemotron-3.5-super-vl-free-opencode` (pictures; also `ocr` as an eval candidate) on runtime `opencode-cli`, `min_left = 0` because the CLI does not report Go's windows without an `OPENCODE_API_KEY`.
+- `src/stratamodels/catalogue.toml`: added the `opencode` backend (order 2, freely) and an offer per model, price 0.
+- `src/stratamodels/runtimes/subscription.py`, `src/stratamodels/runtimes/__init__.py`: `opencode-cli` in `CLIS`/`MIN_LEFT` and the available-names check.
+- `src/stratamodels/routing.py`: `SUBSCRIPTION_RUNTIMES` maps `opencode-cli` to the `opencode` backend.
+- `src/stratamodels/evals/cloud.py`: `call_opencode` (`opencode run --archived --format json --agent plan`, prompt on stdin, pictures with `--file`, JSON event stream read for the answer and token usage) and `usage_opencode` (refuses to read blind). A schema call extracts the fenced JSON with `parse_json`, so like codex (`--output-schema`) and agy (`structured_output`) the answer text is bare JSON.
+- `scripts/evals/record_cloud.py`: `opencode` beside `agy`/`codex`.
+- `tests/unit/test_record_cloud.py`: the event stream, the CLI's argument shape, key-free environment, and quota/error paths. `tests/unit/test_subscription_runtime.py`: the shipped-models test knows the third runtime.
+- `README.md`, `docs/routing.md`: the three plans, their reserves and what each needs on the service's PATH.
+
 ## 2026-12-02
 
 **Adopt VectorGym `VG-Sketch` evals and add `render_and_score_svg` + `judge_svg` MCP tools**
