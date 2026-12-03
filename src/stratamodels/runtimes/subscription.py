@@ -1,6 +1,7 @@
-"""The subscription CLIs as live runtimes (`agy-cli`, `codex-cli`): a job goes to Google AI Pro through Antigravity (`agy -p`) or to ChatGPT
-Plus through Codex (`codex exec`), so an app calls the plans' strong models (Gemini 4 Argon, Claude Opus 5.5 on agy; GPT-6.1 Sol on codex)
-by role or model key exactly as it calls a Claude API or Gemini API model: same params, same result.
+"""The subscription CLIs as live runtimes (`agy-cli`, `codex-cli`, `opencode-cli`): a job goes to Google AI Pro through Antigravity
+(`agy -p`), to ChatGPT Plus through Codex (`codex exec`) or to OpenCode's free models and Go plan through `opencode run`, so an app calls
+the plans' strong models (Gemini 4 Argon, Claude Opus 5.5 on agy; GPT-6.1 Sol on codex; DeepSeek V4.1 Flash and Nemotron 3.5 Super VL on
+OpenCode) by role or model key exactly as it calls a Claude API or Gemini API model: same params, same result.
 
 Why (Jonathan, 2026-11-30): the plans' allowances are far larger than the free Gemini key (gemini-3.8-flash: about 20 calls a day, which an
 LLM judge of the written-voice corpus ran out of), and they cost nothing more than the plan. Until now the CLIs were reachable only from
@@ -10,13 +11,14 @@ anywhere else (Google disables accounts for it), API keys removed from the CLI's
 
 Before each call the plan's remaining allowance is read through the CLI itself (agy -p /usage; codex's app-server), at no cost and at most
 every ALLOWANCE_TTL_S per CLI and quota group, and the call is refused once a window the model draws on has `min_left` or less left:
-Jonathan's rule (10 % for agy, catalogue.toml's 30 % reserve for codex, which he wants used sparingly). A quota answer from the CLI fails
-the job with the reset it names. Neither plan reports tokens reliably and neither costs per call, so cost_usd is 0 and nothing is written to
-the API keys' spend ledger (spend.py is money on keys; these jobs are in the job history like any CPU-lane job).
+Jonathan's rule (10 % for agy, catalogue.toml's 30 % reserve for codex, which he wants used sparingly). OpenCode's Go windows are read
+through its own server (`opencode api GET /api/experimental/usage/limits`); its free models are outside Go and cost nothing, so they keep
+min_left 0 and a Go model sets its own reserve. A quota answer from any CLI fails the job with the reset it names. None of the plans reports tokens reliably or costs per call, so cost_usd is 0
+and nothing is written to the API keys' spend ledger (spend.py is money on keys; these jobs are in the job history like any CPU-lane job).
 
 options (models.toml):
-  model      the CLI's model slug (agy: `agy models`, e.g. gemini-4-argon-medium; codex: e.g. gpt-6.1-sol); catalogue.toml's offer of the
-             same backend and slug gives routing its tier, quota and evals
+  model      the CLI's model slug (agy: `agy models`, e.g. gemini-4-argon-medium; codex: e.g. gpt-6.1-sol; opencode: `provider/model`, e.g.
+             opencode/deepseek-v4.1-flash-free); catalogue.toml's offer of the same backend and slug gives routing its tier, quota and evals
   effort     the default reasoning effort (low | medium | high) when a job gives none
   timeout    seconds one call may take (default 600; agent CLIs are slow: a strong model's answer takes 20-120 s)
   min_left   refuse calls once a window has this share or less left (default MIN_LEFT for the CLI; 0 turns the check off)
@@ -33,8 +35,16 @@ import time
 
 from stratamodels.runtimes import RunError, cloud
 
-CLIS = {"agy-cli": "agy", "codex-cli": "codex"}  # runtime -> the binary and its catalogue.toml backend
-MIN_LEFT = {"agy": 0.10, "codex": 0.30}  # catalogue.toml's backends' min_left; a model's options.min_left wins
+CLIS = {
+    "agy-cli": "agy",
+    "codex-cli": "codex",
+    "opencode-cli": "opencode",
+}  # runtime -> binary and catalogue.toml backend
+MIN_LEFT = {
+    "agy": 0.10,
+    "codex": 0.30,
+    "opencode": 0.0,
+}  # catalogue.toml's backends' min_left; a model's options.min_left wins
 ALLOWANCE_TTL_S = 120.0  # agy /usage takes seconds: read it at most this often per quota group, not before every call
 PARALLEL = 2
 
@@ -78,6 +88,8 @@ def _gate(cli):
 def _group(cli, model):
     from stratamodels.evals import cloud as clis
 
+    if cli == "opencode":
+        return "opencode"  # Go: one plan-wide allowance (usage_opencode reads its three windows)
     return clis.agy_group(model) if cli == "agy" else "codex"  # codex: one plan-wide 5 h and weekly window
 
 

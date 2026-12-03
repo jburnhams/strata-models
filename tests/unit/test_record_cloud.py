@@ -70,6 +70,130 @@ def test_codex_quota_message_stops_and_other_failures_are_per_item():
         R.call_codex(None, "go", [], None, run=lambda *a, **k: done(stderr="boom", code=2))
 
 
+def test_opencode_attaches_pictures_takes_the_prompt_on_stdin_and_reads_its_event_stream(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENCODE_API_KEY", "oc-test")
+    img = tmp_path / "p.jpg"
+    img.write_bytes(b"x")
+    seen = {}
+
+    def run(cmd, input, cwd, env, **kw):
+        seen.update(cmd=cmd, input=input, env=env)
+        return done(
+            stdout="\n".join(
+                [
+                    json.dumps(
+                        dict(
+                            type="text",
+                            part=dict(messageID="m1", text='```json\n{"caption": "c"}\n```'),
+                        )
+                    ),
+                    json.dumps(
+                        dict(
+                            type="step_finish",
+                            part=dict(
+                                messageID="m1",
+                                reason="stop",
+                                cost=0,
+                                tokens=dict(input=11, output=4, reasoning=2, cache=dict(read=7, write=0)),
+                            ),
+                        )
+                    ),
+                ]
+            )
+        )
+
+    schema = {"type": "object", "properties": {"caption": {"type": "string"}}, "required": ["caption"]}
+    r = R.call_opencode("SYS", "go", [str(img)], schema, model="opencode/x", run=run)
+    assert json.loads(r["text"]) == {"caption": "c"}
+    assert r["usage"] == dict(input_tokens=11, output_tokens=4, reasoning=2, cache_read=7, cache_write=0, cost=0.0)
+    c = seen["cmd"]
+    assert (
+        c[:2] == ["opencode", "run"]
+        and c[c.index("-m") + 1] == "opencode/x"
+        and c[c.index("--agent") + 1] == "plan"
+        and c[c.index("--file") + 1] == str(img)
+        and c[-1] == "-"
+    )
+    assert "SYS" in seen["input"] and "go" in seen["input"]
+    # opencode has no schema channel (codex: --output-schema; agy: structured_output), so the schema itself must reach the model
+    assert '"caption"' in seen["input"] and '"required"' in seen["input"]
+    assert "OPENAI_API_KEY" not in seen["env"] and "OPENCODE_API_KEY" not in seen["env"]
+
+
+def test_opencode_text_only_tells_the_agent_not_to_run_commands():
+    seen = {}
+
+    def run(cmd, input, cwd, env, **kw):
+        seen["input"] = input
+        return done(stdout=json.dumps(dict(type="text", part=dict(messageID="m1", text="ok"))))
+
+    R.call_opencode("SYS", "go", [], None, run=run)
+    assert "SYS" in seen["input"] and "go" in seen["input"]
+    assert "Do not run commands or edit files" in seen["input"]
+
+
+def test_opencode_error_events_fail_the_item_and_a_quota_stops(tmp_path):
+    with pytest.raises(R.CallError, match="Model unavailable"):
+        R.call_opencode(
+            None,
+            "go",
+            [],
+            None,
+            run=lambda *a, **k: done(
+                stdout=json.dumps(dict(type="error", error=dict(type="provider.no-route", message="Model unavailable")))
+            ),
+        )
+    with pytest.raises(R.QuotaError):
+        R.call_opencode(
+            None,
+            "go",
+            [],
+            None,
+            run=lambda *a, **k: done(
+                stdout=json.dumps(dict(type="error", error=dict(type="rate-limit", message="usage limit reached")))
+            ),
+        )
+
+
+def test_opencode_usage_reads_the_go_windows_from_its_server(monkeypatch):
+    monkeypatch.setenv("OPENCODE_API_KEY", "oc-test")
+    seen = {}
+
+    def run(cmd, **kw):
+        seen.update(cmd=cmd, env=kw["env"])
+        return done(
+            stdout=json.dumps(
+                dict(
+                    location=dict(directory="/tmp"),
+                    data=dict(
+                        go=dict(
+                            rolling=dict(percent=51, limited=False, resetsAt=1796322699000),
+                            weekly=dict(percent=20, limited=False, resetsAt=1796601600000),
+                            monthly=dict(percent=10, limited=True, resetsAt=1798982773000),
+                        )
+                    ),
+                )
+            )
+        )
+
+    got = R.usage_opencode(run=run)
+    assert got == [
+        ("opencode 5h", 0.49, "2026-12-03T18:31:39+00:00"),
+        ("opencode weekly", 0.8, "2026-12-07T00:00:00+00:00"),
+        ("opencode monthly", 0.0, "2027-01-03T13:26:13+00:00"),  # limited: no room, whatever the percent says
+    ]
+    assert seen["cmd"] == ["opencode", "api", "--standalone", "GET", "/api/experimental/usage/limits"]
+    assert "OPENCODE_API_KEY" not in seen["env"]
+
+
+def test_opencode_usage_refuses_a_signed_out_or_no_go_plan():
+    with pytest.raises(R.UsageError, match="gave no usage"):
+        R.usage_opencode(run=lambda *a, **k: done(stdout="not json"))
+    with pytest.raises(R.UsageError, match="no Go plan"):
+        R.usage_opencode(run=lambda *a, **k: done(stdout=json.dumps(dict(data=dict(budgets=[])))))
+
+
 def test_agy_copies_pictures_into_its_workspace_and_reads_the_structured_output(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "g-test")
     img = tmp_path / "Photo.JPG"

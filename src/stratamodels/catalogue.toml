@@ -92,6 +92,16 @@ leaves = true
 plan_usd_month = 20.0
 note = "Limited (Jonathan, 2026-11-14: fairly sparingly for now): a larger reserve than agy. Windows: 5 h and weekly."
 
+[backends.opencode]
+kind = "subscription"
+name = "OpenCode (free models and Go) through the OpenCode CLI (opencode run)"
+order = 2
+use = "freely"
+allowance = "opencode"  # the CLI's own server: rolling (5 h), weekly and monthly, at no model call
+min_left = 0.0          # the free models are outside Go and cost nothing; a Go model sets its own reserve in options
+leaves = true
+note = "Free models are served only inside OpenCode (an API key from another client gets 403). Go's windows are read through the CLI (`opencode api GET /api/experimental/usage/limits`), not `opencode stats`, which is local token history. The CLI is signed in as the user the service runs as."
+
 [backends.gemini-api]
 kind = "api"
 name = "Google AI Studio key, paid ($10 a month, rolls over on the 1st)"
@@ -235,6 +245,38 @@ roles = ["image-generate"]
 tier = 4
 quota = { bucket = "codex", per_call = 0.007, window = "5h" }
 evals = ["gpt-image-codex-image-v1"]
+
+# ---- OpenCode (free models; Go models use the same CLI) ------------------------------------------------------------------------------------
+# Free for a limited time, and free-tier chat models are served only inside OpenCode (other clients get 403). Prices are 0; a Go model added
+# here would be covered by the plan instead. Tiers and roles are the same model's on NVIDIA NIM where it has one.
+[offers."opencode-deepseek-v4.1-flash-free"]
+backend = "opencode"
+model = "opencode/deepseek-v4.1-flash-free"
+family = "deepseek-v4.1-flash"
+roles = ["text", "summarise", "write", "judge-text"]
+tier = 4
+price = { in = 0.0, out = 0.0 }
+note = "Free for a limited time, zero retention; text only."
+
+[offers."opencode-nemotron-3.5-super-vl-free"]
+backend = "opencode"
+model = "opencode/nemotron-3.5-super-vl-free"
+family = "nemotron-3.5-super-vl"
+roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 3
+images = true
+price = { in = 0.0, out = 0.0 }
+note = "NVIDIA's free trial endpoint: do not send personal or confidential material."
+
+[offers."opencode-glm-5.3"]
+backend = "opencode"
+model = "opencode-go/glm-5.3"
+family = "glm-5.3"
+roles = ["text", "summarise", "write", "judge-text"]
+tier = 5
+price = { in = 0.0, out = 0.0 }
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
 
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.
