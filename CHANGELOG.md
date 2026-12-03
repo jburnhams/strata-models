@@ -4,6 +4,19 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-03
 
+**Phase 3 specialist candidates: hatch families, width-aware strokes, and the measured deterministic selection baseline**
+The engraving programme's §12.5 step: hatch/width/topology candidate tools benchmarked on the dev splits beside the tuned tracers, each isolated with graceful fallback, so P4 can ask whether an agent earns its turns over the deterministic controller.
+- `src/stratamodels/evals/engraving_specialists.py` **new**: `hatch_svg` (globally-clustered regular families, curved measured-width centrelines in per-family `<g>`s), `strokes_svg` (junction-split, collinear-merged centrelines with measured widths), `hybrid_svg` (per-component measured selection: fidelity within tolerance, then fewest nodes — the controller an agent has to beat), with strata-agent's fitters ported and upgraded (global family clustering, curvature-preserving cubics, junction-pairing that survives dense cross-hatch).
+- `src/stratamodels/evals/engraving_metrics.py`: `residual_report`, the §13.1 classes (explained boundary, incidental noise, missing structure, excess geometry, ambiguous) per connected component — why two equal-F1 candidates differ.
+- `scripts/evals/engraving_specialists.py` **new**: the dev benchmark (synthetic dev + engraving-dev crops, native resolution, residual columns) writing `specialists.jsonl` + a summary table.
+- `tests/unit/test_engraving_specialists.py` **new** (geometry, clustering, selection, residuals; potrace faked), `tests/integration/test_engraving_specialists.py` **new** (real potrace fallback, end-to-end on the parallel-hatch archetype).
+- `pyproject.toml`: both eval modules onto the strict-type ratchet.
+- `docs/evals.md`: "The engraving programme: corpus, native metrics, specialist candidates (P1–P3)"; `docs/progress.md`: the measured dev benchmark (hybrid-select holds potrace-default's fidelity, 0.999 against its 1.000, at 43% fewer gzipped bytes and zero unexplained residuals; the hatch family draws in 68 nodes where the tracer needs 122).
+
+**The P1 and P2 entries, added after their merges (#229, #231)**
+- `src/stratamodels/evals/engraving_corpus.py`, `scripts/evals/engraving_corpus.py` **#229**: the P1 corpus — schema v1 manifests with rights, evaluator-only separation (`strip_evaluator_only`, `verify_no_leakage`), grouped dev/test splits with the Punch & Judy pilots pinned to dev, native crops, and the deterministic Synthetic-Geometry suite (6 archetypes × clean/degraded, exact ground truth).
+- `src/stratamodels/evals/engraving_metrics.py`, `scripts/evals/engraving_baselines.py` **#231**: the P2 native-resolution metrics (missing/extra ink apart, chamfer, p95, ink ratio, 4x enlargement, bytes/nodes) and the tuned Potrace/VTracer baselines the specialists are measured against.
+
 **OpenCode as a third subscription CLI (`opencode-cli`: the free models and the Go plan)**
 Jonathan, 2026-12-03: OpenCode's free models (and later the Go plan) should stand in evals and serve roles beside agy and codex, called only through the vendor's own CLI.
 - `src/stratamodels/models.toml`: added `deepseek-v4.1-flash-free-opencode` (text-only), `nemotron-3.5-super-vl-free-opencode` (pictures; also `ocr` as an eval candidate) and `glm-5.3-opencode-go` (Go's flagship, text only; `min_left = 0.10` keeps a tenth of every Go window) on runtime `opencode-cli`.

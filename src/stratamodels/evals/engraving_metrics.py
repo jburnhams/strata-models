@@ -1,3 +1,4 @@
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportMissingTypeStubs=false
 """Native-resolution fidelity and complexity metrics for engraving reconstructions (Phase 2 of the engraving programme).
 
 Unlike `evals.vector` (a downsampled reading-size score), these compare ink at the picture's own pixel grid, report *missing* and *extra* ink
@@ -17,9 +18,11 @@ from __future__ import annotations
 
 import gzip
 import re
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
+from numpy.typing import NDArray
+from scipy import ndimage
 
 from stratamodels.runtimes import vectorise as V
 
@@ -121,3 +124,63 @@ def native_metrics(
         out["gt_elements"] = size_metrics(target_svg)["elements"]
     out.update(size_metrics(svg))
     return out
+
+
+# ---- local residual classification (P3: the research programme's §13.1, ported from strata-agent's residuals.py) --------------------------
+
+RESIDUAL_CATEGORIES = ("explained_boundary", "missing_structure", "excess_geometry", "incidental_noise", "ambiguous")
+
+
+def residual_report(
+    target: np.ndarray,
+    drawn: np.ndarray,
+    *,
+    tolerance_px: float = 2.0,
+    noise_max_px: int = 6,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Classify the signed residual between target ink and drawn ink, per connected component (§13.1 of the programme:
+    some differences are desirable, so a residual is explained or noise, never automatically "missing ink to trace").
+
+    Missing ink (`target & ~drawn`) and excess ink (`drawn & ~target`) are labelled separately; each component is
+    classified by size, isolation and how much of it lies within `tolerance_px` of the other side's ink:
+    `explained_boundary` (adjoin and lie in the tolerance band: accept, record tolerance), `incidental_noise` (a tiny
+    isolated speck), `missing_structure` (coherent unexplained ink: a candidate should be generated), `excess_geometry`
+    (unsupported drawn ink: trim/refit), `ambiguous` (small and unexplained: compare candidates). Returns the records and
+    a count per category — the diagnostic that says *why* two candidates with equal F1 are not equal reconstructions."""
+    records: list[dict[str, Any]] = []
+    counts: dict[str, int] = dict.fromkeys(RESIDUAL_CATEGORIES, 0)
+    if not bool(target.any() or drawn.any()):
+        return records, counts
+    dt_target, dt_drawn = _dt(target), _dt(drawn)
+    for sign, rmask, band in (("missing", target & ~drawn, dt_drawn), ("excess", drawn & ~target, dt_target)):
+        labels, n = cast(
+            "tuple[NDArray[np.int32], int]", ndimage.label(rmask, structure=np.ones((3, 3), dtype=np.int32))
+        )
+        for lab in range(1, n + 1):
+            local = labels == lab
+            ys, xs = np.nonzero(local)
+            area = int(len(xs))
+            x0, x1 = int(xs.min()), int(xs.max())
+            y0, y1 = int(ys.min()), int(ys.max())
+            dist = band[y0 : y1 + 1, x0 : x1 + 1][local[y0 : y1 + 1, x0 : x1 + 1]]
+            within = float((dist <= tolerance_px).mean())
+            if area <= noise_max_px and float(dist.min()) > tolerance_px + 1.0:
+                category = "incidental_noise"
+            elif within >= 0.85:
+                category = "explained_boundary"
+            elif sign == "missing":
+                category = "missing_structure" if area >= 20 else "ambiguous"
+            else:
+                category = "excess_geometry"
+            counts[category] += 1
+            records.append(
+                dict(
+                    sign=sign,
+                    category=category,
+                    bbox=(x0, y0, x1 - x0 + 1, y1 - y0 + 1),
+                    area_px=area,
+                    within_tolerance=round(within, 3),
+                    nearest_px=round(float(dist.min()), 2),
+                )
+            )
+    return records, counts
