@@ -81,7 +81,7 @@ function People() {
   const [editing, setEditing] = useState<Person | null>(null)
   const [suggestNote, setSuggestNote] = useState<string | null>(null)
   const qc = useQueryClient()
-  useEffect(() => { const t = setTimeout(() => setQ(text.trim() || null), 250); return () => clearTimeout(t) }, [text, setQ])
+  useEffect(() => { const next = text.trim(); if (next === q) return; const t = setTimeout(() => setQ(next || null), 250); return () => clearTimeout(t) }, [text, q, setQ])
   const [source] = useSource()
   const load = useLoad({ queryKey: ['faces', 'people', q, source], queryFn: () => facesApi.people(q, source) })
   const refresh = useAsyncAction(async () => {
