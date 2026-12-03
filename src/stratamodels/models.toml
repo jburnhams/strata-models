@@ -1513,6 +1513,16 @@ source = "https://opencode.ai/docs/zen/"
 used_by = []
 options = { model = "opencode/nemotron-3.5-super-vl-free", timeout = 900 }
 
+[models."glm-5.3-opencode-go"]
+runtime = "opencode-cli"
+name = "GLM-5.3 through OpenCode Go"
+roles = ["text", "summarise", "write", "judge-text"]    # text only: probed with a picture, the model itself declines image input
+vram_gb = 0.0
+licence = "OpenCode Go plan terms (opencode run, the official binary only)"
+source = "https://opencode.ai/docs/console/go/"
+used_by = []
+options = { model = "opencode-go/glm-5.3", min_left = 0.10, timeout = 900 }    # Go's rolling (5 h), weekly and monthly windows are checked first
+
 
 # ---- Text embeddings (llama-server --embedding): the mail/chat retrieval eval (evals/specs/mail-retrieval.toml) picks the role's model ------------
 [roles.text-embed]

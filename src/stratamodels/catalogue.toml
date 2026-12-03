@@ -268,6 +268,16 @@ images = true
 price = { in = 0.0, out = 0.0 }
 note = "NVIDIA's free trial endpoint: do not send personal or confidential material."
 
+[offers."opencode-glm-5.3"]
+backend = "opencode"
+model = "opencode-go/glm-5.3"
+family = "glm-5.3"
+roles = ["text", "summarise", "write", "judge-text"]
+tier = 5
+price = { in = 0.0, out = 0.0 }
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
+
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.
 [offers."claude-haiku-5-5"]
