@@ -279,6 +279,14 @@ class ImageDatesIn(BaseModel):
     items: list[ImageDateItemIn]
 
 
+class EstimateBirthDateIn(BaseModel):
+    app: str = "strata-models"
+    max_faces: int = 8
+    save: bool = True
+    force: bool = False
+    model: str | None = None
+
+
 def faces_dir():
     return os.path.join(settings.data_dir(), "faces")
 
@@ -804,6 +812,166 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.post("/api/identities/{identity_id:int}/unmerge")
     def post_unmerge(identity_id: int):
         return fs.unmerge(identity_id)
+
+    @app.post("/api/identities/{identity_id:int}/estimate-birth-date")
+    def post_estimate_birth_date(identity_id: int, b: EstimateBirthDateIn):
+        import datetime
+        import statistics
+
+        ident = fs.identity(identity_id)
+        fields = dict(ident.get("fields") or {})
+        existing_dob = fields.get("birth_date")
+        existing_src = fields.get("birth_source")
+        if existing_dob and not b.force and existing_src != "inferred":
+            return dict(
+                identity_id=identity_id,
+                birth_date=existing_dob,
+                birth_precision=fields.get("birth_precision"),
+                birth_source=existing_src,
+                n_faces=0,
+                saved=False,
+                skipped=True,
+            )
+
+        max_n = max(1, min(int(b.max_faces), 32))
+        dated: list[dict[str, Any]] = []
+        offset = 0
+        while True:
+            page = fs.faces_of(identity_id, status="confirmed", limit=500, offset=offset)
+            if not page:
+                break
+            dated.extend(f for f in page if f.get("taken_at") is not None)
+            if len(dated) >= max_n or len(page) < 500:
+                break
+            offset += len(page)
+        dated.sort(key=lambda f: float(f.get("det_score") or 0.0), reverse=True)
+        chosen = dated[:max_n]
+        if not chosen:
+            return dict(
+                identity_id=identity_id,
+                birth_date=existing_dob,
+                birth_precision=fields.get("birth_precision"),
+                birth_source=existing_src,
+                n_faces=0,
+                saved=False,
+                skipped=True,
+            )
+
+        birth_ts_samples: list[float] = []
+        new_age_items: list[dict[str, Any]] = []
+        job_errors: list[str] = []
+        img_cache: dict[int, dict[str, Any]] = {}
+        sec_per_year = 365.2425 * 86400.0
+
+        for f in chosen:
+            taken_at = float(f["taken_at"])
+            est_age = f.get("age_years")
+            if est_age is None:
+                iid = int(f["image_id"])
+                if iid not in img_cache:
+                    img_cache[iid] = fs.image(iid)
+                img = img_cache[iid]
+                orig = img.get("path") if img.get("path") and os.path.isfile(str(img["path"])) else None
+                orig_ok = orig is not None and os.path.splitext(str(orig))[1].lower() in PILLOW_EXTS
+                src = str(orig) if orig_ok else None
+                if src is None and img.get("medium"):
+                    cand = os.path.join(settings.data_dir(), str(img["medium"]))
+                    if os.path.isfile(cand):
+                        src = cand
+                if src is None and orig is not None:
+                    src = str(orig)
+                if src is None:
+                    continue
+                scale = 1.0
+                if src != img.get("path"):
+                    orig_w = int(img.get("width") or 0)
+                    med_w, _ = picture_size(src)
+                    if orig_w <= 0 or med_w <= 0:
+                        continue
+                    scale = med_w / orig_w
+                params: dict[str, Any] = dict(path=src)
+                if f.get("box"):
+                    params["box"] = [float(v) * scale for v in f["box"]]
+                if f.get("kps"):
+                    params["kps"] = [[float(p[0]) * scale, float(p[1]) * scale] for p in f["kps"]]
+                j = s.submit("face-age", params, b.app, "high", b.model)
+                end = time.monotonic() + INDEX_TIMEOUT_S
+                while j["status"] not in ("done", "failed", "cancelled") and time.monotonic() < end:
+                    time.sleep(0.05)
+                    j = s.store.get(j["id"])
+                if j["status"] != "done":
+                    job_errors.append(str(j.get("error") or f"face-age job {j['status']}"))
+                    continue
+                res = j.get("result") or {}
+                if res.get("age") is None:
+                    continue
+                est_age = float(res["age"])
+                new_age_items.append(
+                    dict(
+                        face_id=int(f["id"]),
+                        age_years=round(est_age, 2),
+                        source="model",
+                        model=str(res.get("model") or j.get("model") or "face-age"),
+                    )
+                )
+            birth_ts_samples.append(taken_at - float(est_age) * sec_per_year)
+
+        if new_age_items:
+            fs.set_face_ages(new_age_items, app=b.app)
+
+        if not birth_ts_samples:
+            if job_errors:
+                raise HTTPException(502, job_errors[0])
+            return dict(
+                identity_id=identity_id,
+                birth_date=existing_dob,
+                birth_precision=fields.get("birth_precision"),
+                birth_source=existing_src,
+                n_faces=0,
+                saved=False,
+                skipped=True,
+            )
+
+        med_birth_ts = float(statistics.median(birth_ts_samples))
+        epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.UTC)
+        est_year = (epoch + datetime.timedelta(seconds=med_birth_ts)).year
+        cur_year = datetime.datetime.now(tz=datetime.UTC).year
+        est_year = max(1850, min(cur_year, est_year))
+        birth_date = str(est_year)
+        saved = False
+        if b.save:
+            # Re-read the identity right before saving so concurrent human edits are never overwritten.
+            latest_fields = dict(fs.identity(identity_id).get("fields") or {})
+            latest_dob = latest_fields.get("birth_date")
+            latest_src = latest_fields.get("birth_source")
+            if latest_dob and not b.force and latest_src != "inferred":
+                return dict(
+                    identity_id=identity_id,
+                    birth_date=latest_dob,
+                    birth_precision=latest_fields.get("birth_precision"),
+                    birth_source=latest_src,
+                    n_faces=len(birth_ts_samples),
+                    saved=False,
+                    skipped=True,
+                )
+            updated_fields = {
+                **latest_fields,
+                "birth_date": birth_date,
+                "birth_precision": "circa",
+                "birth_source": "inferred",
+            }
+            fs.update_identity(identity_id, fields=updated_fields)
+            saved = True
+
+        return dict(
+            identity_id=identity_id,
+            birth_date=birth_date,
+            birth_precision="circa",
+            birth_source="inferred",
+            n_faces=len(birth_ts_samples),
+            saved=saved,
+            skipped=False,
+        )
 
     @app.get("/api/identities/{identity_id:int}/reference-packs")
     def get_reference_packs(identity_id: int):
