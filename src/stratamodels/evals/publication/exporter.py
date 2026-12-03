@@ -30,7 +30,7 @@ import subprocess
 import tomllib
 import urllib.parse
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -481,7 +481,8 @@ def _export_one_experiment(
                 computed_at = summ_row.computed_at
             else:
                 # Compute analysis strictly read-only from the already-read spec and dataset (never mutating DB).
-                spec_obj = C.parse_spec(exp_spec)
+                # Clear `judges` so C.analyse skips J.summary (which may call load_dataset); public export doesn't use res["judges"].
+                spec_obj = replace(C.parse_spec(exp_spec), judges=[])
                 ds_obj = C.Dataset(
                     name=dataset_name,
                     version=ds_row.version if ds_row is not None else "unknown",
