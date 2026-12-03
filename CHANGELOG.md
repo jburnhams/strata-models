@@ -15,6 +15,10 @@ Jonathan, 2026-12-03: OpenCode's free models (and later the Go plan) should stan
 - `tests/unit/test_record_cloud.py`: the event stream, the CLI's argument shape, key-free environment, and quota/error paths. `tests/unit/test_subscription_runtime.py`: the shipped-models test knows the third runtime.
 - `README.md`, `docs/routing.md`: the three plans, their reserves and what each needs on the service's PATH.
 
+**Evals: the writing pilot's Gemini judge uses the paid key (branch `claude/project-thread-l0qkez`)**
+Jonathan: "Use Gemini pay key". The `gemini-flash` judge went through agy, whose allowance ran out, so it had judged none of the pilot's pairs.
+- `evals/specs/writing-pilot-like.toml`: `gemini-flash` runs on `gemini-3.8-flash-api` through the queue (free key, then the paid one) instead of `cli = "agy"`.
+
 ## 2026-12-02
 
 **Adopt VectorGym `VG-Sketch` evals and add `render_and_score_svg` + `judge_svg` MCP tools**
