@@ -1,5 +1,39 @@
 # Progress
 
+## 2026-12-03: the Colab arms of video-enhance-vhs-refs, and SVFR measured off the local card
+Question: with `video-enhance-vhs` answered (SeedVR2-3B adopted over plain lanczos), does a purpose-built archive
+restorer beat SeedVR2-3B on the same 8 clips, judged blind — and can the family archive's restore pass use a model
+too big for the 12 GB card? Decisions with Jonathan 2026-12-03: a sibling spec (`video-enhance-vhs-refs`) rather
+than re-baselining the first experiment; family clips and face references may go to Google Colab (Jonathan's Google
+AI Pro already pays for the units), Drive copies deleted afterwards; a Colab-only winner is adoptable as the
+archive's restore workflow, not as a role switch on the card.
+- SVFR (wangzhiyaoo/SVFR, CVPR 2025, SVD-xt based, 16-frame 512 px windows) was probed on the 3060 first: the first
+  pass (16 frames, 50 steps, 3-way guidance) runs in ~30 s wall and ~9.3 GB; the identity-conditioned pass OOMs
+  wanting ~2 GB more (10.27-11.19 GB peaks over three tries, the unused CLIP vision encoder moved to the CPU and
+  `expandable_segments` on). Upstream's "16 GB or more" recommendation is accurate: ~12-13 GB with margin, the card
+  gives 11.67. Degraded settings (8-frame windows, guidance off) would bias the comparison, so SVFR runs as the
+  notebook's face-crop arm instead: its outputs (512 px face videos + the crop box it chose, patch saves the box)
+  come home for the composite candidate later.
+- LTX-2.5 Restore: Lightricks publishes its LTX-2.5 tiled-fusion ComfyUI workflows only in the UI format, and the
+  frontend (not the server) expands subgraphs — so `scripts/evals/comfy_workflow_api.py` converts, reading widget
+  orders from the node classes' own INPUT_TYPES. The Restore settings per its model card: LoRA swapped to
+  `ltx-2.5-22b-ic-lora-restore-1.0`, canvas 1440x1088 (the workflow's ladder would pick 1920x1440 for 4:3), sampler
+  tile 960x544 (the trained tile; the ladder would pick 1280x960), clips decimated to 25 p (the LoRA's cadence is
+  ~24; the eval's finish normalises to 25 anyway). The converted prompt validates against a local CPU ComfyUI with
+  only missing-weight errors — every wiring issue the validator caught was fixed (boundary widget values, dynamic
+  combos like TextGenerate's sampling_mode, grouped input names like `values.a` -> `a`).
+- The pack (735 MB: 8 prepared clips FFV1 + h264 twins, 27 reference crops, manifest): who is in each clip comes
+  from face-tracks through the service + group-tracks' suggestions (02: Hannah, Adam, Katie, Jonathan; 03: David;
+  05: Jonathan; 06/07: Hannah), and each identity's references are the C4 selector's (d17, the tape's date,
+  ±1 year): every era-matched reference in this archive is itself a VHS frame, so the reference arm is identity
+  material, not extra sharpness — the manifest says what each one is. Clips with no clean era photos within ±10 y
+  keep the tape's own frames in the selector's quality order.
+- Local artifacts left behind: `~/models/venvs/svfr` (probe venv, torch 2.8 cu128 + diffusers 0.33.1),
+  `~/models/svfr/` (SVD-xt fp16 + the SVFR checkpoints from the authors' Drive, `~/models/src/svfr` at
+  3a4539054281b1d3765e427c2294dd1776f0a57e), and a CPU ComfyUI + ComfyUI-LTXVideo under
+  `/tmp/opencode/comfy` used to validate the prompt. The pack waits at `data/evals/colab/video-restore/` for the
+  Drive upload; the notebook is `scripts/evals/colab/ltx25-restore-colab.ipynb`.
+
 ## 2026-11-28: nsfw role, chosen on real photos
 Question: filecat wants a `sensitive` 0-1 score for every image, and possibly gore and violence too. The role existed (NudeNet 320n) but nothing served it. Compared on 341 photos from a personal library (250 that NudeNet had scored 0.3 or more, 91 under it; ordinary family and travel pictures plus some real nudity): NudeNet's stored score, Falconsai/nsfw_image_detection (ViT), Marqo/nsfw-image-detection-384 (ViT-tiny, timm) and zero-shot CLIP ViT-L/14 with prompts per category. No labels existed, so the groups where they disagreed were looked at as contact sheets.
 - NudeNet only (34 pictures at 0.45-0.7, the others under 0.2): all ordinary (a shirtless swimmer, a baby, a cake, a mug, a face). Classifiers only (12): explicit pictures NudeNet gave 0.38-0.44, under the 0.45 cut-off strata-stills uses, plus babies in a bath and an art print. Both (34): real nudity, and a few statues. So NudeNet's score is not a fraction and its threshold both passes explicit pictures and flags innocent ones.

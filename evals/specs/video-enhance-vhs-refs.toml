@@ -1,0 +1,69 @@
+name = "video-enhance-vhs-refs"
+question = "Can a reference-guided video restorer beat SeedVR2-3B on digitised VHS by eye: LTX-2.5 Restore (purpose-built for archive tape) and its identity-reference-image arm, run on Colab and replayed as recorded candidates?"
+role = "video-enhance"
+dataset = "vhs-clips-8"      # the same 8 clips as video-enhance-vhs (dataset b8b2c20144c3): SeedVR2-3B's outputs are cached from it, so nothing local reruns
+metrics = ["judged", "latency_s", "peak_vram_gb", "failed", "fidelity_ssim", "fidelity_psnr", "flicker_ratio", "sharpness", "luma_noise", "chroma_noise"]   # judged decides; the readings are context beside it
+judge = true                # blind pairs with the baseline, most different first; the recorded outputs carry the Judge tab's crops and stills
+similarity = "video"
+
+# The first experiment (video-enhance-vhs) is left as it ran: it asked whether anything beats plain lanczos, and
+# SeedVR2-3B is its answer. This one asks the next question against that answer: does the purpose-built archive
+# restorer — LTX-2.5-22b IC-LoRA Restore (Lightricks, 2026-09: tape casts, compression damage, flicker, dirt; 4:3
+# canvas 1440x1088, 960x544 tiles, 97-frame windows, the model card's settings) — beat SeedVR2-3B on the same clips,
+# judged blind? Its -ref arm adds the model card's optional reference image: the face-store C4 references of the
+# people in the clip on a grey canvas (within this archive every era-matched reference is a VHS frame itself, so the
+# arm is identity material, not extra sharpness; the manifest records what each reference was). The 22 B model needs
+# ~70 GB of weights, so both arms run on Google Colab (scripts/evals/colab/ltx25-restore-colab.ipynb) and stand here
+# as `recorded` candidates: the eval's own finish, crops, stills and quality readings (scripts/evals/colab_ingest.py),
+# with Colab's real seconds and peak VRAM. A Colab winner cannot serve on the 12 GB card: adopting it means the
+# archive's restore pass runs through the notebook, not that the role's default changes (decided with Jonathan,
+# 2026-12-03).
+#
+# RUN ONLY AFTER the recorded files exist (`evals/recorded/ltx25-restore.jsonl`, `...-ref.jsonl`): a recorded
+# candidate whose clip is not in its file fails, and failures are cached as results — a run before the outputs are
+# home would have to be cleared by changing a param. The notebook's manifest.jsonl says when they are ready.
+[decision]
+primary = "judged"           # head to head with SeedVR2-3B; ties count half
+baseline = "seedvr2-3b"     # the first experiment's answer, not lanczos: this question starts from it
+min_effect = 0.1            # win at least 60 % of the pairs with SeedVR2-3B, Wilson interval clear of 50 %
+guards = { failed = 1.0 }   # latency and VRAM are recorded context, not guards: they were not measured on this card
+
+[[candidates]]
+name = "seedvr2-3b"
+model = "video-seedvr2-3b"
+note = "the baseline: the first experiment's answer, its outputs cached (same role, model, params and items), so nothing reruns"
+
+[[candidates]]
+name = "ltx25-restore"
+model = "video-ltx25-restore-recorded"
+note = "LTX-2.5-22b IC-LoRA Restore on Colab: tape casts, compression damage, flicker, dirt (the card's own settings); recorded per clip"
+
+[[candidates]]
+name = "ltx25-restore-ref"
+model = "video-ltx25-restore-ref-recorded"
+items = ["02-kids-on-striped-sofa", "03-kitchen-pan-tungsten", "05-face-reading-book", "06-fast-motion-tumbling", "07-face-zoom-closeup"]   # the clips the notebook records: 04's faces are too far and dim to identify, 01 and 08 have none
+note = "Restore + the card's reference image: the clip's people's C4 face-store references on a grey canvas (era-matched: all VHS frames in this archive)"
+
+# Model judges (evals.judges), the same three as video-enhance-vhs, verdicts on the pairs people judge and never
+# counted as theirs, to measure how far each agrees before relying on one.
+[[judges]]
+name = "qwen-vision"
+kind = "vision"              # role judge-vision (qwen3.5-9b-vl)
+criteria = "The pictures are crops of the same moment of a digitised VHS home video, enlarged without smoothing: the tape itself (when shown), then two enhanced versions X and Y. Prefer the one with more real detail and fewer artefacts: sharper edges and text that match the tape, natural faces and skin (not waxy, painted or plastic), no invented texture or patterns that are not in the tape, no halos or ringing, colours true to the tape. Real detail a little soft beats crisp invented detail."
+auto = true
+
+[[judges]]
+name = "gemma-vision"
+kind = "vision"
+model = "gemma-4-12b-vl"     # a trial of another model serving judge-vision
+criteria = "The pictures are crops of the same moment of a digitised VHS home video, enlarged without smoothing: the tape itself (when shown), then two enhanced versions X and Y. Prefer the one with more real detail and fewer artefacts: sharper edges and text that match the tape, natural faces and skin (not waxy, painted or plastic), no invented texture or patterns that are not in the tape, no halos or ringing, colours true to the tape. Real detail a little soft beats crisp invented detail."
+auto = true
+
+[[judges]]
+name = "gemini-flash"
+cli = "agy"                  # Google AI Pro via Antigravity; asked both ways round
+model = "gemini-3.8-flash-low"
+kind = "vision"
+criteria = "The pictures are crops of the same moment of a digitised VHS home video, enlarged without smoothing: the tape itself (when shown), then two enhanced versions X and Y. Prefer the one with more real detail and fewer artefacts: sharper edges and text that match the tape, natural faces and skin (not waxy, painted or plastic), no invented texture or patterns that are not in the tape, no halos or ringing, colours true to the tape. Real detail a little soft beats crisp invented detail."
+limit = 20                   # pairs per run: run again for the rest
+auto = true
