@@ -37,6 +37,7 @@ export interface Person { id: number; name: string | null; fields: Record<string
  * (`basis` confirmed) or, before 3 are confirmed, from the tightest group of their suggestions (`basis` group). */
 export interface Review { basis: 'confirmed' | 'group' | null; basis_faces: number; suggested: number; confirmed: number; near: Record<string, number>; counts: Record<string, number>; left_out?: number; items: (Face & { distance: number })[] }
 export interface Group { faces: number[]; size: number }
+export interface SearchHit { face: Face; distance: number; app: string; ref: string }
 export interface Suggestion { a: number; b: number; distance: number; apps_a: string[]; apps_b: string[] }
 export interface Tag { tag: string; images: number; opt_in: boolean; share_named: boolean; note: string }
 
@@ -80,6 +81,14 @@ export const facesApi = {
     call<{ model: string; pending: number; saved: number; skipped: number; dry_run: boolean }>('POST', '/api/faces/estimate-ages', { app: APP, ...opts }),
   face: (id: number) => call<Face>('GET', `/api/faces/${id}`),
   image: (id: number) => call<FaceImage>('GET', `/api/faces/images/${id}`),
+  /** Nearest matching faces to `faceId` across all tags/identities (confirmed, suggested, rejected, or untagged). */
+  search: (faceId: number, k = 48, source = '') =>
+    call<{ model: string; hits: SearchHit[] }>('POST', '/api/faces/search', {
+      app: APP,
+      face_id: faceId,
+      k,
+      ...(source ? { tags: [source] } : {}),
+    }),
   /** Faces nobody has decided about, grouped; faces waiting on a suggestion are decided on their person's page, so they are left out. */
   groups: (source = '') => call<{ clusters: Group[] }>('POST', '/api/faces/cluster', { app: APP, suggested: false, ...(source ? { tags: [source] } : {}) }).then(r => r.clusters),
   suggestions: () => call<{ items: Suggestion[] }>('GET', '/api/identities/merge-suggestions').then(r => r.items),
@@ -90,6 +99,44 @@ export const facesApi = {
     call<unknown>('PUT', `/api/faces/tags/${encodeURIComponent(tag)}`, shareNamed === undefined ? { opt_in: optIn } : { opt_in: optIn, share_named: shareNamed }),
   cropUrl: (faceId: number, px = 192) => withBase(`/api/faces/${faceId}/crop?px=${px}`),
   pictureUrl: (imageId: number) => withBase(`/api/faces/images/${imageId}/picture`),
+  referencePacks: (id: number) => call<{ items: ReferencePack[] }>('GET', `/api/identities/${id}/reference-packs`).then(r => r.items),
+  generateReferencePack: (id: number, body: { target_age: number; gender?: string | null; poses?: ReferencePose[]; seed?: number | null }) =>
+    call<ReferencePack>('POST', `/api/identities/${id}/reference-packs`, body),
+  setReferencePackPinned: (id: number, packId: string, pinned: boolean) =>
+    call<ReferencePack>('PATCH', `/api/identities/${id}/reference-packs/${encodeURIComponent(packId)}`, { pinned }),
+  regenerateReferencePackSlot: (id: number, packId: string, pose: ReferencePose) =>
+    call<ReferencePack>('POST', `/api/identities/${id}/reference-packs/${encodeURIComponent(packId)}/regenerate`, { pose }),
+  deleteReferencePack: (id: number, packId: string) =>
+    call<{ deleted: boolean }>('DELETE', `/api/identities/${id}/reference-packs/${encodeURIComponent(packId)}`),
+  packImageUrl: (url: string) => withBase(url),
+}
+
+export type ReferencePose = 'front' | 'left_30' | 'right_30' | 'left_45' | 'right_45'
+
+export type ReferencePackSlot = {
+  pose: ReferencePose
+  target_yaw: number
+  job_id: string | null
+  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+  detected_yaw: number | null
+  seconds: number | null
+  seed: number | null
+  error: string | null
+  portrait_url: string | null
+  crop_url: string | null
+}
+
+export type ReferencePack = {
+  id: string
+  identity_id: number
+  target_age: number
+  gender: string | null
+  pinned: boolean
+  evidence_class: 'synthesised'
+  model: string | null
+  created_at: number | null
+  conditioning_refs: { face_id: number; age_years: number | null }[]
+  slots: ReferencePackSlot[]
 }
 
 /** A person's name as a sentence uses it: an unnamed person is still someone ("Person 12"). */

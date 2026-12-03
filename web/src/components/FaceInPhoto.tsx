@@ -4,6 +4,7 @@
 // machine, and the copy is what is shown when it is not.
 import { BoxList, BoxedPicture, DataView, EmptyState, ThumbnailSkeleton, format, useBoxes, useLoad, type PictureBox } from 'strata-react'
 import { facesApi, personName, type FaceImage, type Person } from '../faces'
+import { SimilarFaces } from './SimilarFaces'
 
 function boxesOf(img: FaceImage, names: Map<number, Person>): PictureBox[] {
   return img.faces
@@ -28,11 +29,25 @@ function Photo({ img, faceId, names }: { img: FaceImage; faceId: number; names: 
   )
 }
 
-export function FaceInPhoto({ faceId, names }: { faceId: number; names: Map<number, Person> }) {
+export function FaceInPhoto({
+  faceId,
+  names,
+  people,
+  source = '',
+}: {
+  faceId: number
+  names: Map<number, Person>
+  people?: Person[]
+  source?: string
+}) {
   const load = useLoad({ queryKey: ['faces', 'photo-of', faceId], queryFn: async () => facesApi.image((await facesApi.face(faceId)).image_id) })
+  const allPeople = people ?? [...names.values()]
   return (
-    <DataView state={load} isEmpty={img => !img.width || !img.height} skeleton={<ThumbnailSkeleton aspect={1.5} className="w-full" />} empty={<EmptyState title="This photo's size is not known">An app indexed it without its size, so its faces cannot be placed on it.</EmptyState>}>
-      {img => <Photo key={faceId} img={img} faceId={faceId} names={names} />}
-    </DataView>
+    <div className="grid gap-6">
+      <DataView state={load} isEmpty={img => !img.width || !img.height} skeleton={<ThumbnailSkeleton aspect={1.5} className="w-full" />} empty={<EmptyState title="This photo's size is not known">An app indexed it without its size, so its faces cannot be placed on it.</EmptyState>}>
+        {img => <Photo key={faceId} img={img} faceId={faceId} names={names} />}
+      </DataView>
+      <SimilarFaces key={faceId} faceId={faceId} people={allPeople} names={names} source={source} />
+    </div>
   )
 }

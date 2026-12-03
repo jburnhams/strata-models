@@ -1,0 +1,556 @@
+"""Streamable HTTP Model Context Protocol (MCP) endpoint (`POST /mcp`) for strata-models.
+
+Delegates MCP `2026-07-28` transport, `Origin`/`Content-Type` security guards, and the
+`io.modelcontextprotocol/tasks` extension to `strata_python.mcp.McpServer`.
+
+Long-running model tools (`vectorise_image`, `classify_image_kind`) advertise `execution.taskSupport = "optional"`
+and map MCP Tasks 1-to-1 onto `Scheduler` jobs (`taskId = "job-<id>"`):
+- Task-augmented `tools/call` submits the job and returns a `resultType: "task"` handle immediately (no blocked
+  HTTP connection during slow StarVector-1B or LLM vectorise runs).
+- `tasks/get` and `tasks/result` read the job from `Scheduler.store` and format the single-`TextContent` XML +
+  `<artifact>` stub response.
+- `tasks/list` lists recent `app="mcp"` jobs, and `tasks/cancel` calls `Scheduler.cancel(job_id)`.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from typing import Any
+from xml.sax.saxutils import escape as _xml_escape
+
+from fastapi import FastAPI
+from strata_python.mcp import McpServer, McpTask, TaskStatus, tool_err, tool_ok
+
+from stratamodels import __version__
+from stratamodels.registry import RegistryError
+from stratamodels.scheduler import QueueError, Scheduler
+
+MAX_WAIT_S = 60.0
+DEFAULT_TIMEOUT_S = 300.0
+INLINE_SVG_LIMIT = 32 * 1024
+
+_VECTORISE_PARAM_KEYS = (
+    "engine",
+    "scale",
+    "threshold",
+    "levels",
+    "colour",
+    "vivid",
+    "turdsize",
+    "alphamax",
+    "opttolerance",
+    "colours",
+    "speckle",
+    "refine",
+    "max_tokens",
+    "max_length",
+    "background",
+    "context",
+)
+
+_LIST_MODELS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "role": {
+            "type": "string",
+            "description": "Optional role filter (e.g. 'vectorise', 'image-kind'). Omit to list all models.",
+        },
+    },
+    "additionalProperties": False,
+}
+
+_VECTORISE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "image": {
+            "type": "string",
+            "description": "Absolute path to the raster image file on disk (alias: 'path').",
+        },
+        "path": {
+            "type": "string",
+            "description": "Alias for 'image': absolute path to the raster image file on disk.",
+        },
+        "model": {
+            "type": "string",
+            "description": (
+                "Optional strata-models model key for the 'vectorise' role "
+                "(e.g. 'vectorise-potrace', 'vectorise-vtracer', 'vectorise-starvector-1b'). "
+                "Defaults to the role's configured default model."
+            ),
+        },
+        "out": {
+            "type": "string",
+            "description": "Optional output .svg file path in an existing directory.",
+        },
+        "params": {
+            "type": "object",
+            "description": (
+                "Optional extra vectorise parameters (e.g. threshold, scale, levels, colours, "
+                "turdsize, alphamax, opttolerance, background, max_length). Flat top-level keys "
+                "for these parameters are also accepted."
+            ),
+        },
+        "include_svg": {
+            "type": "boolean",
+            "description": (
+                "If true and the SVG is <= 32 KB, include the raw SVG inline after the artifact stubs. "
+                "Default false to keep context compact."
+            ),
+        },
+        "timeout": {
+            "type": "number",
+            "description": "Max seconds to wait for synchronous execution (default 300).",
+        },
+    },
+    "additionalProperties": True,
+}
+
+_CLASSIFY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "image": {
+            "type": "string",
+            "description": "Absolute path to the image file on disk (alias: 'path').",
+        },
+        "path": {
+            "type": "string",
+            "description": "Alias for 'image': absolute path to the image file on disk.",
+        },
+        "model": {
+            "type": "string",
+            "description": "Optional strata-models model key for the 'image-kind' role.",
+        },
+        "timeout": {
+            "type": "number",
+            "description": "Max seconds to wait for synchronous execution (default 120).",
+        },
+    },
+    "additionalProperties": False,
+}
+
+
+def _attr(value: Any) -> str:
+    return _xml_escape(str(value), {'"': "&quot;"})
+
+
+def _role_models(s: Scheduler, role: str) -> list[str]:
+    return sorted(k for k, m in s.registry.models.items() if role in m.roles)
+
+
+def _format_vectorise_result(job: dict[str, Any], *, include_svg: bool = False) -> dict[str, Any]:
+    res = job.get("result") or {}
+    used_model = job.get("model") or ""
+    engine = res.get("engine") or ""
+    width = res.get("width", "")
+    height = res.get("height", "")
+    nbytes = res.get("bytes", "")
+    paths = res.get("paths", "")
+    nodes = res.get("nodes", "")
+    seconds = res.get("seconds", "")
+    svg_path = res.get("out") or ""
+    png_path = res.get("path") or ""
+
+    lines = [
+        f'<vectorise job="{job["id"]}" model="{_attr(used_model)}" engine="{_attr(engine)}" '
+        f'width="{_attr(width)}" height="{_attr(height)}" bytes="{_attr(nbytes)}" '
+        f'paths="{_attr(paths)}" nodes="{_attr(nodes)}" seconds="{_attr(seconds)}">'
+    ]
+    if svg_path:
+        lines.append(f'  <artifact kind="svg" path="{_attr(svg_path)}" bytes="{_attr(nbytes)}" />')
+    if png_path:
+        lines.append(
+            f'  <artifact kind="image" path="{_attr(png_path)}" width="{_attr(width)}" height="{_attr(height)}" />'
+        )
+    if include_svg:
+        svg_text = res.get("svg")
+        if isinstance(svg_text, str) and len(svg_text.encode("utf-8")) <= INLINE_SVG_LIMIT:
+            lines.append("  <svg_inline>")
+            lines.append(svg_text)
+            lines.append("  </svg_inline>")
+        else:
+            lines.append(
+                f"  <note>Inline SVG omitted (exceeds {INLINE_SVG_LIMIT} bytes); read from artifact path.</note>"
+            )
+    lines.append("</vectorise>")
+    return tool_ok("\n".join(lines))
+
+
+def _format_classify_result(job: dict[str, Any]) -> dict[str, Any]:
+    res = job.get("result") or {}
+    used_model = job.get("model") or ""
+    attrs = [
+        f'job="{job["id"]}"',
+        f'model="{_attr(used_model)}"',
+        f'kind="{_attr(res.get("kind", ""))}"',
+        f'group="{_attr(res.get("group", ""))}"',
+    ]
+    if "line_art" in res:
+        attrs.append(f'line_art="{str(bool(res["line_art"])).lower()}"')
+    if res.get("confidence") is not None:
+        attrs.append(f'confidence="{_attr(res["confidence"])}"')
+    if res.get("seconds") is not None:
+        attrs.append(f'seconds="{_attr(res["seconds"])}"')
+    return tool_ok(f"<image_kind {' '.join(attrs)} />")
+
+
+def _format_job_result(job: dict[str, Any], *, include_svg: bool = False) -> dict[str, Any]:
+    if job["status"] == "failed":
+        return tool_err(f"Job #{job['id']} ({job.get('model')}) failed: {job.get('error') or 'unknown error'}")
+    if job["status"] == "cancelled":
+        return tool_err(f"Job #{job['id']} ({job.get('model')}) was cancelled.")
+    role = job.get("role")
+    if role == "vectorise":
+        return _format_vectorise_result(job, include_svg=include_svg)
+    if role == "image-kind":
+        return _format_classify_result(job)
+    return tool_ok(str(job.get("result") or {}))
+
+
+def _parse_vectorise_args(
+    s: Scheduler, args: dict[str, Any]
+) -> tuple[dict[str, Any], str | None, float, bool, str | None]:
+    image = args.get("image") or args.get("path")
+    if not isinstance(image, str) or not image.strip():
+        return (
+            {},
+            None,
+            DEFAULT_TIMEOUT_S,
+            False,
+            "Missing required parameter 'image' (absolute path to a raster image file).",
+        )
+    image = image.strip()
+    if not os.path.isfile(image):
+        return (
+            {},
+            None,
+            DEFAULT_TIMEOUT_S,
+            False,
+            f"Image file not found: {image!r}. Pass an existing absolute file path.",
+        )
+
+    model = args.get("model")
+    if model is not None and not isinstance(model, str):
+        return (
+            {},
+            None,
+            DEFAULT_TIMEOUT_S,
+            False,
+            "Parameter 'model' must be a string model key (call list_models with role='vectorise').",
+        )
+    model = model.strip() if isinstance(model, str) and model.strip() else None
+    if model is not None:
+        valid = _role_models(s, "vectorise")
+        if model not in valid:
+            avail = ", ".join(valid) if valid else "(none registered)"
+            return (
+                {},
+                None,
+                DEFAULT_TIMEOUT_S,
+                False,
+                f"Unknown model {model!r} for role 'vectorise'. Available models: {avail}.",
+            )
+
+    timeout = args.get("timeout", DEFAULT_TIMEOUT_S)
+    if not isinstance(timeout, (int, float)) or timeout <= 0:
+        return {}, None, DEFAULT_TIMEOUT_S, False, "Parameter 'timeout' must be a positive number of seconds."
+
+    params: dict[str, Any] = {}
+    nested = args.get("params")
+    if nested is not None:
+        if not isinstance(nested, dict):
+            return {}, None, DEFAULT_TIMEOUT_S, False, "Parameter 'params' must be a JSON object of vectorise options."
+        params.update(nested)
+    for k in _VECTORISE_PARAM_KEYS:
+        if k in args and args[k] is not None:
+            params[k] = args[k]
+    params["image"] = image
+    out_path = args.get("out")
+    if out_path is not None:
+        if not isinstance(out_path, str) or not out_path.strip():
+            return {}, None, DEFAULT_TIMEOUT_S, False, "Parameter 'out' must be a non-empty .svg file path."
+        params["out"] = out_path.strip()
+
+    return params, model, float(timeout), bool(args.get("include_svg", False)), None
+
+
+def _parse_classify_args(s: Scheduler, args: dict[str, Any]) -> tuple[dict[str, Any], str | None, float, str | None]:
+    image = args.get("image") or args.get("path")
+    if not isinstance(image, str) or not image.strip():
+        return {}, None, 120.0, "Missing required parameter 'image' (absolute path to an image file)."
+    image = image.strip()
+    if not os.path.isfile(image):
+        return {}, None, 120.0, f"Image file not found: {image!r}. Pass an existing absolute file path."
+
+    model = args.get("model")
+    if model is not None and not isinstance(model, str):
+        return (
+            {},
+            None,
+            120.0,
+            "Parameter 'model' must be a string model key (call list_models with role='image-kind').",
+        )
+    model = model.strip() if isinstance(model, str) and model.strip() else None
+    if model is not None:
+        valid = _role_models(s, "image-kind")
+        if model not in valid:
+            avail = ", ".join(valid) if valid else "(none registered)"
+            return {}, None, 120.0, f"Unknown model {model!r} for role 'image-kind'. Available models: {avail}."
+
+    timeout = args.get("timeout", 120.0)
+    if not isinstance(timeout, (int, float)) or timeout <= 0:
+        return {}, None, 120.0, "Parameter 'timeout' must be a positive number of seconds."
+
+    return {"image": image}, model, float(timeout), None
+
+
+def _wait_for_job(s: Scheduler, job: dict[str, Any], timeout: float) -> tuple[dict[str, Any] | None, str | None]:
+    end = time.monotonic() + max(float(timeout), 0.0)
+    while True:
+        job = s.wait(job["id"], min(MAX_WAIT_S, max(end - time.monotonic(), 0.0)))
+        if job["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
+            break
+    if job["status"] in ("done", "failed", "cancelled"):
+        return job, None
+    return None, (
+        f"Job #{job['id']} ({job.get('model')}) timed out after {timeout:g}s "
+        f"(still {job['status']}); retry with a larger timeout or poll GET /api/jobs/{job['id']}."
+    )
+
+
+def _job_id_from_task_id(task_id: str) -> int | None:
+    if not task_id.startswith("job-"):
+        return None
+    raw = task_id[4:]
+    return int(raw) if raw.isdigit() else None
+
+
+def _job_to_task(
+    job: dict[str, Any],
+    *,
+    include_svg: bool = False,
+    ttl_ms: int | None = None,
+    include_result: bool = True,
+) -> McpTask:
+    st = str(job.get("status") or "queued")
+    status_map: dict[str, TaskStatus] = {
+        "queued": "working",
+        "running": "working",
+        "done": "completed",
+        "failed": "failed",
+        "cancelled": "cancelled",
+    }
+    mcp_status: TaskStatus = status_map.get(st, "working")
+    result: dict[str, Any] | None = None
+    status_msg: str | None = None
+    if mcp_status == "completed":
+        if include_result:
+            result = _format_job_result(job, include_svg=include_svg)
+    elif mcp_status == "failed":
+        status_msg = str(job.get("error") or "job failed")
+        if include_result:
+            result = _format_job_result(job, include_svg=include_svg)
+    elif mcp_status == "working":
+        status_msg = f"Job #{job['id']} ({job.get('model')}) is {st}."
+    return McpTask(
+        task_id=f"job-{job['id']}",
+        status=mcp_status,
+        ttl=ttl_ms,
+        poll_interval=1000 if job.get("role") == "vectorise" else 500,
+        status_message=status_msg,
+        result=result,
+    )
+
+
+def mount(app: FastAPI, scheduler: Scheduler) -> None:
+    """Mount the Streamable HTTP MCP 2026-07-28 endpoint (`POST /mcp`) backed by `Scheduler` + MCP Tasks."""
+    s = scheduler
+    srv = McpServer(name="strata-models", version=__version__)
+    # Per-job MCP display options (e.g. include_svg) kept in memory for active MCP task polling.
+    task_meta: dict[int, tuple[bool, int]] = {}
+    # Retrievable handles for task-mode calls that failed validation/submission before creating a Scheduler job.
+    failed_tasks: dict[str, McpTask] = {}
+    failed_seq = 0
+
+    def _record_failed_task(msg: str, ttl_ms: int) -> McpTask:
+        nonlocal failed_seq
+        failed_seq += 1
+        tid = f"err-{failed_seq}"
+        task = McpTask(task_id=tid, status="failed", ttl=ttl_ms, status_message=msg, result=tool_err(msg))
+        failed_tasks[tid] = task
+        if len(failed_tasks) > 200:
+            oldest = next(iter(failed_tasks))
+            del failed_tasks[oldest]
+        return task
+
+    def _list_models(args: dict[str, Any]) -> dict[str, Any]:
+        role = args.get("role")
+        if role is not None and not isinstance(role, str):
+            return tool_err("Parameter 'role' must be a string (e.g. 'vectorise', 'image-kind').")
+        role_filter = role.strip() if isinstance(role, str) and role.strip() else None
+        models = sorted(s.registry.models.values(), key=lambda m: m.key)
+        if role_filter:
+            models = [m for m in models if role_filter in m.roles]
+        if not models:
+            roles = ", ".join(sorted(s.registry.roles)) or "(none)"
+            return tool_ok(
+                f'<models count="0" role="{_attr(role_filter or "*")}">\n'
+                f"No models found. Registered roles: {roles}\n"
+                "</models>"
+            )
+        role_default = s.registry.roles[role_filter].model if role_filter and role_filter in s.registry.roles else None
+        lines = [
+            f'<models count="{len(models)}" role="{_attr(role_filter or "*")}"'
+            + (f' default="{_attr(role_default)}"' if role_default else "")
+            + ">"
+        ]
+        for m in models:
+            resident = "true" if m.key in s.resident else "false"
+            roles_str = ",".join(m.roles)
+            lines.append(
+                f'  <model key="{_attr(m.key)}" runtime="{_attr(m.runtime)}" roles="{_attr(roles_str)}" '
+                f'vram_gb="{m.vram_gb:g}" resident="{resident}">{_xml_escape(m.name)}</model>'
+            )
+        lines.append("</models>")
+        return tool_ok("\n".join(lines))
+
+    def _vectorise_sync(args: dict[str, Any]) -> dict[str, Any]:
+        params, model, timeout, include_svg, err = _parse_vectorise_args(s, args)
+        if err:
+            return tool_err(err)
+        try:
+            job = s.submit("vectorise", params, "mcp", "high", model)
+        except (RegistryError, QueueError) as exc:
+            return tool_err(f"Could not submit 'vectorise' job: {exc}")
+        done, wait_err = _wait_for_job(s, job, timeout)
+        if wait_err or done is None:
+            return tool_err(wait_err or "vectorise job failed")
+        return _format_job_result(done, include_svg=include_svg)
+
+    def _vectorise_start_task(args: dict[str, Any], ttl_ms: int) -> McpTask:
+        params, model, _timeout, include_svg, err = _parse_vectorise_args(s, args)
+        if err:
+            return _record_failed_task(err, ttl_ms)
+        try:
+            job = s.submit("vectorise", params, "mcp", "high", model)
+        except (RegistryError, QueueError) as exc:
+            return _record_failed_task(f"Could not submit 'vectorise' job: {exc}", ttl_ms)
+        task_meta[job["id"]] = (include_svg, ttl_ms)
+        return _job_to_task(job, include_svg=include_svg, ttl_ms=ttl_ms)
+
+    def _classify_sync(args: dict[str, Any]) -> dict[str, Any]:
+        params, model, timeout, err = _parse_classify_args(s, args)
+        if err:
+            return tool_err(err)
+        try:
+            job = s.submit("image-kind", params, "mcp", "high", model)
+        except (RegistryError, QueueError) as exc:
+            return tool_err(f"Could not submit 'image-kind' job: {exc}")
+        done, wait_err = _wait_for_job(s, job, timeout)
+        if wait_err or done is None:
+            return tool_err(wait_err or "image-kind job failed")
+        return _format_job_result(done)
+
+    def _classify_start_task(args: dict[str, Any], ttl_ms: int) -> McpTask:
+        params, model, _timeout, err = _parse_classify_args(s, args)
+        if err:
+            return _record_failed_task(err, ttl_ms)
+        try:
+            job = s.submit("image-kind", params, "mcp", "high", model)
+        except (RegistryError, QueueError) as exc:
+            return _record_failed_task(f"Could not submit 'image-kind' job: {exc}", ttl_ms)
+        task_meta[job["id"]] = (False, ttl_ms)
+        return _job_to_task(job, ttl_ms=ttl_ms)
+
+    def _job_include_svg(job: dict[str, Any]) -> bool:
+        jid = job["id"]
+        return task_meta[jid][0] if jid in task_meta else False
+
+    def _get_task(task_id: str) -> McpTask | None:
+        if task_id in failed_tasks:
+            return failed_tasks[task_id]
+        jid = _job_id_from_task_id(task_id)
+        if jid is None:
+            return None
+        job = s.store.get(jid)
+        if job is None:
+            return None
+        ttl_ms = task_meta[jid][1] if jid in task_meta else None
+        return _job_to_task(job, include_svg=_job_include_svg(job), ttl_ms=ttl_ms)
+
+    def _get_task_result(task_id: str) -> dict[str, Any] | None:
+        if task_id in failed_tasks:
+            return failed_tasks[task_id].result
+        jid = _job_id_from_task_id(task_id)
+        if jid is None:
+            return None
+        job = s.store.get(jid)
+        if job is None or job["status"] not in ("done", "failed", "cancelled"):
+            return None
+        return _format_job_result(job, include_svg=_job_include_svg(job))
+
+    def _list_tasks(cursor: str | None) -> tuple[list[McpTask], str | None]:
+        # Store.list() deliberately omits full job result payloads; return metadata handles without fabricating results.
+        before = int(cursor) if isinstance(cursor, str) and cursor.isdigit() else None
+        page_size = 50
+        jobs = list(s.store.list(app="mcp", before=before, limit=page_size + 1))
+        has_more = len(jobs) > page_size
+        page = jobs[:page_size]
+        next_cursor = str(page[-1]["id"]) if has_more and page else None
+        return [_job_to_task(j, include_result=False) for j in page], next_cursor
+
+    def _cancel_task(task_id: str) -> McpTask | None:
+        if task_id in failed_tasks:
+            return failed_tasks[task_id]
+        jid = _job_id_from_task_id(task_id)
+        if jid is None:
+            return None
+        job = s.store.get(jid)
+        if job is None:
+            return None
+        s.cancel(jid)
+        updated = s.store.get(jid) or job
+        return _job_to_task(updated)
+
+    srv.register_tool(
+        "list_models",
+        (
+            "List models registered in strata-models, optionally filtered by role (e.g. 'vectorise', "
+            "'image-kind', 'chat'). Shows model key, runtime, roles, VRAM, resident state, and description."
+        ),
+        _LIST_MODELS_SCHEMA,
+        _list_models,
+        task_support="forbidden",
+    )
+    srv.register_tool(
+        "vectorise_image",
+        (
+            "Vectorise a raster image file into an SVG using a strata-models 'vectorise' model "
+            "(potrace, potrace-tones, vtracer, lines-colour, vectorise-starvector-1b, or an LLM vectoriser). "
+            "Supports MCP Tasks for long-running GPU/LLM models. Returns XML-attributed metrics and <artifact> "
+            "path stubs for the generated SVG and rendered PNG preview."
+        ),
+        _VECTORISE_SCHEMA,
+        _vectorise_sync,
+        task_support="optional",
+        task_starter=_vectorise_start_task,
+    )
+    srv.register_tool(
+        "classify_image_kind",
+        (
+            "Classify an image's kind (engraving, woodcut, halftone, hand-coloured plate, photo, etc.), "
+            "group ('illustration', 'photo', 'other'), and whether it is line art suitable for vectorisation. "
+            "Supports MCP Tasks for slow vision models."
+        ),
+        _CLASSIFY_SCHEMA,
+        _classify_sync,
+        task_support="optional",
+        task_starter=_classify_start_task,
+    )
+    srv.set_task_backend(
+        get_task=_get_task,
+        get_task_result=_get_task_result,
+        list_tasks=_list_tasks,
+        cancel_task=_cancel_task,
+    )
+    srv.mount(app, path="/mcp")

@@ -81,7 +81,7 @@ model = "ast-audioset"
 
 [roles.speaker-embedding]
 description = "Voice embeddings to tell speakers apart: one normalised vector per stretch of speech ({items: [{path, clip?}]})"
-model = "ecapa-voxceleb"
+model = "titanet-large"                      # 2026-12-02: TitaNet-Large won Stage 3 speaker-id eval across clean, short1.5s, raw_mix (0.77% vs 5.0% EER) and bandit_speech (0.38% EER, 100% Top-1); same 192-d L2-normalised output as ecapa-voxceleb
 
 [roles.detect-people]
 description = "People and their pose keypoints"
@@ -114,6 +114,14 @@ model = "ffmpeg-scene-score"                 # the plain baseline (2026-11-23, f
 [roles.diarize]
 description = "Who spoke when: each voice's stretches of a recording (anonymous S1, S2, ... in order of first speech, overlap kept), and on request one audio track per voice (strata-reels)"
 model = "pyannote-community-1"               # 2026-11-30: the licence-clean baseline until evals diarize-vhs-mix and diarize-vhs decide (DiariZen and Nemotron 3 are the rivals)
+
+[roles.separate-audio]
+description = "Split a soundtrack into speech, music, sound effects (sfx) and a lossless residual stem for diarization and multi-track remixing (strata-reels, strata-360)"
+model = "bandit-v2-multi"                    # 2026-12-02: BandIt v2 (DnR v3) won eval separate-audio-mix on clean stems (+1.43 dB mean SI-SDR, +1.98 dB speech, +2.48 dB music, 1.6x faster than TIGER-DnR); tiger-dnr stays for 1 GB VRAM budgets
+
+[roles.separate-speech]
+description = "Separate overlapping speakers in a speech clip into individual 16 kHz mono tracks (Stage 2 after separate-audio, for strata-reels)"
+model = "tiger-speech"                       # 2026-12-02: TIGER-speech won eval separate-speech-mix (+11.95 dB PIT SI-SDR, 10.09 dB min-speaker, 16 kHz, 0.10x RTF, 0.28 GB VRAM); mossformer2-ss-16k is runner-up with -43.5 dB crosstalk
 
 [roles.face-tracks]
 description = "Faces in a video followed from frame to frame: one track per person per shot, with its span, boxes, embedding and best stills"
@@ -406,7 +414,27 @@ vram_gb = 0.3
 licence = "Apache-2.0"
 source = "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb"
 used_by = ["strata-360", "strata-voice"]
-options = { worker = "speaker", venv = "speaker" }
+options = { worker = "speaker", venv = "speaker", engine = "speechbrain" }
+
+[models.titanet-large]
+runtime = "venv-worker"                      # workers/speaker.py in existing venv `diarize-nemo`, 2026-12-02 (Stage 3 speaker-id eval)
+name = "nvidia/speakerverification_en_titanet_large"
+roles = ["speaker-embedding"]
+vram_gb = 4.5                                # 4.09 GB measured peak on batch=16 (omarchy RTX 3060)
+licence = "CC-BY-4.0 (weights); Apache-2.0 (NeMo)"
+source = "https://huggingface.co/nvidia/speakerverification_en_titanet_large"
+used_by = []
+options = { worker = "speaker", venv = "diarize-nemo", engine = "titanet" }
+
+[models.wespeaker-resnet34-lm]
+runtime = "venv-worker"                      # workers/speaker.py in existing venv `diarize-pyannote`, 2026-12-02 (Stage 3 speaker-id eval)
+name = "pyannote/wespeaker-voxceleb-resnet34-LM"
+roles = ["speaker-embedding"]
+vram_gb = 0.5                                # 0.18 GB measured peak (omarchy RTX 3060)
+licence = "CC-BY-4.0 (weights); MIT (pyannote.audio)"
+source = "https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM"
+used_by = []
+options = { worker = "speaker", venv = "diarize-pyannote", engine = "wespeaker" }
 
 [models.adaface-ir101-webface12m]
 runtime = "venv-worker"                      # workers/face_judge.py in venv `face-judge` (scripts/setup_worker_venv.sh face-judge), 2026-12-01 for face composition evals & quality Q
@@ -497,6 +525,106 @@ licence = "OpenMDW-1.1"
 source = "https://huggingface.co/nvidia/Nemotron-3-Diarization (paper https://arxiv.org/abs/2611.12246)"
 used_by = []
 options = { worker = "diarize", venv = "diarize-nemo", engine = "nemotron", latency = "offline", timeout_s = 7200 }
+
+[models.tiger-dnr]
+runtime = "venv-worker"                      # workers/separate_audio.py in venv `separate-tiger`, 2026-12-02
+name = "JusperLee/TIGER-DnR"
+roles = ["separate-audio"]
+vram_gb = 1.5
+licence = "Apache-2.0 (weights); MIT (code)"
+source = "https://huggingface.co/JusperLee/TIGER-DnR (ICLR 2025)"
+used_by = ["strata-360"]
+options = { worker = "separate_audio", venv = "separate-tiger", engine = "tiger", timeout_s = 7200 }
+
+[models.bandit-v2-multi]
+runtime = "venv-worker"                      # workers/separate_audio.py in venv `separate-bandit`, 2026-12-02
+name = "bandit-v2-multi"
+roles = ["separate-audio"]
+vram_gb = 6.0                                # 5.83 GiB measured peak on omarchy RTX 3060 with batch_size=4
+licence = "MIT (code); CC-BY-4.0 (Zenodo 12701995 DnR v3 weights)"
+source = "https://github.com/kwatcharasupat/bandit-v2 (Zenodo 12701995)"
+used_by = []
+options = { worker = "separate_audio", venv = "separate-bandit", engine = "bandit", checkpoint = "bandit-v2/checkpoint-multi.ckpt", hop_s = 2.0, batch_size = 4, timeout_s = 7200 }
+
+[models.bandit-v2-eng]
+runtime = "venv-worker"                      # workers/separate_audio.py in venv `separate-bandit`, 2026-12-02
+name = "bandit-v2-eng"
+roles = ["separate-audio"]
+vram_gb = 6.0                                # 5.83 GiB measured peak on omarchy RTX 3060 with batch_size=4
+licence = "MIT (code); CC-BY-4.0 (Zenodo 12701995 DnR v3 weights)"
+source = "https://github.com/kwatcharasupat/bandit-v2 (Zenodo 12701995)"
+used_by = []
+options = { worker = "separate_audio", venv = "separate-bandit", engine = "bandit", checkpoint = "bandit-v2/checkpoint-eng.ckpt", hop_s = 2.0, batch_size = 4, timeout_s = 7200 }
+
+[models.demucs-dfn3]
+runtime = "venv-worker"                      # workers/separate_audio.py in venv `separate-demucs`, 2026-12-02
+name = "htdemucs_ft+deepfilternet3"
+roles = ["separate-audio"]
+vram_gb = 2.5
+licence = "MIT (Demucs, DeepFilterNet3)"
+source = "https://github.com/facebookresearch/demucs + https://github.com/Rikorose/DeepFilterNet"
+used_by = []
+options = { worker = "separate_audio", venv = "separate-demucs", engine = "demucs-dfn3", demucs_model = "htdemucs_ft", timeout_s = 7200 }
+
+[models.mossformer2-sep]
+runtime = "venv-worker"                      # workers/separate_audio.py in existing venv `clearvoice`, 2026-12-02 (2-stem denoiser baseline)
+name = "MossFormer2_SE_48K"
+roles = ["separate-audio"]
+vram_gb = 1.5
+licence = "Apache-2.0 (ClearerVoice-Studio)"
+source = "https://github.com/modelscope/ClearerVoice-Studio"
+used_by = []
+options = { worker = "separate_audio", venv = "clearvoice", engine = "mossformer2", clearvoice_model = "MossFormer2_SE_48K", timeout_s = 7200 }
+
+[models.speech-passthrough]
+runtime = "venv-worker"                      # workers/separate_speech.py in venv `audio`, 2026-12-02 (time-mask baseline: copies mix to both tracks)
+name = "speech-passthrough"
+roles = ["separate-speech"]
+vram_gb = 0.0
+licence = "MIT"
+source = "internal"
+used_by = []
+options = { worker = "separate_speech", venv = "audio", engine = "passthrough", timeout_s = 3600 }
+
+[models.mossformer2-ss-16k]
+runtime = "venv-worker"                      # workers/separate_speech.py in existing venv `clearvoice`, 2026-12-02
+name = "MossFormer2_SS_16K"
+roles = ["separate-speech"]
+vram_gb = 2.0
+licence = "Apache-2.0 (ClearerVoice-Studio)"
+source = "https://github.com/modelscope/ClearerVoice-Studio"
+used_by = []
+options = { worker = "separate_speech", venv = "clearvoice", engine = "mossformer2", clearvoice_model = "MossFormer2_SS_16K", timeout_s = 3600 }
+
+[models.sepformer-whamr16k]
+runtime = "venv-worker"                      # workers/separate_speech.py in existing venv `speaker`, 2026-12-02 (16 kHz noisy+reverb)
+name = "speechbrain/sepformer-whamr16k"
+roles = ["separate-speech"]
+vram_gb = 2.0
+licence = "Apache-2.0 (SpeechBrain)"
+source = "https://huggingface.co/speechbrain/sepformer-whamr16k"
+used_by = []
+options = { worker = "separate_speech", venv = "speaker", engine = "sepformer", native_rate = 16000, timeout_s = 3600 }
+
+[models.sepformer-wsj02mix]
+runtime = "venv-worker"                      # workers/separate_speech.py in existing venv `speaker`, 2026-12-02 (8 kHz clean WSJ0-2mix)
+name = "speechbrain/sepformer-wsj02mix"
+roles = ["separate-speech"]
+vram_gb = 2.0
+licence = "Apache-2.0 (SpeechBrain)"
+source = "https://huggingface.co/speechbrain/sepformer-wsj02mix"
+used_by = []
+options = { worker = "separate_speech", venv = "speaker", engine = "sepformer", native_rate = 8000, timeout_s = 3600 }
+
+[models.tiger-speech]
+runtime = "venv-worker"                      # workers/separate_speech.py in existing venv `separate-tiger`, 2026-12-02 (16 kHz EchoSet)
+name = "JusperLee/TIGER-speech"
+roles = ["separate-speech"]
+vram_gb = 1.5
+licence = "Apache-2.0 (weights); MIT (code)"
+source = "https://huggingface.co/JusperLee/TIGER-speech (ICLR 2025)"
+used_by = []
+options = { worker = "separate_speech", venv = "separate-tiger", engine = "tiger", timeout_s = 3600 }
 
 [models.yolo11s-pose]
 runtime = "ultralytics"
@@ -1180,6 +1308,16 @@ source = "src/stratamodels/runtimes/presets/vectorise-llm-v1.md"
 used_by = []
 options = { engine = "llm", llm = "claude-opus-5-5-api", max_tokens = 24000 }
 
+[models.vectorise-starvector-1b]
+runtime = "venv-worker"
+name = "StarVector-1B (direct image-to-SVG 1B model, Apache-2.0)"
+roles = ["vectorise"]
+vram_gb = 4.5
+licence = "Apache-2.0"
+source = "https://huggingface.co/starvector/starvector-1b-im2svg"
+used_by = ["strata-agent"]
+options = { worker = "vectorise_starvector", venv = "starvector", model_id = "starvector/starvector-1b-im2svg", max_length = 4000, memory_max_gb = 12 }
+
 # ---- Cloud APIs -------------------------------------------------------------------------------------------------------------------------
 # Models served by a vendor's API with a key of Jonathan's (keys.py: ~/.config/strata-models/secrets.env, chmod 600). Every call is written to
 # the ledger (api_calls) and counted against the key's budget (spend.py; settings <key>_budget_usd and <key>_rollover); a call whose worst case
@@ -1440,3 +1578,48 @@ licence = "CC BY-NC 4.0"
 source = "https://huggingface.co/iitolstykh/mivolo_v2"
 used_by = []
 options = { worker = "face_age", venv = "face-age", engine = "mivolo", repo = "iitolstykh/mivolo_v2" }
+
+# ---- identity-conditioned portrait generation (visual-research D20, F18) ------------------------------------------------------------------
+[roles.face-generate]
+description = "Identity-conditioned target-age portrait generation (C8: InstantID, PhotoMaker v2, IP-Adapter FaceID) for building clean reference packs (visual-research F18 / D20)"
+model = "instantid-sdxl"                         # eval face-generate (F18), 2026-12-01: InstantID won decisively (AdaFace 0.563 near / 0.436 cross-decade, M_CP 0.155, sibling margin 0.436, mivolo-v2 2.42y MAE) vs PhotoMaker v2 (0.356) and IP-Adapter FaceID (0.276)
+
+[models.face-gen-nearest-ref]
+runtime = "venv-worker"
+name = "Nearest-age reference copy (D23 baseline)"
+roles = ["face-generate"]
+vram_gb = 0.0
+licence = "MIT (Pillow)"
+source = "https://python-pillow.org/"
+used_by = []
+options = { worker = "face_generate", venv = "face-generate", engine = "nearest-ref" }
+
+[models.ip-adapter-faceid-sd15]
+runtime = "venv-worker"
+name = "IP-Adapter FaceID Plus v2 (SD 1.5 Realistic Vision v4)"
+roles = ["face-generate"]
+vram_gb = 4.5
+licence = "Apache-2.0 code, InsightFace non-commercial weights (private family archive use only)"
+source = "https://huggingface.co/h94/IP-Adapter-FaceID"
+used_by = []
+options = { worker = "face_generate", venv = "face-generate", engine = "ip-adapter-faceid", base_model = "SG161222/Realistic_Vision_V4.0_noVAE", vae_model = "stabilityai/sd-vae-ft-mse", ip_ckpt = "face-generate/ip-adapter-faceid-plusv2_sd15.bin", lora_ckpt = "face-generate/ip-adapter-faceid-plusv2_sd15_lora.safetensors", repo = "src/ip-adapter" }
+
+[models.photomaker-v2]
+runtime = "venv-worker"
+name = "PhotoMaker v2 (SDXL RealVisXL v4, stacked multi-ref)"
+roles = ["face-generate"]
+vram_gb = 8.5
+licence = "Apache-2.0 code, InsightFace non-commercial weights (private family archive use only)"
+source = "https://huggingface.co/TencentARC/PhotoMaker-V2"
+used_by = []
+options = { worker = "face_generate", venv = "face-generate", engine = "photomaker-v2", base_model = "SG161222/RealVisXL_V4.0", pm_ckpt = "face-generate/photomaker-v2.bin", repo = "src/photomaker" }
+
+[models.instantid-sdxl]
+runtime = "venv-worker"
+name = "InstantID (SDXL RealVisXL v4, ControlNet + IP-Adapter)"
+roles = ["face-generate"]
+vram_gb = 9.5
+licence = "Apache-2.0 code, research-only checkpoints (private family archive use only)"
+source = "https://huggingface.co/InstantX/InstantID"
+used_by = []
+options = { worker = "face_generate", venv = "face-generate", engine = "instantid", base_model = "SG161222/RealVisXL_V4.0", controlnet_repo = "InstantX/InstantID", controlnet_subfolder = "ControlNetModel", ip_ckpt = "face-generate/instantid-ip-adapter.bin", repo = "src/instantid" }

@@ -230,6 +230,25 @@ class ReferencesIn(BaseModel):
     strategy: str = "d17"
 
 
+class ReferencePackCreateIn(BaseModel):
+    target_age: float
+    gender: str | None = None
+    poses: list[str] | None = None
+    seed: int | None = None
+    controlnet_scale: float = 0.85
+    steps: int = 20
+    model: str | None = None
+
+
+class ReferencePackPatchIn(BaseModel):
+    pinned: bool | None = None
+
+
+class ReferencePackRegenerateIn(BaseModel):
+    pose: str
+    seed: int | None = None
+
+
 class FaceAgeItemIn(BaseModel):
     face_id: int
     age_years: float | None = None
@@ -259,6 +278,27 @@ class EstimateAgesIn(BaseModel):
     limit: int = 200
     batch_size: int = 32
     dry_run: bool = False
+
+class ImageDateItemIn(BaseModel):
+    ref: str | None = None
+    image_id: int | None = None
+    taken_at: float | None = None
+    taken_precision: str | None = None
+    taken_source: str | None = None
+    capture_type: str | None = None
+
+
+class ImageDatesIn(BaseModel):
+    app: str
+    items: list[ImageDateItemIn]
+
+
+class EstimateBirthDateIn(BaseModel):
+    app: str = "strata-models"
+    max_faces: int = 8
+    save: bool = True
+    force: bool = False
+    model: str | None = None
 
 
 def faces_dir():
@@ -404,6 +444,13 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.get("/api/faces/images/{image_id:int}")
     def get_image(image_id: int):
         return fs.image(image_id)
+
+    @app.patch("/api/faces/images/dates")
+    def patch_image_dates(b: ImageDatesIn):
+        try:
+            return fs.update_image_dates(b.app, [it.model_dump() for it in b.items])
+        except ValueError as e:
+            bad(e)
 
     @app.get("/api/faces/images/{image_id:int}/picture")
     def get_picture(image_id: int):
@@ -832,5 +879,238 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.post("/api/identities/{identity_id:int}/unmerge")
     def post_unmerge(identity_id: int):
         return fs.unmerge(identity_id)
+
+    @app.post("/api/identities/{identity_id:int}/estimate-birth-date")
+    def post_estimate_birth_date(identity_id: int, b: EstimateBirthDateIn):
+        import datetime
+        import statistics
+
+        ident = fs.identity(identity_id)
+        fields = dict(ident.get("fields") or {})
+        existing_dob = fields.get("birth_date")
+        existing_src = fields.get("birth_source")
+        if existing_dob and not b.force and existing_src != "inferred":
+            return dict(
+                identity_id=identity_id,
+                birth_date=existing_dob,
+                birth_precision=fields.get("birth_precision"),
+                birth_source=existing_src,
+                n_faces=0,
+                saved=False,
+                skipped=True,
+            )
+
+        max_n = max(1, min(int(b.max_faces), 32))
+        dated: list[dict[str, Any]] = []
+        offset = 0
+        while True:
+            page = fs.faces_of(identity_id, status="confirmed", limit=500, offset=offset)
+            if not page:
+                break
+            dated.extend(f for f in page if f.get("taken_at") is not None)
+            if len(dated) >= max_n or len(page) < 500:
+                break
+            offset += len(page)
+        dated.sort(key=lambda f: float(f.get("det_score") or 0.0), reverse=True)
+        chosen = dated[:max_n]
+        if not chosen:
+            return dict(
+                identity_id=identity_id,
+                birth_date=existing_dob,
+                birth_precision=fields.get("birth_precision"),
+                birth_source=existing_src,
+                n_faces=0,
+                saved=False,
+                skipped=True,
+            )
+
+        birth_ts_samples: list[float] = []
+        new_age_items: list[dict[str, Any]] = []
+        job_errors: list[str] = []
+        img_cache: dict[int, dict[str, Any]] = {}
+        sec_per_year = 365.2425 * 86400.0
+
+        for f in chosen:
+            taken_at = float(f["taken_at"])
+            est_age = f.get("age_years")
+            if est_age is None:
+                iid = int(f["image_id"])
+                if iid not in img_cache:
+                    img_cache[iid] = fs.image(iid)
+                img = img_cache[iid]
+                orig = img.get("path") if img.get("path") and os.path.isfile(str(img["path"])) else None
+                orig_ok = orig is not None and os.path.splitext(str(orig))[1].lower() in PILLOW_EXTS
+                src = str(orig) if orig_ok else None
+                if src is None and img.get("medium"):
+                    cand = os.path.join(settings.data_dir(), str(img["medium"]))
+                    if os.path.isfile(cand):
+                        src = cand
+                if src is None and orig is not None:
+                    src = str(orig)
+                if src is None:
+                    continue
+                scale = 1.0
+                if src != img.get("path"):
+                    orig_w = int(img.get("width") or 0)
+                    med_w, _ = picture_size(src)
+                    if orig_w <= 0 or med_w <= 0:
+                        continue
+                    scale = med_w / orig_w
+                params: dict[str, Any] = dict(path=src)
+                if f.get("box"):
+                    params["box"] = [float(v) * scale for v in f["box"]]
+                if f.get("kps"):
+                    params["kps"] = [[float(p[0]) * scale, float(p[1]) * scale] for p in f["kps"]]
+                j = s.submit("face-age", params, b.app, "high", b.model)
+                end = time.monotonic() + INDEX_TIMEOUT_S
+                while j["status"] not in ("done", "failed", "cancelled") and time.monotonic() < end:
+                    time.sleep(0.05)
+                    j = s.store.get(j["id"])
+                if j["status"] != "done":
+                    job_errors.append(str(j.get("error") or f"face-age job {j['status']}"))
+                    continue
+                res = j.get("result") or {}
+                if res.get("age") is None:
+                    continue
+                est_age = float(res["age"])
+                new_age_items.append(
+                    dict(
+                        face_id=int(f["id"]),
+                        age_years=round(est_age, 2),
+                        source="model",
+                        model=str(res.get("model") or j.get("model") or "face-age"),
+                    )
+                )
+            birth_ts_samples.append(taken_at - float(est_age) * sec_per_year)
+
+        if new_age_items:
+            fs.set_face_ages(new_age_items, app=b.app)
+
+        if not birth_ts_samples:
+            if job_errors:
+                raise HTTPException(502, job_errors[0])
+            return dict(
+                identity_id=identity_id,
+                birth_date=existing_dob,
+                birth_precision=fields.get("birth_precision"),
+                birth_source=existing_src,
+                n_faces=0,
+                saved=False,
+                skipped=True,
+            )
+
+        med_birth_ts = float(statistics.median(birth_ts_samples))
+        epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.UTC)
+        est_year = (epoch + datetime.timedelta(seconds=med_birth_ts)).year
+        cur_year = datetime.datetime.now(tz=datetime.UTC).year
+        est_year = max(1850, min(cur_year, est_year))
+        birth_date = str(est_year)
+        saved = False
+        if b.save:
+            # Re-read the identity right before saving so concurrent human edits are never overwritten.
+            latest_fields = dict(fs.identity(identity_id).get("fields") or {})
+            latest_dob = latest_fields.get("birth_date")
+            latest_src = latest_fields.get("birth_source")
+            if latest_dob and not b.force and latest_src != "inferred":
+                return dict(
+                    identity_id=identity_id,
+                    birth_date=latest_dob,
+                    birth_precision=latest_fields.get("birth_precision"),
+                    birth_source=latest_src,
+                    n_faces=len(birth_ts_samples),
+                    saved=False,
+                    skipped=True,
+                )
+            updated_fields = {
+                **latest_fields,
+                "birth_date": birth_date,
+                "birth_precision": "circa",
+                "birth_source": "inferred",
+            }
+            fs.update_identity(identity_id, fields=updated_fields)
+            saved = True
+
+        return dict(
+            identity_id=identity_id,
+            birth_date=birth_date,
+            birth_precision="circa",
+            birth_source="inferred",
+            n_faces=len(birth_ts_samples),
+            saved=saved,
+            skipped=False,
+        )
+
+    @app.get("/api/identities/{identity_id:int}/reference-packs")
+    def get_reference_packs(identity_id: int):
+        from stratamodels.faces import packs as face_packs
+
+        fs.identity(identity_id)
+        return dict(items=face_packs.list_packs(identity_id, s.store))
+
+    @app.post("/api/identities/{identity_id:int}/reference-packs", status_code=201)
+    def post_reference_pack(identity_id: int, b: ReferencePackCreateIn):
+        from stratamodels.faces import packs as face_packs
+
+        try:
+            return face_packs.create_pack(
+                fs,
+                s,
+                identity_id,
+                target_age=b.target_age,
+                gender=b.gender,
+                poses=b.poses,
+                seed=b.seed,
+                controlnet_scale=b.controlnet_scale,
+                steps=b.steps,
+                model=b.model,
+            )
+        except ValueError as e:
+            bad(e)
+
+    @app.patch("/api/identities/{identity_id:int}/reference-packs/{pack_id}")
+    def patch_reference_pack(identity_id: int, pack_id: str, b: ReferencePackPatchIn):
+        from stratamodels.faces import packs as face_packs
+
+        try:
+            return face_packs.patch_pack(identity_id, pack_id, s.store, pinned=b.pinned)
+        except ValueError as e:
+            bad(e)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+
+    @app.post("/api/identities/{identity_id:int}/reference-packs/{pack_id}/regenerate")
+    def post_regenerate_pack_slot(identity_id: int, pack_id: str, b: ReferencePackRegenerateIn):
+        from stratamodels.faces import packs as face_packs
+
+        try:
+            return face_packs.regenerate_slot(fs, s, identity_id, pack_id, pose=b.pose, seed=b.seed)
+        except ValueError as e:
+            bad(e)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+
+    @app.delete("/api/identities/{identity_id:int}/reference-packs/{pack_id}")
+    def delete_reference_pack(identity_id: int, pack_id: str):
+        from stratamodels.faces import packs as face_packs
+
+        try:
+            deleted = face_packs.delete_pack(identity_id, pack_id, scheduler=s)
+        except ValueError as e:
+            bad(e)
+        if not deleted:
+            raise HTTPException(404, f"reference pack {pack_id!r} not found")
+        return dict(deleted=True)
+
+    @app.get("/api/identities/{identity_id:int}/reference-packs/{pack_id}/images/{pose}")
+    def get_reference_pack_image(identity_id: int, pack_id: str, pose: str, variant: str = "portrait"):
+        from stratamodels.faces import packs as face_packs
+
+        try:
+            path = face_packs.slot_image_path(identity_id, pack_id, pose, variant=variant)
+        except ValueError as e:
+            bad(e)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
 
     return fs

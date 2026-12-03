@@ -539,4 +539,157 @@ describe('Faces: one source at a time', () => {
     await user.click(screen.getByRole('button', { name: 'Guess age' }))
     await waitFor(() => expect(faceMock.calls).toContain('estimate-ages faces 101 by strata-models'))
   })
+  it('generates, approves, retries and deletes target-age reference packs on a person page', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1' })
+    await screen.findByRole('heading', { name: 'Target-age reference portraits' })
+    // Validation error when age is empty, plus toggling Subject and pose checkboxes
+    await user.click(screen.getByRole('button', { name: 'Generate references' }))
+    expect(await screen.findByText('Enter an age between 1 and 110.')).toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Subject' }), 'woman')
+    const left45 = screen.getByRole('checkbox', { name: 'Left 45°' })
+    await user.click(left45)
+    await user.click(left45)
+
+    const ageInput = screen.getByLabelText('Target age (years)')
+    await user.type(ageInput, '35')
+    await user.click(screen.getByRole('button', { name: 'Generate references' }))
+    await waitFor(() => expect(faceMock.calls).toContain('generate-pack 1 age=35 poses=front,left_30,right_30,right_45,left_45'))
+    expect(await screen.findByText('Age 35')).toBeInTheDocument()
+    expect(screen.getByText('Yaw +1.0°')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Approve for video' }))
+    await waitFor(() => expect(faceMock.calls).toContain('pin-pack 1 pack_000000000001 true'))
+    expect(await screen.findByText('Approved for video')).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'Retry' })[0])
+    await waitFor(() => expect(faceMock.calls).toContain('regen-pack 1 pack_000000000001 front'))
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(faceMock.calls).toContain('delete-pack 1 pack_000000000001'))
+    await waitFor(() => expect(screen.queryByText('Age 35')).not.toBeInTheDocument())
+  })
+  it('renders queued, running, failed and negative-yaw pack slots and unpins', async () => {
+    faceMock.packs[1] = [
+      {
+        id: 'pack_000000000099',
+        identity_id: 1,
+        target_age: 22,
+        gender: 'woman',
+        pinned: true,
+        evidence_class: 'synthesised',
+        model: 'instantid-sdxl',
+        created_at: 1_700_000_000,
+        conditioning_refs: [{ face_id: 101, age_years: 21 }],
+        slots: [
+          { pose: 'left_30', target_yaw: -30, job_id: 'j1', status: 'done', detected_yaw: -28.5, seconds: 10, seed: 1, error: null, portrait_url: '/api/identities/1/reference-packs/pack_000000000099/images/left_30?variant=portrait', crop_url: null },
+          { pose: 'right_30', target_yaw: 30, job_id: 'j2', status: 'queued', detected_yaw: null, seconds: null, seed: 2, error: null, portrait_url: null, crop_url: null },
+          { pose: 'left_45', target_yaw: -45, job_id: 'j3', status: 'running', detected_yaw: null, seconds: null, seed: 3, error: null, portrait_url: null, crop_url: null },
+          { pose: 'right_45', target_yaw: 45, job_id: 'j4', status: 'failed', detected_yaw: null, seconds: null, seed: 4, error: 'oom', portrait_url: null, crop_url: null },
+        ],
+      },
+    ]
+    const { user } = setup(<App />, { route: '/faces/people/1' })
+    expect(await screen.findByText('Yaw -28.5°')).toBeInTheDocument()
+    expect(screen.getAllByText('Queued').length).toBeGreaterThan(0)
+    expect(screen.getByText('Generating…')).toBeInTheDocument()
+    expect(screen.getByText('oom')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Unpin' }))
+    await waitFor(() => expect(faceMock.calls).toContain('pin-pack 1 pack_000000000099 false'))
+  })
+})
+
+describe('Faces: individual face photo page and matching faces', () => {
+  it('shows the face photo with top-N matching faces regardless of tag, lets you check & reassign, and visit a match photo page', async () => {
+    const { user } = setup(<App />, { route: '/faces/faces/11' })
+    expect(await screen.findByRole('heading', { name: 'Face 11', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByText('Currently tagged as: Ada.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/faces/people/1')
+
+    // Matching faces show untagged, confirmed (other person), suggested, and rejected faces
+    const grid = await screen.findByRole('grid', { name: 'Matching faces' })
+    expect(within(grid).getByRole('link', { name: 'Untagged' })).toHaveAttribute('href', '/faces/faces/21')
+    expect(within(grid).getByRole('link', { name: 'Cy' })).toHaveAttribute('href', '/faces/faces/15')
+    expect(within(grid).getByRole('link', { name: 'Cy (suggested)' })).toHaveAttribute('href', '/faces/faces/61')
+    expect(within(grid).getByRole('link', { name: 'Not a face' })).toHaveAttribute('href', '/faces/faces/22')
+    expect(within(grid).getByText('88%')).toBeInTheDocument()
+
+    // Changing Top matches re-queries with the chosen N
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Top matches' }), '100')
+    await waitFor(() => expect(faceMock.calls).toContain('search face=11 k=100'))
+
+    // Check two matches (untagged Face 21 + Cy's Face 15) and reassign to Ada
+    const gridAfter = await screen.findByRole('grid', { name: 'Matching faces' })
+    await user.click(within(within(gridAfter).getByRole('row', { name: 'Face 21' })).getByRole('checkbox'))
+    await user.click(within(within(gridAfter).getByRole('row', { name: 'Face 15' })).getByRole('checkbox'))
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Assign to person' }), '1')
+    await user.click(screen.getByRole('button', { name: 'Assign to Ada' }))
+    await waitFor(() => expect(faceMock.calls).toContain('assign 21,15 to 1 confirmed by strata-models'))
+
+    // Check one face, test empty new-person validation, then create & assign a new person
+    await user.click(within(within(gridAfter).getByRole('row', { name: 'Face 61' })).getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Create & assign' }))
+    expect(await screen.findByText('Give the person a name.')).toBeInTheDocument()
+    await user.type(screen.getByRole('textbox', { name: 'New person name' }), 'Bea')
+    await user.click(screen.getByRole('button', { name: 'Create & assign' }))
+    await waitFor(() => expect(faceMock.calls).toContain('create Bea'))
+
+    // Mark a face as not a face
+    await user.click(within(within(gridAfter).getByRole('row', { name: 'Face 22' })).getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Not a face' }))
+    await waitFor(() => expect(faceMock.calls).toContain('assign 22 to null rejected by strata-models'))
+
+    // Clicking a match's label link visits that face's photo page
+    await user.click(within(gridAfter).getAllByRole('link', { name: 'Ada' })[0])
+    expect(await screen.findByRole('heading', { name: 'Face 21', level: 1 })).toBeInTheDocument()
+  })
+
+  it('paginates matching faces, opens a match via Open photo / double-click, and handles empty matches', async () => {
+    faceMock.searchHits = Array.from({ length: 15 }, (_, i) => ({
+      face: {
+        id: 200 + i,
+        image_id: 100,
+        box: [10, 10, 100, 120] as [number, number, number, number],
+        det_score: 0.9,
+        found_by: 'detector',
+        identity_id: i === 0 ? 1 : null,
+        status: i === 0 ? ('rejected' as const) : null,
+      },
+      distance: 0.05 + i * 0.02,
+      app: 'bright-horizons',
+      ref: `r-${i}`,
+    }))
+    const { user } = setup(<App />, { route: '/faces/faces/11' })
+    await screen.findByRole('grid', { name: 'Matching faces' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Per page' }), '12')
+    expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Not Ada' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument()
+
+    // Check 1 face and click Open photo
+    const grid = screen.getByRole('grid', { name: 'Matching faces' })
+    await user.click(within(within(grid).getByRole('row', { name: 'Face 200' })).getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Open photo' }))
+    expect(await screen.findByRole('heading', { name: 'Face 200', level: 1 })).toBeInTheDocument()
+
+    // Empty matches state
+    faceMock.searchHits = []
+    setup(<App />, { route: '/faces/faces/11' })
+    expect(await screen.findByText('No matching faces found')).toBeInTheDocument()
+  })
+
+  it('preserves the selected source when opening a face page and navigating between matching faces', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1?face=11&source=nursery' })
+    const openLink = await screen.findByRole('link', { name: 'Open face page' })
+    expect(openLink).toHaveAttribute('href', '/faces/faces/11?source=nursery')
+    await user.click(openLink)
+    expect(await screen.findByRole('heading', { name: 'Face 11', level: 1 })).toBeInTheDocument()
+    await waitFor(() => expect(faceMock.calls).toContain('search face=11 k=48 tags=nursery'))
+    expect(screen.getByRole('link', { name: 'Every person' })).toHaveAttribute('href', '/faces?source=nursery')
+    expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/faces/people/1?source=nursery')
+    const grid = await screen.findByRole('grid', { name: 'Matching faces' })
+    expect(within(grid).getByRole('link', { name: 'Untagged' })).toHaveAttribute('href', '/faces/faces/21?source=nursery')
+  })
 })

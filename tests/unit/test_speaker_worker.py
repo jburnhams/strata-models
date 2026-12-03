@@ -151,6 +151,78 @@ def test_load_picks_the_device_and_keeps_weights_under_models(monkeypatch):
     monkeypatch.setitem(sys.modules, "speechbrain", types.ModuleType("speechbrain"))
     monkeypatch.setitem(sys.modules, "speechbrain.inference", types.ModuleType("speechbrain.inference"))
     monkeypatch.setitem(sys.modules, "speechbrain.inference.speaker", inference)
-    assert S.load(dict(name="speechbrain/spkrec-ecapa-voxceleb"), "/models") == dict(device="cpu")
+    assert S.load(dict(name="speechbrain/spkrec-ecapa-voxceleb"), "/models") == dict(engine="speechbrain", device="cpu")
     assert made[0]["savedir"] == os.path.join("/models", "speechbrain", "speechbrain--spkrec-ecapa-voxceleb")
     assert made[0]["run_opts"] == {"device": "cpu"} and S.M["model"] == "m"
+
+
+def test_load_and_embed_titanet_and_wespeaker(monkeypatch):
+    class _Arr:
+        def __init__(self, a):
+            self.a = np.asarray(a, np.float32)
+
+        def __getitem__(self, idx):
+            return _Arr(self.a[idx])
+
+        def to(self, _d):
+            return self
+
+        def float(self):
+            return self
+
+        def cpu(self):
+            return self
+
+        def numpy(self):
+            return self.a
+
+    class _NoGrad:
+        def __enter__(self):
+            return None
+
+        def __exit__(self, *_a):
+            return False
+
+    fake_torch = types.SimpleNamespace(
+        cuda=types.SimpleNamespace(is_available=lambda: False),
+        device=lambda d: d,
+        from_numpy=lambda a: _Arr(a),
+        no_grad=_NoGrad,
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    with pytest.raises(ValueError, match="options.engine"):
+        S.load(dict(name="x", options=dict(engine="bad")), "/models")
+
+    class FakeTitaNet:
+        @classmethod
+        def from_pretrained(cls, _n):
+            return cls()
+
+        def eval(self):
+            return self
+
+        def to(self, _d):
+            return self
+
+        def forward(self, input_signal, input_signal_length):
+            return None, _Arr(np.array([[3.0, 4.0], [0.0, 2.0]], np.float32))
+
+    nemo_asr = types.ModuleType("nemo.collections.asr.models")
+    nemo_asr.EncDecSpeakerLabelModel = FakeTitaNet
+    monkeypatch.setitem(sys.modules, "nemo.collections.asr.models", nemo_asr)
+    assert S.load(dict(name="nvidia/titanet", options=dict(engine="titanet")), "/models") == dict(
+        engine="titanet", device="cpu"
+    )
+    e = S.embed([np.ones(8000, np.float32), np.ones(8000, np.float32)])
+    assert np.allclose(e, [[0.6, 0.8], [0.0, 1.0]])
+
+    pya = types.ModuleType("pyannote.audio")
+    pya.Model = types.SimpleNamespace(from_pretrained=lambda _n: "net")
+    pya.Inference = lambda net, **_kw: lambda inp: np.array([3.0, 4.0], np.float32)
+    monkeypatch.setitem(sys.modules, "pyannote.audio", pya)
+    assert S.load(dict(name="pyannote/wespeaker", options=dict(engine="wespeaker")), "/models") == dict(
+        engine="wespeaker", device="cpu"
+    )
+    e2 = S.embed([np.ones(8000, np.float32)])
+    assert np.allclose(e2, [[0.6, 0.8]])

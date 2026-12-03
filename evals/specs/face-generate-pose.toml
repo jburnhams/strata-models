@@ -1,0 +1,34 @@
+name = "face-generate-pose"
+question = "Which 12 GB identity generator (InstantID with 3D-projected 5-point ControlNet keypoints vs prompt-only PhotoMaker v2 and IP-Adapter FaceID) best hits requested multi-angle poses (front, +/-30 deg, +/-45 deg) while preserving held-out AdaFace identity and low copy-paste?"
+role = "face-generate"
+dataset = "face-generate-pose-archive"   # scripts/evals/face_generate_dataset.py --name face-generate-archive --pose-out data/evals/datasets/face-generate-pose-archive.jsonl
+metrics = ["face_pose_yaw_mae", "face_pose_within_15", "face_id_truth", "face_copy_paste", "face_sibling_margin", "latency_s", "failed"]
+
+[decision]
+primary = "face_pose_yaw_mae"
+baseline = "photomaker-v2-pose"
+min_effect = 3.0
+guards = { failed = 1.0 }
+
+[score]
+role = "face-judge"
+
+[[candidates]]
+name = "photomaker-v2-pose"
+model = "photomaker-v2"
+params = { ref_mode = "near_age", max_refs = 4, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "ip-adapter-faceid-pose"
+model = "ip-adapter-faceid-sd15"
+params = { ref_mode = "near_age", max_refs = 4, steps = 25, seed = 42 }
+
+[[candidates]]
+name = "instantid-pose-cn06"
+model = "instantid-sdxl"
+params = { ref_mode = "near_age", max_refs = 4, ip_adapter_scale = 0.90, guidance_scale = 4.5, steps = 20, controlnet_scale = 0.6, seed = 42 }
+
+[[candidates]]
+name = "instantid-pose-cn085"
+model = "instantid-sdxl"
+params = { ref_mode = "near_age", max_refs = 4, ip_adapter_scale = 0.90, guidance_scale = 4.5, steps = 20, controlnet_scale = 0.85, seed = 42 }

@@ -121,6 +121,12 @@ options = { engine = "llm-clean", llm = "claude-sonnet-5-5-api" }
 params = { threshold = 0.35 }
 note = "potrace's trace tidied by Sonnet (preset vectorise-clean-v1); only traces under 60 KB fit, so detailed plates fail by design"
 
+[[candidates]]
+name = "starvector-1b"
+model = "vectorise-starvector-1b"
+items = 12
+note = "StarVector-1B (starvector/starvector-1b-im2svg, Apache-2.0) direct image-to-SVG comparator"
+
 [[judges]]
 name = "opus-agy"
 cli = "agy"

@@ -1034,6 +1034,222 @@ AUDIO_METRICS = [
 ]
 
 
+# ---- audio stem separation (role separate-audio: reference has {speech, music, sfx, active}) -----------------------------------------------
+SEP_RATE = 48000
+SEP_SILENCE_FLOOR_DB = -40.0
+SEP_LEAK_FLOOR_DB = -60.0
+
+
+def _decode_sep_wav(path, rate=SEP_RATE):
+    """Decode an audio file to mono float32 at SEP_RATE via ffmpeg."""
+    import subprocess
+
+    p = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-vn", "-f", "f32le", "-ac", "1", "-ar", str(rate), "-"],
+        capture_output=True,
+    )
+    if p.returncode != 0 or not p.stdout:
+        return None
+    return np.frombuffer(p.stdout, np.float32).copy()
+
+
+def _si_sdr(est, ref):
+    """Scale-invariant SDR (dB) of `est` against `ref`, aligned to matching length. Floors silent predictions at SEP_SILENCE_FLOOR_DB."""
+    n = min(len(est), len(ref))
+    if n == 0:
+        return None
+    e = est[:n].astype(np.float64)
+    r = ref[:n].astype(np.float64)
+    e = e - e.mean()
+    r = r - r.mean()
+    r_pow = float(np.dot(r, r))
+    if r_pow < 1e-12:
+        return None
+    e_pow = float(np.dot(e, e))
+    if e_pow < 1e-12:
+        return SEP_SILENCE_FLOOR_DB
+    alpha = float(np.dot(e, r)) / r_pow
+    s_target = alpha * r
+    e_noise = e - s_target
+    t_pow = float(np.dot(s_target, s_target))
+    n_pow = float(np.dot(e_noise, e_noise))
+    if t_pow < 1e-18:
+        return SEP_SILENCE_FLOOR_DB
+    return float(max(SEP_SILENCE_FLOOR_DB, min(60.0, 10.0 * math.log10((t_pow + 1e-12) / (n_pow + 1e-12)))))
+
+
+def _speech_leak_db(est_other, ref_speech):
+    """Energy of `ref_speech` projected onto `est_other` relative to `ref_speech` energy (dB; lower = less speech leakage)."""
+    n = min(len(est_other), len(ref_speech))
+    if n == 0:
+        return None
+    e = est_other[:n].astype(np.float64)
+    r = ref_speech[:n].astype(np.float64)
+    r_pow = float(np.dot(r, r))
+    if r_pow < 1e-12:
+        return None
+    dot = float(np.dot(e, r))
+    proj_pow = (dot * dot) / r_pow
+    return float(max(SEP_LEAK_FLOOR_DB, min(20.0, 10.0 * math.log10((proj_pow + 1e-18) / (r_pow + 1e-18)))))
+
+
+@functools.lru_cache(maxsize=512)
+def _sep_scores_cached(key):
+    import os
+
+    mix_path, ref_speech, ref_music, ref_sfx, active, est_speech, est_music, est_sfx, est_res = json.loads(key)
+    refs = {"speech": ref_speech, "music": ref_music, "sfx": ref_sfx}
+    ests = {"speech": est_speech, "music": est_music, "sfx": est_sfx}
+    out = {}
+    decoded_ref = {}
+    decoded_est = {}
+    for k in ("speech", "music", "sfx"):
+        if refs[k] and os.path.isfile(refs[k]):
+            decoded_ref[k] = _decode_sep_wav(refs[k])
+        if ests[k] and os.path.isfile(ests[k]):
+            decoded_est[k] = _decode_sep_wav(ests[k])
+
+    active_sdrs = []
+    for k in ("speech", "music", "sfx"):
+        if k in active and decoded_ref.get(k) is not None and decoded_est.get(k) is not None:
+            s = _si_sdr(decoded_est[k], decoded_ref[k])
+            if s is not None:
+                out[f"{k}_si_sdr"] = s
+                active_sdrs.append(s)
+    if active_sdrs:
+        out["mean_si_sdr"] = float(sum(active_sdrs) / len(active_sdrs))
+
+    if decoded_ref.get("speech") is not None:
+        if decoded_est.get("sfx") is not None:
+            out["speech_leak_sfx"] = _speech_leak_db(decoded_est["sfx"], decoded_ref["speech"])
+        if decoded_est.get("music") is not None:
+            out["speech_leak_music"] = _speech_leak_db(decoded_est["music"], decoded_ref["speech"])
+
+    if mix_path and os.path.isfile(mix_path) and est_res and os.path.isfile(est_res):
+        mix_a = _decode_sep_wav(mix_path)
+        res_a = _decode_sep_wav(est_res)
+        if (
+            mix_a is not None
+            and res_a is not None
+            and all(decoded_est.get(k) is not None for k in ("speech", "music", "sfx"))
+        ):
+            n = min(len(mix_a), len(res_a), *(len(decoded_est[k]) for k in ("speech", "music", "sfx")))
+            if n > 0:
+                rebuilt = decoded_est["speech"][:n] + decoded_est["music"][:n] + decoded_est["sfx"][:n] + res_a[:n]
+                err = mix_a[:n].astype(np.float64) - rebuilt.astype(np.float64)
+                sig_pow = float(np.dot(mix_a[:n].astype(np.float64), mix_a[:n].astype(np.float64)))
+                err_pow = float(np.dot(err, err))
+                if sig_pow > 1e-12:
+                    out["recon_snr"] = float(min(120.0, 10.0 * math.log10((sig_pow + 1e-18) / (err_pow + 1e-18))))
+    return out
+
+
+def sep_scores(item, output, error):
+    if error or not isinstance(output, dict):
+        return None
+    ref = item.get("reference") or {}
+    stems = output.get("stems")
+    if not isinstance(stems, dict) or not ref.get("speech"):
+        return None
+    active = ref.get("active") or [k for k in ("speech", "music", "sfx") if ref.get(k)]
+    mix_path = (item.get("input") or {}).get("path")
+    key = json.dumps(
+        [
+            mix_path,
+            ref.get("speech"),
+            ref.get("music"),
+            ref.get("sfx"),
+            list(active),
+            stems.get("speech"),
+            stems.get("music"),
+            stems.get("sfx"),
+            stems.get("residual"),
+        ]
+    )
+    return _sep_scores_cached(key)
+
+
+def _sep_metric(name):
+    def score(item, output, error):
+        s = sep_scores(item, output, error)
+        return s.get(name) if s else None
+
+    return score
+
+
+def _sep_rtf(item, output, error):
+    if error or not isinstance(output, dict):
+        return None
+    sec, dur = output.get("seconds"), output.get("duration")
+    if isinstance(sec, (int, float)) and isinstance(dur, (int, float)) and dur > 0:
+        return float(sec) / float(dur)
+    return None
+
+
+# ---- overlapping speech separation (role separate-speech: reference has {sources: [ref0, ref1]}) ------------------------------------------
+SS_RATE = 16000
+
+
+@functools.lru_cache(maxsize=512)
+def _ss_scores_cached(key):
+    import os
+
+    mix_path, ref_paths, est_paths = json.loads(key)
+    if len(ref_paths) != 2 or len(est_paths) != 2:
+        return None
+    refs = [_decode_sep_wav(p, SS_RATE) if p and os.path.isfile(p) else None for p in ref_paths]
+    ests = [_decode_sep_wav(p, SS_RATE) if p and os.path.isfile(p) else None for p in est_paths]
+    if any(a is None for a in refs + ests):
+        return None
+    r0, r1 = refs
+    e0, e1 = ests
+    # Score both permutations (PIT) and take the better assignment
+    p_id = (_si_sdr(e0, r0), _si_sdr(e1, r1))
+    p_sw = (_si_sdr(e0, r1), _si_sdr(e1, r0))
+    if any(x is None for x in p_id) or any(x is None for x in p_sw):
+        return None
+    m_id = 0.5 * (p_id[0] + p_id[1])
+    m_sw = 0.5 * (p_sw[0] + p_sw[1])
+    if m_id >= m_sw:
+        best_pair, best_mean = p_id, m_id
+        xt0, xt1 = _speech_leak_db(e0, r1), _speech_leak_db(e1, r0)
+    else:
+        best_pair, best_mean = p_sw, m_sw
+        xt0, xt1 = _speech_leak_db(e0, r0), _speech_leak_db(e1, r1)
+    out = dict(
+        pit_si_sdr=float(best_mean),
+        min_si_sdr=float(min(best_pair[0], best_pair[1])),
+    )
+    if xt0 is not None and xt1 is not None:
+        out["crosstalk_db"] = float(0.5 * (xt0 + xt1))
+    if mix_path and os.path.isfile(mix_path):
+        mix_a = _decode_sep_wav(mix_path, SS_RATE)
+        if mix_a is not None:
+            m0, m1 = _si_sdr(mix_a, r0), _si_sdr(mix_a, r1)
+            if m0 is not None and m1 is not None:
+                out["pit_si_sdri"] = float(best_mean - 0.5 * (m0 + m1))
+    return out
+
+
+def ss_scores(item, output, error):
+    if error or not isinstance(output, dict):
+        return None
+    ref = (item.get("reference") or {}).get("sources")
+    est = output.get("sources")
+    if not isinstance(ref, list) or not isinstance(est, list) or len(ref) != 2 or len(est) != 2:
+        return None
+    mix_path = (item.get("input") or {}).get("path")
+    return _ss_scores_cached(json.dumps([mix_path, ref, est]))
+
+
+def _ss_metric(name):
+    def score(item, output, error):
+        s = ss_scores(item, output, error)
+        return s.get(name) if s else None
+
+    return score
+
+
 # ---- rebuilt pages (page-build and the readers that fill its page description: reference.page is the cleaned page, as a description) ------
 def _page_ref(item):
     return (item.get("reference") or {}).get("page")
@@ -1269,6 +1485,18 @@ def _page_ink_all(item, output, error):
 
 
 # ---- face composition (D23 untouched-judge identity metrics) ---------------------------------------------------------------------------
+def _resolve_face_ref_embeddings(ref: dict, output: dict) -> list:
+    by_path = ref.get("ref_embeddings_by_path")
+    used_paths = output.get("references_used")
+    if isinstance(by_path, dict) and isinstance(used_paths, list) and used_paths:
+        matched = [by_path[p] for p in used_paths if p in by_path]
+        if matched:
+            return matched
+    if output.get("ref_mode") == "cross_age" and ref.get("cross_ref_embeddings"):
+        return list(ref.get("cross_ref_embeddings") or ())
+    return list(ref.get("ref_embeddings") or ())
+
+
 def _face_id_metric(field):
     def score(item, output, error):
         from strata_python.clients.faces import face_identity_metrics
@@ -1285,17 +1513,86 @@ def _face_id_metric(field):
         pred = pred or output.get("judge_embedding") or output.get("embedding")
         if not pred:
             return None
+        ref_embs = _resolve_face_ref_embeddings(ref, output)
         try:
             m = face_identity_metrics(
                 pred,
                 truth,
-                refs=ref.get("ref_embeddings") or (),
+                refs=ref_embs,
                 siblings=ref.get("sibling_embeddings") or (),
                 degraded=ref.get("degraded_embedding"),
             )
         except ValueError:
             return None
         return getattr(m, field)
+
+    return score
+
+
+def _face_copy_paste(item, output, error):
+    """WithAnyone Eq. 2 copy-paste metric M_CP = (theta_gt - theta_gr) / theta_tr on AdaFace embedding angles.
+    +1.0 = pure copy of a conditioning reference; 0.0 = equidistant to truth and reference; <0 = closer to truth."""
+    ref = item.get("reference") or {}
+    truth = ref.get("truth_embedding")
+    if not truth or error or not isinstance(output, dict):
+        return None
+    refs = _resolve_face_ref_embeddings(ref, output)
+    if not refs:
+        return None
+    scored = output.get("scored") or {}
+    scored_res = scored.get("result") if isinstance(scored, dict) else None
+    pred = None
+    if isinstance(scored_res, dict) and isinstance(scored_res.get("items"), list) and scored_res["items"]:
+        pred = scored_res["items"][0].get("embedding")
+    pred = pred or output.get("judge_embedding") or output.get("embedding")
+    if not pred:
+        return None
+    g = np.asarray(pred, dtype=np.float64)
+    t = np.asarray(truth, dtype=np.float64)
+    gn, tn = float(np.linalg.norm(g)), float(np.linalg.norm(t))
+    if gn < 1e-12 or tn < 1e-12:
+        return None
+    g, t = g / gn, t / tn
+    theta_gt = float(np.arccos(np.clip(float(np.dot(g, t)), -1.0, 1.0)))
+    best_r = None
+    best_theta_gr = None
+    for r_raw in refs:
+        r = np.asarray(r_raw, dtype=np.float64)
+        rn = float(np.linalg.norm(r))
+        if rn < 1e-12:
+            continue
+        r = r / rn
+        th = float(np.arccos(np.clip(float(np.dot(g, r)), -1.0, 1.0)))
+        if best_theta_gr is None or th < best_theta_gr:
+            best_theta_gr = th
+            best_r = r
+    if best_r is None or best_theta_gr is None:
+        return None
+    theta_tr = float(np.arccos(np.clip(float(np.dot(t, best_r)), -1.0, 1.0)))
+    if theta_tr < 1e-6:
+        return None
+    return (theta_gt - best_theta_gr) / theta_tr
+
+
+def _face_pose_yaw_mae(item, output, error):
+    """Absolute error (degrees) between generated face 3D yaw (`output.detected_yaw`) and requested `reference.target_yaw`."""
+    if error or not isinstance(output, dict):
+        return None
+    target = (item.get("reference") or {}).get("target_yaw")
+    if target is None:
+        target = (item.get("input") or {}).get("target_yaw")
+    pred = output.get("detected_yaw")
+    if target is None or pred is None:
+        return None
+    return abs(float(pred) - float(target))
+
+
+def _face_pose_within(tol: float):
+    def score(item, output, error):
+        err = _face_pose_yaw_mae(item, output, error)
+        if err is None:
+            return False if (error or isinstance(output, dict)) else None
+        return err <= tol
 
     return score
 
@@ -2139,6 +2436,30 @@ METRICS = {
             _face_id_metric("id_copy"),
         ),
         Metric(
+            "face_copy_paste",
+            "mean",
+            "lower",
+            "WithAnyone copy-paste index M_CP = (theta_gt - theta_gr) / theta_tr (+1 = pure copy, <=0 = closer to truth)",
+            "",
+            _face_copy_paste,
+        ),
+        Metric(
+            "face_pose_yaw_mae",
+            "mean",
+            "lower",
+            "Mean absolute yaw error (degrees) between generated face 3D pose and requested target pose",
+            "°",
+            _face_pose_yaw_mae,
+        ),
+        Metric(
+            "face_pose_within_15",
+            "binary",
+            "higher",
+            "Share of generated portraits whose detected 3D yaw is within 15 degrees of the requested target pose",
+            "%",
+            _face_pose_within(15.0),
+        ),
+        Metric(
             "face_sibling_margin",
             "mean",
             "higher",
@@ -2193,6 +2514,110 @@ METRICS = {
             "Standard deviation of predicted age across test-time augmentations",
             "y",
             _age_tta_std,
+        ),
+        Metric(
+            "mean_si_sdr",
+            "mean",
+            "higher",
+            "Mean scale-invariant SDR across active reference stems (speech, music, sfx)",
+            "dB",
+            _sep_metric("mean_si_sdr"),
+        ),
+        Metric(
+            "speech_si_sdr",
+            "mean",
+            "higher",
+            "Scale-invariant SDR of the separated speech stem against reference speech",
+            "dB",
+            _sep_metric("speech_si_sdr"),
+        ),
+        Metric(
+            "music_si_sdr",
+            "mean",
+            "higher",
+            "Scale-invariant SDR of the separated music stem against reference music",
+            "dB",
+            _sep_metric("music_si_sdr"),
+        ),
+        Metric(
+            "sfx_si_sdr",
+            "mean",
+            "higher",
+            "Scale-invariant SDR of the separated SFX stem against reference SFX",
+            "dB",
+            _sep_metric("sfx_si_sdr"),
+        ),
+        Metric(
+            "speech_leak_sfx",
+            "mean",
+            "lower",
+            "Reference speech energy projected onto the separated SFX stem (dB; lower = cleaner SFX)",
+            "dB",
+            _sep_metric("speech_leak_sfx"),
+        ),
+        Metric(
+            "speech_leak_music",
+            "mean",
+            "lower",
+            "Reference speech energy projected onto the separated music stem (dB; lower = cleaner music)",
+            "dB",
+            _sep_metric("speech_leak_music"),
+        ),
+        Metric(
+            "recon_snr",
+            "mean",
+            "higher",
+            "Reconstruction SNR of speech + music + sfx + residual against the input mix",
+            "dB",
+            _sep_metric("recon_snr"),
+        ),
+        Metric(
+            "sep_rtf",
+            "mean",
+            "lower",
+            "Real-time factor of audio stem separation (wall seconds per second of audio)",
+            "x",
+            _sep_rtf,
+        ),
+        Metric(
+            "pit_si_sdr",
+            "mean",
+            "higher",
+            "Permutation-invariant mean SI-SDR of separated overlapping speakers",
+            "dB",
+            _ss_metric("pit_si_sdr"),
+        ),
+        Metric(
+            "pit_si_sdri",
+            "mean",
+            "higher",
+            "Permutation-invariant SI-SDR improvement over the unseparated overlap mix",
+            "dB",
+            _ss_metric("pit_si_sdri"),
+        ),
+        Metric(
+            "min_si_sdr",
+            "mean",
+            "higher",
+            "Worse-speaker SI-SDR under the best permutation (catches single-speaker collapse)",
+            "dB",
+            _ss_metric("min_si_sdr"),
+        ),
+        Metric(
+            "crosstalk_db",
+            "mean",
+            "lower",
+            "Mean interfering-speaker energy projected onto each separated track (dB; lower = cleaner)",
+            "dB",
+            _ss_metric("crosstalk_db"),
+        ),
+        Metric(
+            "ss_rtf",
+            "mean",
+            "lower",
+            "Real-time factor of overlapping speech separation (wall seconds per second of audio)",
+            "x",
+            _sep_rtf,
         ),
         Metric(
             "judged",

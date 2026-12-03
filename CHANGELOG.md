@@ -2,6 +2,36 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-02
+
+**`GET /api/roles/{role}/models`: the models an app can pick for a role (branch `claude/project-thread-t3xqoh`)**
+Jonathan: strata-voice's writer should offer a choice of model, and strata-models should have an endpoint listing them. `/api/route/{role}` already ranks every way to serve a role, but with costs, allowances and eval evidence an app's picker does not need.
+- `src/stratamodels/server/app.py`: the endpoint answers `{role, current, models: [{key, name, backend, kind, tier, leaves, current}]}`, only the models a job can name by `model=` and that are callable here now (`routing.options`, recorded eval stand-ins and unregistered offers left out); `leaves` says whether the inputs leave this machine; an unknown role is 404. Listed in the module's API summary.
+- `tests/unit/test_server.py`.
+
+**Migrate `POST /mcp` onto `strata_python.mcp.McpServer` (MCP `2026-07-28` + Tasks)**
+Migrates the Streamable HTTP MCP endpoint to the shared `strata_python.mcp.McpServer` implementation and exposes long-running `vectorise_image` and `classify_image_kind` jobs as durable MCP Tasks (`io.modelcontextprotocol/tasks`) backed 1-to-1 by `Scheduler` jobs (`job-<id>`), supporting `tasks/get`, `tasks/result`, `tasks/list`, and `tasks/cancel` without holding open HTTP requests during slow GPU runs.
+- `src/stratamodels/server/mcp.py`: replaced local JSON-RPC/Origin/Content-Type boilerplate with `strata_python.mcp.McpServer`, declared `task_support="forbidden"` on `list_models` and `task_support="optional"` on `vectorise_image` and `classify_image_kind`, and mapped MCP Task handles directly onto `Scheduler` jobs.
+- `tests/unit/test_mcp_endpoint.py`: updated protocol assertions for MCP `2026-07-28` (`resultType: "complete"` / `"task"`) and added end-to-end tests for Scheduler-backed MCP Tasks (`tasks/get`, `tasks/result`, `tasks/list`, `tasks/cancel`, and `QueueError` handling).
+- `pyproject.toml`: bumped `strata-python` to `>=0.4.0,<0.5`.
+
+**Speaker embedding eval & upgrade: TitaNet-Large and WeSpeaker ResNet34-LM (`speaker-embedding`, branch `speaker-id`)**
+Extends `workers/speaker.py` to support `nvidia/speakerverification_en_titanet_large` (192-d, venv `diarize-nemo`) and `pyannote/wespeaker-voxceleb-resnet34-LM` (256-d, venv `diarize-pyannote`) alongside `ecapa-voxceleb`. On a 40-speaker benchmark across clean, VHS, short 1.5 s turns, music+SFX mixes, and BandIt v2 separated speech stems, `titanet-large` cuts EER 13× on separated speech (0.38% EER, 100% Top-1 vs 5.00% / 90% for ECAPA and WeSpeaker) and is promoted to default for `[roles.speaker-embedding]`.
+- `src/stratamodels/workers/speaker.py`, `src/stratamodels/models.toml`, `docs/evals.md`, `tests/unit/test_speaker_worker.py`.
+
+**Role `separate-speech` (TIGER-speech, MossFormer2-SS-16K, SepFormer WHAMR/WSJ0) and `separate-speech-mix` eval (branch `separate-speech`)**
+Adds Stage 2 overlapping-speaker separation (24-bit 16 kHz mono FLACs) reusing existing worker venvs (`separate-tiger`, `clearvoice`, `speaker`, `audio`). On `separate-speech-mix` (40 clean & +10 dB noisy 2-speaker overlaps), `tiger-speech` wins overall (+11.95 dB PIT SI-SDR over time-masking, 14.28 dB clean, 10.09 dB min-speaker, 0.10× RTF, 0.28 GB VRAM), while `mossformer2-ss-16k` wins on noisy overlaps (10.19 dB vs 8.86 dB) with -43.5 dB crosstalk rejection. Also verified that `nemotron-3-diarization` achieves far lower DER on raw mixes (13.75%, 0.11% confusion) than on separated speech stems (23.91%), so `diarize` and `separate-audio` should run in parallel on the raw soundtrack.
+- `src/stratamodels/workers/separate_speech.py` **new**, `src/stratamodels/models.toml`, `client/strata_models_client/__init__.py`: `[roles.separate-speech]` (default `tiger-speech`), 5 model entries, `separate_speech()` client helper.
+- `src/stratamodels/evals/metrics.py`, `scripts/evals/separate_speech_mix.py` **new**, `evals/specs/separate-speech-mix.toml` **new**, `docs/evals.md`, `README.md`: PIT SI-SDR / SI-SDRi / min-speaker / crosstalk metrics + eval builder and results.
+- `tests/unit/test_separate_speech_{worker,metrics}.py` **new**, `tests/integration/test_separate_speech.py` **new**.
+
+**Role `separate-audio` (TIGER-DnR, BandIt v2, Demucs+DFN3, MossFormer2-SE) and `separate-audio-mix` eval (branch `separate-audio`)**
+Splits any audio/video soundtrack into lossless 24-bit 48 kHz mono FLAC stems (`speech`, `music`, `sfx`, `residual` with ~119.4 dB reconstruction SNR) for downstream diarization, speaker ID, and multi-track remixing in `strata-reels` and `strata-360`. On `separate-audio-mix` (36 clean/VHS items from LibriSpeech + MUSDB18 instrumental + ESC-50), BandIt v2 (`bandit-v2-eng` 11.82 dB, `bandit-v2-multi` 11.67 dB clean mean SI-SDR) beats `tiger-dnr` (10.24 dB) on speech (+2.0–2.2 dB), music (+2.4–2.5 dB), speech leakage into SFX (-3.1 to -4.5 dB), and speed (1.6× faster); `demucs-dfn3` (5.73 dB) and `mossformer2-sep` (-6.20 dB) both leak +17–19 dB more speech into SFX.
+- `src/stratamodels/workers/separate_audio.py` **new**: venv-worker serving `tiger`, `bandit`, `demucs-dfn3`, and `mossformer2` engines.
+- `scripts/setup_worker_venv.sh`, `src/stratamodels/models.toml`, `client/strata_models_client/__init__.py`: `separate-tiger`, `separate-bandit`, `separate-demucs` venv recipes; `[roles.separate-audio]` (default `bandit-v2-multi`); `separate_audio()` client helper.
+- `src/stratamodels/evals/metrics.py`, `scripts/evals/separate_audio_mix.py` **new**, `evals/specs/separate-audio-mix.toml` **new**, `docs/evals.md`, `README.md`: per-stem SI-SDR, speech leakage, reconstruction SNR, and RTF metrics + synthetic 3-stem eval builder and results.
+- `tests/unit/test_separate_audio_{worker,metrics,builder}.py` **new**, `tests/integration/test_separate_audio.py` **new**.
+
 ## 2026-12-01
 
 **Phase 2: `POST /api/faces/estimate-ages` and `Guess ages` UI on `PersonPage` (branch `faces-estimate-ages`)**
@@ -10,6 +40,7 @@ Wires the F7-winning `mivolo-v2` age model into the face store and `/faces/peopl
 - `src/stratamodels/faces/store.py`, `faces/api.py`: `faces_missing_age()`, shared `_resolve_face_crop_item()` helper, and `POST /api/faces/estimate-ages`.
 - `web/src/faces.ts`, `web/src/components/PersonPage.tsx`, `web/package.json`: `Guess ages (N)` button for undated faces, `Guess age` in `BulkBar`, and `strata-react@2.1.23`.
 - `tests/unit/test_face_age_worker.py`, `tests/unit/test_faces_api.py`, `web/tests/integration/Faces.test.tsx`.
+
 
 **HTTP push endpoints for external app eval datasets and recorded outputs (branch `feat/evals-http-push`)**
 Lets external apps (`strata-agent`, `strata-voice`, `strata-scan`, etc.) publish versioned eval datasets and pre-computed / multi-turn candidate outputs over HTTP without touching `<data>/` or `models.toml`, immediately unlocking paired stats, Markdown write-ups, and blind judging.

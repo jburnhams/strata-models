@@ -241,10 +241,11 @@ def mount(app, scheduler):
     def put_outputs(name: str, candidate: str, d: dict):
         s = spec_or_404(name)
         try:
-            res = C.record_outputs(s, engine(), candidate, d.get("records"))
+            res, affected = C.record_outputs(s, engine(), candidate, d.get("records"), return_affected=True)
         except C.EvalError as e:
             raise HTTPException(400, str(e))
-        summaries.refresh_dataset(s.dataset, force=True)
+        for exp_name in affected:
+            summaries.refresh(exp_name, force=True)
         return res
 
     @app.get("/api/evals/{name}")
@@ -486,6 +487,8 @@ def mount(app, scheduler):
                         y=b,
                         xk=C.result_key(s, s.candidate(a), it),
                         yk=C.result_key(s, s.candidate(b), it),
+                        xr=C.output_revision(s, outs[a][i][0]),
+                        yr=C.output_revision(s, outs[b][i][0]),
                     )
                 ),
             ),
@@ -520,7 +523,12 @@ def mount(app, scheduler):
         if b.winner not in ("x", "y", "tie"):
             raise HTTPException(400, "winner is x, y or tie")
         win = d["x"] if b.winner == "x" else d["y"] if b.winner == "y" else "tie"
+        s = spec_or_404(name)
         with C.session(engine()) as ses:
+            if (d.get("xr") is not None or d.get("yr") is not None) and not C.outputs_match_revisions(
+                s, ses, ((d.get("xk"), d.get("xr")), (d.get("yk"), d.get("yr")))
+            ):
+                raise HTTPException(400, "this pair's outputs changed: load a new one")
             ses.add(
                 EvalJudgment(
                     experiment=name,
@@ -537,7 +545,6 @@ def mount(app, scheduler):
             )
             ses.commit()
         summaries.refresh(name)
-        s = spec_or_404(name)
         for j in s.judges:
             if j["auto"]:
                 start_judge(s, j["name"], only=(d["i"], d["x"], d["y"]))

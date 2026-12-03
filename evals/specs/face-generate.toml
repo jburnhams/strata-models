@@ -1,0 +1,49 @@
+name = "face-generate"
+question = "Which 12 GB identity-conditioned portrait generator (IP-Adapter FaceID Plus v2, PhotoMaker v2, InstantID) produces the highest held-out identity fidelity with the lowest copy-paste index (M_CP) and best target-age accuracy across near-age and cross-decade references (F18)?"
+role = "face-generate"
+dataset = "face-generate-archive"   # scripts/evals/face_generate_dataset.py --name face-generate-archive
+metrics = ["face_id_truth", "face_id_copy", "face_copy_paste", "face_sibling_margin", "latency_s", "failed"]
+
+[decision]
+primary = "face_id_truth"
+baseline = "nearest-ref-copy"
+min_effect = 0.03
+guards = { failed = 1.0 }
+
+[score]
+role = "face-judge"
+
+[[candidates]]
+name = "nearest-ref-copy"
+model = "face-gen-nearest-ref"
+params = { ref_mode = "near_age", max_refs = 1 }
+
+[[candidates]]
+name = "ip-adapter-faceid-near"
+model = "ip-adapter-faceid-sd15"
+params = { ref_mode = "near_age", max_refs = 4, steps = 25, seed = 42 }
+
+[[candidates]]
+name = "ip-adapter-faceid-cross"
+model = "ip-adapter-faceid-sd15"
+params = { ref_mode = "cross_age", max_refs = 4, steps = 25, seed = 42 }
+
+[[candidates]]
+name = "photomaker-v2-near"
+model = "photomaker-v2"
+params = { ref_mode = "near_age", max_refs = 4, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "photomaker-v2-cross"
+model = "photomaker-v2"
+params = { ref_mode = "cross_age", max_refs = 4, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "instantid-near"
+model = "instantid-sdxl"
+params = { ref_mode = "near_age", max_refs = 4, ip_adapter_scale = 0.90, guidance_scale = 4.5, steps = 20, seed = 42 }
+
+[[candidates]]
+name = "instantid-cross"
+model = "instantid-sdxl"
+params = { ref_mode = "cross_age", max_refs = 4, ip_adapter_scale = 0.90, guidance_scale = 4.5, steps = 20, seed = 42 }

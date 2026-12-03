@@ -536,7 +536,8 @@ def run_judge(spec, engine, name, ask, limit=None, only=None, log=print):
     else:
         got = None
     for n, t in enumerate(jobs, 1):
-        it, a, b, ka, kb, _i = t
+        it, a, b, ka, kb, i = t
+        ra, rb = C.output_revision(spec, outs[a][i][0]), C.output_revision(spec, outs[b][i][0])
         try:
             r = verdict(t) if got is None else got[n - 1]
             if isinstance(r, BaseException):
@@ -551,6 +552,9 @@ def run_judge(spec, engine, name, ask, limit=None, only=None, log=print):
             log(f"  [{n}/{len(pairs)}] {it['id']} {a} v {b}: failed: {e}")
             continue
         with C.session(engine) as s:
+            if not C.outputs_match_revisions(spec, s, ((ka, ra), (kb, rb))):
+                log(f"  [{n}/{len(pairs)}] {it['id']} {a} v {b}: skipped (outputs replaced while judging)")
+                continue
             s.add(
                 EvalJudgment(
                     experiment=spec.name,

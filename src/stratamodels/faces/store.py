@@ -405,6 +405,67 @@ class FaceStore:
             s.commit()
             return self._image_dict(s, img)
 
+    def update_image_dates(self, app, items):
+        """Bulk-update capture date metadata (`taken_at`, `taken_precision`, `taken_source`, optional `capture_type`)
+        on existing indexed images in one transaction, without re-running detection or touching faces/embeddings.
+        Each item specifies either `ref` (matched with `app`) or `image_id`. Passing `taken_at=None` clears the date."""
+        app_str = str(app or "").strip()[:64]
+        if not app_str:
+            raise ValueError("app is needed")
+        if not items:
+            return dict(updated=0, missing=0)
+        validated = []
+        for it in items:
+            ref = it.get("ref")
+            image_id = it.get("image_id")
+            if ref is None and image_id is None:
+                raise ValueError("each item needs ref or image_id")
+            prec = it.get("taken_precision")
+            if prec is not None and prec not in DATE_PRECISIONS:
+                raise ValueError(f"invalid taken_precision {prec!r}: expected one of {DATE_PRECISIONS}")
+            src = it.get("taken_source")
+            if src is not None and src not in DATE_SOURCES:
+                raise ValueError(f"invalid taken_source {src!r}: expected one of {DATE_SOURCES}")
+            ctype = it.get("capture_type")
+            if ctype is not None and ctype not in CAPTURE_TYPES:
+                raise ValueError(f"invalid capture_type {ctype!r}: expected one of {CAPTURE_TYPES}")
+            taken_at = None if it.get("taken_at") is None else float(it["taken_at"])
+            validated.append(
+                dict(
+                    ref=None if ref is None else str(ref)[:512],
+                    image_id=None if image_id is None else int(image_id),
+                    taken_at=taken_at,
+                    taken_precision=prec,
+                    taken_source=src,
+                    capture_type=ctype,
+                )
+            )
+        with self.session() as s:
+            by_ref: dict[str, FaceImage] = {}
+            by_id: dict[int, FaceImage] = {}
+            refs = list({v["ref"] for v in validated if v["ref"] is not None})
+            for part in _chunks(refs):
+                for img in s.scalars(sa.select(FaceImage).where(FaceImage.app == app_str, FaceImage.ref.in_(part))):
+                    by_ref[img.ref] = img
+            ids = list({v["image_id"] for v in validated if v["image_id"] is not None})
+            for part in _chunks(ids):
+                for img in s.scalars(sa.select(FaceImage).where(FaceImage.app == app_str, FaceImage.id.in_(part))):
+                    by_id[img.id] = img
+            updated = missing = 0
+            for v in validated:
+                img = by_id.get(v["image_id"]) if v["image_id"] is not None else by_ref.get(v["ref"])
+                if img is None:
+                    missing += 1
+                    continue
+                img.taken_at = v["taken_at"]
+                img.taken_precision = v["taken_precision"]
+                img.taken_source = v["taken_source"]
+                if v["capture_type"] is not None:
+                    img.capture_type = v["capture_type"]
+                updated += 1
+            s.commit()
+            return dict(updated=updated, missing=missing)
+
     def save_embeddings(self, *, model, items, settings_hash=None):
         """Upsert embeddings (and optional quality `norm`) for existing faces by `face_id`, for backfilling a second
         recogniser (such as `face-judge` AdaFace) without re-running detection. `items` are `{face_id, embedding, norm?}`."""

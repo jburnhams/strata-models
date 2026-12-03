@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Make the venv a venv-worker model runs in: <models>/venvs/NAME (models dir: STRATAMODELS_MODELS, default ~/models). Needs uv (and git, curl).
-#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|speaker|video|seedvr2|flashvsr-plus|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo
+#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|speaker|video|seedvr2|flashvsr-plus|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs
 # Each pins what its model needs; they are kept apart from the service's venv on purpose (Chatterbox wants torch 2.6, for one).
 set -euo pipefail
-name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, speaker, video, seedvr2, flashvsr-plus, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen or diarize-nemo}
+name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, speaker, video, seedvr2, flashvsr-plus, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit or separate-demucs}
 models=${STRATAMODELS_MODELS:-$HOME/models}; venv=$models/venvs/$name
 TORCH_INDEX=https://download.pytorch.org/whl/cu128   # CUDA 12.8 wheels: they bring their own CUDA libraries, any recent driver runs them
 py=3.12
@@ -36,6 +36,7 @@ case $name in
   face-restore-blind) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless scipy pyyaml tqdm lmdb lpips gfpgan" ;;   # workers/face_restore.py (CodeFormer + GFPGAN v1.4, role face-restore-blind)
   face-restore-ref) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless omegaconf einops pytorch-lightning tqdm taming-transformers-rom1504" ;;   # workers/face_restore_ref.py (ReF-LDM, role face-restore-ref)
   face-age) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* transformers==4.51.* timm==0.8.13.dev0 accelerate huggingface-hub onnxruntime opencv-python-headless pillow numpy scipy setuptools<81 strata-python[images]" ;;   # workers/face_age.py (MiVOLO v2, FAHR-FaceAge, InsightFace genderage; role face-age)
+  face-generate) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* diffusers==0.31.* transformers==4.51.* accelerate peft safetensors huggingface-hub einops timm insightface onnxruntime-gpu opencv-python-headless pillow numpy strata-python[images]" ;;   # workers/face_generate.py (IP-Adapter FaceID Plus v2, PhotoMaker v2, InstantID; role face-generate)
   audio-quality) pkgs="--index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu torch==2.8.* torchaudio==2.8.* onnxruntime pesq pystoi numpy scipy soundfile" ;;   # CPU only
   # workers/diarize.py (role diarize), one venv per engine because they pin different torches and pyannotes. Weights come from Hugging Face
   # into HF_HOME (<models>/hf) on first load; community-1 is gated (accept its conditions; the worker takes HF_TOKEN, else the token
@@ -43,6 +44,11 @@ case $name in
   diarize-pyannote) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch torchaudio pyannote.audio>=4,<5 numpy" ;;
   diarize-diarizen) pkgs=""; py=3.10 ;;                  # DiariZen at a fixed commit, with its own pyannote 3 and torch 2.1.1 (below)
   diarize-nemo) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch Cython packaging numpy" ;;   # Nemotron 3 Diarization through NeMo's SortformerEncLabelModel (its card: Python 3.12+); NeMo from main (3.1 dev, 2026-11-30) because 3.0.0 on PyPI refuses its self_attention_model 'rope': move to the 3.1 release when there is one
+  starvector) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* transformers==4.51.* accelerate safetensors huggingface-hub einops timm pillow numpy resvg-py omegaconf open-clip-torch beautifulsoup4 lxml cairosvg svgpathtools scikit-image webcolors sentencepiece protobuf fairscale matplotlib setuptools>=68 wheel" ;;   # workers/vectorise_starvector.py (StarVector-1B, Apache-2.0, role vectorise; upstream starvector package installed below)
+  # workers/separate_audio.py (role separate-audio): 3-stem speech / music / sfx separation candidates
+  separate-tiger) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* huggingface-hub safetensors librosa torch-complex numpy scipy soundfile" ;;
+  separate-bandit) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* pyyaml librosa einops asteroid-filterbanks tqdm numpy scipy soundfile" ;;
+  separate-demucs) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* demucs numpy scipy soundfile deepfilterlib==0.5.6 loguru appdirs packaging requests" ;;
   *) echo "no recipe for $name" >&2; exit 2 ;;
 esac
 mkdir -p "$models/venvs"; uv venv -q -p $py "$venv"
@@ -141,11 +147,49 @@ PY
     d=$models/face-age; mkdir -p "$d"
     fetch https://huggingface.co/fridolin22/FAHR-Face/resolve/main/fahr_faceage.pth "$d/fahr_faceage.pth"
     ;;
+  face-generate)
+    checkout https://github.com/TencentARC/PhotoMaker "$models/src/photomaker" 060b4fcb10b76a4554edf565d6106b7e36c968f0
+    checkout https://github.com/instantX-research/InstantID "$models/src/instantid" 2145b67f9607da6234702063692330185f374486
+    checkout https://github.com/tencent-ailab/IP-Adapter "$models/src/ip-adapter" 62e4af9d0c1ac7d5f8dd386a0ccf2211346af1a2
+    # diffusers 0.31 removed deprecated `resume_download` from `_get_model_file`
+    sed -i '/resume_download=resume_download,/d' "$models/src/photomaker/photomaker/pipeline.py"
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    d=$models/face-generate; mkdir -p "$d"
+    fetch https://huggingface.co/TencentARC/PhotoMaker-V2/resolve/main/photomaker-v2.bin "$d/photomaker-v2.bin"
+    fetch https://huggingface.co/h94/IP-Adapter-FaceID/resolve/main/ip-adapter-faceid-plusv2_sd15.bin "$d/ip-adapter-faceid-plusv2_sd15.bin"
+    fetch https://huggingface.co/h94/IP-Adapter-FaceID/resolve/main/ip-adapter-faceid-plusv2_sd15_lora.safetensors "$d/ip-adapter-faceid-plusv2_sd15_lora.safetensors"
+    fetch https://huggingface.co/InstantX/InstantID/resolve/main/ip-adapter.bin "$d/instantid-ip-adapter.bin"
+    ant=$models/insightface/models/antelopev2
+    if [ ! -f "$ant/glintr100.onnx" ]; then
+      mkdir -p "$ant"
+      for f in 1k3d68.onnx 2d106det.onnx genderage.onnx glintr100.onnx scrfd_10g_bnkps.onnx; do
+        fetch "https://huggingface.co/DIAMONIK7777/antelopev2/resolve/main/$f" "$ant/$f"
+      done
+    fi
+    ;;
+  starvector)
+    src=$models/src/star-vector; checkout https://github.com/joanrod/star-vector "$src" 0e083c1911760aa31bc576ca7f337a7f8ee605ec
+    # transformers 4.51 defaults mean_resizing=True, which crashes on meta tensors during StarCoderModel.__init__
+    sed -i 's/model\.resize_token_embeddings(len(self\.tokenizer))/model.resize_token_embeddings(len(self.tokenizer), mean_resizing=False)/' "$src/starvector/model/llm/starcoder.py"
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    VIRTUAL_ENV=$venv uv pip install --no-deps --no-build-isolation -e "$src"
+    ;;
+  separate-tiger)
+    src=$models/src/tiger; checkout https://github.com/JusperLee/TIGER "$src" 9f18d4a10a7137e1ce8052cfb62215179f1287b6
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    ;;
+  separate-bandit)
+    src=$models/src/bandit-v2; checkout https://github.com/kwatcharasupat/bandit-v2 "$src" d5563d9031e95fdaa3e5a73d5020b9a0df61adb6
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    d=$models/bandit-v2; mkdir -p "$d"
+    fetch https://zenodo.org/api/records/12701995/files/checkpoint-multi.ckpt/content "$d/checkpoint-multi.ckpt"
+    fetch https://zenodo.org/api/records/12701995/files/checkpoint-eng.ckpt/content "$d/checkpoint-eng.ckpt"
+    ;;
   *) VIRTUAL_ENV=$venv uv pip install $pkgs ;;
 esac
 # a pip VapourSynth finds its Python through ~/.config/vapoursynth/vapoursynth.toml, keyed by this venv's own libvsscript (a system install keeps its entry)
 if [ "$name" = vapoursynth ]; then "$venv/bin/vapoursynth" config; fi
-if [ "$name" = dfn ]; then
+if [ "$name" = dfn ] || [ "$name" = separate-demucs ]; then
   # deepfilternet 0.5.6 pins numpy<2 (it runs on 2) and imports torchaudio.backend.common, gone since torchaudio 2.1: install it without its
   # pins and give it a stand-in for the one type it imports (strata-360's scripts/patch_deepfilternet.py, the same patch).
   VIRTUAL_ENV=$venv uv pip install --no-deps deepfilternet==0.5.6

@@ -869,6 +869,13 @@ def test_http_push_dataset_spec_and_recorded_outputs(client):
         ).status_code
         == 400
     )
+    assert (
+        client.put(
+            "/api/evals/datasets/ext-demo",
+            json=dict(items=[dict(id="a", input=dict(say="hi"), tags=123)]),
+        ).status_code
+        == 400
+    )
 
     items = [
         dict(id=f"it{i}", input=dict(say=f"hello {i}"), reference=dict(text=f"hello {i}"), tags=dict(kind="short"))
@@ -937,12 +944,43 @@ def test_http_push_dataset_spec_and_recorded_outputs(client):
     assert report.status_code == 200 and "# ext-exp" in report.text
     pair = client.get("/api/evals/ext-exp/pair").json()["pair"]
     assert pair is not None and pair["x"] != pair["y"]
+    assert client.post("/api/evals/ext-exp/judgments", json=dict(token=pair["token"], winner="x")).status_code == 201
+    wait_idle(client)
+    assert client.get("/api/evals/ext-exp").json()["judgments"]["n"] == 1
 
-    # Upserting an already-recorded item updates in place instead of hitting a unique-key error.
+    # Retrying with identical outputs preserves existing judgments.
+    r_retry = client.put(
+        "/api/evals/ext-exp/outputs/arm-a",
+        json=dict(records=[dict(item_id=f"it{i}", output=dict(text="wrong words"), run_s=0.5) for i in range(6)]),
+    )
+    assert r_retry.status_code == 200
+    wait_idle(client)
+    assert client.get("/api/evals/ext-exp").json()["judgments"]["n"] == 1
+
+    # Upserting an already-recorded item replaces it, invalidates stale judgments referencing replaced keys,
+    # and refreshes a second experiment on another dataset sharing the same result keys.
+    assert (
+        client.put("/api/evals/datasets/ext-demo-copy", json=dict(description="copy", items=items)).status_code == 200
+    )
+    spec_copy = {**spec, "dataset": "ext-demo-copy"}
+    assert client.put("/api/evals/ext-exp-copy/spec", json=spec_copy).status_code == 200
+    wait_idle(client)
+    assert client.get("/api/evals/ext-exp-copy").json()["candidates"]["arm-a"]["metrics"]["wer"]["value"] > 0.5
+
+    # Fetch a second judging token before replacing arm-a; after replacement, that stale token must be rejected.
+    stale_pair = client.get("/api/evals/ext-exp/pair").json()["pair"]
+    assert stale_pair is not None
+
     r_upd = client.put(
         "/api/evals/ext-exp/outputs/arm-a",
         json=dict(records=[dict(item_id=f"it{i}", output=dict(text=f"hello {i}"), run_s=0.3) for i in range(6)]),
     )
     assert r_upd.status_code == 200 and r_upd.json()["recorded"] == 6
+    assert (
+        client.post("/api/evals/ext-exp/judgments", json=dict(token=stale_pair["token"], winner="x")).status_code == 400
+    )
     wait_idle(client)
-    assert client.get("/api/evals/ext-exp").json()["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0
+    updated_exp = client.get("/api/evals/ext-exp").json()
+    assert updated_exp["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0
+    assert "judgments" not in updated_exp
+    assert client.get("/api/evals/ext-exp-copy").json()["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0

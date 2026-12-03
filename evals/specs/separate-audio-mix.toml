@@ -1,0 +1,35 @@
+name = "separate-audio-mix"
+question = "Which audio separation model splits a soundtrack into speech, music and sound effects best, heard clean and through a simulated VHS track?"
+role = "separate-audio"
+dataset = "separate-audio-mix"     # scripts/evals/separate_audio_mix.py: 24 scenes (LibriSpeech + MUSDB18 instrumental + ESC-50), clean and VHS
+metrics = ["mean_si_sdr", "speech_si_sdr", "music_si_sdr", "sfx_si_sdr", "speech_leak_sfx", "speech_leak_music", "recon_snr", "sep_rtf", "failed"]
+
+# Asked 2026-12-02 for strata-reels and strata-360: isolate music, SFX and speech before diarization and speaker ID, so the final edit can
+# recombine components freely. Read tags.channel (`clean` vs `vhs`) and tags.mix (`all3`, `speech_sfx`, `speech_music`) apart: the gap between
+# clean and vhs is what the tape costs each model, and speech_leak_sfx measures how cleanly speech stays out of the SFX stem.
+[decision]
+primary = "mean_si_sdr"
+baseline = "tiger-dnr"
+min_effect = 1.0                   # 1 dB mean SI-SDR across active stems
+guards = { failed = 1.0, sep_rtf = 5.0 }
+
+[[candidates]]
+name = "tiger-dnr"
+model = "tiger-dnr"
+
+[[candidates]]
+name = "bandit-v2-multi"
+model = "bandit-v2-multi"
+
+[[candidates]]
+name = "bandit-v2-eng"
+model = "bandit-v2-eng"
+
+[[candidates]]
+name = "demucs-dfn3"
+model = "demucs-dfn3"
+
+[[candidates]]
+name = "mossformer2-sep"
+model = "mossformer2-sep"
+note = "2-stem denoiser baseline (speech + residual sfx, silent music)"

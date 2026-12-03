@@ -9,8 +9,8 @@
 import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { AsyncButton, BulkBar, Button, Checkbox, DataView, Disclosure, EmptyState, Field, Input, NativeSelect, NumberField, PageHeader, PartialDateField, SelectableGrid, TableSkeleton, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type PartialDateValue } from 'strata-react'
-import { facesApi, personName, readBirth, type Face, type Person, type Relation, type Relative } from '../faces'
+import { AsyncButton, BulkBar, Button, Checkbox, DataView, Disclosure, EmptyState, Field, Input, NativeSelect, NumberField, PageHeader, PartialDateField, SelectableGrid, Skeleton, Status, TableSkeleton, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type PartialDateValue } from 'strata-react'
+import { facesApi, personName, readBirth, type Face, type Person, type ReferencePack, type ReferencePose, type Relation, type Relative } from '../faces'
 import { FaceInPhoto } from './FaceInPhoto'
 import { SourcePicker, useSource, withSource } from './SourcePicker'
 
@@ -121,11 +121,17 @@ function Profile({ person, people }: { person: Person; people: Person[] }) {
 
 type Open = { open: string; setOpen: (v: string | null) => void }
 
-function InPhoto({ open, setOpen, names }: Open & { names: Map<number, Person> }) {
+function InPhoto({ open, setOpen, names, people, source }: Open & { names: Map<number, Person>; people: Person[]; source: string }) {
   return (
     <section aria-labelledby="in-photo" className="grid gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-3"><h2 id="in-photo" className="type-heading">In its photo</h2><Button variant="ghost" size="sm" onPress={() => setOpen(null)}>Close the photo</Button></div>
-      <FaceInPhoto faceId={Number(open)} names={names} />
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="in-photo" className="type-heading">In its photo</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <TextLink to={withSource(`/faces/faces/${open}`, source)}>Open face page</TextLink>
+          <Button variant="ghost" size="sm" onPress={() => setOpen(null)}>Close the photo</Button>
+        </div>
+      </div>
+      <FaceInPhoto faceId={Number(open)} names={names} people={people} source={source} />
     </section>
   )
 }
@@ -417,6 +423,211 @@ function Suggested({ person, open, setOpen }: Open & { person: Person }) {
   )
 }
 
+const POSE_OPTIONS: { key: ReferencePose; label: string }[] = [
+  { key: 'front', label: 'Front (0°)' },
+  { key: 'left_30', label: 'Left 30°' },
+  { key: 'right_30', label: 'Right 30°' },
+  { key: 'left_45', label: 'Left 45°' },
+  { key: 'right_45', label: 'Right 45°' },
+]
+
+function ReferencePackCard({ personId, pack }: { personId: number; pack: ReferencePack }) {
+  const qc = useQueryClient()
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['faces', 'reference-packs', personId] })
+  const togglePin = useAsyncAction(async () => {
+    await facesApi.setReferencePackPinned(personId, pack.id, !pack.pinned)
+    await invalidate()
+  })
+  const remove = useAsyncAction(async () => {
+    await facesApi.deleteReferencePack(personId, pack.id)
+    await invalidate()
+  })
+  const [retrying, setRetrying] = useState<ReferencePose | null>(null)
+  const retryPose = async (pose: ReferencePose) => {
+    setRetrying(pose)
+    try {
+      await facesApi.regenerateReferencePackSlot(personId, pack.id, pose)
+      await invalidate()
+    } finally {
+      setRetrying(null)
+    }
+  }
+  const doneCount = pack.slots.filter(s => s.status === 'done').length
+  const runningCount = pack.slots.filter(s => s.status === 'queued' || s.status === 'running').length
+  const refAges = pack.conditioning_refs.map(r => r.age_years).filter((a): a is number => a !== null)
+  const refSummary = refAges.length
+    ? `${format.count(pack.conditioning_refs.length, 'ref')} (ages ${Math.round(Math.min(...refAges))}–${Math.round(Math.max(...refAges))})`
+    : format.count(pack.conditioning_refs.length, 'ref')
+
+  return (
+    <div className="grid gap-3 rounded-card border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="type-heading">{`Age ${pack.target_age}`}</span>
+          <Status tone={pack.pinned ? 'success' : runningCount > 0 ? 'info' : 'neutral'}>
+            {pack.pinned ? 'Approved for video' : runningCount > 0 ? `Generating (${doneCount}/${pack.slots.length})` : 'Synthesised'}
+          </Status>
+          <span className="type-body-sm text-muted-foreground">{refSummary}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <AsyncButton
+            size="sm"
+            variant={pack.pinned ? 'outline' : 'default'}
+            phase={togglePin.phase}
+            error={togglePin.error}
+            onPress={() => togglePin.run()}
+            labels={{ idle: pack.pinned ? 'Unpin' : 'Approve for video', pending: 'Saving…', done: pack.pinned ? 'Unpinned' : 'Approved' }}
+          />
+          <AsyncButton
+            size="sm"
+            variant="ghost"
+            phase={remove.phase}
+            error={remove.error}
+            onPress={() => remove.run()}
+            labels={{ idle: 'Delete', pending: 'Deleting…', done: 'Deleted' }}
+          />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+        {pack.slots.map(slot => {
+          const label = POSE_OPTIONS.find(o => o.key === slot.pose)?.label ?? slot.pose
+          return (
+            <div key={slot.pose} className="grid gap-1.5">
+              {slot.status === 'done' && slot.portrait_url ? (
+                <a href={facesApi.packImageUrl(slot.portrait_url)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-control border border-border bg-muted">
+                  <img
+                    src={`${facesApi.packImageUrl(slot.portrait_url)}&seed=${slot.seed ?? 0}`}
+                    alt={`${label}, age ${pack.target_age}`}
+                    className="aspect-square w-full object-cover"
+                  />
+                </a>
+              ) : slot.status === 'queued' || slot.status === 'running' ? (
+                <div className="relative aspect-square w-full overflow-hidden rounded-control border border-border bg-muted">
+                  <Skeleton className="size-full" />
+                  <span className="type-caption absolute inset-0 flex items-center justify-center text-muted-foreground">
+                    {slot.status === 'running' ? 'Generating…' : 'Queued'}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex aspect-square w-full items-center justify-center rounded-control border border-border bg-muted p-2 text-center">
+                  <span className="type-caption text-destructive">{slot.error || 'Failed'}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-1">
+                <div className="min-w-0">
+                  <div className="type-label truncate">{label}</div>
+                  {slot.detected_yaw !== null && (
+                    <div className="type-caption tabular-nums text-muted-foreground">{`Yaw ${slot.detected_yaw >= 0 ? '+' : ''}${slot.detected_yaw.toFixed(1)}°`}</div>
+                  )}
+                </div>
+                {(slot.status === 'done' || slot.status === 'failed') && (
+                  <Button size="sm" variant="ghost" disabled={retrying === slot.pose} onPress={() => void retryPose(slot.pose)}>
+                    {retrying === slot.pose ? 'Retrying…' : 'Retry'}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function ReferencePacks({ person }: { person: Person }) {
+  const qc = useQueryClient()
+  const [targetAge, setTargetAge] = useState<number | null>(null)
+  const [gender, setGender] = useState<string>('')
+  const [poses, setPoses] = useState<ReferencePose[]>(() => POSE_OPTIONS.map(o => o.key))
+  const load = useLoad({
+    queryKey: ['faces', 'reference-packs', person.id],
+    queryFn: () => facesApi.referencePacks(person.id),
+    refetchInterval: query => {
+      const items = query.state.data as ReferencePack[] | undefined
+      return items?.some(p => p.slots.some(s => s.status === 'queued' || s.status === 'running')) ? 3000 : false
+    },
+  })
+  const togglePose = (pose: ReferencePose, checked: boolean) => {
+    setPoses(prev => (checked ? (prev.includes(pose) ? prev : [...prev, pose]) : prev.filter(p => p !== pose)))
+  }
+  const generate = useAsyncAction(
+    async () => {
+      await facesApi.generateReferencePack(person.id, {
+        target_age: targetAge!,
+        gender: gender || null,
+        poses,
+      })
+      await qc.invalidateQueries({ queryKey: ['faces', 'reference-packs', person.id] })
+    },
+    {
+      validate: () => ({
+        targetAge: targetAge === null || Number.isNaN(targetAge) || targetAge < 1 || targetAge > 110 ? 'Enter an age between 1 and 110.' : undefined,
+        poses: poses.length === 0 ? 'Choose at least one pose.' : undefined,
+      }),
+    },
+  )
+  const packs = load.status === 'ready' ? load.data : []
+  return (
+    <section aria-labelledby="ref-packs-heading" className="grid gap-4">
+      <div className="grid gap-1">
+        <h2 id="ref-packs-heading" className="type-heading">Target-age reference portraits</h2>
+        <p className="type-body-sm max-w-prose text-muted-foreground">
+          Generate clean multi-angle studio references at a target age (InstantID SDXL) for video enhancement. Kept apart from real archive photos and marked synthesised.
+        </p>
+      </div>
+      <form
+        onSubmit={e => {
+          e.preventDefault()
+          generate.run()
+        }}
+        className="grid gap-3 rounded-card border border-border bg-card p-4"
+      >
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Target age (years)" error={generate.fieldErrors.targetAge} className="w-40">
+            <NumberField value={targetAge} onChange={v => { setTargetAge(v); generate.clearFieldError('targetAge') }} min={1} max={110} step={1} />
+          </Field>
+          <Field label="Subject" className="w-36">
+            <NativeSelect aria-label="Subject" value={gender} onChange={e => setGender(e.target.value)}>
+              <option value="">Auto</option>
+              <option value="person">Person</option>
+              <option value="man">Man</option>
+              <option value="woman">Woman</option>
+              <option value="boy">Boy</option>
+              <option value="girl">Girl</option>
+              <option value="child">Child</option>
+            </NativeSelect>
+          </Field>
+          <AsyncButton
+            type="submit"
+            phase={generate.phase}
+            error={generate.error}
+            disabled={person.faces === 0}
+            labels={{ idle: 'Generate references', pending: 'Queueing…', done: 'Queued' }}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          {POSE_OPTIONS.map(opt => (
+            <Checkbox
+              key={opt.key}
+              label={opt.label}
+              checked={poses.includes(opt.key)}
+              onCheckedChange={checked => { togglePose(opt.key, checked); generate.clearFieldError('poses') }}
+            />
+          ))}
+        </div>
+        {generate.fieldErrors.poses && <p className="type-caption text-destructive">{generate.fieldErrors.poses}</p>}
+      </form>
+      {packs.length > 0 && (
+        <div className="grid gap-4">
+          {packs.map(pack => (
+            <ReferencePackCard key={pack.id} personId={person.id} pack={pack} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 export default function PersonPage() {
   const id = Number(useParams().id)
   const [open, setOpen] = useSearchParam<string>('face', { default: '', parse: isId })
@@ -432,12 +643,13 @@ export default function PersonPage() {
   return (
     <div className="grid gap-8">
       <PageHeader title={p ? personName(p) : 'Person'} scope={<TextLink to={withSource('/faces', source)}>Every person</TextLink>} finding={p ? { text: `${format.count(p.faces, 'face')} confirmed${p.suggested ? `, ${format.integer(p.suggested)} suggested` : ''}${apps.length ? `, named in ${apps.join(', ')}` : ''}.` } : undefined} />
-      {open && <InPhoto open={open} setOpen={setOpen} names={names} />}
+      {open && <InPhoto open={open} setOpen={setOpen} names={names} people={people.status === 'ready' ? people.data : []} source={source} />}
       <DataView state={person} isEmpty={() => false} skeleton={<TableSkeleton rows={1} columns={2} />} empty={<EmptyState title="No such person" />}>
         {pp => (
           <div className="grid gap-4">
             <Rename key={pp.id} person={pp} />
             <Profile key={`profile-${pp.id}-${JSON.stringify(pp.fields)}`} person={pp} people={people.status === 'ready' ? people.data : []} />
+            <ReferencePacks key={`packs-${pp.id}`} person={pp} />
           </div>
         )}
       </DataView>
