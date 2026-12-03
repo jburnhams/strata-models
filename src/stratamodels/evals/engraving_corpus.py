@@ -662,9 +662,7 @@ def _archetype_parallel_hatch_curved() -> tuple[str, list[str], dict[str, Any]]:
         idx += 1
     body = (
         f'  <defs><clipPath id="arch-clip"><path d="{arch_d}"/></clipPath></defs>\n'
-        '  <g id="hatch-family-primary" clip-path="url(#arch-clip)">\n'
-        + "\n".join(hatch_lines)
-        + "\n  </g>\n"
+        '  <g id="hatch-family-primary" clip-path="url(#arch-clip)">\n' + "\n".join(hatch_lines) + "\n  </g>\n"
         f'  <g id="contour-frame">\n'
         f'    <path id="arch-outline" d="{arch_d}" '
         'fill="none" stroke="#111111" stroke-width="3.2" stroke-linejoin="round"/>\n'
@@ -708,12 +706,8 @@ def _archetype_cross_hatch_graduated() -> tuple[str, list[str], dict[str, Any]]:
         )
     body = (
         f'  <defs><clipPath id="medallion-clip"><circle cx="{cx:.0f}" cy="{cy:.0f}" r="{rad:.0f}"/></clipPath></defs>\n'
-        '  <g id="hatch-family-a" clip-path="url(#medallion-clip)">\n'
-        + "\n".join(fam_a)
-        + "\n  </g>\n"
-        '  <g id="hatch-family-b" clip-path="url(#medallion-clip)">\n'
-        + "\n".join(fam_b)
-        + "\n  </g>\n"
+        '  <g id="hatch-family-a" clip-path="url(#medallion-clip)">\n' + "\n".join(fam_a) + "\n  </g>\n"
+        '  <g id="hatch-family-b" clip-path="url(#medallion-clip)">\n' + "\n".join(fam_b) + "\n  </g>\n"
         f'  <g id="medallion-outline"><circle id="rim" cx="{cx:.0f}" cy="{cy:.0f}" r="{rad:.0f}" '
         'fill="none" stroke="#111111" stroke-width="3.5"/></g>'
     )
@@ -841,12 +835,8 @@ def _archetype_dense_engraving_composite() -> tuple[str, list[str], dict[str, An
     body = (
         f'  <defs><clipPath id="urn-clip"><path d="{urn_d}"/></clipPath></defs>\n'
         f'  <g id="urn-flourish"><path id="top-flourish" d="{flourish_d}" fill="#111111"/></g>\n'
-        '  <g id="urn-hatch-primary" clip-path="url(#urn-clip)">\n'
-        + "\n".join(h_primary)
-        + "\n  </g>\n"
-        '  <g id="urn-hatch-cross" clip-path="url(#urn-clip)">\n'
-        + "\n".join(h_cross)
-        + "\n  </g>\n"
+        '  <g id="urn-hatch-primary" clip-path="url(#urn-clip)">\n' + "\n".join(h_primary) + "\n  </g>\n"
+        '  <g id="urn-hatch-cross" clip-path="url(#urn-clip)">\n' + "\n".join(h_cross) + "\n  </g>\n"
         f'  <g id="urn-outline"><path id="urn-edge" d="{urn_d}" fill="none" stroke="#111111" stroke-width="3.2"/></g>\n'
         '  <g id="ground-stipple">\n' + "\n".join(dots) + "\n  </g>\n"
         '  <g id="defect-blot"><ellipse id="ink-blot" cx="96" cy="176" rx="11" ry="8" '
