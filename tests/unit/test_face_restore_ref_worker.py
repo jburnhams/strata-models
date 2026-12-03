@@ -53,7 +53,7 @@ def test_c5_blend_evidence_mask_and_c2pa_provenance(tmp_path):
     )
     assert res["path"] == str(out_png)
     assert res["evidence_class"] == "identity_supported"
-    assert res["references_used"] == 1
+    assert len(res["references_used"]) == 1
     assert os.path.isfile(res["evidence_mask"])
     assert os.path.isfile(res["provenance_path"])
 
@@ -251,7 +251,7 @@ def test_ref_mode_selects_named_reference_set_and_blend_keeps_tape_pixels(tmp_pa
             "out": str(tmp_path / "a.png"),
         }
     )
-    assert res["references_used"] == 2  # the named set replaced `references`
+    assert len(res["references_used"]) == 2  # the named set replaced `references`
     res = w.run(
         {
             "path": str(lq),
@@ -261,7 +261,7 @@ def test_ref_mode_selects_named_reference_set_and_blend_keeps_tape_pixels(tmp_pa
             "out": str(tmp_path / "b.png"),
         }
     )
-    assert res["references_used"] == 1  # an unknown mode falls back to `references`
+    assert len(res["references_used"]) == 1  # an unknown mode falls back to `references`
 
     full = Image.open(w.run({"path": str(lq), "references": [str(pack)], "out": str(tmp_path / "c.png")})["path"])
     half = Image.open(
@@ -275,3 +275,7 @@ def test_ref_mode_selects_named_reference_set_and_blend_keeps_tape_pixels(tmp_pa
 
     with pytest.raises(ParamError):
         w.run({"path": str(lq), "references": [str(near)], "blend": 1.5})
+    with pytest.raises(
+        ParamError, match="blend"
+    ):  # not a number: refused before any inference, so the model stays loaded
+        w.run({"path": str(lq), "references": [str(near)], "blend": "abc"})

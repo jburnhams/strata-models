@@ -26,6 +26,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from face_generate_dataset import DEFAULT_URL, _embed_adaface, _get, _post, _save_head_crop
 
 CAST_IDS = (1, 11, 12, 15, 16)
+POSES = ("front", "left_30", "right_30", "left_45", "right_45")  # the five poses a complete pack has (faces/packs.py)
+MIX_POSES = ("front", "left_30", "right_30")
 
 
 def _unit_mean(vecs: list[list[float]]) -> list[float]:
@@ -51,12 +53,15 @@ def build_dataset(url: str, crops_dir: Path, *, per_person: int = 5) -> list[dic
             raise RuntimeError(f"no reference pack for identity {pid}")
         pk = packs[0]
         pack_id = pk["id"]
+        done = {s["pose"]: s for s in pk.get("slots") or [] if s.get("status") == "done"}
+        if set(done) != set(POSES):
+            raise RuntimeError(
+                f"identity {pid}: pack {pack_id} must have all of {list(POSES)} done, has {sorted(done)}"
+            )
         pack_refs: list[dict] = []
-        for slot in pk.get("slots") or []:
-            if slot.get("status") != "done":
-                continue
-            pose = slot["pose"]
-            rp = crops_dir / f"p{pid}_pack_{pose}.png"
+        for pose in POSES:
+            # The pack id is in the name: a newer pack for the same person must not reuse an older pack's cached pictures.
+            rp = crops_dir / f"p{pid}_pack{pack_id}_{pose}.png"
             if not rp.is_file():
                 with urllib.request.urlopen(
                     f"{url.rstrip('/')}/api/identities/{pid}/reference-packs/{pack_id}/images/{pose}?variant=crop",
@@ -79,6 +84,8 @@ def build_dataset(url: str, crops_dir: Path, *, per_person: int = 5) -> list[dic
             fid = int(r["face_id"])
             f = _get(url, f"/api/faces/{fid}")
             img = _get(url, f"/api/faces/images/{f['image_id']}")
+            if img.get("capture_type") != "video_frame":  # a VHS experiment: no ordinary photos from the same year
+                continue
             src = img.get("path")
             if not src or not os.path.isfile(str(src)):
                 continue
@@ -101,7 +108,7 @@ def build_dataset(url: str, crops_dir: Path, *, per_person: int = 5) -> list[dic
         person_data[pid] = {
             "pack_refs": pack_refs,
             "raw_vhs_refs": raw_vhs_refs,
-            "mix_refs": pack_refs[:3] + raw_vhs_refs[:2],
+            "mix_refs": [r for r in pack_refs if r["pose"] in MIX_POSES] + raw_vhs_refs[:2],
             "test_crops": test_crops,
         }
         print(
@@ -118,7 +125,11 @@ def build_dataset(url: str, crops_dir: Path, *, per_person: int = 5) -> list[dic
 
         # Embed union of all ref paths for accurate per-arm face_copy_paste scoring
         union_paths = list(
-            dict.fromkeys([r["path"] for r in pd["raw_vhs_refs"]] + [r["path"] for r in pd["pack_refs"]])
+            dict.fromkeys(
+                [r["path"] for r in pd["raw_vhs_refs"]]
+                + [r["path"] for r in pd["pack_refs"]]
+                + [r["path"] for r in pd["mix_refs"]]
+            )
         )
         union_embs = _embed_adaface(url, [{"path": p} for p in union_paths])
         ref_embs_by_path = {p: emb for p, emb in zip(union_paths, union_embs, strict=True) if emb}
