@@ -621,3 +621,53 @@ def test_face_age_assertions_and_enriched_faces_of(client):
         ).status_code
         == 404
     )
+
+
+def test_estimate_ages_route_dry_run_and_live(client, scheduler, tmp_path):
+    p = picture(tmp_path, "undated.jpg")
+    img = index(client, scheduler, p, "u1")
+    fid = img["faces"][0]["id"]
+    who = client.post("/api/identities", json=dict(name="Ada")).json()["id"]
+    client.post("/api/faces/assign", json=dict(face_ids=[fid], identity_id=who, app="archive"))
+
+    # Dry-run sees the undated confirmed face
+    dry = client.post(
+        "/api/faces/estimate-ages",
+        json=dict(identity_id=who, role="faces", model="fakeface", dry_run=True),
+    )
+    assert dry.status_code == 200 and dry.json() == dict(model="fakeface", pending=1, saved=0, skipped=0, dry_run=True)
+
+    # Live run submits batch job and records model age assertions
+    orig_submit = scheduler.submit
+    called = []
+
+    def fake_submit(role, params, app_name, priority, model_key):
+        called.append(params)
+        return dict(id=888, status="done", result=dict(items=[dict(age=29.4, age_std=0.0)]))
+
+    scheduler.submit = fake_submit
+    try:
+        live = client.post(
+            "/api/faces/estimate-ages",
+            json=dict(identity_id=who, role="faces", model="fakeface", dry_run=False),
+        )
+    finally:
+        scheduler.submit = orig_submit
+    assert live.status_code == 200 and live.json() == dict(
+        model="fakeface", pending=1, saved=1, skipped=0, dry_run=False
+    )
+    assert len(called) == 1 and len(called[0]["items"]) == 1
+    f = client.get(f"/api/identities/{who}/faces").json()["items"][0]
+    assert (f["age_years"], f["age_source"], f["age_model"], f["age_band"]) == (29.4, "model", "fakeface", "20-39")
+
+    # Subsequent dry-run skips the already-estimated face unless force=True
+    again = client.post(
+        "/api/faces/estimate-ages",
+        json=dict(identity_id=who, role="faces", model="fakeface", dry_run=True),
+    )
+    assert again.json()["pending"] == 0
+    forced = client.post(
+        "/api/faces/estimate-ages",
+        json=dict(face_ids=[fid], role="faces", model="fakeface", include_dated=True, force=True, dry_run=True),
+    )
+    assert forced.json()["pending"] == 1

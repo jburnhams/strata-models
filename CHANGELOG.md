@@ -45,6 +45,14 @@ Splits any audio/video soundtrack into lossless 24-bit 48 kHz mono FLAC stems (`
 
 ## 2026-12-01
 
+**Phase 2: `POST /api/faces/estimate-ages` and `Guess ages` UI on `PersonPage` (branch `faces-estimate-ages`)**
+Wires the F7-winning `mivolo-v2` age model into the face store and `/faces/people/:id` so undated faces can be estimated in batch and grouped into age bands for bulk confirmation; also bumps `strata-react` to `2.1.23` (compact `YYYYMMDD`/`YYYYMM` DOB input without hyphens).
+- `src/stratamodels/workers/face_age.py`: batch `items` mode decoding each distinct image once.
+- `src/stratamodels/faces/store.py`, `faces/api.py`: `faces_missing_age()`, shared `_resolve_face_crop_item()` helper, and `POST /api/faces/estimate-ages`.
+- `web/src/faces.ts`, `web/src/components/PersonPage.tsx`, `web/package.json`: `Guess ages (N)` button for undated faces, `Guess age` in `BulkBar`, and `strata-react@2.1.23`.
+- `tests/unit/test_face_age_worker.py`, `tests/unit/test_faces_api.py`, `web/tests/integration/Faces.test.tsx`.
+
+
 **HTTP push endpoints for external app eval datasets and recorded outputs (branch `feat/evals-http-push`)**
 Lets external apps (`strata-agent`, `strata-voice`, `strata-scan`, etc.) publish versioned eval datasets and pre-computed / multi-turn candidate outputs over HTTP without touching `<data>/` or `models.toml`, immediately unlocking paired stats, Markdown write-ups, and blind judging.
 - `src/stratamodels/evals/core.py`: added `save_dataset()` (safe-name and item validation backed by `write_dataset`) and `record_outputs()` (upserting `EvalResult` rows keyed by `result_key`).

@@ -190,6 +190,22 @@ export const faceHandlers = [
     }
     return HttpResponse.json({ saved: b.items.length })
   }),
+  http.post('/api/faces/estimate-ages', async ({ request }) => {
+    const b = (await request.json()) as { app: string; identity_id?: number; face_ids?: number[] }
+    const tag = b.face_ids ? `faces ${b.face_ids.join(',')}` : `person ${b.identity_id}`
+    faceMock.calls.push(`estimate-ages ${tag} by ${b.app}`)
+    let saved = 0
+    for (const k of Object.keys(faceMock.faces)) {
+      if (b.identity_id !== undefined && Number(k) !== b.identity_id) continue
+      faceMock.faces[Number(k)] = faceMock.faces[Number(k)].map(f => {
+        const hit = b.face_ids ? b.face_ids.includes(f.id) : f.age_band == null
+        if (!hit) return f
+        saved += 1
+        return { ...f, age_years: 28, age_source: 'model', age_model: 'mivolo-v2', effective_age_years: 28, age_band: '20-39' }
+      })
+    }
+    return HttpResponse.json({ model: 'mivolo-v2', pending: saved, saved, skipped: 0, dry_run: false })
+  }),
   http.post('/api/faces/cluster', async ({ request }) => {
     const b = (await request.json()) as { app: string; suggested?: boolean; tags?: string[] }
     faceMock.calls.push(`cluster by ${b.app}${b.suggested === false ? ' without suggested' : ''}${b.tags ? ` from ${b.tags.join(',')}` : ''}`)
