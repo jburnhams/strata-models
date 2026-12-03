@@ -42,7 +42,7 @@ def drawn_mask(svg: str, width: int, height: int) -> np.ndarray:
 def _dt(mask: np.ndarray) -> np.ndarray:
     from scipy.ndimage import distance_transform_edt
 
-    return distance_transform_edt(~mask)
+    return np.asarray(distance_transform_edt(~mask), dtype=np.float64)
 
 
 def mask_metrics(target: np.ndarray, drawn: np.ndarray, tol_px: float = 1.0) -> dict[str, float]:
