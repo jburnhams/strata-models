@@ -66,6 +66,9 @@ def test_binary_prefers_the_option_then_the_path(monkeypatch, tmp_path):
     monkeypatch.setattr(tesseract.shutil, "which", lambda name: f"/bin/{name}")
     assert tesseract.binary("other") == "/bin/other" and tesseract.binary() == "/bin/tesseract"
     monkeypatch.setattr(tesseract.shutil, "which", lambda name: None)
+    monkeypatch.setattr(
+        tesseract.os.path, "isfile", lambda p: False
+    )  # no Windows default install either, whatever this machine has
     assert tesseract.binary() is None
 
 
@@ -134,6 +137,9 @@ def test_run_builds_the_command_reads_the_tsv_and_moves_the_pdf(monkeypatch, tmp
         and r["pdf"] == str(out_pdf)
         and out_pdf.read_bytes() == b"%PDF"
     )
+    cmd = seen["cmd"]
+    for flag, value in (("-l", "deu"), ("--psm", "6"), ("--dpi", "300"), ("--tessdata-dir", "/td")):
+        assert cmd[cmd.index(flag) + 1] == value
     assert "--dpi" in seen["cmd"] and "--tessdata-dir" in seen["cmd"] and seen["cmd"][-2:] == ["tsv", "pdf"]
     assert seen["env"]["OMP_THREAD_LIMIT"] == "1"
 
@@ -143,15 +149,23 @@ def test_run_cleans_a_picture_first_and_reports_failures(monkeypatch, tmp_path):
 
     pic = tmp_path / "p.png"
     Image.new("RGB", (40, 20), "white").save(pic)
-    monkeypatch.setattr(tesseract.pageclean, "clean", lambda im, steps, dpi: (im.copy(), 200.0))
+    cleaned = []
+    monkeypatch.setattr(
+        tesseract.pageclean, "clean", lambda im, steps, dpi: (cleaned.append(steps) or im.copy(), 200.0)
+    )
+    sent = []
 
     class Fail:
         returncode = 1
         stderr = "bad things"
 
-    monkeypatch.setattr(tesseract.subprocess, "run", lambda *a, **k: Fail())
+    monkeypatch.setattr(tesseract.subprocess, "run", lambda cmd, **k: sent.append(cmd) or Fail())
     with pytest.raises(RunError, match="bad things"):
         tesseract.run(_handle(), {"path": str(pic), "clean": "flatten"})
+    # the command got the cleaned copy (not the original) and its resolution
+    assert (
+        cleaned == [["flatten"]] and sent[0][1].endswith("clean.png") and sent[0][sent[0].index("--dpi") + 1] == "200"
+    )
     with pytest.raises(RunError, match="no such picture"):
         tesseract.run(_handle(), {"path": str(tmp_path / "missing.png")})
     with pytest.raises(RunError, match="unknown clean"):
