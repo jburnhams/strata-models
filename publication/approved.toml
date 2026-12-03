@@ -1,0 +1,431 @@
+# Explicit default-deny allowlist for the Strata Models Public Evaluation Atlas.
+# Nothing is exported unless listed here. Private family/personal datasets, in-copyright book
+# plates (`hist-*`), and personal voice-clone audio are explicitly excluded.
+
+[release]
+id = "2026-12-02"
+title = "Strata Models — Evaluation Atlas"
+
+# ---- Capability taxonomy (all registry roles grouped by task contract) --------------------
+
+# Document AI
+[[capabilities]]
+id = "vectorise"
+title = "Illustration Vectorisation"
+domain = "Document AI"
+task_contract = "Redraw scanned book illustrations as clean, compact, visually faithful SVG."
+input_type = "Scanned plate raster (PNG)"
+output_type = "Editable SVG + geometry stats"
+roles = ["vectorise"]
+primary_metrics = ["judged", "vec_ink_f1", "vec_ssim", "vec_kb", "vec_nodes"]
+evidence_note = "Eval spec & 395 human judgments ready; pending cached SVG scoring pass for public release."
+
+[[capabilities]]
+id = "ocr"
+title = "Historical OCR & Book Transcription"
+domain = "Document AI"
+task_contract = "Transcribe degraded 19th-century printed pages with minimal character and word errors."
+input_type = "Scanned page image"
+output_type = "Normalised page text (+ line boxes for OCR engines)"
+roles = ["ocr"]
+primary_metrics = ["cer", "wer", "latency_s"]
+
+[[capabilities]]
+id = "page-build"
+title = "Page Layout & PDF Rebuild"
+domain = "Document AI"
+task_contract = "Detect text blocks, reading order, roles, and figures to rebuild scanned pages as searchable PDFs."
+input_type = "Scanned book page"
+output_type = "Structured layout blocks + rebuilt PDF"
+roles = ["page-build"]
+primary_metrics = ["block_f1", "role_acc", "order_tau", "figure_f1", "page_ink_f1"]
+evidence_note = "Eval specs (`page-layout`, `page-rebuild`) defined; not yet exported to public atlas."
+
+[[capabilities]]
+id = "font-match"
+title = "Historical Typeface Matching"
+domain = "Document AI"
+task_contract = "Identify the typeface, size, width, and weight that best reproduce a scanned block of 19th-century type."
+input_type = "Cropped text block scan"
+output_type = "Fitted font parameters + ink agreement"
+roles = ["font-match"]
+primary_metrics = ["ink_f1", "font_top1", "font_top3", "latency_s"]
+evidence_note = "Eval spec (`font-match`) defined on Ward 1874 & Collier 1828; not yet exported."
+
+# Speech & Audio
+[[capabilities]]
+id = "transcribe"
+title = "Speech Transcription (ASR)"
+domain = "Speech & Audio"
+task_contract = "Transcribe English speech accurately with word-level timings within interactive GPU latency budgets."
+input_type = "Audio clip (FLAC/WAV)"
+output_type = "Time-aligned transcript"
+roles = ["transcribe", "transcribe-fast"]
+primary_metrics = ["wer", "cer", "latency_s"]
+
+[[capabilities]]
+id = "diarize"
+title = "Speaker Diarisation & Voice Embeddings"
+domain = "Speech & Audio"
+task_contract = "Identify who spoke when across clean and degraded VHS-like audio channels, plus speaker embeddings."
+input_type = "Multi-speaker audio clip"
+output_type = "Speaker turn intervals + voice vectors"
+roles = ["diarize", "speaker-embedding"]
+primary_metrics = ["der", "der_miss", "der_false", "der_conf", "latency_s"]
+
+[[capabilities]]
+id = "speak"
+title = "Narration Text-to-Speech"
+domain = "Speech & Audio"
+task_contract = "Synthesise even-paced narration lines without degrading intelligibility or real-time factor."
+input_type = "Narration line text"
+output_type = "Synthesised speech audio"
+roles = ["speak"]
+primary_metrics = ["pace_spread", "tts_wer", "rtf"]
+
+[[capabilities]]
+id = "denoise-audio"
+title = "Audio Denoising & Speech Quality"
+domain = "Speech & Audio"
+task_contract = "Remove wind, crowd noise, hiss, and hum from recorded speech while preserving intelligibility."
+input_type = "Noisy speech audio"
+output_type = "Denoised audio + DNSMOS/SQUIM scores"
+roles = ["denoise-audio", "audio-quality"]
+primary_metrics = ["si_sdr", "dnsmos", "judged", "rtf"]
+evidence_note = "Eval specs (`denoise-audio`, `denoise-audio-mix`) defined; synthetic public export planned."
+
+[[capabilities]]
+id = "sound-events"
+title = "Audio Event Tagging"
+domain = "Speech & Audio"
+task_contract = "Label ambient sound events in audio windows using AudioSet classes."
+input_type = "Audio window"
+output_type = "Ranked AudioSet event probabilities"
+roles = ["sound-events"]
+primary_metrics = ["mAP", "latency_s"]
+evidence_note = "Configured in registry (`ast-audioset`); no public benchmark yet."
+
+# Vision
+[[capabilities]]
+id = "image-kind"
+title = "Illustration & Picture Classification"
+domain = "Vision"
+task_contract = "Classify cut book figures by illustration medium (engraving, woodcut, coloured plate, halftone) and broad group."
+input_type = "Cropped figure image"
+output_type = "Fine-grained kind + broad group label"
+roles = ["image-kind"]
+primary_metrics = ["kind_acc", "group_acc", "latency_s", "cost_usd"]
+
+[[capabilities]]
+id = "vision-language"
+title = "Photo Description, Captioning & VQA"
+domain = "Vision"
+task_contract = "Extract structured photo metadata (setting, light, quality), captions, search tags, and legible text."
+input_type = "Still photograph"
+output_type = "Structured JSON fields + caption"
+roles = ["vision-language", "photo-fields", "photo-caption"]
+primary_metrics = ["field_f1", "judged", "cost_usd", "latency_s"]
+evidence_note = "Evaluated internally on private photo archive (`describe-photos*`, `photo-fields*`, `photo-caption`); withheld for privacy."
+
+[[capabilities]]
+id = "image-restore"
+title = "Image Upscaling & RAW Denoising"
+domain = "Vision"
+task_contract = "Enlarge low-resolution frames and denoise developed RAW photographs without hallucinating detail."
+input_type = "Low-res or noisy image"
+output_type = "Restored raster image"
+roles = ["upscale", "denoise"]
+primary_metrics = ["psnr", "ssim", "judged", "latency_s"]
+evidence_note = "Configured in registry (`realplksr-nomos`, `scunet-real`); no public benchmark yet."
+
+[[capabilities]]
+id = "image-embed"
+title = "Image Embeddings & Safety Filtering"
+domain = "Vision"
+task_contract = "Compute CLIP vectors for visual search/similarity and score NSFW probability for filtering."
+input_type = "Image (+ optional text prompt)"
+output_type = "Normalised embedding / NSFW score"
+roles = ["image-embed", "nsfw"]
+primary_metrics = ["recall@k", "auc", "latency_s"]
+evidence_note = "Configured in registry (`clip-vit-b-32`, `nsfw-marqo-384`); no public benchmark yet."
+
+[[capabilities]]
+id = "detect-people"
+title = "Person & Pose Detection"
+domain = "Vision"
+task_contract = "Detect people and body pose keypoints in photographs and video frames."
+input_type = "Image or video frame"
+output_type = "Bounding boxes + 17 pose keypoints"
+roles = ["detect-people"]
+primary_metrics = ["ap50", "latency_s"]
+evidence_note = "Configured in registry (`yolo11s-pose`); no public benchmark yet."
+
+# Video
+[[capabilities]]
+id = "shot-boundaries"
+title = "Shot Boundary & Black-Stretch Detection"
+domain = "Video"
+task_contract = "Locate editorial cuts and lost-signal black stretches in home video and digitised VHS tapes."
+input_type = "Video file"
+output_type = "Cut timestamps + black intervals"
+roles = ["shot-boundaries"]
+primary_metrics = ["cut_f1", "misses", "false_cuts", "latency_s"]
+evidence_note = "Evaluated on private VHS tape (`shots-vhs`) and synthetic splices (`shots-spliced`); public licensed-video benchmark planned."
+
+[[capabilities]]
+id = "video-enhance"
+title = "Digitised VHS Restoration & Upscaling"
+domain = "Video"
+task_contract = "Deinterlace, remove chroma bleed/smear/grain, and upscale digitised PAL VHS footage."
+input_type = "Interlaced VHS clip (25i TFF)"
+output_type = "Restored progressive 50p clip"
+roles = ["video-enhance"]
+primary_metrics = ["judged", "latency_s", "peak_vram_gb"]
+evidence_note = "Evaluated internally on private VHS clips (`deinterlace-vhs`, `vhs-*`, `video-enhance-vhs`, `video-pipeline-vhs`); withheld for privacy."
+
+[[capabilities]]
+id = "video-describe"
+title = "Video Scene Description & Chapter Naming"
+domain = "Video"
+task_contract = "Summarise what happens in each video scene from frames + speech and name multi-scene chapters."
+input_type = "Scene frames + transcript"
+output_type = "Scene description / chapter title & summary"
+roles = ["scene-describe", "chapter-name"]
+primary_metrics = ["judged", "factual_grounding", "cost_usd"]
+evidence_note = "Configured in registry (`qwen3.5-9b-vl`); evaluated on private home videos."
+
+# Face & Identity
+[[capabilities]]
+id = "face-detect-track"
+title = "Face Detection, Tracking & Kind Filtering"
+domain = "Face & Identity"
+task_contract = "Detect faces, extract ArcFace/AdaFace embeddings, filter non-real faces (statues/toys), and track faces across video shots."
+input_type = "Photo or video shot"
+output_type = "Face boxes, landmarks, embeddings, tracks"
+roles = ["faces", "face-judge", "face-tracks", "face-kind"]
+primary_metrics = ["recall", "id_switches", "tar_at_far", "latency_s"]
+evidence_note = "Evaluated internally on private family/nursery archives (`faces-bh`, `face-tracks-home`); permanently private."
+
+[[capabilities]]
+id = "face-age"
+title = "Chronological Facial Age Estimation"
+domain = "Face & Identity"
+task_contract = "Estimate chronological age in years across age bands and face resolutions for photo dating and grouping."
+input_type = "Face crop (+ optional person crop)"
+output_type = "Predicted age (years)"
+roles = ["face-age"]
+primary_metrics = ["age_mae", "bias", "latency_s"]
+evidence_note = "Evaluated internally on private dated archive (`face-age`); permanently private."
+
+[[capabilities]]
+id = "face-restore"
+title = "Blind & Reference-Guided Face Restoration"
+domain = "Face & Identity"
+task_contract = "Restore degraded VHS faces while measuring identity drift and sibling-margin preservation."
+input_type = "Degraded face (+ verified reference faces)"
+output_type = "Restored face + identity drift metrics"
+roles = ["face-restore-blind", "face-restore-ref"]
+primary_metrics = ["id_sim", "sibling_margin", "copy_paste"]
+evidence_note = "Evaluated internally on private face oracle (`face-restore-*`); permanently private."
+
+[[capabilities]]
+id = "face-generate"
+title = "Identity-Conditioned Portrait Generation"
+domain = "Face & Identity"
+task_contract = "Generate target-age, multi-angle portraits conditioned on verified reference faces without copy-pasting."
+input_type = "Reference face pack + pose/age prompt"
+output_type = "Generated portrait"
+roles = ["face-generate"]
+primary_metrics = ["id_sim", "copy_paste", "age_mae", "pose_err"]
+evidence_note = "Evaluated internally on private archive (`face-generate*`); permanently private."
+
+# Language & Retrieval
+[[capabilities]]
+id = "text-language"
+title = "Text Rewriting, Summarisation & Voice"
+domain = "Language & Retrieval"
+task_contract = "Expand prompts, distil book synopses/reviews, draft natural replies, and drive multi-turn tool-calling agent loops."
+input_type = "Text prompt / conversation / documents"
+output_type = "Generated prose, summary, or tool call"
+roles = ["text", "summarise", "write", "chat"]
+primary_metrics = ["judged", "sendability", "cost_usd", "latency_s"]
+evidence_note = "Eval specs (`summarise*`, `writing-pilot*`) defined; personal correspondence evals stay private."
+
+[[capabilities]]
+id = "text-embed"
+title = "Semantic Text Retrieval & Embeddings"
+domain = "Language & Retrieval"
+task_contract = "Embed email chunks, chat windows, and everyday queries for hybrid semantic retrieval."
+input_type = "Text chunk or search query"
+output_type = "Dense retrieval vector"
+roles = ["text-embed"]
+primary_metrics = ["mrr", "recall@5", "latency_s"]
+evidence_note = "Evaluated internally on private mail/chat archive (`mail-retrieval`); permanently private."
+
+# Generation
+[[capabilities]]
+id = "image-generate"
+title = "1 MP Image Generation & Prompt Expansion"
+domain = "Generation"
+task_contract = "Generate 1 MP images from short prompts, comparing local diffusion models, LLM prompt-expansion pipelines, and cloud generators."
+input_type = "Text prompt (+ seed)"
+output_type = "1 MP image"
+roles = ["image-generate"]
+primary_metrics = ["judged", "latency_s", "peak_vram_gb"]
+
+# Model Judges
+[[capabilities]]
+id = "model-judges"
+title = "Automated Pairwise Model Judges"
+domain = "Model Judges"
+task_contract = "Judge blind A/B candidate outputs across text, vision, and audio, calibrated against human agreement and swap consistency."
+input_type = "Blind pair (X, Y) + task rubric"
+output_type = "Preference verdict + rationale"
+roles = ["judge-text", "judge-vision", "judge-audio"]
+primary_metrics = ["human_agreement", "cohens_kappa", "swap_consistency", "spearman_rho"]
+evidence_note = "Tracked alongside human judgments inside blind-judged experiments; dedicated cross-eval judge calibration view planned."
+
+# ---- Allowlisted experiments --------------------------------------------------------------
+
+[[experiments]]
+name = "vectorise-plates"
+title = "Historical Illustration Vectorisation"
+capability_id = "vectorise"
+domain = "Document AI"
+reproducibility = "reproducible_external"
+license = "Public domain plates (Ward 1874, Collier 1828); in-copyright book excluded from examples"
+provenance = "19th-century public-domain book plates scanned at 500 DPI; `hist-*` excluded from public examples and media."
+source_db = "~/work/vec-eval/data/db.sqlite"
+item_id_prefixes = ["c1828-", "w1874-"]
+forbidden_item_prefixes = ["hist-", "stills-", "takeout-"]
+export_examples = true
+export_media = true
+max_examples = 6
+featured = true
+featured_summary = "Compares classical tracers (Potrace, VTracer), direct VLM SVG authoring, and hybrid pipelines on fidelity vs file complexity with 395 blind human judgments."
+limitations = [
+  "Full aggregate summary reflects the 30-plate eval; public interactive examples and media are strictly restricted to public-domain Ward (1874) and Collier (1828) plates.",
+  "Expensive cloud/hybrid candidates were evaluated on a stratified sample where noted in the comparison table.",
+]
+
+[[experiments]]
+name = "diarize-vhs-mix"
+title = "Speaker Diarisation on Clean & Simulated VHS Audio"
+capability_id = "diarize"
+domain = "Speech & Audio"
+reproducibility = "reproducible"
+license = "CC BY 4.0 synthetic conversations"
+provenance = "60 synthetic multi-speaker conversations (30 clean, 30 simulated VHS channel degradation) with exact ground-truth turns."
+source_db = "~/work/diarize-eval/data/db.sqlite"
+export_examples = true
+export_media = true
+max_examples = 6
+featured = true
+featured_summary = "Nemotron 3 cuts DER from 10.9% to 6.3% (-4.6 pts, p < 0.001) by eliminating speaker confusion (4.5% -> 0.0%) while running 6x faster in under 1 GB VRAM."
+limitations = [
+  "Synthetic read speech lacks children's voices, laughter, and heavy spontaneous crosstalk; real family VHS footage (`diarize-vhs`) stays private.",
+]
+
+[[experiments]]
+name = "transcribe-en"
+title = "English Speech Transcription (Whisper)"
+capability_id = "transcribe"
+domain = "Speech & Audio"
+reproducibility = "reproducible"
+license = "CC BY 4.0 (LibriSpeech test-clean)"
+provenance = "LibriSpeech test-clean: 200 utterances (5 per speaker across 40 speakers, seed 1)."
+source_db = "live"
+export_examples = true
+export_media = true
+max_examples = 6
+featured = true
+featured_summary = "Whisper large-v3-turbo with greedy decoding (beam 1) improves WER over large-v3 while running substantially faster within the 2x latency guard."
+limitations = [
+  "Clean read audiobook English does not measure robustness to wind, breathing, or noisy outdoor audio.",
+]
+
+[[experiments]]
+name = "image-models"
+title = "1 MP Image Generation & Prompt Expansion Pipelines"
+capability_id = "image-generate"
+domain = "Generation"
+reproducibility = "reproducible_external"
+license = "Written evaluation prompts + model-generated outputs"
+provenance = "20 diverse written prompts (`image-prompts-20`) judged blind across 412 pairwise comparisons (Round 1 & Round 2)."
+source_db = "live"
+export_examples = true
+export_media = true
+max_examples = 6
+max_image_dim = 1024
+featured = true
+featured_summary = "Compares local FLUX.3 Klein, Qwen-Image, LLM prompt-expansion pipelines, and Gemini Flash Image across 412 blind pairwise judgments and latency guards."
+limitations = [
+  "20 prompts provide strong signal for large quality gaps (e.g. Qwen-Image rejection, Gemini Flash adoption) but smaller prompt-expander differences remain underpowered.",
+]
+
+[[experiments]]
+name = "ocr-pages"
+title = "Historical Book OCR & VLM Correction"
+capability_id = "ocr"
+domain = "Document AI"
+reproducibility = "reproducible"
+license = "Public domain scans (Ward 1874, Collier 1828)"
+provenance = "10 difficult pages from Ward (1874) and Collier (1828) with hand-typed ground truth."
+source_db = "live"
+item_id_prefixes = ["ward1874-", "collier1828-"]
+export_examples = true
+export_media = true
+max_examples = 6
+max_image_dim = 1200
+featured = false
+featured_summary = "Tests page flattening, Tesseract PSM modes, direct VLM reading, and VLM correction of Tesseract output on degraded 19th-century typography."
+limitations = [
+  "10 pages across two historical books is exploratory for broader corpus generalisation.",
+  "Text-only VLM outputs do not produce word/line bounding boxes, so a VLM win complements rather than replaces Tesseract's geometry stage.",
+]
+
+[[experiments]]
+name = "speak-pace"
+title = "Narration Pace Control (TTS)"
+capability_id = "speak"
+domain = "Speech & Audio"
+reproducibility = "reproducible"
+license = "Project narration scripts + synthetic TTS audio (voice clones excluded)"
+provenance = "40 narration lines (`narration-40`) testing pace spread, intelligibility (tts_wer), and real-time factor (rtf)."
+source_db = "live"
+exclude_media_candidates = [
+  "qwen3-clone-runner-160",
+  "chatterbox-runner",
+  "chatterbox-runner-160",
+  "chatterbox-turbo-runner-160",
+]
+export_examples = true
+export_media = true
+max_examples = 5
+featured = false
+featured_summary = "Kokoro Lewis at 160 WPM with pause trimming cuts pace spread by 8.68 pts while slower/cloned models trip the 4x RTF or 1.5x WER guardrails."
+limitations = [
+  "Personal voice-clone candidate audio is intentionally withheld from the public media export; only stock synthetic voices are playable.",
+]
+
+[[experiments]]
+name = "image-kind"
+title = "Book Plate Medium Classification"
+capability_id = "image-kind"
+domain = "Vision"
+reproducibility = "auditable_aggregate"
+license = "Public domain examples (Ward 1874, Collier 1828); private photos & in-copyright book excluded"
+provenance = "Rules, CLIP zero-shot, and VLMs classifying figure medium across 20 fine kinds and 3 broad groups. Only public-domain Ward 1874 & Collier 1828 plates are exported as examples."
+source_db = "live"
+item_id_prefixes = ["w1874-", "c1828-"]
+forbidden_item_prefixes = ["hist-", "stills-", "takeout-"]
+allow_items = { "takeout-1d65ccce57a8" = "pub-diagram-1", "takeout-539ee1f792c4" = "pub-linedrawing-1", "stills-ba55c5a969e2" = "pub-photo-1" }
+export_examples = true
+export_media = true
+max_examples = 16
+max_image_dim = 900
+featured = false
+featured_summary = "Local Qwen 3.5 VL matches Opus (80% fine kind accuracy) and beats CLIP and heuristic rules on classifying historical illustrations."
+limitations = [
+  "Full aggregate accuracy includes personal photo slices and an in-copyright book; those items are strictly excluded from public examples, confusion matrix, and media.",
+]
