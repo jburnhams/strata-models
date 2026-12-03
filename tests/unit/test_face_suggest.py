@@ -351,14 +351,18 @@ def test_suggest_vetoes_conflicting_hints_and_undoes_hints_plus_embed_in_one_bat
             model="buffalo_l",
         )
         hints.append({"image_id": im["id"], "app_ref": "gp-alice", "name": "Alice"})
+    # Mislabeled face close enough to Alice (d≈0.32 < 0.45) to pass hint-only planning,
+    # but closer to confirmed Bob (d≈0.27) so shared cross-person matching must veto it
     bad_hint_im = fs.save_image(
         app="gphotos",
         ref="gp-a-bad",
-        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(11)}],
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _blend(10, 11, 0.48)}],
         model="buffalo_l",
     )
     hints.append({"image_id": bad_hint_im["id"], "app_ref": "gp-alice", "name": "Alice"})
     fs.add_hints("gphotos", hints)
+    hint_only = fs.propose("gphotos", "buffalo_l", dry_run=True, max_distance=0.45, margin=0.05)
+    assert bad_hint_im["faces"][0]["id"] in hint_only["planned_face_ids"]
 
     # Also add an unhinted Bob face so BOTH hints (Alice) and embeddings (Bob) run in one refresh
     bob_u = fs.save_image(
