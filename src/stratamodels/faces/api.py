@@ -47,7 +47,7 @@ import os
 import shutil
 import threading
 import time
-from typing import Any
+from typing import Any, cast
 
 from fastapi import HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -433,7 +433,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.post("/api/faces/images")
     def post_image(b: IndexIn):
         prev = fs.find_image(b.app, b.ref)
-        prev_fids = [int(f["id"]) for f in (prev.get("faces") or ())] if prev else []
+        prev_fids = [int(f["id"]) for f in cast(list[dict[str, Any]], prev.get("faces") or [])] if prev else []
         try:
             if b.faces is not None:
                 if not b.model:
