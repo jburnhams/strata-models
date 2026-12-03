@@ -431,8 +431,6 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         params, model, _timeout, include_svg, err = _parse_vectorise_args(s, args)
         if err:
             return _record_failed_task(err, ttl_ms)
-        if include_svg:
-            params["_mcp_include_svg"] = True
         try:
             job = s.submit("vectorise", params, "mcp", "high", model)
         except (RegistryError, QueueError) as exc:
@@ -466,9 +464,7 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
 
     def _job_include_svg(job: dict[str, Any]) -> bool:
         jid = job["id"]
-        if jid in task_meta:
-            return task_meta[jid][0]
-        return bool((job.get("params") or {}).get("_mcp_include_svg"))
+        return task_meta[jid][0] if jid in task_meta else False
 
     def _get_task(task_id: str) -> McpTask | None:
         if task_id in failed_tasks:
