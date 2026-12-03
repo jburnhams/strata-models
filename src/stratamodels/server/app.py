@@ -482,12 +482,16 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         """What an app's model picker lists: each model that can serve `role` and that a job can name (`model=` on
         /api/jobs and /api/run), without the ranking, costs and eval evidence of /api/route/{role}."""
         cat = app.state.catalogue
-        if role not in s.registry.roles and not any(role in m.roles for m in s.registry.models.values()):
+        if role not in s.registry.roles:  # a role no model is registered for cannot run: every job for it is refused
             raise HTTPException(404, f"no role {role!r}")
-        opts = routing.options(cat, s.registry, role, missing=runtimes.available())
+        g = latest()
+        card = (
+            g["total_mb"] / 1024 if g and g.get("total_mb") else None
+        )  # as /api/route: a model too big for the card is not callable
+        opts = routing.options(cat, s.registry, role, missing=runtimes.available(), card_gb=card)
         return dict(
             role=role,
-            current=s.registry.roles[role].model if role in s.registry.roles else None,
+            current=s.registry.roles[role].model,
             models=[
                 dict(
                     key=o["key"],
