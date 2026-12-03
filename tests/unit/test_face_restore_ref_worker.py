@@ -229,3 +229,49 @@ def test_ref_ldm_asset_resolution_and_inprocess_inference(tmp_path, monkeypatch)
     assert res["evidence_class"] == "identity_supported"
     assert os.path.isfile(res["path"])
     assert seen_steps == [25]
+
+
+def test_ref_mode_selects_named_reference_set_and_blend_keeps_tape_pixels(tmp_path):
+    w = _load_worker()
+    w.load({"name": "face-restore-c5-blend", "options": {"engine": "c5-blend"}}, str(tmp_path))
+    lq = tmp_path / "lq.png"
+    near = tmp_path / "near.png"
+    pack = tmp_path / "pack.png"
+    Image.new("RGB", (512, 512), (90, 90, 90)).save(lq)
+    Image.new("RGB", (512, 512), (160, 140, 120)).save(near)
+    Image.new("RGB", (512, 512), (200, 100, 50)).save(pack)
+    sets = {"raw_vhs": [str(near)], "pack": [str(pack), str(near)]}
+
+    res = w.run(
+        {
+            "path": str(lq),
+            "references": [str(near)],
+            "ref_sets": sets,
+            "ref_mode": "pack",
+            "out": str(tmp_path / "a.png"),
+        }
+    )
+    assert res["references_used"] == 2  # the named set replaced `references`
+    res = w.run(
+        {
+            "path": str(lq),
+            "references": [str(near)],
+            "ref_sets": sets,
+            "ref_mode": "missing",
+            "out": str(tmp_path / "b.png"),
+        }
+    )
+    assert res["references_used"] == 1  # an unknown mode falls back to `references`
+
+    full = Image.open(w.run({"path": str(lq), "references": [str(pack)], "out": str(tmp_path / "c.png")})["path"])
+    half = Image.open(
+        w.run({"path": str(lq), "references": [str(pack)], "blend": 0.0, "out": str(tmp_path / "d.png")})["path"]
+    )
+    # blend=0 returns the (resized) degraded input untouched
+    assert half.getpixel((10, 10)) == (90, 90, 90)
+    assert full.getpixel((10, 10)) != (90, 90, 90)
+
+    from protocol import ParamError
+
+    with pytest.raises(ParamError):
+        w.run({"path": str(lq), "references": [str(near)], "blend": 1.5})

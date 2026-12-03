@@ -41,10 +41,13 @@ ALLOWED_PARAMS = frozenset(
     {
         "path",
         "references",
+        "ref_sets",
+        "ref_mode",
         "max_refs",
         "steps",
         "seed",
         "cfg",
+        "blend",
         "aligned",
         "out",
         "out_dir",
@@ -365,7 +368,12 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(path, str) or not os.path.isfile(path):
         raise ParamError(f"no such image file: {path!r}")
     max_refs = int(params["max_refs"]) if params.get("max_refs") is not None else None
-    refs = _parse_references(params.get("references"), max_refs=max_refs)
+    raw_refs = params.get("references")
+    ref_mode = params.get("ref_mode")
+    ref_sets = params.get("ref_sets")
+    if isinstance(ref_mode, str) and isinstance(ref_sets, dict) and ref_mode in ref_sets:
+        raw_refs = ref_sets[ref_mode]
+    refs = _parse_references(raw_refs, max_refs=max_refs)
 
     t0 = time.monotonic()
     degraded = _open_rgb(path)
@@ -381,6 +389,14 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         restored = _restore_ref_ldm(degraded, refs, steps=steps, seed=seed, cfg_scale=cfg_scale)
     else:
         raise RuntimeError(f"unknown engine loaded: {engine!r}")
+
+    blend = float(params["blend"]) if params.get("blend") is not None else 1.0
+    if not (0.0 <= blend <= 1.0):
+        raise ParamError(f"blend must be in [0, 1], got {blend}")
+    if blend < 1.0:
+        base_rs = degraded.convert("RGB").resize(restored.size, Image.Resampling.LANCZOS)
+        arr = blend * np.asarray(restored, dtype=np.float32) + (1.0 - blend) * np.asarray(base_rs, dtype=np.float32)
+        restored = Image.fromarray(arr.round().clip(0, 255).astype(np.uint8), mode="RGB")
 
     out_file = _out_path(params)
     restored.save(out_file, format="PNG")
