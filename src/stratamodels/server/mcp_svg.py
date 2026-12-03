@@ -6,7 +6,9 @@ rubric as MCP tools hosted in `strata-models`, keeping `strata-agent` strictly p
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import io
 import os
 import re
 import xml.etree.ElementTree as ET
@@ -67,6 +69,13 @@ RENDER_AND_SCORE_SVG_SCHEMA: dict[str, Any] = {
                 "and side-by-side comparison PNGs so exact coordinates can be read visually."
             ),
         },
+        "attach_preview": {
+            "type": "boolean",
+            "description": (
+                "If true (default), attach the compact side-by-side (or rendered) preview directly as a one-turn "
+                "MCP image block so the caller sees the visual result immediately without an extra InspectImage turn."
+            ),
+        },
         "out": {
             "type": "string",
             "description": "Optional absolute `.svg` file path to save the validated SVG to disk.",
@@ -114,6 +123,10 @@ EDIT_SVG_SCHEMA: dict[str, Any] = {
         "grid": {
             "type": "boolean",
             "description": "If true (when re-rendering), draw the labeled coordinate grid on comparison previews.",
+        },
+        "attach_preview": {
+            "type": "boolean",
+            "description": "If true (default), attach the updated preview directly as a one-turn MCP image block.",
         },
     },
     "required": ["path", "action"],
@@ -347,7 +360,17 @@ def render_and_score_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, A
             'legend="red=missing_target_ink blue=excess_candidate_ink" />'
         )
     lines.append("</svg_score>")
-    return tool_ok("\n".join(lines))
+    res = tool_ok("\n".join(lines))
+    if bool(args.get("attach_preview", True)):
+        preview_path = compare_png if compare_png is not None else png_out
+        with Image.open(preview_path) as pim:
+            rgb_im = pim.convert("RGB")
+            rgb_im.thumbnail((768, 768))
+            buf = io.BytesIO()
+            rgb_im.save(buf, format="PNG", optimize=True)
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        res["content"].append({"type": "image", "mimeType": "image/png", "data": b64})
+    return res
 
 
 def _strip_ns(tag: str) -> str:
@@ -463,8 +486,13 @@ def edit_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, Any]:
     updated_svg = ET.tostring(root, encoding="unicode")
     svg_path.write_text(updated_svg, encoding="utf-8")
 
-    # Re-render and score immediately when reference is provided (saves a full round-trip turn).
-    render_args: dict[str, Any] = {"svg": updated_svg, "out": str(svg_path), "grid": bool(args.get("grid", False))}
+    # Re-render and score immediately (saves a full round-trip turn).
+    render_args: dict[str, Any] = {
+        "svg": updated_svg,
+        "out": str(svg_path),
+        "grid": bool(args.get("grid", False)),
+        "attach_preview": bool(args.get("attach_preview", True)),
+    }
     if args.get("reference"):
         render_args["reference"] = args["reference"]
     return render_and_score_svg(render_args, work_dir=work_dir)

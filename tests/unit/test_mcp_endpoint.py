@@ -725,6 +725,15 @@ def test_mcp_render_and_score_svg_and_judge_svg(monkeypatch, tmp_path: Path):
         assert 'width="128"' in text and 'height="128"' in text and 'grid="true"' in text
         assert "circle:1" in text
         assert 'role="render"' in text and 'role="side_by_side"' in text and 'role="diff_overlay"' in text
+        # Default attach_preview=True emits an inline MCP image block alongside text
+        assert len(r["content"]) == 2 and r["content"][1]["type"] == "image"
+        r_no_img = _rpc(
+            client,
+            "tools/call",
+            {"name": "render_and_score_svg", "arguments": {"svg": svg, "attach_preview": False}},
+            req_id=101,
+        ).json()["result"]
+        assert len(r_no_img["content"]) == 1
 
         # Incremental edit_svg: inspect -> set_attr -> add -> replace -> remove
         r_ins = _rpc(
