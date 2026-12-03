@@ -411,3 +411,51 @@ def test_suggest_hint_only_without_confirmed_centroids():
     assert body["embed_suggested"] == 0
     assert body["batch"] is not None
     assert len(body["batches"]) == 1
+
+
+def test_assign_and_merge_trigger_debounced_background_suggest(monkeypatch):
+    import stratamodels.faces.api as faces_api
+
+    timers: list[object] = []
+
+    class ImmediateTimer:
+        def __init__(self, _delay, fn):
+            self.fn = fn
+            self.daemon = False
+            self.cancelled = False
+            timers.append(self)
+
+        def cancel(self):
+            self.cancelled = True
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(faces_api.threading, "Timer", ImmediateTimer)
+    fs, client = _client()
+    p1 = fs.create_identity("One")
+    p2 = fs.create_identity("Two")
+    im1 = fs.save_image(
+        app="immich",
+        ref="bg-1",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(15)}],
+        model="buffalo_l",
+    )
+    im2 = fs.save_image(
+        app="immich",
+        ref="bg-2",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(15, 0.01, seed=1)}],
+        model="buffalo_l",
+    )
+    r_assign = client.post(
+        "/api/faces/assign",
+        json={"face_ids": [im1["faces"][0]["id"]], "identity_id": p1["id"], "app": "strata-models"},
+    )
+    assert r_assign.status_code == 200
+    assert len(timers) >= 1
+    timers[-1].fn()
+    assert {f["id"] for f in fs.faces_of(p1["id"], status="suggested")} == {im2["faces"][0]["id"]}
+
+    r_merge = client.post(f"/api/identities/{p2['id']}/merge", json={"into": p1["id"], "app": "strata-models"})
+    assert r_merge.status_code == 200
+    timers[-1].fn()
