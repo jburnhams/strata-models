@@ -389,3 +389,25 @@ def test_suggest_vetoes_conflicting_hints_and_undoes_hints_plus_embed_in_one_bat
     assert u.status_code == 200
     assert fs.faces_of(alice["id"], status="suggested") == []
     assert fs.faces_of(bob["id"], status="suggested") == []
+
+
+def test_suggest_hint_only_without_confirmed_centroids():
+    fs, client = _client()
+    hints = []
+    for i in range(10):
+        im = fs.save_image(
+            app="gphotos",
+            ref=f"gp-only-{i}",
+            faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(14, 0.01, seed=i)}],
+            model="buffalo_l",
+        )
+        hints.append({"image_id": im["id"], "app_ref": "gp-carol", "name": "Carol"})
+    fs.add_hints("gphotos", hints)
+
+    res = client.post("/api/faces/suggest", json={"dry_run": False})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["hint_suggested"] == 10
+    assert body["embed_suggested"] == 0
+    assert body["batch"] is not None
+    assert len(body["batches"]) == 1

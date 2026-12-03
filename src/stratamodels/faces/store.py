@@ -1618,16 +1618,17 @@ class FaceStore:
         decided_for_plan = set(state) | (set(exclude_faces) if exclude_faces else set())
         people = plan_hints.plan(hints, faces, decided_for_plan, confirmed, group_list, p)
         if max_per_person is not None or person_budgets is not None:
+            remaining_by_pid: dict[int, int] = dict(person_budgets or {})
             for ref, who in people.items():
                 pid = mapped.get(ref)
-                cap = (
-                    person_budgets.get(pid, max_per_person)
-                    if (person_budgets is not None and pid is not None)
-                    else max_per_person
-                )
-                if cap is not None and len(who.suggestions) > max(0, cap):
-                    who.suggestions.sort(key=lambda x: x[1])
-                    del who.suggestions[max(0, cap) :]
+                cap = remaining_by_pid.get(pid, max_per_person) if pid is not None else max_per_person
+                if cap is not None:
+                    allowed = max(0, cap)
+                    if len(who.suggestions) > allowed:
+                        who.suggestions.sort(key=lambda x: x[1])
+                        del who.suggestions[allowed:]
+                    if pid is not None:
+                        remaining_by_pid[pid] = max(0, allowed - len(who.suggestions))
         planned_fids = sorted({f for who in people.values() for f, _d, _h in who.suggestions})
         planned_by_identity: dict[int, list[int]] = defaultdict(list)
         out = []
