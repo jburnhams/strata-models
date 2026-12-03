@@ -32,6 +32,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import create_engine, select
@@ -210,6 +211,30 @@ def _item_allowed(item_id: str, sel: ExperimentSelection) -> bool:
     if sel.forbidden_item_prefixes and any(item_id.startswith(p) for p in sel.forbidden_item_prefixes):
         return False
     return not sel.item_id_prefixes or any(item_id.startswith(p) for p in sel.item_id_prefixes)
+
+
+def _run_time(r: EvalResult) -> float | None:
+    """Per-result run time with the same rule as the `latency_s` metric: a recorded replay takes no time, so use the seconds it took when made."""
+    if r.error:
+        return None
+    out = r.output if isinstance(r.output, dict) else {}
+    v = out.get("seconds") if out.get("recorded") or out.get("cli") else r.run_s
+    return float(v) if isinstance(v, (int, float)) else None
+
+
+def _summary_is_fresh(exp_spec: dict[str, Any], stored_sig: str, engine: Any, dataset_name: str, ds_row: Any) -> bool:
+    """True when the stored summary still matches what an analysis would read. Read-only: `load_dataset` is stubbed so it never re-imports a .jsonl."""
+    from unittest import mock
+
+    from stratamodels.evals import summaries as S
+
+    try:
+        spec_obj = C.parse_spec(exp_spec)
+        version = ds_row.version if ds_row is not None else "unknown"
+        with mock.patch.object(C, "load_dataset", return_value=SimpleNamespace(version=version)):
+            return S.signature(spec_obj, engine) == stored_sig
+    except Exception:
+        return False
 
 
 def _public_item_id(item_id: str, sel: ExperimentSelection) -> str:
@@ -476,7 +501,11 @@ def _export_one_experiment(
             )
             summ_row = conn.execute(select(EvalSummary).where(EvalSummary.experiment == sel.name)).scalar_one_or_none()
 
-            if summ_row is not None and isinstance(summ_row.result, dict):
+            if (
+                summ_row is not None
+                and isinstance(summ_row.result, dict)
+                and _summary_is_fresh(exp_spec, summ_row.signature, engine, dataset_name, ds_row)
+            ):
                 summary_data = finite(summ_row.result)
                 computed_at = summ_row.computed_at
             else:
@@ -592,11 +621,9 @@ def _export_one_experiment(
             if r is None or r.error:
                 missing += 1
                 continue
-            val = r.run_s
-            if val is None and isinstance(r.output, dict):
-                val = r.output.get("seconds")
-            if isinstance(val, (int, float)):
-                pts.append({"id": _public_item_id(it.item_id, sel), "value": round(float(val), 4)})
+            val = _run_time(r)
+            if val is not None:
+                pts.append({"id": _public_item_id(it.item_id, sel), "value": round(val, 4)})
         if pts:
             distributions[cname] = {"items": pts, "missing": missing}
 
@@ -621,18 +648,20 @@ def _export_one_experiment(
                     freq[t] = freq.get(t, 0) + 1
                 top_labels = [k for k, _ in sorted(freq.items(), key=lambda kv: (-kv[1], kv[0]))[:6]]
                 idx = {lab: i for i, lab in enumerate(top_labels)}
-                mat = [[0 for _ in top_labels] for _ in top_labels]
+                other = len(top_labels)
+                mat = [[0 for _ in range(other + 1)] for _ in top_labels]  # last column: any other answer
                 correct = 0
                 total_in_top = 0
                 for t, p in pairs:
-                    if t in idx and p in idx:
-                        mat[idx[t]][idx[p]] += 1
+                    if t in idx:
+                        mat[idx[t]][idx.get(p, other)] += 1
                         total_in_top += 1
                         if t == p:
                             correct += 1
                 confusion = {
                     "candidate": cname,
                     "labels": top_labels,
+                    "column_labels": [*top_labels, "Other"],
                     "counts": mat,
                     "n": total_in_top,
                     "accuracy": round(correct / total_in_top, 4) if total_in_top else None,
@@ -709,7 +738,7 @@ def _export_one_experiment(
                     {
                         "candidate": cname,
                         "model": r.model,
-                        "run_s": round(float(r.run_s), 3) if isinstance(r.run_s, (int, float)) else None,
+                        "run_s": round(_run_time(r), 3) if _run_time(r) is not None else None,
                         "error": _strip_paths(r.error) if r.error else None,
                         "text": _extract_transcript(out_obj),
                         "kind": out_obj.get("kind") if isinstance(out_obj.get("kind"), str) else None,

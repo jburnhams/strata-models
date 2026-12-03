@@ -42,6 +42,19 @@ export function ShowcaseCarousel() {
 
   const kindExample = kindExp?.examples.find((e) => e.reference_kind === "engraving") ?? kindExp?.examples[0];
 
+  const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(0)}%`);
+  const kindRows = Object.entries(kindExp?.results ?? {})
+    .filter(([, r]) => (r.done ?? 0) > 0)
+    .map(([name, r]) => ({
+      name,
+      kind: pct(r.metrics?.kind_right?.value),
+      group: pct(r.metrics?.group_right?.value),
+      failed: pct(r.metrics?.failed?.value),
+      sort: r.metrics?.kind_right?.value ?? -1,
+    }))
+    .sort((a, b) => b.sort - a.sort)
+    .slice(0, 6);
+
   const slides: SpecimenSlide[] = [
     {
       id: "image-ab",
@@ -76,13 +89,13 @@ export function ShowcaseCarousel() {
           <div className="space-y-3 lg:col-span-5">
             <div className="flex flex-wrap items-center gap-2">
               <Status tone="success">Adopt: gemini-flash-image</Status>
-              <span className="font-mono type-caption text-muted-foreground">412 blind A/B judgments</span>
+              <span className="font-mono type-caption text-muted-foreground">{imgExp?.human_judgments_on_public_items ?? "…"} blind A/B judgments</span>
             </div>
             <h3 className="type-heading text-foreground">Local 1 MP Diffusion vs Cloud Generation</h3>
             <p className="type-body-sm text-muted-foreground">
-              Drag the divider across the 1 MP outputs. Across 20 prompts judged blind, Gemini Flash Image beat the local
-              FLUX.3 Klein baseline by <strong>+50.0 pts</strong>, while Qwen-Image 2.1 Turbo lost 2–15 and
-              thinking-mode prompt expanders tripped the 2× latency guardrail.
+              Drag the divider across the 1 MP outputs. In blind human judging, Gemini Flash Image beat the local
+              FLUX.3 Klein baseline by <strong>+50.0 pts</strong> (95% interval +25.8 to +50.0), while Qwen-Image 2.1
+              Turbo lost by 31 pts and thinking-mode prompt expanders tripped the 2× latency guardrail.
             </p>
             {imgExample?.prompt && (
               <div className="rounded-control border border-border bg-surface-sunken p-3 type-caption text-muted-foreground">
@@ -310,14 +323,34 @@ export function ShowcaseCarousel() {
           </div>
           <div className="space-y-3 lg:col-span-7">
             <div className="flex flex-wrap items-center gap-2">
-              <Status tone="success">Local Qwen 3.5 VL ties Opus (80% fine kind)</Status>
+              <Status tone="info">{`Measured on ${kindExp?.dataset.public_items ?? "…"} public plates`}</Status>
             </div>
             <h3 className="type-heading text-foreground">Rules vs CLIP vs VLMs on 12+ Visual Mediums</h3>
             <p className="type-body-sm text-muted-foreground">
               Before vectorising a book plate, strata-scan classifies whether it is a line engraving, colour print,
-              marbled pattern, diagram, photograph, or handwriting. Local Qwen 3.5 9B VL reaches 93% broad-group and 80%
-              fine-kind accuracy — matching Claude Opus at zero marginal API cost.
+              marbled pattern, diagram, photograph, or handwriting. Results below come straight from the shipped
+              release — including candidates whose jobs failed.
             </p>
+            <table className="w-full font-mono type-caption">
+              <thead>
+                <tr className="text-left text-muted-foreground">
+                  <th className="py-1">Candidate</th>
+                  <th className="py-1 text-right">Fine kind</th>
+                  <th className="py-1 text-right">Broad group</th>
+                  <th className="py-1 text-right">Jobs failed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {kindRows.map((r) => (
+                  <tr key={r.name} className="border-t border-border">
+                    <td className="py-1 text-foreground">{r.name}</td>
+                    <td className="py-1 text-right">{r.kind}</td>
+                    <td className="py-1 text-right">{r.group}</td>
+                    <td className="py-1 text-right">{r.failed}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
             <Link
               to="/experiments/image-kind"
               className="inline-flex items-center gap-1.5 type-label text-primary hover:underline"

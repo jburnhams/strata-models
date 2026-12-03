@@ -253,7 +253,7 @@
       }
     }
   },
-  "computed_at": 1795610028.9298427,
+  "computed_at": null,
   "confusion_matrix": null,
   "dataset": {
     "description": "LibriSpeech test-clean (CC BY 4.0): 5 utterances from each of 40 speakers, seed 1; read audiobook English",
@@ -368,7 +368,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 0.0,
+          "run_s": 7.09,
           "text": "Stephen, leaning back and drawing idly on his scribbler, listened to the talk about him, which Heron checked from time to time by saying:",
           "turns": null
         }
@@ -457,7 +457,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 0.0,
+          "run_s": 7.5,
           "text": "Oh, I've no doubt it's in capital order.",
           "turns": null
         }
@@ -546,7 +546,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 0.0,
+          "run_s": 6.85,
           "text": "I will make you translate them into French, and you need not be afraid of my finding you insatiable.",
           "turns": null
         }
@@ -824,387 +824,387 @@
       "items": [
         {
           "id": "1089-134686-0017",
-          "value": 0.0
+          "value": 7.09
         },
         {
           "id": "1089-134686-0008",
-          "value": 0.0
+          "value": 8.26
         },
         {
           "id": "1089-134686-0032",
-          "value": 0.0
+          "value": 6.5
         },
         {
           "id": "1089-134686-0015",
-          "value": 0.0
+          "value": 6.69
         },
         {
           "id": "1089-134691-0025",
-          "value": 0.0
+          "value": 6.7
         },
         {
           "id": "1188-133604-0028",
-          "value": 0.0
+          "value": 6.91
         },
         {
           "id": "1188-133604-0030",
-          "value": 0.0
+          "value": 6.76
         },
         {
           "id": "1188-133604-0041",
-          "value": 0.0
+          "value": 9.0
         },
         {
           "id": "1188-133604-0024",
-          "value": 0.0
+          "value": 6.83
         },
         {
           "id": "1188-133604-0013",
-          "value": 0.0
+          "value": 6.7
         },
         {
           "id": "121-121726-0006",
-          "value": 0.0
+          "value": 8.41
         },
         {
           "id": "121-127105-0006",
-          "value": 0.0
+          "value": 7.26
         },
         {
           "id": "121-121726-0001",
-          "value": 0.0
+          "value": 7.24
         },
         {
           "id": "121-127105-0032",
-          "value": 0.0
+          "value": 6.23
         },
         {
           "id": "121-127105-0028",
-          "value": 0.0
+          "value": 7.34
         },
         {
           "id": "1221-135767-0008",
-          "value": 0.0
+          "value": 6.66
         },
         {
           "id": "1221-135767-0011",
-          "value": 0.0
+          "value": 9.35
         },
         {
           "id": "1221-135767-0022",
-          "value": 0.0
+          "value": 8.29
         },
         {
           "id": "1221-135766-0000",
-          "value": 0.0
+          "value": 6.68
         },
         {
           "id": "1221-135767-0012",
-          "value": 0.0
+          "value": 7.33
         },
         {
           "id": "1284-1180-0017",
-          "value": 0.0
+          "value": 7.1
         },
         {
           "id": "1284-1181-0018",
-          "value": 0.0
+          "value": 6.49
         },
         {
           "id": "1284-1180-0014",
-          "value": 0.0
+          "value": 8.21
         },
         {
           "id": "1284-1181-0004",
-          "value": 0.0
+          "value": 7.08
         },
         {
           "id": "1320-122612-0006",
-          "value": 0.0
+          "value": 6.23
         },
         {
           "id": "1320-122617-0040",
-          "value": 0.0
+          "value": 6.29
         },
         {
           "id": "1320-122617-0003",
-          "value": 0.0
+          "value": 6.46
         },
         {
           "id": "1320-122612-0001",
-          "value": 0.0
+          "value": 8.6
         },
         {
           "id": "1320-122617-0024",
-          "value": 0.0
+          "value": 7.83
         },
         {
           "id": "1580-141084-0015",
-          "value": 0.0
+          "value": 6.77
         },
         {
           "id": "1580-141083-0001",
-          "value": 0.0
+          "value": 7.66
         },
         {
           "id": "1580-141083-0048",
-          "value": 0.0
+          "value": 6.94
         },
         {
           "id": "1580-141084-0033",
-          "value": 0.0
+          "value": 8.5
         },
         {
           "id": "1580-141083-0027",
-          "value": 0.0
+          "value": 10.41
         },
         {
           "id": "1995-1837-0012",
-          "value": 0.0
+          "value": 7.58
         },
         {
           "id": "1995-1826-0003",
-          "value": 0.0
+          "value": 6.51
         },
         {
           "id": "1995-1837-0014",
-          "value": 0.0
+          "value": 5.9
         },
         {
           "id": "2094-142345-0060",
-          "value": 0.0
+          "value": 7.5
         },
         {
           "id": "2094-142345-0031",
-          "value": 0.0
+          "value": 6.43
         },
         {
           "id": "2094-142345-0035",
-          "value": 0.0
+          "value": 7.64
         },
         {
           "id": "2094-142345-0014",
-          "value": 0.0
+          "value": 8.41
         },
         {
           "id": "2094-142345-0022",
-          "value": 0.0
+          "value": 7.59
         },
         {
           "id": "2300-131720-0014",
-          "value": 0.0
+          "value": 6.39
         },
         {
           "id": "2300-131720-0029",
-          "value": 0.0
+          "value": 6.06
         },
         {
           "id": "2300-131720-0018",
-          "value": 0.0
+          "value": 7.43
         },
         {
           "id": "2300-131720-0001",
-          "value": 0.0
+          "value": 6.87
         },
         {
           "id": "2300-131720-0026",
-          "value": 0.0
+          "value": 7.08
         },
         {
           "id": "237-134500-0026",
-          "value": 0.0
+          "value": 6.58
         },
         {
           "id": "237-134500-0037",
-          "value": 0.0
+          "value": 6.98
         },
         {
           "id": "237-126133-0012",
-          "value": 0.0
+          "value": 6.47
         },
         {
           "id": "237-126133-0023",
-          "value": 0.0
+          "value": 6.29
         },
         {
           "id": "237-134500-0035",
-          "value": 0.0
+          "value": 6.6
         },
         {
           "id": "260-123288-0005",
-          "value": 0.0
+          "value": 6.78
         },
         {
           "id": "260-123286-0015",
-          "value": 0.0
+          "value": 7.29
         },
         {
           "id": "260-123288-0010",
-          "value": 0.0
+          "value": 6.28
         },
         {
           "id": "260-123440-0003",
-          "value": 0.0
+          "value": 8.12
         },
         {
           "id": "260-123288-0022",
-          "value": 0.0
+          "value": 7.59
         },
         {
           "id": "2830-3980-0051",
-          "value": 0.0
+          "value": 7.3
         },
         {
           "id": "2830-3980-0072",
-          "value": 0.0
+          "value": 7.0
         },
         {
           "id": "2830-3980-0011",
-          "value": 0.0
+          "value": 7.04
         },
         {
           "id": "2830-3980-0025",
-          "value": 0.0
+          "value": 8.23
         },
         {
           "id": "2830-3980-0023",
-          "value": 0.0
+          "value": 7.39
         },
         {
           "id": "2961-961-0014",
-          "value": 0.0
+          "value": 6.87
         },
         {
           "id": "2961-961-0008",
-          "value": 0.0
+          "value": 7.26
         },
         {
           "id": "2961-961-0009",
-          "value": 0.0
+          "value": 6.61
         },
         {
           "id": "2961-961-0002",
-          "value": 0.0
+          "value": 6.67
         },
         {
           "id": "2961-960-0002",
-          "value": 0.0
+          "value": 6.05
         },
         {
           "id": "3570-5695-0007",
-          "value": 0.0
+          "value": 8.01
         },
         {
           "id": "3570-5694-0015",
-          "value": 0.0
+          "value": 6.82
         },
         {
           "id": "3570-5696-0008",
-          "value": 0.0
+          "value": 7.0
         },
         {
           "id": "3570-5695-0002",
-          "value": 0.0
+          "value": 5.96
         },
         {
           "id": "3570-5695-0003",
-          "value": 0.0
+          "value": 7.19
         },
         {
           "id": "3575-170457-0042",
-          "value": 0.0
+          "value": 8.07
         },
         {
           "id": "3575-170457-0011",
-          "value": 0.0
+          "value": 7.68
         },
         {
           "id": "3575-170457-0023",
-          "value": 0.0
+          "value": 8.2
         },
         {
           "id": "3575-170457-0056",
-          "value": 0.0
+          "value": 7.8
         },
         {
           "id": "3729-6852-0044",
-          "value": 0.0
+          "value": 6.85
         },
         {
           "id": "3729-6852-0043",
-          "value": 0.0
+          "value": 6.75
         },
         {
           "id": "3729-6852-0023",
-          "value": 0.0
+          "value": 6.5
         },
         {
           "id": "3729-6852-0005",
-          "value": 0.0
+          "value": 8.25
         },
         {
           "id": "3729-6852-0028",
-          "value": 0.0
+          "value": 8.43
         },
         {
           "id": "4077-13754-0010",
-          "value": 0.0
+          "value": 9.34
         },
         {
           "id": "4077-13751-0006",
-          "value": 0.0
+          "value": 7.21
         },
         {
           "id": "4077-13751-0010",
-          "value": 0.0
+          "value": 6.95
         },
         {
           "id": "4077-13754-0011",
-          "value": 0.0
+          "value": 6.49
         },
         {
           "id": "4077-13754-0003",
-          "value": 0.0
+          "value": 6.46
         },
         {
           "id": "4446-2273-0022",
-          "value": 0.0
+          "value": 7.21
         },
         {
           "id": "4446-2275-0000",
-          "value": 0.0
+          "value": 7.15
         },
         {
           "id": "4446-2275-0031",
-          "value": 0.0
+          "value": 6.78
         },
         {
           "id": "4446-2271-0003",
-          "value": 0.0
+          "value": 7.8
         },
         {
           "id": "4446-2273-0035",
-          "value": 0.0
+          "value": 7.1
         },
         {
           "id": "4507-16021-0002",
-          "value": 0.0
+          "value": 6.06
         },
         {
           "id": "4507-16021-0019",
-          "value": 0.0
+          "value": 9.16
         },
         {
           "id": "4507-16021-0045",
-          "value": 0.0
+          "value": 6.49
         },
         {
           "id": "4507-16021-0054",
-          "value": 0.0
+          "value": 6.09
         },
         {
           "id": "4507-16021-0039",
-          "value": 0.0
+          "value": 5.96
         }
       ],
       "missing": 104
@@ -4469,7 +4469,7 @@
   "provenance": "LibriSpeech test-clean: 200 utterances (5 per speaker across 40 speakers, seed 1).",
   "question": "Which Whisper model and beam size should serve the transcribe role for English speech?",
   "reproduce": {
-    "code_revision": "fca2682",
+    "code_revision": "38a6739",
     "report": "uv run strata-models eval report transcribe-en",
     "run": "uv run strata-models eval run transcribe-en",
     "setup": "uv sync",

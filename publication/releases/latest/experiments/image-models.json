@@ -852,7 +852,7 @@
       }
     }
   },
-  "computed_at": 1796034697.018799,
+  "computed_at": null,
   "confusion_matrix": null,
   "dataset": {
     "description": "Twenty prompts covering hands, text, counting, several subjects, small faces, reflections and styles; one fixed seed each",
@@ -962,7 +962,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 0.0,
+          "run_s": 38.26,
           "text": null,
           "turns": null
         },
@@ -1066,7 +1066,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 0.0,
+          "run_s": 38.29,
           "text": null,
           "turns": null
         },
@@ -1170,7 +1170,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 0.0,
+          "run_s": 35.26,
           "text": null,
           "turns": null
         },
@@ -1274,7 +1274,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 0.0,
+          "run_s": 31.09,
           "text": null,
           "turns": null
         },
@@ -1378,7 +1378,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 0.0,
+          "run_s": 37.34,
           "text": null,
           "turns": null
         },
@@ -1482,7 +1482,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 0.0,
+          "run_s": 33.65,
           "text": null,
           "turns": null
         },
@@ -1724,83 +1724,83 @@
       "items": [
         {
           "id": "portrait",
-          "value": 0.0
+          "value": 37.11
         },
         {
           "id": "hands",
-          "value": 0.0
+          "value": 33.91
         },
         {
           "id": "text",
-          "value": 0.0
+          "value": 34.82
         },
         {
           "id": "counting",
-          "value": 0.0
+          "value": 31.09
         },
         {
           "id": "scene",
-          "value": 0.0
+          "value": 35.23
         },
         {
           "id": "landscape",
-          "value": 0.0
+          "value": 33.25
         },
         {
           "id": "animals",
-          "value": 0.0
+          "value": 38.26
         },
         {
           "id": "child-art",
-          "value": 0.0
+          "value": 35.26
         },
         {
           "id": "architecture",
-          "value": 0.0
+          "value": 38.29
         },
         {
           "id": "food",
-          "value": 0.0
+          "value": 33.65
         },
         {
           "id": "night",
-          "value": 0.0
+          "value": 33.35
         },
         {
           "id": "product",
-          "value": 0.0
+          "value": 33.64
         },
         {
           "id": "several",
-          "value": 0.0
+          "value": 46.61
         },
         {
           "id": "small-faces",
-          "value": 0.0
+          "value": 37.25
         },
         {
           "id": "reflection",
-          "value": 0.0
+          "value": 51.46
         },
         {
           "id": "style-watercolour",
-          "value": 0.0
+          "value": 40.46
         },
         {
           "id": "diagram",
-          "value": 0.0
+          "value": 37.34
         },
         {
           "id": "macro",
-          "value": 0.0
+          "value": 70.56
         },
         {
           "id": "vehicle",
-          "value": 0.0
+          "value": 40.45
         },
         {
           "id": "indoor",
-          "value": 0.0
+          "value": 66.8
         }
       ],
       "missing": 0
@@ -1894,15 +1894,15 @@
       "items": [
         {
           "id": "portrait",
-          "value": 0.0
+          "value": 46.95
         },
         {
           "id": "hands",
-          "value": 0.0
+          "value": 57.89
         },
         {
           "id": "text",
-          "value": 0.0
+          "value": 52.08
         }
       ],
       "missing": 17
@@ -2696,7 +2696,7 @@
   "provenance": "20 diverse written prompts (`image-prompts-20`) judged blind across 412 pairwise comparisons (Round 1 & Round 2).",
   "question": "Which local model, and which prompt expansion before it, should serve image-generate at 1 MP?",
   "reproduce": {
-    "code_revision": "fca2682",
+    "code_revision": "38a6739",
     "report": "uv run strata-models eval report image-models",
     "run": "uv run strata-models eval run image-models",
     "setup": "uv sync",

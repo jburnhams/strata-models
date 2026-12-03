@@ -471,6 +471,7 @@ export function ExperimentPage() {
                     rowAxisLabel="True kind"
                     colAxisLabel="Predicted"
                     rowLabels={exp.confusion_matrix.labels}
+                    colLabels={exp.confusion_matrix.column_labels ?? exp.confusion_matrix.labels}
                     counts={exp.confusion_matrix.counts}
                     summary={
                       exp.confusion_matrix.accuracy !== null
@@ -650,11 +651,11 @@ function ExampleInspector({ exp, example }: { exp: ExperimentDetail; example: Ex
 
   // 2. Diarisation: interactive SpeakerTimeline comparing reference turns vs model predictions!
   if (exp.id === "diarize-vhs-mix" && example.reference_turns) {
-    const refTurns: SpeakerTurn[] = example.reference_turns.map((t, i) => ({
+    const refTurns: SpeakerTurn[] = example.reference_turns.map(([start, end, speaker], i) => ({
       id: `ref-${i}`,
-      start: t.start,
-      end: t.end,
-      speaker: t.speaker,
+      start,
+      end,
+      speaker,
     }));
     const references: SpeakerReference[] = example.outputs
       .filter((o) => Array.isArray(o.turns) && o.turns.length > 0)

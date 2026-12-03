@@ -146,7 +146,7 @@ export type ExperimentExample = {
   input_text: string | null;
   reference_text: string | null;
   reference_kind: string | null;
-  reference_turns: Array<{ start: number; end: number; speaker: string }> | null;
+  reference_turns: Array<[number, number, string]> | null;
   input_media: string | null;
   outputs: ExampleOutput[];
 };
@@ -192,6 +192,7 @@ export type ExperimentDetail = {
   confusion_matrix: {
     candidate: string;
     labels: string[];
+    column_labels?: string[];
     counts: number[][];
     n: number;
     accuracy: number | null;

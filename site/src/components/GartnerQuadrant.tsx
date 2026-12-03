@@ -54,18 +54,6 @@ const QUADRANT_ITEMS: QuadrantItem[] = [
     verdict: "Best-in-breed local",
   },
   {
-    id: "image-kind",
-    experimentId: "image-kind",
-    name: "Qwen 3.5 9B VL",
-    capability: "Plate Classification",
-    baseline: "rules / CLIP",
-    group: "Local GPU",
-    efficiency: 74,
-    impact: 86,
-    summary: "Reaches 80% fine-kind accuracy across 20 illustration types — tying Claude Opus locally at $0 marginal API cost.",
-    verdict: "Best-in-breed local",
-  },
-  {
     id: "image-gen",
     experimentId: "image-models",
     name: "Gemini Flash Image",

@@ -753,7 +753,7 @@
       }
     }
   },
-  "computed_at": 1796034709.9120576,
+  "computed_at": null,
   "confusion_matrix": null,
   "dataset": {
     "description": "Hard pages of two public-domain books (Ward 1874, Collier 1828) with hand-typed text; seed 1. Missing: none",
@@ -2107,7 +2107,7 @@
   "provenance": "10 difficult pages from Ward (1874) and Collier (1828) with hand-typed ground truth.",
   "question": "On hard pages of old printed books, does cleaning the page before Tesseract, or a vision-language model reading or correcting it, give fewer wrong words than Tesseract on the page as scanned?",
   "reproduce": {
-    "code_revision": "fca2682",
+    "code_revision": "38a6739",
     "report": "uv run strata-models eval report ocr-pages",
     "run": "uv run strata-models eval run ocr-pages",
     "setup": "uv sync",

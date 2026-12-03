@@ -141,9 +141,9 @@ export function HomePage({ manifest, capabilities, architecture }: HomePageProps
           <span className="type-caption font-medium text-primary">02 · Local-First Economics</span>
           <h3 className="type-heading text-foreground">Cloud Escalation Only When Earned</h3>
           <p className="type-body-sm text-muted-foreground">
-            Local Qwen 3.5 9B VL ties Claude Opus on book-plate classification at zero marginal cost. Conversely, on
-            1 MP image generation, Gemini Flash Image wins +50 pts blind preference — proving exactly where API spend
-            pays off.
+            On 1 MP image generation, Gemini Flash Image wins +50 pts blind preference over local FLUX.3 Klein —
+            proving where API spend pays off. On book-plate classification we publish the failures too: hosted and VLM
+            runs that errored out are shown as failed, not hidden.
           </p>
         </article>
         <article className="rounded-surface border border-border bg-card p-5 space-y-2">

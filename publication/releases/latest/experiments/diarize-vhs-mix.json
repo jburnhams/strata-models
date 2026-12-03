@@ -194,7 +194,7 @@
       }
     }
   },
-  "computed_at": 1796073773.093817,
+  "computed_at": null,
   "confusion_matrix": null,
   "dataset": {
     "description": "30 conversations of 2-5 LibriSpeech readers with known turns, as clean and vhs (simulated VHS soundtrack)",
@@ -3855,7 +3855,7 @@
   "provenance": "60 synthetic multi-speaker conversations (30 clean, 30 simulated VHS channel degradation) with exact ground-truth turns.",
   "question": "Which diarization model tells voices apart best in conversations whose turns are known exactly, heard clean and through a simulated VHS soundtrack?",
   "reproduce": {
-    "code_revision": "fca2682",
+    "code_revision": "38a6739",
     "report": "uv run strata-models eval report diarize-vhs-mix",
     "run": "uv run strata-models eval run diarize-vhs-mix",
     "setup": "uv sync",

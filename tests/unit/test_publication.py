@@ -563,3 +563,146 @@ def test_export_without_stored_summary_is_readonly(tmp_path: Path):
     manifest = export_release(sel_toml, out_dir)
     assert manifest["counts"]["experiments"] == 1
     assert validate_release(out_dir, selection_path=sel_toml).ok
+
+
+def test_run_time_uses_recorded_seconds_for_replays():
+    from stratamodels.evals.publication.exporter import _run_time
+
+    replay = SimpleNamespace(error=None, run_s=0.001, output={"recorded": True, "seconds": 40.4})
+    cli = SimpleNamespace(error=None, run_s=0.0, output={"cli": True, "seconds": 12.0})
+    recorded_no_seconds = SimpleNamespace(error=None, run_s=0.001, output={"recorded": True})
+    live = SimpleNamespace(error=None, run_s=1.5, output={"text": "x"})
+    failed = SimpleNamespace(error="boom", run_s=1.0, output=None)
+    assert _run_time(replay) == 40.4  # type: ignore[arg-type]
+    assert _run_time(cli) == 12.0  # type: ignore[arg-type]
+    assert _run_time(recorded_no_seconds) is None  # type: ignore[arg-type]
+    assert _run_time(live) == 1.5  # type: ignore[arg-type]
+    assert _run_time(failed) is None  # type: ignore[arg-type]
+
+
+def test_stale_summary_is_recomputed_not_published(tmp_path: Path):
+    _db_path, sel_toml = _make_sample_db(tmp_path)
+    # The fixture's stored summary has a made-up signature, so it is stale: export must recompute, not reuse it.
+    out_dir = tmp_path / "stale_out"
+    export_release(sel_toml, out_dir)
+    data = json.loads((out_dir / "experiments" / "image-kind.json").read_text(encoding="utf-8"))
+    assert data["computed_at"] is None  # recomputed read-only, not the stored row
+
+
+def test_confusion_matrix_counts_answers_outside_top_labels_as_wrong(tmp_path: Path):
+    db_path, sel_toml = _make_sample_db(tmp_path)
+    engine = create_engine(f"sqlite:///{db_path}")
+    with C.session(engine) as session:
+        # Make qwen answer a label that is not among the displayed classes for every engraving item.
+        for r in session.query(EvalResult).filter(EvalResult.model == "model-a"):
+            if isinstance(r.output, dict) and r.output.get("kind") == "engraving":
+                r.output = {**r.output, "kind": "something-else"}
+        session.query(EvalSummary).delete()
+        session.commit()
+    engine.dispose()
+    out_dir = tmp_path / "other_out"
+    export_release(sel_toml, out_dir)
+    cm = json.loads((out_dir / "experiments" / "image-kind.json").read_text(encoding="utf-8"))["confusion_matrix"]
+    assert cm["column_labels"][-1] == "Other"
+    assert sum(row[-1] for row in cm["counts"]) > 0
+    assert cm["accuracy"] < 1.0
+
+
+def test_sanitize_svg_fallback_on_malformed_xml():
+    dirty = '<svg onload="x()"><script>bad()</script><foreignObject>y</foreignObject><a href="https://evil.example/x"><path d="M0 0"/></svg'
+    clean = sanitize_svg(dirty)
+    assert "<script" not in clean.lower()
+    assert "foreignobject" not in clean.lower()
+    assert "onload" not in clean.lower()
+    assert "evil.example" not in clean
+
+
+def test_validate_svg_xml_reports_each_unsafe_construct():
+    from stratamodels.evals.publication.exporter import _validate_svg_xml
+
+    assert _validate_svg_xml("<svg><oops") and _validate_svg_xml("<svg><oops")[0].startswith("invalid_xml")
+    issues = _validate_svg_xml(
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" onload="x()">'
+        "<script/><foreignObject/>"
+        '<a xlink:href="//evil.example/p"/><use href="#ok"/></svg>'
+    )
+    joined = " ".join(issues)
+    assert "event_handler(onload)" in joined
+    assert "unsafe_element<script>" in joined
+    assert "unsafe_element<foreignobject>" in joined
+    assert "non_local_href" in joined
+    assert "#ok" not in joined
+
+
+def test_fresh_stored_summary_is_reused(tmp_path: Path):
+    from unittest import mock
+
+    from stratamodels.evals import summaries as S
+
+    db_path, sel_toml = _make_sample_db(tmp_path)
+    engine = create_engine(f"sqlite:///{db_path}")
+    with C.session(engine) as session:
+        spec_row = session.get(EvalExperiment, "image-kind")
+        spec_obj = C.parse_spec(spec_row.spec)
+        with mock.patch.object(C, "load_dataset", return_value=SimpleNamespace(version="v1")):
+            sig = S.signature(spec_obj, engine)
+        session.get(EvalSummary, "image-kind").signature = sig
+        session.commit()
+    engine.dispose()
+
+    out_dir = tmp_path / "fresh_out"
+    export_release(sel_toml, out_dir)
+    data = json.loads((out_dir / "experiments" / "image-kind.json").read_text(encoding="utf-8"))
+    assert data["computed_at"] == 1_700_000_025.0  # the stored row was fresh, so it was reused
+
+
+def test_validate_release_enforces_every_selection_rule(tmp_path: Path):
+    rel = tmp_path / "rel"
+    (rel / "experiments").mkdir(parents=True)
+    (rel / "media").mkdir()
+    (rel / "media" / "a.webp").write_bytes(b"RIFF")
+    (rel / "media" / "b.webp").write_bytes(b"RIFF")
+    exp = {
+        "id": "demo",
+        "results": {"gone": {}},
+        "comparisons": {"gone": {}},
+        "decision": {"per_candidate": {"gone": {}}},
+        "latency_distributions": {"gone": {}},
+        "candidates": [{"name": "gone"}],
+        "examples": [
+            {
+                "item_id": "private-1",
+                "input_media": "media/a.webp",
+                "outputs": [{"candidate": "ok", "media": "media/b.webp"}],
+            }
+        ],
+    }
+    (rel / "experiments" / "demo.json").write_text(json.dumps(exp), encoding="utf-8")
+    (rel / "experiments" / "orphan.json").write_text("{}", encoding="utf-8")
+    files = {
+        p.relative_to(rel).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in rel.rglob("*") if p.is_file()
+    }
+    (rel / "manifest.json").write_text(
+        json.dumps({"schema_version": 1, "release_id": "t", "experiments": [{"id": "demo"}], "files": files}),
+        encoding="utf-8",
+    )
+    sel = tmp_path / "sel.toml"
+    sel.write_text(
+        '[[experiments]]\nname = "demo"\ncapability_id = "c"\nitem_id_prefixes = ["pub-"]\n'
+        'exclude_candidates = ["gone"]\nexport_examples = false\nexport_media = false\n',
+        encoding="utf-8",
+    )
+    joined = "\n".join(validate_release(rel, selection_path=sel).errors)
+    for needle in (
+        "present in results",
+        "present in comparisons",
+        "present in decision",
+        "present in latency_distributions",
+        "present in candidates",
+        "despite export_examples=false",
+        "violates selection allowlist",
+        "Input media exported",
+        "Output media exported",
+        "Unreferenced experiment file",
+    ):
+        assert needle in joined, needle

@@ -797,10 +797,19 @@
       }
     }
   },
-  "computed_at": 1796151525.9865768,
+  "computed_at": null,
   "confusion_matrix": {
-    "accuracy": 1.0,
+    "accuracy": 0.8776,
     "candidate": "flash-lite",
+    "column_labels": [
+      "engraving",
+      "text",
+      "binding",
+      "blank",
+      "pattern",
+      "handwriting",
+      "Other"
+    ],
     "counts": [
       [
         18,
@@ -808,7 +817,8 @@
         0,
         0,
         0,
-        0
+        0,
+        6
       ],
       [
         0,
@@ -816,9 +826,20 @@
         0,
         0,
         0,
+        0,
         0
       ],
       [
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
         0,
         0,
         5,
@@ -830,6 +851,7 @@
         0,
         0,
         0,
+        0,
         5,
         0,
         0
@@ -839,16 +861,9 @@
         0,
         0,
         0,
-        5,
+        0,
+        2,
         0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        2
       ]
     ],
     "labels": [
@@ -859,7 +874,7 @@
       "pattern",
       "handwriting"
     ],
-    "n": 43
+    "n": 49
   },
   "dataset": {
     "description": "292 pictures of three scanned books (and any --other), kinds labelled by eye (scripts/evals/image_kind/labels.toml)",
@@ -3484,7 +3499,7 @@
   "provenance": "Rules, CLIP zero-shot, and VLMs classifying figure medium across 20 fine kinds and 3 broad groups. Only public-domain Ward 1874 & Collier 1828 plates are exported as examples.",
   "question": "What kind of picture is each one strata-scan cuts from a book (20 kinds: engraving, woodcut, halftone, hand-coloured plate, marbled pattern...), and is it broadly an illustration, a photo or neither? Which reader says so best: rules, CLIP or a vision-language model?",
   "reproduce": {
-    "code_revision": "fca2682",
+    "code_revision": "38a6739",
     "report": "uv run strata-models eval report image-kind",
     "run": "uv run strata-models eval run image-kind",
     "setup": "uv sync",
