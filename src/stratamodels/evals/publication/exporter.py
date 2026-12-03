@@ -480,10 +480,24 @@ def _export_one_experiment(
                 summary_data = finite(summ_row.result)
                 computed_at = summ_row.computed_at
             else:
-                raise ExportError(
-                    f"No precomputed eval_summary for '{sel.name}' in {sel.source_db}; "
-                    f"run 'strata-models eval report {sel.name}' before exporting."
+                # Compute analysis strictly read-only from the already-read spec and dataset (never mutating DB).
+                spec_obj = C.parse_spec(exp_spec)
+                ds_obj = C.Dataset(
+                    name=dataset_name,
+                    version=ds_row.version if ds_row is not None else "unknown",
+                    items=[
+                        {
+                            "id": it.item_id,
+                            "input": it.input if isinstance(it.input, dict) else {},
+                            "reference": it.reference,
+                            "tags": it.tags if isinstance(it.tags, dict) else {},
+                        }
+                        for it in items
+                    ],
+                    description=ds_row.description if ds_row is not None else "",
                 )
+                summary_data = finite(C.analyse(spec_obj, engine=engine, dataset=ds_obj))
+                computed_at = None
 
             # Load cached candidate outputs for allowed items only.
             allowed_items = [it for it in items if _item_allowed(it.item_id, sel)]
@@ -977,6 +991,7 @@ def validate_release(release_dir: str | Path, selection_path: str | Path | None 
 
     # 2. Scan all files on disk: reject untracked files, privacy/secret patterns, and unsafe SVGs.
     disk_media: set[str] = set()
+    disk_experiments: set[str] = set()
     for p in sorted(out.rglob("*")):
         if not p.is_file():
             continue
@@ -986,6 +1001,8 @@ def validate_release(release_dir: str | Path, selection_path: str | Path | None 
             report.errors.append(f"Untracked file not in manifest: {rel}")
         if rel.startswith("media/"):
             disk_media.add(rel)
+        elif rel.startswith("experiments/") and rel.endswith(".json"):
+            disk_experiments.add(rel)
         ext = p.suffix.lower()
         if ext in (".json", ".svg", ".txt", ".md", ".html"):
             text = p.read_text(encoding="utf-8", errors="replace")
@@ -1001,30 +1018,46 @@ def validate_release(release_dir: str | Path, selection_path: str | Path | None 
 
     # 3. Verify experiment cross-references, selection enforcement, media paths, and forbidden prefixes.
     referenced_media: set[str] = set()
+    referenced_experiments: set[str] = set()
     for entry in manifest.get("experiments") or []:
         eid = entry["id"]
         if selection is not None and eid not in sel_by_exp:
             report.errors.append(f"Experiment '{eid}' is not allowlisted in {selection_path}")
             continue
+        referenced_experiments.add(f"experiments/{eid}.json")
         ep = out / "experiments" / f"{eid}.json"
         if not ep.exists():
             report.errors.append(f"Missing experiment JSON: {ep.name}")
             continue
         edata = json.loads(ep.read_text(encoding="utf-8"))
         exp_sel = sel_by_exp.get(eid)
-        forb = exp_sel.forbidden_item_prefixes if exp_sel else ()
         excl_cands = set(exp_sel.exclude_candidates) if exp_sel else set()
         excl_media_cands = set(exp_sel.exclude_media_candidates) if exp_sel else set()
+        anon_public_ids = set(exp_sel.allow_items.values()) if exp_sel else set()
 
         for cname in excl_cands:
             if cname in (edata.get("results") or {}):
                 report.errors.append(f"Excluded candidate '{cname}' present in results of {eid}")
+            if cname in (edata.get("comparisons") or {}):
+                report.errors.append(f"Excluded candidate '{cname}' present in comparisons of {eid}")
+            if cname in ((edata.get("decision") or {}).get("per_candidate") or {}):
+                report.errors.append(f"Excluded candidate '{cname}' present in decision of {eid}")
+            if cname in (edata.get("latency_distributions") or {}):
+                report.errors.append(f"Excluded candidate '{cname}' present in latency_distributions of {eid}")
+            if any(isinstance(c, dict) and c.get("name") == cname for c in (edata.get("candidates") or [])):
+                report.errors.append(f"Excluded candidate '{cname}' present in candidates of {eid}")
 
-        for ex in edata.get("examples") or []:
+        examples_list = edata.get("examples") or []
+        if exp_sel is not None and not exp_sel.export_examples and examples_list:
+            report.errors.append(f"Examples exported for '{eid}' despite export_examples=false")
+
+        for ex in examples_list:
             iid = str(ex.get("item_id") or "")
-            if any(iid.startswith(pref) for pref in forb):
-                report.errors.append(f"Forbidden item_id '{iid}' exported in {eid}")
+            if exp_sel is not None and iid not in anon_public_ids and not _item_allowed(iid, exp_sel):
+                report.errors.append(f"Item '{iid}' in {eid} violates selection allowlist/forbidden prefixes")
             if ex.get("input_media"):
+                if exp_sel is not None and not exp_sel.export_media:
+                    report.errors.append(f"Input media exported for '{eid}' despite export_media=false")
                 referenced_media.add(ex["input_media"])
                 mp = out / ex["input_media"]
                 if not mp.exists():
@@ -1034,6 +1067,8 @@ def validate_release(release_dir: str | Path, selection_path: str | Path | None 
                 if ocand in excl_cands:
                     report.errors.append(f"Excluded candidate '{ocand}' present in example outputs of {eid}")
                 if o.get("media"):
+                    if exp_sel is not None and not exp_sel.export_media:
+                        report.errors.append(f"Output media exported for '{eid}' despite export_media=false")
                     if ocand in excl_media_cands:
                         report.errors.append(f"Excluded media for candidate '{ocand}' exported in {eid}")
                     referenced_media.add(o["media"])
@@ -1044,6 +1079,8 @@ def validate_release(release_dir: str | Path, selection_path: str | Path | None 
     if selection is not None:
         for orphan in sorted(disk_media - referenced_media):
             report.errors.append(f"Unreferenced media file on disk: {orphan}")
+        for orphan_exp in sorted(disk_experiments - referenced_experiments):
+            report.errors.append(f"Unreferenced experiment file on disk: {orphan_exp}")
 
     report.ok = len(report.errors) == 0
     return report

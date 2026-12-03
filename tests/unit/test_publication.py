@@ -545,6 +545,21 @@ def test_validate_release_error_conditions(tmp_path: Path):
     assert "Excluded candidate" in joined
     assert "Excluded media" in joined
     assert "Unreferenced media file" in joined
-    assert "Forbidden item_id" in joined
+    assert "violates selection allowlist/forbidden prefixes" in joined
     assert "Dangling input_media" in joined
     assert "Dangling output media" in joined
+
+
+def test_export_without_stored_summary_is_readonly(tmp_path: Path):
+    db_path, sel_toml = _make_sample_db(tmp_path)
+    # Remove stored EvalSummary to simulate a CLI-only database.
+    engine = create_engine(f"sqlite:///{db_path}")
+    with C.session(engine) as session:
+        session.query(EvalSummary).delete()
+        session.commit()
+    engine.dispose()
+
+    out_dir = tmp_path / "no_summary_out"
+    manifest = export_release(sel_toml, out_dir)
+    assert manifest["counts"]["experiments"] == 1
+    assert validate_release(out_dir, selection_path=sel_toml).ok
