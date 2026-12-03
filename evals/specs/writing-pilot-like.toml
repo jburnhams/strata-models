@@ -66,13 +66,13 @@ pairs = "all"
 reference = false
 criteria = """Which reply sounds more like the person whose own past messages are the input's examples: their wording, sentence length, punctuation and capitals, greetings and sign-offs, how the reply is spread out (line breaks, blank lines, paragraph length), humour and tone with this kind of recipient. Ignore which facts are mentioned."""
 
-# Gemini through agy (another family than the Claude drafts), on each pair right after the person judges it: the plan's allowance is spent
-# only where agreement with the person can be measured.
+# Gemini (another family than the Claude drafts), on each pair right after the person judges it, so tokens are spent only where agreement
+# with the person can be measured. Through the queue on the AI Studio model, the free key then the paid one (Jonathan, 2026-12-03: "Use
+# Gemini pay key"), since agy's allowance ran out; was `cli = "agy"`, `gemini-3.8-flash-low`.
 [[judges]]
 name = "gemini-flash"
 kind = "text"
-cli = "agy"
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 pairs = "judged"
 auto = true
 reference = false
