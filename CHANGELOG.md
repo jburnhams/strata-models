@@ -9,6 +9,12 @@ Jonathan: strata-voice's writer should offer a choice of model, and strata-model
 - `src/stratamodels/server/app.py`: the endpoint answers `{role, current, models: [{key, name, backend, kind, tier, leaves, current}]}`, only the models a job can name by `model=` and that are callable here now (`routing.options`, recorded eval stand-ins and unregistered offers left out); `leaves` says whether the inputs leave this machine; an unknown role is 404. Listed in the module's API summary.
 - `tests/unit/test_server.py`.
 
+**Migrate `POST /mcp` onto `strata_python.mcp.McpServer` (MCP `2026-07-28` + Tasks)**
+Migrates the Streamable HTTP MCP endpoint to the shared `strata_python.mcp.McpServer` implementation and exposes long-running `vectorise_image` and `classify_image_kind` jobs as durable MCP Tasks (`io.modelcontextprotocol/tasks`) backed 1-to-1 by `Scheduler` jobs (`job-<id>`), supporting `tasks/get`, `tasks/result`, `tasks/list`, and `tasks/cancel` without holding open HTTP requests during slow GPU runs.
+- `src/stratamodels/server/mcp.py`: replaced local JSON-RPC/Origin/Content-Type boilerplate with `strata_python.mcp.McpServer`, declared `task_support="forbidden"` on `list_models` and `task_support="optional"` on `vectorise_image` and `classify_image_kind`, and mapped MCP Task handles directly onto `Scheduler` jobs.
+- `tests/unit/test_mcp_endpoint.py`: updated protocol assertions for MCP `2026-07-28` (`resultType: "complete"` / `"task"`) and added end-to-end tests for Scheduler-backed MCP Tasks (`tasks/get`, `tasks/result`, `tasks/list`, `tasks/cancel`, and `QueueError` handling).
+- `pyproject.toml`: bumped `strata-python` to `>=0.4.0,<0.5`.
+
 **Speaker embedding eval & upgrade: TitaNet-Large and WeSpeaker ResNet34-LM (`speaker-embedding`, branch `speaker-id`)**
 Extends `workers/speaker.py` to support `nvidia/speakerverification_en_titanet_large` (192-d, venv `diarize-nemo`) and `pyannote/wespeaker-voxceleb-resnet34-LM` (256-d, venv `diarize-pyannote`) alongside `ecapa-voxceleb`. On a 40-speaker benchmark across clean, VHS, short 1.5 s turns, music+SFX mixes, and BandIt v2 separated speech stems, `titanet-large` cuts EER 13× on separated speech (0.38% EER, 100% Top-1 vs 5.00% / 90% for ECAPA and WeSpeaker) and is promoted to default for `[roles.speaker-embedding]`.
 - `src/stratamodels/workers/speaker.py`, `src/stratamodels/models.toml`, `docs/evals.md`, `tests/unit/test_speaker_worker.py`.
