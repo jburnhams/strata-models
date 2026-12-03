@@ -26,7 +26,7 @@ def _make_app(monkeypatch, tmp_path: Path, *, mode: str = "ok"):
     def _fake_run(handle, params):
         opts = handle["options"]
         m = opts.get("mode", "ok")
-        if m != "image_kind":
+        if m not in ("image_kind", "ocr", "vlm"):
             unknown = set(params) - vectorise.PARAMS
             if unknown:
                 raise RunError(f"unknown params {sorted(unknown)}")
@@ -43,6 +43,20 @@ def _make_app(monkeypatch, tmp_path: Path, *, mode: str = "ok"):
                 confidence=0.92,
                 seconds=0.03,
             )
+        if m == "ocr":
+            text = "A" * 9000 if params.get("lang") == "long" else "PN 1979 Copy 1"
+            return dict(
+                text=text,
+                lines=[{"text": text[:20], "box": [0, 0, 10, 10], "conf": 95}],
+                blocks=[{"block": 1, "box": [0, 0, 10, 10], "kind": "text"}],
+                engine="tesseract",
+                lang=params.get("lang", "eng"),
+                width=100,
+                height=100,
+                seconds=0.05,
+            )
+        if m == "vlm":
+            return dict(text=f"VLM saw: {params.get('prompt', '')}", seconds=0.08)
         if m == "big_svg":
             return dict(
                 out=str(svg_out),
@@ -74,6 +88,8 @@ def _make_app(monkeypatch, tmp_path: Path, *, mode: str = "ok"):
         roles={
             "vectorise": Role(key="vectorise", model="vectorise-potrace", description="Vectorise"),
             "image-kind": Role(key="image-kind", model="image-kind-rules", description="Image kind"),
+            "ocr": Role(key="ocr", model="tesseract-eng", description="OCR"),
+            "vision-language": Role(key="vision-language", model="qwen3.5-9b-vl", description="Vision-language"),
         },
         models={
             "vectorise-potrace": Model(
@@ -99,6 +115,22 @@ def _make_app(monkeypatch, tmp_path: Path, *, mode: str = "ok"):
                 roles=["image-kind"],
                 vram_gb=0.0,
                 options=dict(mode="image_kind"),
+            ),
+            "tesseract-eng": Model(
+                key="tesseract-eng",
+                runtime="fake",
+                name="Fake Tesseract",
+                roles=["ocr"],
+                vram_gb=0.0,
+                options=dict(mode="ocr"),
+            ),
+            "qwen3.5-9b-vl": Model(
+                key="qwen3.5-9b-vl",  # gitleaks:allow
+                runtime="fake",
+                name="Fake Qwen VL",
+                roles=["vision-language"],
+                vram_gb=7.0,
+                options=dict(mode="vlm"),
             ),
         },
     )
@@ -175,11 +207,11 @@ def test_mcp_protocol_lifecycle_and_errors(monkeypatch, tmp_path: Path):
         r = _rpc(client, "tools/list", req_id=3)
         tools = r.json()["result"]["tools"]
         names = [t["name"] for t in tools]
-        assert names == ["list_models", "vectorise_image", "classify_image_kind"]
+        assert names == ["list_models", "vectorise_image", "classify_image_kind", "ocr_image", "describe_image"]
         by_name = {t["name"]: t for t in tools}
         assert "execution" not in by_name["list_models"]
-        assert by_name["vectorise_image"]["execution"] == {"taskSupport": "optional"}
-        assert by_name["classify_image_kind"]["execution"] == {"taskSupport": "optional"}
+        for tname in ("vectorise_image", "classify_image_kind", "ocr_image", "describe_image"):
+            assert by_name[tname]["execution"] == {"taskSupport": "optional"}
         for t in tools:
             assert len(t["description"]) < 4096
 
@@ -220,7 +252,7 @@ def test_mcp_list_models_and_classify_image_kind(monkeypatch, tmp_path: Path):
         assert len(res["content"]) == 1 and res["content"][0]["type"] == "text"
         assert "structuredContent" not in res
         text = res["content"][0]["text"]
-        assert 'count="3"' in text and "vectorise-starvector-1b" in text
+        assert 'count="5"' in text and "vectorise-starvector-1b" in text
 
         # list_models filtered by role
         r = _rpc(client, "tools/call", {"name": "list_models", "arguments": {"role": "vectorise"}}, req_id=2)
@@ -525,5 +557,130 @@ def test_mcp_tasks_backed_by_scheduler_jobs(monkeypatch, tmp_path: Path):
                 req_id=16,
             ).json()["result"]
             assert task_err["status"] == "failed" and "queue full" in task_err["statusMessage"]
+    finally:
+        stop.set()
+
+
+def test_mcp_ocr_image_and_describe_image(monkeypatch, tmp_path: Path):
+    """ocr_image and describe_image work in both sync and MCP Task modes with validation and truncation."""
+    img = tmp_path / "page.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\n")
+    app, sch, stop = _make_app(monkeypatch, tmp_path)
+    try:
+        client = TestClient(app)
+
+        # ocr_image sync + optional params + long text truncation
+        r = _rpc(
+            client,
+            "tools/call",
+            {"name": "ocr_image", "arguments": {"image": str(img), "clean": "flatten", "lang": "eng", "psm": 6}},
+            req_id=1,
+        ).json()["result"]
+        assert r["isError"] is False
+        assert "PN 1979 Copy 1" in r["content"][0]["text"]
+        assert 'lines="1"' in r["content"][0]["text"]
+
+        r_long = _rpc(
+            client,
+            "tools/call",
+            {"name": "ocr_image", "arguments": {"image": str(img), "lang": "long"}},
+            req_id=2,
+        ).json()["result"]
+        assert "OCR text truncated" in r_long["content"][0]["text"]
+
+        # ocr_image MCP Task mode
+        tid = _rpc(
+            client,
+            "tools/call",
+            {"name": "ocr_image", "arguments": {"image": str(img)}, "task": {"ttl": 10000}},
+            req_id=3,
+        ).json()["result"]["taskId"]
+        for _ in range(50):
+            polled = _rpc(client, "tasks/get", {"taskId": tid}, req_id=4).json()["result"]
+            if polled["status"] == "completed":
+                assert "PN 1979 Copy 1" in polled["result"]["content"][0]["text"]
+                break
+            time.sleep(0.02)
+        else:
+            raise AssertionError(f"ocr_image task {tid} did not complete")
+
+        # describe_image sync + MCP Task mode
+        r_desc = _rpc(
+            client,
+            "tools/call",
+            {"name": "describe_image", "arguments": {"image": str(img), "prompt": "What is this?", "max_tokens": 128}},
+            req_id=5,
+        ).json()["result"]
+        assert r_desc["isError"] is False
+        assert "VLM saw: What is this?" in r_desc["content"][0]["text"]
+
+        tid_desc = _rpc(
+            client,
+            "tools/call",
+            {"name": "describe_image", "arguments": {"image": str(img), "prompt": "Describe"}, "task": {"ttl": 10000}},
+            req_id=6,
+        ).json()["result"]["taskId"]
+        for _ in range(50):
+            polled = _rpc(client, "tasks/get", {"taskId": tid_desc}, req_id=7).json()["result"]
+            if polled["status"] == "completed":
+                assert "VLM saw: Describe" in polled["result"]["content"][0]["text"]
+                break
+            time.sleep(0.02)
+        else:
+            raise AssertionError(f"describe_image task {tid_desc} did not complete")
+
+        # Validation errors (sync + task mode)
+        for bad_ocr in (
+            {},
+            {"image": str(img), "clean": ""},
+            {"image": str(img), "psm": -1},
+            {"image": str(img), "psm": True},
+        ):
+            assert (
+                _rpc(client, "tools/call", {"name": "ocr_image", "arguments": bad_ocr}, req_id=8).json()["result"][
+                    "isError"
+                ]
+                is True
+            )
+        for bad_desc in (
+            {},
+            {"image": str(img)},
+            {"image": str(img), "prompt": "   "},
+            {"image": str(img), "prompt": "hi", "max_tokens": 0},
+            {"image": str(img), "prompt": "hi", "max_tokens": True},
+        ):
+            assert (
+                _rpc(client, "tools/call", {"name": "describe_image", "arguments": bad_desc}, req_id=9).json()[
+                    "result"
+                ]["isError"]
+                is True
+            )
+        bad_task = _rpc(
+            client,
+            "tools/call",
+            {"name": "describe_image", "arguments": {"image": str(img)}, "task": {"ttl": 1000}},
+            req_id=10,
+        ).json()["result"]
+        assert bad_task["status"] == "failed"
+
+        # QueueError in sync + task mode for new roles
+        from stratamodels.scheduler import QueueError
+
+        monkeypatch.setattr(sch, "submit", lambda *_a, **_kw: (_ for _ in ()).throw(QueueError("busy")))
+        assert (
+            _rpc(client, "tools/call", {"name": "ocr_image", "arguments": {"image": str(img)}}, req_id=11).json()[
+                "result"
+            ]["isError"]
+            is True
+        )
+        assert (
+            _rpc(
+                client,
+                "tools/call",
+                {"name": "ocr_image", "arguments": {"image": str(img)}, "task": {"ttl": 1000}},
+                req_id=12,
+            ).json()["result"]["status"]
+            == "failed"
+        )
     finally:
         stop.set()
