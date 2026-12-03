@@ -841,7 +841,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
             if not page:
                 break
             dated.extend(f for f in page if f.get("taken_at") is not None)
-            if len(page) < 500:
+            if len(dated) >= max_n or len(page) < 500:
                 break
             offset += len(page)
         dated.sort(key=lambda f: float(f.get("det_score") or 0.0), reverse=True)
