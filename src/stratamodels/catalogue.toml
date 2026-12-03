@@ -95,7 +95,7 @@ note = "Limited (Jonathan, 2026-11-14: fairly sparingly for now): a larger reser
 [backends.opencode]
 kind = "subscription"
 name = "OpenCode (free models and Go) through the OpenCode CLI (opencode run)"
-order = 2
+order = 1
 use = "freely"
 allowance = "opencode"  # the CLI's own server: rolling (5 h), weekly and monthly, at no model call
 min_left = 0.0          # the free models are outside Go and cost nothing; a Go model sets its own reserve in options

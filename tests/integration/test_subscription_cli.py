@@ -123,5 +123,6 @@ def test_opencode_takes_the_prompt_on_stdin_and_attaches_the_picture(clis, tmp_p
         argv[:2] == ["run", "--archived"]
         and argv[argv.index("-m") + 1] == "opencode/deepseek-v4.1-flash-free"
         and argv[argv.index("--agent") + 1] == "plan"
-        and argv[-1] == "-"
+        # no `-` argument: opencode run has no stdin sentinel (that is codex's convention); the piped stdin is the prompt
+        and "-" not in argv
     )

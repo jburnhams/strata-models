@@ -4,6 +4,30 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-03
 
+**Review fixes (cubic on #244): two bugs in #234's OpenCode call, the hybrid's exact winner, one-sided residuals**
+Every point from the AI review, taken — the OpenCode half against #234's merged implementation, which superseded this branch's own OpenCode commit and carried two of the same defects:
+- `src/stratamodels/evals/cloud.py`: a run's usage is the **sum** of its `step_finish` events (#234 was reporting only the last step's tokens and cost on a multi-step run); the phantom `["-"]` argument is gone — `opencode run` has no stdin sentinel, the piped message *is* the prompt (that `-` was codex's convention; verified against `opencode run --help`). #234's read-only guard and schema-in-the-prompt are kept as merged.
+- `src/stratamodels/evals/engraving_specialists.py`: `hybrid_svg` now emits exactly the candidate that won the measured comparison — a hatch pick emits that one family (not every family touching the component), and a strokes pick keeps the family lines it was scored with — so the final SVG is never more than what its fidelity and node counts were measured on. Re-measured: the benchmark table is unchanged.
+- `src/stratamodels/evals/engraving_metrics.py`: `_dt` on an empty mask is all-infinity (a one-sided residual can no longer read as near opposing ink that does not exist).
+- `scripts/evals/engraving_specialists.py`: `--synthetic-only` summarises both synthetic groups (clean *and* degraded), as the Phase 2 script does.
+- `src/stratamodels/models.toml`, `src/stratamodels/catalogue.toml`: Nemotron serves `write` as the routing docs say it does; the OpenCode backend sits at order 1 with the other free-but-limited backends, not beside codex's kept-in-reserve allowance.
+- `docs/routing.md`, `scripts/evals/record_cloud.py`: the allowance claim is exact (the Go windows are readable through OpenCode's own server; a free-model call carries no readable allowance and fails on the CLI's own quota answer), and the record script's role guide names the third CLI.
+- `tests/unit/test_record_cloud.py`, `tests/integration/test_subscription_cli.py`, `tests/unit/test_engraving_specialists.py`, `tests/integration/test_engraving_specialists.py`: the multi-step usage sum and no `-` (in #234's event-stream test and its stand-in-CLI integration test alike), the skeleton-is-a-subset assertion, pixel counts (not stroke counts) in the soup check, no `sys.path` hack (the package is installed), and the traced remainder asserted by potrace's own `fill="#000000"`.
+- `docs/evals.md`, `docs/progress.md`: the fallback is a native-pixel trace, not "the tuned baseline"; `parallel-hatch-curved`'s tracer count is the measured 122, not "thousands"; the dev split is 3 archetypes × clean+degraded; the prose's 0.999 matches the table's 1.000 for potrace-default.
+
+**Phase 3 specialist candidates: hatch families, width-aware strokes, and the measured deterministic selection baseline**
+The engraving programme's §12.5 step: hatch/width/topology candidate tools benchmarked on the dev splits beside the tuned tracers, each isolated with graceful fallback, so P4 can ask whether an agent earns its turns over the deterministic controller.
+- `src/stratamodels/evals/engraving_specialists.py` **new**: `hatch_svg` (globally-clustered regular families, curved measured-width centrelines in per-family `<g>`s), `strokes_svg` (junction-split, collinear-merged centrelines with measured widths), `hybrid_svg` (per-component measured selection: fidelity within tolerance, then fewest nodes — the controller an agent has to beat), with strata-agent's fitters ported and upgraded (global family clustering, curvature-preserving cubics, junction-pairing that survives dense cross-hatch).
+- `src/stratamodels/evals/engraving_metrics.py`: `residual_report`, the §13.1 classes (explained boundary, incidental noise, missing structure, excess geometry, ambiguous) per connected component — why two equal-F1 candidates differ.
+- `scripts/evals/engraving_specialists.py` **new**: the dev benchmark (synthetic dev + engraving-dev crops, native resolution, residual columns) writing `specialists.jsonl` + a summary table.
+- `tests/unit/test_engraving_specialists.py` **new** (geometry, clustering, selection, residuals; potrace faked), `tests/integration/test_engraving_specialists.py` **new** (real potrace fallback, end-to-end on the parallel-hatch archetype).
+- `pyproject.toml`: both eval modules onto the strict-type ratchet.
+- `docs/evals.md`: "The engraving programme: corpus, native metrics, specialist candidates (P1–P3)"; `docs/progress.md`: the measured dev benchmark (hybrid-select holds potrace-default's fidelity, 0.999 against its 1.000, at 43% fewer gzipped bytes and zero unexplained residuals; the hatch family draws in 68 nodes where the tracer needs 122).
+
+**The P1 and P2 entries, added after their merges (#229, #231)**
+- `src/stratamodels/evals/engraving_corpus.py`, `scripts/evals/engraving_corpus.py` **#229**: the P1 corpus — schema v1 manifests with rights, evaluator-only separation (`strip_evaluator_only`, `verify_no_leakage`), grouped dev/test splits with the Punch & Judy pilots pinned to dev, native crops, and the deterministic Synthetic-Geometry suite (6 archetypes × clean/degraded, exact ground truth).
+- `src/stratamodels/evals/engraving_metrics.py`, `scripts/evals/engraving_baselines.py` **#231**: the P2 native-resolution metrics (missing/extra ink apart, chamfer, p95, ink ratio, 4x enlargement, bytes/nodes) and the tuned Potrace/VTracer baselines the specialists are measured against.
+
 **OpenCode as a third subscription CLI (`opencode-cli`: the free models and the Go plan)**
 Jonathan, 2026-12-03: OpenCode's free models (and later the Go plan) should stand in evals and serve roles beside agy and codex, called only through the vendor's own CLI.
 - `src/stratamodels/models.toml`: added `deepseek-v4.1-flash-free-opencode` (text-only), `nemotron-3.5-super-vl-free-opencode` (pictures; also `ocr` as an eval candidate) and `glm-5.3-opencode-go` (Go's flagship, text only; `min_left = 0.10` keeps a tenth of every Go window) on runtime `opencode-cli`.
@@ -28,6 +52,12 @@ The next question after `video-enhance-vhs` (whose answer was SeedVR2-3B, adopte
 - `scripts/evals/comfy_workflow_api.py` **new**: ComfyUI's UI workflow format (subgraphs and all) to the API format `POST /prompt` takes — Lightricks ships only the UI format and the frontend, not the server, expands subgraphs. Widget slots are aligned by the class's own INPUT_TYPES (imported from the clones, the same call the server makes), boundary widget values inject into inner nodes, a wired widget keeps a stale value that the link beats, reroutes collapse and instance outputs rewire. The resulting prompt validates against a live ComfyUI with nothing but missing-weight complaints.
 - `scripts/evals/colab_ingest.py` **new**: the Drive outputs home again as `recorded` candidates — the eval's own finish (lanczos 1440x1080, x264 crf 14, the source's audio), the worker's own `extras`/`quality` for the Judge tab's crops and readings, Colab's seconds and peak VRAM in `seconds`/`peak_vram_mb`.
 - `tests/unit/test_comfy_workflow_api.py` **new**: the converter's rules on a synthetic subgraph (boundary fan-out, widget injection, output rewiring, reroutes, grouped names, CAG slot skipping).
+
+**`face-restore-vhs-packs`: generated 5-pose packs against real VHS stills, directly on raw VHS**
+The entry for #233, merged without one. On RAW VHS face crops (no SeedVR2 pre-generation), do generated reference packs beat real raw VHS stills or mixed refs in ReF-LDM without drifting from the tape?
+- `evals/specs/face-restore-vhs-packs.toml` **new**, `scripts/evals/face_restore_vhs_packs_dataset.py` **new**: local-only dataset builder (`face-restore-vhs-packs-archive`; outputs under gitignored `data/evals/`, anonymous `p<id>` tags) comparing `raw_vhs`, `pack` (a complete pack's five poses, its cached pictures named by pack id so a newer pack never reuses an older one's) and `mix` conditioning pools; baseline `c5-blend-raw`.
+- `src/stratamodels/workers/face_restore_ref.py`: `ref_mode`/`ref_sets` (pick a named reference pool per candidate) and `blend` (mix the restoration with the degraded input, validated before the model runs so a bad value is a `ParamError`, not a failed inference).
+- `tests/unit/test_face_restore_ref_worker.py`: the new params' validation and the blend path.
 
 ## 2026-12-02
 

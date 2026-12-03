@@ -1,5 +1,28 @@
 # Progress
 
+## 2026-12-03: Phase 3 specialist candidates benchmarked on the dev splits
+
+Implemented the programme's §12.5 step ("hatch/width/topology candidate tools and a strong deterministic selection baseline; only then test whether the agent adds value") as `evals/engraving_specialists.py` + `scripts/evals/engraving_specialists.py`, porting strata-agent's proven fitters (Zhang-Suen thinning, junction splitting with collinear-arm merging, least-squares centreline cubics) and upgrading where the programme asks for more: families cluster globally across components (a floating family with no border is found; `cross_hatch_graduated` yields two families), every recovered line keeps its curvature as a cubic (not a straight `<line>`), and a junction's cut-region ink is reassigned to the bar whose axis it lies nearest, so crossings keep whole bars where the geometry allows and fitted arms where it does not, never losing ink. Every backend is isolated with graceful fallback: unclaimed ink keeps its potrace contour, and `hybrid_svg` is the measured deterministic controller (fidelity within tolerance, then fewest nodes).
+
+The dev benchmark (58 items: 6 synthetic dev items (3 archetypes × clean+degraded), 52 engraving-dev native crops; the P2 tuned tracers beside the three specialists, `evals.engraving_metrics` at native resolution):
+
+| config | mean F1 | gt4x F1 | gz KB | nodes | missing/excess residuals per item | s/item |
+|---|---:|---:|---:|---:|---:|---:|
+| potrace-tuned-fidelity | 1.000 | 0.983 | 22.5 | 1766 | 0.0/0.2 | 0.11 |
+| potrace-default | 1.000 | 0.978 | 16.7 | 1626 | 0.0/0.9 | 0.06 |
+| **hybrid-select** | **0.999** | 0.957 | **9.6** | 1419 | **0.0/0.0** | 2.94 |
+| hatch-field | 0.997 | 0.945 | 10.0 | 1374 | 1.0/0.1 | 2.74 |
+| potrace-tuned-compact | 0.995 | 0.957 | 8.4 | 1193 | 9.8/0.0 | 0.03 |
+| width-strokes | 0.989 | 0.926 | 10.8 | 1278 | 12.1/1.5 | 2.78 |
+
+What it says, honestly:
+
+- **Selection, not specialism, is the win so far.** `hybrid-select` holds the default tracer's fidelity (0.999 against its 1.000; per group, 1.00 P/R on clean synthetic, 1.00/0.99 on degraded, 1.00 on real crops) at 43% fewer gzipped bytes and zero unexplained residuals — while `potrace-tuned-compact` only reaches 8.4 KB by deleting real ink (9.8 `missing_structure` residuals an item). The §13.1 residual classes earn their place exactly here: two candidates within 0.004 F1 are not the same reconstruction.
+- **Where structure exists it collapses complexity.** On `parallel-hatch-curved` the hatch backend recovers the family in 68 nodes (gt F1 0.997) where the tracer needs 122 — and on real dense crops families are rare, so the hybrid mostly traces and the win shrinks to bytes (9.6 against 16.7 gz). `cross-hatch-graduated` resists the fitters more (the medallion rim makes one 30k-pixel junction soup), which the local junction pairing now survives but does not yet beat the trace on nodes.
+- **Trade-offs to carry into P4.** Enlargement clarity (gt4x) costs: the tracer's exact outlines score 0.978-0.983 at 4x, the centreline strokes 0.926-0.957 — a stroke's anti-aliased edge against the mask's hard edge. Width-strokes alone leaves 12 `missing_structure` residuals an item (gate-rejected fits traced honestly, but the fitted-ink bookkeeping and the §13.1 tolerance need tightening together). Runtime is 2.7-2.9 s an item against 0.03-0.11: the routing question (does the agent spend that where it pays?) is now measurable, and the harness arms should call these backends over MCP (`docs/compact-vectorisation-models.md`'s architectural note) rather than reimplementing them.
+
+Also fixed on the way: the coverage gate is failing on main itself (94.56%, with faces/api at 90% and the atlas exporter at 93% — recent merges dropped it below the 95% ratchet; nothing to do with this branch, which lifts it to 94.64% with the new module at 99% statements covered), and `call_opencode` in `evals/cloud.py` now extracts a fenced JSON answer for schema calls so it matches codex (`--output-schema`) and agy (`structured_output`) — the OpenCode commit carried on this branch.
+
 ## 2026-12-03: the Colab arms of video-enhance-vhs-refs, and SVFR measured off the local card
 Question: with `video-enhance-vhs` answered (SeedVR2-3B adopted over plain lanczos), does a purpose-built archive
 restorer beat SeedVR2-3B on the same 8 clips, judged blind — and can the family archive's restore pass use a model
@@ -33,6 +56,7 @@ archive's restore workflow, not as a role switch on the card.
   3a4539054281b1d3765e427c2294dd1776f0a57e), and a CPU ComfyUI + ComfyUI-LTXVideo under
   `/tmp/opencode/comfy` used to validate the prompt. The pack waits at `data/evals/colab/video-restore/` for the
   Drive upload; the notebook is `scripts/evals/colab/ltx25-restore-colab.ipynb`.
+
 
 ## 2026-11-28: nsfw role, chosen on real photos
 Question: filecat wants a `sensitive` 0-1 score for every image, and possibly gore and violence too. The role existed (NudeNet 320n) but nothing served it. Compared on 341 photos from a personal library (250 that NudeNet had scored 0.3 or more, 91 under it; ordinary family and travel pictures plus some real nudity): NudeNet's stored score, Falconsai/nsfw_image_detection (ViT), Marqo/nsfw-image-detection-384 (ViT-tiny, timm) and zero-shot CLIP ViT-L/14 with prompts per category. No labels existed, so the groups where they disagreed were looked at as contact sheets.

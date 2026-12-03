@@ -1532,7 +1532,7 @@ options = { model = "opencode/deepseek-v4.1-flash-free", timeout = 900 }    # te
 [models."nemotron-3.5-super-vl-free-opencode"]
 runtime = "opencode-cli"
 name = "Nemotron 3.5 Super VL (free) through OpenCode"
-roles = ["text", "summarise", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "NVIDIA API Trial Terms (free endpoint; no personal or confidential data)"
 source = "https://opencode.ai/docs/zen/"
