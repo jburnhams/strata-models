@@ -29,6 +29,12 @@ The next question after `video-enhance-vhs` (whose answer was SeedVR2-3B, adopte
 - `scripts/evals/colab_ingest.py` **new**: the Drive outputs home again as `recorded` candidates — the eval's own finish (lanczos 1440x1080, x264 crf 14, the source's audio), the worker's own `extras`/`quality` for the Judge tab's crops and readings, Colab's seconds and peak VRAM in `seconds`/`peak_vram_mb`.
 - `tests/unit/test_comfy_workflow_api.py` **new**: the converter's rules on a synthetic subgraph (boundary fan-out, widget injection, output rewiring, reroutes, grouped names, CAG slot skipping).
 
+**`face-restore-vhs-packs`: generated 5-pose packs against real VHS stills, directly on raw VHS**
+The entry for #233, merged without one. On RAW VHS face crops (no SeedVR2 pre-generation), do generated reference packs beat real raw VHS stills or mixed refs in ReF-LDM without drifting from the tape?
+- `evals/specs/face-restore-vhs-packs.toml` **new**, `scripts/evals/face_restore_vhs_packs_dataset.py` **new**: local-only dataset builder (`face-restore-vhs-packs-archive`; outputs under gitignored `data/evals/`, anonymous `p<id>` tags) comparing `raw_vhs`, `pack` (a complete pack's five poses, its cached pictures named by pack id so a newer pack never reuses an older one's) and `mix` conditioning pools; baseline `c5-blend-raw`.
+- `src/stratamodels/workers/face_restore_ref.py`: `ref_mode`/`ref_sets` (pick a named reference pool per candidate) and `blend` (mix the restoration with the degraded input, validated before the model runs so a bad value is a `ParamError`, not a failed inference).
+- `tests/unit/test_face_restore_ref_worker.py`: the new params' validation and the blend path.
+
 ## 2026-12-02
 
 **Adopt VectorGym `VG-Sketch` evals and add `render_and_score_svg` + `judge_svg` MCP tools**
