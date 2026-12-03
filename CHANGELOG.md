@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-03
+
+**`face-restore-vhs-packs`: generated 5-pose packs against real VHS stills, directly on raw VHS**
+The entry for #233, merged without one. On RAW VHS face crops (no SeedVR2 pre-generation), do generated reference packs beat real raw VHS stills or mixed refs in ReF-LDM without drifting from the tape?
+- `evals/specs/face-restore-vhs-packs.toml` **new**, `scripts/evals/face_restore_vhs_packs_dataset.py` **new**: local-only dataset builder (`face-restore-vhs-packs-archive`; outputs under gitignored `data/evals/`, anonymous `p<id>` tags) comparing `raw_vhs`, `pack` (a complete pack's five poses, its cached pictures named by pack id so a newer pack never reuses an older one's) and `mix` conditioning pools; baseline `c5-blend-raw`.
+- `src/stratamodels/workers/face_restore_ref.py`: `ref_mode`/`ref_sets` (pick a named reference pool per candidate) and `blend` (mix the restoration with the degraded input, validated before the model runs so a bad value is a `ParamError`, not a failed inference).
+- `tests/unit/test_face_restore_ref_worker.py`: the new params' validation and the blend path.
+
 ## 2026-12-02
 
 **Adopt VectorGym `VG-Sketch` evals and add `render_and_score_svg` + `judge_svg` MCP tools**
