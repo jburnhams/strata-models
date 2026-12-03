@@ -16,15 +16,17 @@ from __future__ import annotations
 
 import os
 import time
+from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape as _xml_escape
 
 from fastapi import FastAPI
 from strata_python.mcp import McpServer, McpTask, TaskStatus, tool_err, tool_ok
 
-from stratamodels import __version__
+from stratamodels import __version__, settings
 from stratamodels.registry import RegistryError
 from stratamodels.scheduler import QueueError, Scheduler
+from stratamodels.server import mcp_svg
 
 MAX_WAIT_S = 60.0
 DEFAULT_TIMEOUT_S = 300.0
@@ -763,6 +765,64 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         lambda args: _role_sync("vision-language", _parse_describe_args, args),
         task_support="optional",
         task_starter=lambda args, ttl_ms: _role_start_task("vision-language", _parse_describe_args, args, ttl_ms),
+    )
+
+    svg_work_dir = Path(settings.data_dir()) / "vectorise"
+    judge_tasks: dict[int, str] = {}
+
+    def _judge_svg_sync(args: dict[str, Any]) -> dict[str, Any]:
+        params, model, timeout, task, err = mcp_svg.build_judge_svg_request(
+            args, work_dir=svg_work_dir, valid_models=_role_models(s, "vision-language")
+        )
+        if err:
+            return tool_err(err)
+        try:
+            job = s.submit("vision-language", params, "mcp", "high", model)
+        except (RegistryError, QueueError) as exc:
+            return tool_err(f"Could not submit 'vision-language' judge job: {exc}")
+        done, wait_err = _wait_for_job(s, job, timeout)
+        if wait_err or done is None:
+            return tool_err(wait_err or "judge_svg job failed")
+        if done["status"] != "done":
+            return _format_job_result(done)
+        return mcp_svg.format_judge_svg_result(done, task=task)
+
+    def _judge_svg_start_task(args: dict[str, Any], ttl_ms: int) -> McpTask:
+        params, model, _timeout, task, err = mcp_svg.build_judge_svg_request(
+            args, work_dir=svg_work_dir, valid_models=_role_models(s, "vision-language")
+        )
+        if err:
+            return McpTask(task_id="invalid", status="failed", status_message=err, result=tool_err(err))
+        try:
+            job = s.submit("vision-language", params, "mcp", "high", model)
+        except (RegistryError, QueueError) as exc:
+            msg = f"Could not submit 'vision-language' judge job: {exc}"
+            return McpTask(task_id="invalid", status="failed", status_message=msg, result=tool_err(msg))
+        task_meta[job["id"]] = (False, ttl_ms)
+        judge_tasks[job["id"]] = task
+        return _job_to_task(job, ttl_ms=ttl_ms)
+
+    srv.register_tool(
+        "render_and_score_svg",
+        (
+            "Validate a pure-vector SVG (blocking embedded raster <image> cheats), render it at 1x-4x scale for "
+            "enlargement clarity inspection, measure logical complexity (KB, paths, nodes, primitive breakdown), "
+            "and optionally score + generate a side-by-side comparison PNG against a target sketch/raster."
+        ),
+        mcp_svg.RENDER_AND_SCORE_SVG_SCHEMA,
+        lambda args: mcp_svg.render_and_score_svg(args, work_dir=svg_work_dir),
+        task_support="forbidden",
+    )
+    srv.register_tool(
+        "judge_svg",
+        (
+            "Evaluate a rendered candidate SVG against a target sketch or instruction using VectorGym's 0-5 "
+            "VLM-as-a-Judge (VLMAJ) rubric (semantic fidelity, logical geometry, scalability). Supports MCP Tasks."
+        ),
+        mcp_svg.JUDGE_SVG_SCHEMA,
+        _judge_svg_sync,
+        task_support="optional",
+        task_starter=_judge_svg_start_task,
     )
     srv.set_task_backend(
         get_task=_get_task,

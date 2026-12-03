@@ -207,10 +207,19 @@ def test_mcp_protocol_lifecycle_and_errors(monkeypatch, tmp_path: Path):
         r = _rpc(client, "tools/list", req_id=3)
         tools = r.json()["result"]["tools"]
         names = [t["name"] for t in tools]
-        assert names == ["list_models", "vectorise_image", "classify_image_kind", "ocr_image", "describe_image"]
+        assert names == [
+            "list_models",
+            "vectorise_image",
+            "classify_image_kind",
+            "ocr_image",
+            "describe_image",
+            "render_and_score_svg",
+            "judge_svg",
+        ]
         by_name = {t["name"]: t for t in tools}
         assert "execution" not in by_name["list_models"]
-        for tname in ("vectorise_image", "classify_image_kind", "ocr_image", "describe_image"):
+        assert "execution" not in by_name["render_and_score_svg"]
+        for tname in ("vectorise_image", "classify_image_kind", "ocr_image", "describe_image", "judge_svg"):
             assert by_name[tname]["execution"] == {"taskSupport": "optional"}
         for t in tools:
             assert len(t["description"]) < 4096
@@ -682,5 +691,65 @@ def test_mcp_ocr_image_and_describe_image(monkeypatch, tmp_path: Path):
             ).json()["result"]["status"]
             == "failed"
         )
+    finally:
+        stop.set()
+
+
+def test_mcp_render_and_score_svg_and_judge_svg(monkeypatch, tmp_path: Path):
+    """VectorGym MCP tools: render_and_score_svg (1x-4x RLRF + side-by-side) and judge_svg (0-5 VLMAJ)."""
+    from PIL import Image
+
+    ref_img = tmp_path / "sketch.png"
+    Image.new("RGB", (64, 64), (255, 255, 255)).save(ref_img)
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="20" fill="none" stroke="#000" stroke-width="4"/></svg>'
+
+    app, _sch, stop = _make_app(monkeypatch, tmp_path)
+    try:
+        client = TestClient(app)
+        # Render + score against reference at 2x enlargement scale
+        r = _rpc(
+            client,
+            "tools/call",
+            {
+                "name": "render_and_score_svg",
+                "arguments": {"svg": svg, "reference": str(ref_img), "scale": 2},
+            },
+            req_id=1,
+        ).json()["result"]
+        assert r["isError"] is False
+        text = r["content"][0]["text"]
+        assert "<svg_score " in text
+        assert 'width="128"' in text and 'height="128"' in text
+        assert "circle:1" in text
+        assert 'role="render"' in text and 'role="side_by_side"' in text
+
+        # Reject embedded raster <image> cheat
+        cheat = '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAA"/></svg>'
+        r_cheat = _rpc(
+            client, "tools/call", {"name": "render_and_score_svg", "arguments": {"svg": cheat}}, req_id=2
+        ).json()["result"]
+        assert r_cheat["isError"] is True and "raster" in r_cheat["content"][0]["text"]
+
+        # judge_svg sync (sketch2svg)
+        r_judge = _rpc(
+            client,
+            "tools/call",
+            {
+                "name": "judge_svg",
+                "arguments": {"candidate_image": str(ref_img), "target_image": str(ref_img), "task": "sketch2svg"},
+            },
+            req_id=3,
+        ).json()["result"]
+        assert r_judge["isError"] is False
+        assert "<svg_judge " in r_judge["content"][0]["text"] and 'task="sketch2svg"' in r_judge["content"][0]["text"]
+
+        # Validation error: text2svg requires instruction
+        r_bad = _rpc(
+            client,
+            "tools/call",
+            {"name": "judge_svg", "arguments": {"candidate_image": str(ref_img), "task": "text2svg"}},
+            req_id=4,
+        ).json()["result"]
+        assert r_bad["isError"] is True
     finally:
         stop.set()

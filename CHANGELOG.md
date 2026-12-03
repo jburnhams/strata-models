@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-02
 
+**Adopt VectorGym `VG-Sketch` evals and add `render_and_score_svg` + `judge_svg` MCP tools**
+Adopts `ServiceNow/VectorGym` (`arXiv:2603.29852v1`, Apache 2.0) as a logical Sketch-to-SVG benchmark and exposes inference-time Rendering Feedback (RLRF) and VectorGym's 0-5 `VLMAJ` rubric over `POST /mcp`.
+- `scripts/evals/vectorgym_sketch.py` **new**, `evals/specs/vectorgym-sketch.toml` **new**: stratified dataset builder (`Digital`, `Manual`, `Digital_Colorful Sketch`, `Manual_Colorful_Sketch`) and eval spec for logical vectorisation.
+- `src/stratamodels/server/mcp_svg.py` **new**, `src/stratamodels/server/mcp.py`: added `render_and_score_svg` (pure-vector validation blocking `<image>` cheats, 1x-4x enlargement rendering, logical primitive counts, `evals.vector` scoring, and side-by-side comparison PNGs) and `judge_svg` (Scheduler-backed MCP Task applying VectorGym's 0-5 `VLMAJ` rubric).
+- `tests/unit/test_mcp_endpoint.py`: added `test_mcp_render_and_score_svg_and_judge_svg` (7/7 passing).
+
 **Expose `ocr_image` and `describe_image` over `POST /mcp` (MCP Tasks)**
 Adds `ocr_image` (role `ocr`, default `tesseract-eng`, with optional `clean`/`lang`/`psm` and 8 KB text truncation) and `describe_image` (role `vision-language`, default `qwen3.5-9b-vl`) to the Streamable HTTP MCP server with `task_support="optional"` backed by `Scheduler` jobs so `strata-agent` can run OCR and local VLM inspection over MCP without hosting model runtimes.
 - `src/stratamodels/server/mcp.py`: extracted shared `_parse_image_role_args()` / `_role_sync()` / `_role_start_task()` helpers and registered `ocr_image` and `describe_image`.
