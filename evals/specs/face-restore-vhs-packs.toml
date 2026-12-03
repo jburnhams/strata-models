@@ -1,0 +1,50 @@
+name = "face-restore-vhs-packs"
+question = "On RAW VHS face crops (no SeedVR2 pre-generation), do generated 5-pose reference packs beat real raw VHS stills or mixed refs in ReF-LDM without drifting from the tape?"
+role = "face-restore-ref"
+dataset = "face-restore-vhs-packs-archive"
+metrics = ["face_id_truth", "face_id_input", "face_copy_paste", "face_sibling_margin", "latency_s", "failed"]
+
+[decision]
+primary = "face_id_truth"
+baseline = "c5-blend-raw"
+min_effect = 0.02
+guards = { failed = 1.0 }
+
+[score]
+role = "face-judge"
+
+[[candidates]]
+name = "c5-blend-raw"
+model = "face-restore-c5-blend"
+params = { ref_mode = "raw_vhs", max_refs = 5 }
+note = "CPU tone/sharpen baseline directly on raw VHS (near-zero drift)"
+
+[[candidates]]
+name = "ref-ldm-raw-vhs"
+model = "ref-ldm"
+params = { ref_mode = "raw_vhs", max_refs = 5, steps = 30, cfg = 1.5, seed = 42 }
+note = "ReF-LDM directly on raw VHS conditioned on 5 real VHS stills (no synthetic pack)"
+
+[[candidates]]
+name = "ref-ldm-pack"
+model = "ref-ldm"
+params = { ref_mode = "pack", max_refs = 5, steps = 30, cfg = 1.5, seed = 42 }
+note = "ReF-LDM directly on raw VHS conditioned on the 5-pose generated reference pack"
+
+[[candidates]]
+name = "ref-ldm-pack-cfg1"
+model = "ref-ldm"
+params = { ref_mode = "pack", max_refs = 5, steps = 30, cfg = 1.0, seed = 42 }
+note = "ReF-LDM + generated pack with lower guidance (cfg=1.0) to stay closer to raw VHS"
+
+[[candidates]]
+name = "ref-ldm-pack-blend70"
+model = "ref-ldm"
+params = { ref_mode = "pack", max_refs = 5, steps = 30, cfg = 1.5, blend = 0.7, seed = 42 }
+note = "ReF-LDM + generated pack blended 70/30 with raw VHS crop"
+
+[[candidates]]
+name = "ref-ldm-mix"
+model = "ref-ldm"
+params = { ref_mode = "mix", max_refs = 5, steps = 30, cfg = 1.5, seed = 42 }
+note = "ReF-LDM directly on raw VHS conditioned on 3 generated pack poses + 2 real VHS stills"

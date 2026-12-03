@@ -17,7 +17,7 @@ Params:
   out         optional output PNG path (otherwise written inside `out_dir` or temp dir)
   out_dir     optional output directory supplied by the runtime
 
-Result: `{path, evidence_class, evidence_mask, provenance_path, references_used, width, height, model, engine, device, seconds}`."""
+Result: `{path, evidence_class, evidence_mask, provenance_path, references_used (the paths conditioned on, as face-generate reports them), width, height, model, engine, device, seconds}`."""
 
 from __future__ import annotations
 
@@ -41,10 +41,13 @@ ALLOWED_PARAMS = frozenset(
     {
         "path",
         "references",
+        "ref_sets",
+        "ref_mode",
         "max_refs",
         "steps",
         "seed",
         "cfg",
+        "blend",
         "aligned",
         "out",
         "out_dir",
@@ -365,7 +368,19 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(path, str) or not os.path.isfile(path):
         raise ParamError(f"no such image file: {path!r}")
     max_refs = int(params["max_refs"]) if params.get("max_refs") is not None else None
-    refs = _parse_references(params.get("references"), max_refs=max_refs)
+    # Validated before the model runs: a bad value must be a ParamError (the request's fault), not a failure after inference that unloads a healthy model.
+    try:
+        blend = float(params["blend"]) if params.get("blend") is not None else 1.0
+    except (TypeError, ValueError) as e:
+        raise ParamError(f"blend must be a number in [0, 1], got {params.get('blend')!r}") from e
+    if not (0.0 <= blend <= 1.0):
+        raise ParamError(f"blend must be in [0, 1], got {blend}")
+    raw_refs = params.get("references")
+    ref_mode = params.get("ref_mode")
+    ref_sets = params.get("ref_sets")
+    if isinstance(ref_mode, str) and isinstance(ref_sets, dict) and ref_mode in ref_sets:
+        raw_refs = ref_sets[ref_mode]
+    refs = _parse_references(raw_refs, max_refs=max_refs)
 
     t0 = time.monotonic()
     degraded = _open_rgb(path)
@@ -381,6 +396,11 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         restored = _restore_ref_ldm(degraded, refs, steps=steps, seed=seed, cfg_scale=cfg_scale)
     else:
         raise RuntimeError(f"unknown engine loaded: {engine!r}")
+
+    if blend < 1.0:
+        base_rs = degraded.convert("RGB").resize(restored.size, Image.Resampling.LANCZOS)
+        arr = blend * np.asarray(restored, dtype=np.float32) + (1.0 - blend) * np.asarray(base_rs, dtype=np.float32)
+        restored = Image.fromarray(arr.round().clip(0, 255).astype(np.uint8), mode="RGB")
 
     out_file = _out_path(params)
     restored.save(out_file, format="PNG")
@@ -400,7 +420,7 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         "evidence_class": "identity_supported",
         "evidence_mask": mask_file,
         "provenance_path": prov_file,
-        "references_used": len(refs),
+        "references_used": [r["path"] for r in refs],
         "width": restored.size[0],
         "height": restored.size[1],
         "model": M.get("name"),
