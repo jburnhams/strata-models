@@ -190,7 +190,9 @@ def save_references(url, identity, out_dir, refs, px):
         used.append(dict(face_id=fid, capture_type=r.get("capture_type"), age_gap_years=r.get("age_gap_years")))
         if len(saved) >= refs:
             break
-    return saved, used
+    return [
+        os.path.relpath(p, out_dir) for p in saved
+    ], used  # pack-relative: the notebook joins them to the Drive pack root
 
 
 def main():

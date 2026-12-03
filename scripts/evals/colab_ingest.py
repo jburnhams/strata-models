@@ -50,7 +50,18 @@ def job_params(inp):
     return {**vw.DEFAULTS, **inp}
 
 
-def ingest_one(row, inp, out_dir, arm_label):
+def resolve_out(row, from_dir):
+    """The manifest row's output: the notebook wrote Drive paths (a list), and Drive is not mounted here — the file
+    was downloaded into `from_dir`, so take its name and look there."""
+    out = row["out"]
+    out = out[0] if isinstance(out, list) else out
+    path = os.path.join(from_dir, os.path.basename(out))
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"{row['clip']} {row.get('arm')}: {out!r} is not in {from_dir}")
+    return path
+
+
+def ingest_one(row, inp, out_dir, arm_label, from_dir):
     """One manifest row to a finished result: the eval's finish on the Colab output, then the worker's judging
     extras and quality readings, in the result dict the worker itself returns."""
     src = inp["path"]
@@ -58,7 +69,7 @@ def ingest_one(row, inp, out_dir, arm_label):
     p = job_params(inp)
     stem = os.path.join(out_dir, f"{inp_id(inp)}.{arm_label}")
     out = stem + ".mp4"
-    vw.ffmpeg(vw.finish_args(["-i", row["out"]], p, out, src_probe["fps"], src))
+    vw.ffmpeg(vw.finish_args(["-i", resolve_out(row, from_dir)], p, out, src_probe["fps"], src))
     crop = vw.crop_box(p, src_probe)
     info, crops, stills = vw.extras(p, out, crop, stem)
     plain = {**p, "deinterlace": "bwdif", "cleanup": None}  # what quality measures against, as the worker does
@@ -112,7 +123,7 @@ def main():
             if row["arm"] != arm or inp is None:
                 continue
             print(f"{row['clip']} {arm}: finishing + measuring", flush=True)
-            output = ingest_one(row, inp, finished, arm)
+            output = ingest_one(row, inp, finished, arm, a.from_dir)
             out_rows.append(dict(key=inp["path"], item=row["clip"], output=output))
         if not out_rows:
             print(f"{arm}: no rows in the manifest")
