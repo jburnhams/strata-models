@@ -1,7 +1,7 @@
 name = "writing-pilot-send"
 question = "Which of two replies to the same conversation would the person rather send?"
 role = "write"
-dataset = "writing-pilot"        # strata-voice `writing pilot export`: 30 dev tasks (10 work mail, 10 personal mail, 10 direct chat), private
+dataset = "writing-pilot"        # strata-voice `writing pilot export`: 40 dev tasks (10 work mail, 10 personal mail, 10 direct chat, 10 long replies), private
 metrics = ["judged", "failed"]
 similarity = "text"
 
