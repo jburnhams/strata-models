@@ -365,6 +365,8 @@ def mount(app, scheduler, store: FaceStore | None = None):
         """Debounced background per-person suggestion refresh triggered when faces are confirmed/rejected/merged."""
         if identity_id is None or getattr(s, "registry", None) is None:
             return
+        if os.environ.get("STRATA_FACES_AUTO_SUGGEST", "1") == "0":
+            return
         pid = int(identity_id)
 
         def _run() -> None:

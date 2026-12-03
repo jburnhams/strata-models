@@ -432,6 +432,7 @@ def test_assign_and_merge_trigger_debounced_background_suggest(monkeypatch):
             pass
 
     monkeypatch.setattr(faces_api.threading, "Timer", ImmediateTimer)
+    monkeypatch.setenv("STRATA_FACES_AUTO_SUGGEST", "1")
     fs, client = _client()
     p1 = fs.create_identity("One")
     p2 = fs.create_identity("Two")
