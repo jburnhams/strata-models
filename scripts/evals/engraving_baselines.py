@@ -59,9 +59,18 @@ def group_of(item: dict[str, Any]) -> str:
     return "engraving-crop" if item["labels"].get("is_crop") else "engraving-full"
 
 
+def read_native(path: str):
+    """The picture's own RGB pixels: `V.read` shrinks anything over its long-side cap, which would trace and score a smaller grid than the one reported."""
+    import numpy as np
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as im:
+        return np.asarray(ImageOps.exif_transpose(im).convert("RGB"))
+
+
 def job(args: tuple[dict[str, Any], dict[str, Any]]) -> dict[str, Any]:
     cfg, item = args
-    rgb = V.read(item["input"]["path"])
+    rgb = read_native(item["input"]["path"])
     ref = item.get("reference") or {}
     target = Path(ref["svg_path"]).read_text(encoding="utf-8") if ref.get("svg_path") else None
     t0 = time.monotonic()
@@ -77,6 +86,11 @@ def mean(rows: list[dict[str, Any]], key: str) -> float:
 
 
 def summarise(rows: list[dict[str, Any]], groups: tuple[str, ...]) -> tuple[list[dict[str, Any]], str]:
+    groups = tuple(
+        g for g in groups if any(r["group"] == g for r in rows)
+    )  # an empty group (no crops built) would make every F1 NaN
+    if not groups:
+        raise SystemExit("no traced rows in any group: nothing to summarise")
     by_cfg: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
         by_cfg.setdefault(r["config"], []).append(r)
@@ -134,9 +148,10 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     man = Path(a.corpus) / "manifests"
     synth = [i for i in load_manifest_jsonl(man / "synthetic-geometry.jsonl") if i["split"] == "dev"]
-    dev = load_manifest_jsonl(man / "engraving-dev.jsonl")
-    crops = [i for i in dev if i["labels"].get("is_crop")]
-    items = synth + (crops if not a.synthetic_only else [])
+    # The engraving manifest is only needed for crops or full illustrations: a synthetic-only corpus build does not write it.
+    dev = load_manifest_jsonl(man / "engraving-dev.jsonl") if (not a.synthetic_only or a.full) else []
+    crops = [i for i in dev if i["labels"].get("is_crop")] if not a.synthetic_only else []
+    items = synth + crops
     if any(i["split"] != "dev" for i in items):
         raise SystemExit("tuning must only read dev items")
     cfgs = grid()

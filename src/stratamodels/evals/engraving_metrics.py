@@ -56,7 +56,9 @@ def mask_metrics(target: np.ndarray, drawn: np.ndarray, tol_px: float = 1.0) -> 
             f1=float(both_empty),
             chamfer_px=0.0 if both_empty else float("inf"),
             p95_px=0.0 if both_empty else float("inf"),
-            ink_ratio=1.0 if both_empty else 0.0,
+            ink_ratio=1.0
+            if both_empty
+            else (float("inf") if t_n == 0 else 0.0),  # ink added to a blank target is unbounded, not "no ink"
         )
     dt_t, dt_d = _dt(target), _dt(drawn)
     d_to_t = dt_t[drawn]  # how far each drawn ink pixel is from the target's ink

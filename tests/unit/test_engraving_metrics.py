@@ -32,6 +32,7 @@ def test_mask_metrics_separates_missing_and_extra_ink():
     empty = np.zeros_like(target)
     assert mask_metrics(empty, empty)["f1"] == 1.0
     assert mask_metrics(target, empty)["f1"] == 0.0
+    assert mask_metrics(empty, target)["ink_ratio"] == float("inf") and mask_metrics(target, empty)["ink_ratio"] == 0.0
 
 
 def test_size_metrics_counts_paths_and_gzip():
