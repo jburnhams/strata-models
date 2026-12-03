@@ -47,7 +47,12 @@ export function ExperimentPage() {
     setExampleIdx(0);
     setSelectedCandidate(null);
     setExpandedCandidate(null);
-    loadExperiment(id).then(setExp).catch((e) => setError(String(e)));
+    // Ignore a slower response for a previous id (history navigation between experiments).
+    let current = true;
+    loadExperiment(id)
+      .then((e) => { if (current) setExp(e); })
+      .catch((e) => { if (current) setError(String(e)); });
+    return () => { current = false; };
   }, [id]);
 
   if (error) {

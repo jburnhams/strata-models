@@ -723,7 +723,13 @@ def _export_one_experiment(
                 out_obj = r.output if isinstance(r.output, dict) else {}
                 out_media_rel = None
                 if sel.export_media and cname not in sel.exclude_media_candidates:
-                    out_src = out_obj.get("path") or out_obj.get("out")
+                    # Vectorisers return a PNG preview in `path` and the editable SVG in `out`: publish the SVG.
+                    svg_out = out_obj.get("out")
+                    out_src = (
+                        svg_out
+                        if isinstance(svg_out, str) and svg_out.lower().endswith(".svg")
+                        else (out_obj.get("path") or svg_out)
+                    )
                     if isinstance(out_src, str):
                         copied = _copy_safe_media(
                             out_src,
