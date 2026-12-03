@@ -531,6 +531,13 @@ describe('Faces: one source at a time', () => {
     await user.type(ageInput, '9')
     await user.click(screen.getByRole('button', { name: 'Set age' }))
     await waitFor(() => expect(faceMock.calls).toContain('ages 101=9 by strata-models'))
+
+    await user.click(screen.getByRole('button', { name: 'Guess ages (2)' }))
+    await waitFor(() => expect(faceMock.calls).toContain('estimate-ages person 1 by strata-models'))
+
+    await user.click(within(screen.getByRole('row', { name: 'Face 101' })).getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Guess age' }))
+    await waitFor(() => expect(faceMock.calls).toContain('estimate-ages faces 101 by strata-models'))
   })
   it('generates, approves, retries and deletes target-age reference packs on a person page', async () => {
     const { user } = setup(<App />, { route: '/faces/people/1' })
