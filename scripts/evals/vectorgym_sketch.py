@@ -4,10 +4,10 @@ Downloads the Apache 2.0 `test-00000-of-00001.parquet` split (112 MB, 293 human-
 Caption examples) from HuggingFace (or reads a local `--parquet` file), selects a stratified sample across the four
 sketch categories (`Digital`, `Manual`, `Digital_Colorful Sketch`, `Manual_Colorful_Sketch`), and writes a
 `strata-models` eval dataset with:
-  - `params.image`: path to the hand-drawn/digital raster sketch PNG (`sketch.png`)
-  - `truth.svg`: path to the clean, logical ground-truth SVG (`gt.svg`)
-  - `truth.render`: path to the clean 512 px ground-truth render (`gt_render.png`)
-  - `tags`: category, chart flag, and ground-truth complexity (`gt_kb`, `gt_paths`, `gt_nodes`)
+  - `input.image`: path to the hand-drawn/digital raster sketch PNG (`sketch.png`)
+  - `reference.svg`: path to the clean, logical ground-truth SVG (`gt.svg`)
+  - `reference.render`: path to the clean 512 px ground-truth render (`gt_render.png`)
+  - `reference.gt_kb/gt_paths/gt_nodes` (ground-truth complexity); `tags`: category and chart flag
 
 Usage:
   uv run --with pyarrow python scripts/evals/vectorgym_sketch.py --per-category 8
@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import re
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -51,9 +52,15 @@ def _download_parquet(dest: Path) -> Path:
     tok = _hf_token()
     hdrs = {"Authorization": f"Bearer {tok}"} if tok else {}
     req = urllib.request.Request(HF_PARQUET_URL, headers=hdrs)
-    with urllib.request.urlopen(req, timeout=180) as r, open(dest, "wb") as f:
-        while chunk := r.read(1 << 20):
-            f.write(chunk)
+    # Download beside the target and rename when complete: an interrupted 112 MB download must not be reused as the cache.
+    partial = dest.with_name(dest.name + ".part")
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r, open(partial, "wb") as f:
+            while chunk := r.read(1 << 20):
+                f.write(chunk)
+        partial.replace(dest)
+    finally:
+        partial.unlink(missing_ok=True)
     return dest
 
 
@@ -81,10 +88,13 @@ def build_dataset(*, parquet_path: Path, per_category: int = 8, data_dir: str | 
         except Exception as exc:
             print(f"Skipping row {i} (render error: {exc})")
             continue
-        sid = str(table["svg_id"][i].as_py() or f"row{i}")[:12]
+        # The id comes from the parquet: keep only filename-safe characters so it can never name a path outside media_dir.
+        sid = re.sub(r"[^A-Za-z0-9_-]", "", str(table["svg_id"][i].as_py() or f"row{i}"))[:12] or f"row{i}"
         slug = cat.lower().replace(" ", "_")
         item_id = f"{len(items):02d}_{slug}_{sid}"
         item_dir = media_dir / item_id
+        if media_dir.resolve() not in item_dir.resolve().parents:
+            raise ValueError(f"item directory {item_dir} escapes {media_dir}")
         item_dir.mkdir(parents=True, exist_ok=True)
 
         sketch_path = item_dir / "sketch.png"
@@ -99,8 +109,8 @@ def build_dataset(*, parquet_path: Path, per_category: int = 8, data_dir: str | 
         items.append(
             {
                 "id": item_id,
-                "params": {"image": str(sketch_path)},
-                "truth": {
+                "input": {"image": str(sketch_path)},
+                "reference": {
                     "svg": str(gt_svg_path),
                     "render": str(gt_render_path),
                     "caption": str(table["text_caption"][i].as_py() or ""),
@@ -108,17 +118,21 @@ def build_dataset(*, parquet_path: Path, per_category: int = 8, data_dir: str | 
                     "gt_paths": st["paths"],
                     "gt_nodes": st["nodes"],
                 },
-                "tags": [
-                    f"category:{slug}",
-                    "chart" if table["is_chart"][i].as_py() else "non_chart",
-                ],
+                "tags": {"category": slug, "chart": bool(table["is_chart"][i].as_py())},
             }
         )
         wanted[cat] -= 1
         if sum(wanted.values()) == 0:
             break
 
-    return Path(evals_core.write_dataset(str(root), DATASET_NAME, items))
+    folder = root / "evals" / "datasets"
+    evals_core.write_dataset(
+        DATASET_NAME,
+        items,
+        description=f"{len(items)} stratified VectorGym VG-Sketch items (ServiceNow/VectorGym, Apache 2.0): a sketch to redraw as SVG",
+        folder=str(folder),
+    )
+    return folder / f"{DATASET_NAME}.jsonl"
 
 
 def main() -> int:

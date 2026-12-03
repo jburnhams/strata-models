@@ -226,6 +226,15 @@ def _make_diff_overlay(ref_rgb: np.ndarray, cand_rgb: np.ndarray) -> Image.Image
     return Image.fromarray(rgb)
 
 
+MAX_COMPARE_W = 2048
+
+
+def _fit_height(im: Image.Image, h: int) -> Image.Image:
+    """Resize to height `h` keeping the aspect ratio, but never wider than MAX_COMPARE_W (a 100000x1 strip must not become 76,800,000 px wide)."""
+    k = min(h / im.height, MAX_COMPARE_W / im.width)
+    return im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))))
+
+
 def _load_svg_input(raw: Any) -> tuple[str | None, str | None]:
     if not isinstance(raw, str) or not raw.strip():
         return None, "Missing required parameter 'svg' (raw SVG markup or path to an .svg file)."
@@ -237,6 +246,8 @@ def _load_svg_input(raw: Any) -> tuple[str | None, str | None]:
             return None, f"Could not read SVG file {text!r}: {exc}"
     if "<svg" not in text.lower() or "</svg>" not in text.lower():
         return None, "Invalid SVG: expected markup containing `<svg ...>...</svg>` or an existing `.svg` file path."
+    if _UNSAFE_XML_RE.search(text):
+        return None, "Invalid SVG: DOCTYPE/ENTITY declarations are not allowed in SVG XML."
     if _RASTER_IMAGE_RE.search(text):
         return None, "Invalid SVG: embedded `<image>` raster elements are rejected; use pure vector primitives."
     return text, None
@@ -285,12 +296,13 @@ def render_and_score_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, A
             return tool_err(f"Output directory does not exist: {str(svg_out.parent)!r}.")
     else:
         svg_out = work_dir / f"mcp_{digest}.svg"
-    svg_out.write_text(svg_text, encoding="utf-8")
 
     try:
         rendered = vectorise.render(svg_text, render_w, render_h)
     except Exception as exc:
         return tool_err(f"Failed to render SVG: {exc}")
+    # Only now replace the destination: a failed render must not overwrite a working file with a broken one.
+    svg_out.write_text(svg_text, encoding="utf-8")
 
     vb = _parse_viewbox(svg_text, render_w, render_h)
     ren_im_raw = Image.fromarray(rendered)
@@ -319,30 +331,34 @@ def render_and_score_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, A
     if ref_path is not None:
         try:
             scores = (
-                vec_eval.readings({"params": {"image": ref_path}}, {"svg": svg_text, "out": str(svg_out)}, None) or {}
+                vec_eval.readings({"input": {"image": ref_path}}, {"svg": svg_text, "out": str(svg_out)}, None) or {}
             )
             for k in ("ssim", "ink_f1", "tone", "colour"):
                 if k in scores and scores[k] is not None:
                     attrs.append(f'{k}="{scores[k]:.4f}"')
             ref_rgb = vectorise.read(ref_path)
             cmp_h = min(768, max(ref_rgb.shape[0], rendered.shape[0]))
-            ref_im = Image.fromarray(ref_rgb).resize(
-                (max(1, round(ref_rgb.shape[1] * cmp_h / ref_rgb.shape[0])), cmp_h)
-            )
-            ren_im = ren_im_raw.resize((max(1, round(rendered.shape[1] * cmp_h / rendered.shape[0])), cmp_h))
+            ref_im = _fit_height(Image.fromarray(ref_rgb), cmp_h)
+            ren_im = _fit_height(ren_im_raw, cmp_h)
             if grid:
                 ref_im = _draw_coord_grid(ref_im, vb)
                 ren_im = _draw_coord_grid(ren_im, vb)
-            canvas = Image.new("RGB", (ref_im.width + ren_im.width + 12, cmp_h), (230, 230, 230))
+            # Name the comparison files by the reference too: the same SVG against a second target must not overwrite the first's pictures.
+            cdigest = hashlib.sha256(
+                f"{digest}|{os.path.abspath(ref_path)}|{os.path.getmtime(ref_path)}".encode()
+            ).hexdigest()[:16]
+            canvas = Image.new(
+                "RGB", (ref_im.width + ren_im.width + 12, max(ref_im.height, ren_im.height)), (230, 230, 230)
+            )
             canvas.paste(ref_im, (0, 0))
             canvas.paste(ren_im, (ref_im.width + 12, 0))
-            compare_png = work_dir / f"mcp_{digest}_compare.png"
+            compare_png = work_dir / f"mcp_{cdigest}_compare.png"
             canvas.save(compare_png)
 
             diff_im = _make_diff_overlay(ref_rgb, rendered)
             if grid:
                 diff_im = _draw_coord_grid(diff_im, vb)
-            diff_png = work_dir / f"mcp_{digest}_diff.png"
+            diff_png = work_dir / f"mcp_{cdigest}_diff.png"
             diff_im.save(diff_png)
         except Exception as exc:
             attrs.append(f'compare_error="{_attr(exc)}"')
@@ -483,10 +499,10 @@ def edit_svg(args: dict[str, Any], *, work_dir: Path) -> dict[str, Any]:
         elif action == "remove":
             parent.remove(elem)
 
-    updated_svg = ET.tostring(root, encoding="unicode")
-    svg_path.write_text(updated_svg, encoding="utf-8")
+    # An empty <svg> must still serialise as <svg ...></svg> (the loader wants a closing tag).
+    updated_svg = ET.tostring(root, encoding="unicode", short_empty_elements=False)
 
-    # Re-render and score immediately (saves a full round-trip turn).
+    # Re-render and score immediately (saves a full round-trip turn); the file is only replaced once the edit renders.
     render_args: dict[str, Any] = {
         "svg": updated_svg,
         "out": str(svg_path),
@@ -521,6 +537,14 @@ def build_judge_svg_request(
     task = str(args.get("task") or "sketch2svg").strip().lower()
     if task not in ("sketch2svg", "edit", "text2svg"):
         return {}, None, 180.0, task, "Parameter 'task' must be one of 'sketch2svg', 'edit', or 'text2svg'."
+    if task in ("sketch2svg", "edit") and target_path is None:
+        return (
+            {},
+            None,
+            180.0,
+            task,
+            f"Parameter 'target_image' is required when task={task!r} (the judge compares it with the candidate).",
+        )
 
     instruction = str(args.get("instruction") or "").strip()
     if task in ("edit", "text2svg") and not instruction:
@@ -545,9 +569,9 @@ def build_judge_svg_request(
             t_rgb = tim.convert("RGB")
             c_rgb = cim.convert("RGB")
             h = min(768, max(t_rgb.height, c_rgb.height))
-            t_rs = t_rgb.resize((max(1, round(t_rgb.width * h / t_rgb.height)), h))
-            c_rs = c_rgb.resize((max(1, round(c_rgb.width * h / c_rgb.height)), h))
-            pair = Image.new("RGB", (t_rs.width + c_rs.width + 16, h), (220, 220, 220))
+            t_rs = _fit_height(t_rgb, h)
+            c_rs = _fit_height(c_rgb, h)
+            pair = Image.new("RGB", (t_rs.width + c_rs.width + 16, max(t_rs.height, c_rs.height)), (220, 220, 220))
             pair.paste(t_rs, (0, 0))
             pair.paste(c_rs, (t_rs.width + 16, 0))
             key = hashlib.sha256(f"{target_path}|{cand_path}".encode()).hexdigest()[:16]

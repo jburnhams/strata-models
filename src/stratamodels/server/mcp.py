@@ -540,6 +540,8 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
     srv = McpServer(name="strata-models", version=__version__)
     # Per-job MCP display options (e.g. include_svg) kept in memory for active MCP task polling.
     task_meta: dict[int, tuple[bool, int]] = {}
+    # judge_svg task jobs (job id -> judge task name): their results are formatted as <svg_judge>, not as plain vision-language text.
+    judge_tasks: dict[int, str] = {}
     # Retrievable handles for task-mode calls that failed validation/submission before creating a Scheduler job.
     failed_tasks: dict[str, McpTask] = {}
     failed_seq = 0
@@ -659,6 +661,8 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
         job = s.store.get(jid)
         if job is None or job["status"] not in ("done", "failed", "cancelled"):
             return None
+        if jid in judge_tasks and job["status"] == "done":
+            return mcp_svg.format_judge_svg_result(job, task=judge_tasks[jid])
         return _format_job_result(job, include_svg=_job_include_svg(job))
 
     def _list_tasks(cursor: str | None) -> tuple[list[McpTask], str | None]:
@@ -768,7 +772,6 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
     )
 
     svg_work_dir = Path(settings.data_dir()) / "vectorise"
-    judge_tasks: dict[int, str] = {}
 
     def _judge_svg_sync(args: dict[str, Any]) -> dict[str, Any]:
         params, model, timeout, task, err = mcp_svg.build_judge_svg_request(
@@ -792,12 +795,11 @@ def mount(app: FastAPI, scheduler: Scheduler) -> None:
             args, work_dir=svg_work_dir, valid_models=_role_models(s, "vision-language")
         )
         if err:
-            return McpTask(task_id="invalid", status="failed", status_message=err, result=tool_err(err))
+            return _record_failed_task(err, ttl_ms)
         try:
             job = s.submit("vision-language", params, "mcp", "high", model)
         except (RegistryError, QueueError) as exc:
-            msg = f"Could not submit 'vision-language' judge job: {exc}"
-            return McpTask(task_id="invalid", status="failed", status_message=msg, result=tool_err(msg))
+            return _record_failed_task(f"Could not submit 'vision-language' judge job: {exc}", ttl_ms)
         task_meta[job["id"]] = (False, ttl_ms)
         judge_tasks[job["id"]] = task
         return _job_to_task(job, ttl_ms=ttl_ms)
