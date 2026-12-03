@@ -459,3 +459,36 @@ def test_assign_and_merge_trigger_debounced_background_suggest(monkeypatch):
     r_merge = client.post(f"/api/identities/{p2['id']}/merge", json={"into": p1["id"], "app": "strata-models"})
     assert r_merge.status_code == 200
     timers[-1].fn()
+
+    # Rapid second assign cancels the pending debounce timer; invalid status returns 400
+    r_again = client.post(
+        "/api/faces/assign",
+        json={"face_ids": [im2["faces"][0]["id"]], "identity_id": p1["id"], "app": "strata-models"},
+    )
+    assert r_again.status_code == 200
+    r_again2 = client.post(
+        "/api/faces/assign",
+        json={"face_ids": [im2["faces"][0]["id"]], "identity_id": p1["id"], "app": "strata-models"},
+    )
+    assert r_again2.status_code == 200
+    assert getattr(timers[-2], "cancelled", False) is True
+    assert (
+        client.post(
+            "/api/faces/assign",
+            json={
+                "face_ids": [im1["faces"][0]["id"]],
+                "identity_id": p1["id"],
+                "app": "strata-models",
+                "status": "bogus",
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(f"/api/identities/{p1['id']}/merge", json={"into": p1["id"], "app": "strata-models"}).status_code
+        == 400
+    )
+
+    # Background refresh exception is logged without crashing the timer thread
+    monkeypatch.setattr(fs, "refresh_suggestions", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    timers[-1].fn()

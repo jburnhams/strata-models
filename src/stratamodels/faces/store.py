@@ -1342,7 +1342,7 @@ class FaceStore:
 
     def merge(self, identity_id, into, app):
         """Merge one person into another: a person's decision (the service only suggests). Their faces are read through `into` from now on."""
-        with self.session() as s:
+        with self._assign_lock, self.session() as s:
             a, b = self._root(s, identity_id), self._root(s, into)
             if s.get(Identity, a) is None or s.get(Identity, b) is None:
                 raise NotFound(f"no such person: {identity_id if s.get(Identity, a) is None else into}")
@@ -2065,17 +2065,18 @@ class FaceStore:
                             im_id = img_of_fid.get(fid)
                             if im_id is not None:
                                 occupied_by_pid[a.identity_id].add(im_id)
-                    final_chosen = {}
+                    final_chosen: dict[int, list[tuple[int, int, float]]] = {}
                     for pid, kept in chosen.items():
-                        occ = occupied_by_pid[pid]
-                        still_open: list[tuple[int, int, float]] = []
+                        root_pid = self._root(ws, pid)
+                        occ = occupied_by_pid[root_pid]
+                        still_open = final_chosen.setdefault(root_pid, [])
                         for fid, img_id, d in kept:
                             if fid in fresh or img_id in occ:
                                 continue
                             occ.add(img_id)
                             still_open.append((fid, img_id, d))
-                        if still_open:
-                            final_chosen[pid] = still_open
+                        if not still_open:
+                            final_chosen.pop(root_pid, None)
                     total_embed = sum(len(v) for v in final_chosen.values())
                     if total_embed > 0:
                         now = self.clock()
