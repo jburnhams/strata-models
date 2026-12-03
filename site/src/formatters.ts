@@ -2,9 +2,13 @@ import type { Tone } from "strata-react";
 import type { MetricSpec } from "./types";
 
 export function isLowerBetter(metricId: string, spec?: MetricSpec): boolean {
+  if (spec?.better === "lower") return true;
+  if (spec?.better === "higher") return false;
   if (spec?.lower_is_better !== undefined) return spec.lower_is_better;
   if (spec?.higher_is_better !== undefined) return !spec.higher_is_better;
-  return /^(cer|wer|der|latency|rtf|cost|failed|vec_kb|vec_nodes|pace_spread|peak_vram|mae)/i.test(metricId);
+  return /^(cer|wer|tts_wer|der|latency|rtf|cost|failed|vec_kb|vec_nodes|pace_spread|fit_err|max_pause_s|peak_vram|mae)/i.test(
+    metricId,
+  );
 }
 
 export function formatMetricValue(value: number | null | undefined, metricId: string, spec?: MetricSpec): string {

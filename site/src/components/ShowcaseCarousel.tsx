@@ -100,87 +100,94 @@ export function ShowcaseCarousel() {
         </div>
       ),
     },
-    {
-      id: "face-boxes",
-      label: "Face & Landmark Boxes",
-      content: (
-        <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
-          <div className="lg:col-span-6">
-            <div className="relative mx-auto max-w-md overflow-hidden rounded-surface border border-border bg-surface-sunken">
-              {syntheticPortrait?.media ? (
-                <img
-                  src={assetUrl(syntheticPortrait.media)}
-                  alt="Synthetic AI-generated portrait illustrating face detection and 5-point landmarks"
-                  className="block aspect-square w-full object-cover"
-                />
-              ) : (
-                <div className="aspect-square w-full bg-surface-sunken" />
-              )}
-              <BoxOverlay
-                label="Illustrative face detection box and 5-point ArcFace landmarks"
-                of={{ w: 1000, h: 1000 }}
-                state={faceBoxState}
-                fillLit={false}
-                boxes={[
-                  {
-                    id: "face-1",
-                    label: "buffalo_l · 0.99 · real person · 5-point landmarks",
-                    x: 300,
-                    y: 160,
-                    w: 400,
-                    h: 500,
-                    tone: "info",
-                    points: [
-                      { x: 420, y: 360, label: "Left eye" },
-                      { x: 580, y: 360, label: "Right eye" },
-                      { x: 500, y: 440, label: "Nose tip" },
-                      { x: 440, y: 530, label: "Mouth left" },
-                      { x: 560, y: 530, label: "Mouth right" },
-                    ],
-                  },
-                ]}
-              />
-            </div>
-          </div>
-          <div className="space-y-3 lg:col-span-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <Status tone="info">Synthetic portrait · Zero private photos</Status>
-              <span className="font-mono type-caption text-muted-foreground">roles: faces · face-judge · face-age</span>
-            </div>
-            <h3 className="type-heading text-foreground">Face Detection, 5-Point Landmarks &amp; Identity Verification</h3>
-            <p className="type-body-sm text-muted-foreground">
-              strata-models runs a unified face pipeline across personal photo and VHS archives: InsightFace{" "}
-              <code className="font-mono">buffalo_l</code> locates faces and 5-point landmarks,{" "}
-              <code className="font-mono">face-kind</code> filters out statues/toys,{" "}
-              <code className="font-mono">adaface-ir101</code> scores identity preservation as an untouched judge, and{" "}
-              <code className="font-mono">mivolo-v2</code> estimates chronological age.
-            </p>
-            <div className="grid grid-cols-2 gap-2 rounded-control border border-border bg-surface-sunken p-3 font-mono type-caption">
-              <div>
-                <div className="text-muted-foreground">Detector</div>
-                <div className="text-foreground">buffalo_l (ArcFace 512-d)</div>
+    ...(syntheticPortrait?.media
+      ? [
+          {
+            id: "face-boxes",
+            label: "Face & Landmark Boxes",
+            content: (
+              <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
+                <div className="lg:col-span-6">
+                  <div className="relative mx-auto max-w-md overflow-hidden rounded-surface border border-border bg-surface-sunken">
+                    <img
+                      src={assetUrl(syntheticPortrait.media)}
+                      alt="Synthetic AI-generated portrait illustrating face detection and 5-point landmarks"
+                      className="block aspect-square w-full object-cover"
+                    />
+                    <BoxOverlay
+                      label="Illustrative face detection box and 5-point ArcFace landmarks"
+                      of={{ w: 1000, h: 1000 }}
+                      state={faceBoxState}
+                      fillLit={false}
+                      boxes={[
+                        {
+                          id: "face-1",
+                          label: "buffalo_l · 0.99 · real person · 5-point landmarks",
+                          x: 300,
+                          y: 160,
+                          w: 400,
+                          h: 500,
+                          tone: "info",
+                          points: [
+                            { x: 420, y: 360, label: "Left eye" },
+                            { x: 580, y: 360, label: "Right eye" },
+                            { x: 500, y: 440, label: "Nose tip" },
+                            { x: 440, y: 530, label: "Mouth left" },
+                            { x: 560, y: 530, label: "Mouth right" },
+                          ],
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-3 lg:col-span-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Status tone="info">Synthetic portrait · Zero private photos</Status>
+                    <span className="font-mono type-caption text-muted-foreground">
+                      roles: faces · face-judge · face-age
+                    </span>
+                  </div>
+                  <h3 className="type-heading text-foreground">
+                    Face Detection, 5-Point Landmarks &amp; Identity Verification
+                  </h3>
+                  <p className="type-body-sm text-muted-foreground">
+                    strata-models runs a unified face pipeline across personal photo and VHS archives: InsightFace{" "}
+                    <code className="font-mono">buffalo_l</code> locates faces and 5-point landmarks,{" "}
+                    <code className="font-mono">face-kind</code> filters out statues/toys,{" "}
+                    <code className="font-mono">adaface-ir101</code> scores identity preservation as an untouched judge,
+                    and <code className="font-mono">mivolo-v2</code> estimates chronological age.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 rounded-control border border-border bg-surface-sunken p-3 font-mono type-caption">
+                    <div>
+                      <div className="text-muted-foreground">Detector</div>
+                      <div className="text-foreground">buffalo_l (ArcFace 512-d)</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Untouched Judge</div>
+                      <div className="text-foreground">adaface-ir101-webface12m</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Age Estimator</div>
+                      <div className="text-foreground">mivolo-v2</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Privacy Policy</div>
+                      <div className="text-foreground">Real archives never exported</div>
+                    </div>
+                  </div>
+                  <Link
+                    to="/capabilities"
+                    className="inline-flex items-center gap-1.5 type-label text-primary hover:underline"
+                  >
+                    Explore all 4 Face &amp; Identity capabilities
+                    <ArrowRight className="size-4" />
+                  </Link>
+                </div>
               </div>
-              <div>
-                <div className="text-muted-foreground">Untouched Judge</div>
-                <div className="text-foreground">adaface-ir101-webface12m</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">Age Estimator</div>
-                <div className="text-foreground">mivolo-v2</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">Privacy Policy</div>
-                <div className="text-foreground">Real archives never exported</div>
-              </div>
-            </div>
-            <Link to="/capabilities" className="inline-flex items-center gap-1.5 type-label text-primary hover:underline">
-              Explore all 4 Face &amp; Identity capabilities
-              <ArrowRight className="size-4" />
-            </Link>
-          </div>
-        </div>
-      ),
-    },
+            ),
+          },
+        ]
+      : []),
     {
       id: "ocr-ab",
       label: "Historical OCR A/B",

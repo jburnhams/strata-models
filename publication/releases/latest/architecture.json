@@ -319,6 +319,26 @@
       "vram_gb": 0.3
     },
     {
+      "id": "titanet-large",
+      "licence": "CC-BY-4.0 (weights); Apache-2.0 (NeMo)",
+      "note": "",
+      "roles": [
+        "speaker-embedding"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 4.5
+    },
+    {
+      "id": "wespeaker-resnet34-lm",
+      "licence": "CC-BY-4.0 (weights); MIT (pyannote.audio)",
+      "note": "",
+      "roles": [
+        "speaker-embedding"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.5
+    },
+    {
       "id": "adaface-ir101-webface12m",
       "licence": "MIT (code); WebFace12M research-only weights (private use only)",
       "note": "",
@@ -407,6 +427,106 @@
       ],
       "runtime": "venv-worker",
       "vram_gb": 2.0
+    },
+    {
+      "id": "tiger-dnr",
+      "licence": "Apache-2.0 (weights); MIT (code)",
+      "note": "",
+      "roles": [
+        "separate-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.5
+    },
+    {
+      "id": "bandit-v2-multi",
+      "licence": "MIT (code); CC-BY-4.0 (Zenodo 12701995 DnR v3 weights)",
+      "note": "",
+      "roles": [
+        "separate-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 6.0
+    },
+    {
+      "id": "bandit-v2-eng",
+      "licence": "MIT (code); CC-BY-4.0 (Zenodo 12701995 DnR v3 weights)",
+      "note": "",
+      "roles": [
+        "separate-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 6.0
+    },
+    {
+      "id": "demucs-dfn3",
+      "licence": "MIT (Demucs, DeepFilterNet3)",
+      "note": "",
+      "roles": [
+        "separate-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.5
+    },
+    {
+      "id": "mossformer2-sep",
+      "licence": "Apache-2.0 (ClearerVoice-Studio)",
+      "note": "",
+      "roles": [
+        "separate-audio"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.5
+    },
+    {
+      "id": "speech-passthrough",
+      "licence": "MIT",
+      "note": "",
+      "roles": [
+        "separate-speech"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 0.0
+    },
+    {
+      "id": "mossformer2-ss-16k",
+      "licence": "Apache-2.0 (ClearerVoice-Studio)",
+      "note": "",
+      "roles": [
+        "separate-speech"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.0
+    },
+    {
+      "id": "sepformer-whamr16k",
+      "licence": "Apache-2.0 (SpeechBrain)",
+      "note": "",
+      "roles": [
+        "separate-speech"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.0
+    },
+    {
+      "id": "sepformer-wsj02mix",
+      "licence": "Apache-2.0 (SpeechBrain)",
+      "note": "",
+      "roles": [
+        "separate-speech"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 2.0
+    },
+    {
+      "id": "tiger-speech",
+      "licence": "Apache-2.0 (weights); MIT (code)",
+      "note": "",
+      "roles": [
+        "separate-speech"
+      ],
+      "runtime": "venv-worker",
+      "vram_gb": 1.5
     },
     {
       "id": "yolo11s-pose",
@@ -1508,7 +1628,7 @@
       "apps": [],
       "description": "Voice embeddings to tell speakers apart: one normalised vector per stretch of speech ({items: [{path, clip?}]})",
       "id": "speaker-embedding",
-      "model": "ecapa-voxceleb"
+      "model": "titanet-large"
     },
     {
       "apps": [],
@@ -1557,6 +1677,18 @@
       "description": "Who spoke when: each voice's stretches of a recording (anonymous S1, S2, ... in order of first speech, overlap kept), and on request one audio track per voice (strata-reels)",
       "id": "diarize",
       "model": "pyannote-community-1"
+    },
+    {
+      "apps": [],
+      "description": "Split a soundtrack into speech, music, sound effects (sfx) and a lossless residual stem for diarization and multi-track remixing (strata-reels, strata-360)",
+      "id": "separate-audio",
+      "model": "bandit-v2-multi"
+    },
+    {
+      "apps": [],
+      "description": "Separate overlapping speakers in a speech clip into individual 16 kHz mono tracks (Stage 2 after separate-audio, for strata-reels)",
+      "id": "separate-speech",
+      "model": "tiger-speech"
     },
     {
       "apps": [],

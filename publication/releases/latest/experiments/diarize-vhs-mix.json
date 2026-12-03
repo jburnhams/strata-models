@@ -3855,7 +3855,7 @@
   "provenance": "60 synthetic multi-speaker conversations (30 clean, 30 simulated VHS channel degradation) with exact ground-truth turns.",
   "question": "Which diarization model tells voices apart best in conversations whose turns are known exactly, heard clean and through a simulated VHS soundtrack?",
   "reproduce": {
-    "code_revision": "317e420",
+    "code_revision": "fca2682",
     "report": "uv run strata-models eval report diarize-vhs-mix",
     "run": "uv run strata-models eval run diarize-vhs-mix",
     "setup": "uv sync",

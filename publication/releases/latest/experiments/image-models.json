@@ -35,7 +35,17 @@
         "height": 1024,
         "width": 1024
       },
-      "steps": []
+      "steps": [
+        {
+          "model": "flux3-klein-pup",
+          "params": {
+            "max_tokens": 3584,
+            "system_preset": "image-prompt-bfl",
+            "temperature": 0.0
+          },
+          "role": "text"
+        }
+      ]
     },
     {
       "items": null,
@@ -47,7 +57,17 @@
         "height": 1024,
         "width": 1024
       },
-      "steps": []
+      "steps": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "params": {
+            "max_tokens": 3584,
+            "system_preset": "image-prompt-bfl",
+            "temperature": 0.0
+          },
+          "role": "text"
+        }
+      ]
     },
     {
       "items": null,
@@ -59,7 +79,18 @@
         "height": 1024,
         "width": 1024
       },
-      "steps": []
+      "steps": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "params": {
+            "max_tokens": 8000,
+            "system_preset": "image-prompt-bfl",
+            "temperature": 0.0,
+            "think": true
+          },
+          "role": "text"
+        }
+      ]
     },
     {
       "items": null,
@@ -71,7 +102,17 @@
         "height": 1024,
         "width": 1024
       },
-      "steps": []
+      "steps": [
+        {
+          "model": "gemma-4-12b-vl",
+          "params": {
+            "max_tokens": 3584,
+            "system_preset": "image-prompt-bfl",
+            "temperature": 0.0
+          },
+          "role": "text"
+        }
+      ]
     },
     {
       "items": null,
@@ -83,7 +124,17 @@
         "height": 1024,
         "width": 1024
       },
-      "steps": []
+      "steps": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "params": {
+            "max_tokens": 3584,
+            "system_preset": "image-prompt-simple",
+            "temperature": 0.0
+          },
+          "role": "text"
+        }
+      ]
     },
     {
       "items": null,
@@ -95,7 +146,17 @@
         "height": 1024,
         "width": 1024
       },
-      "steps": []
+      "steps": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "params": {
+            "max_tokens": 3584,
+            "system_preset": "image-prompt-structured",
+            "temperature": 0.0
+          },
+          "role": "text"
+        }
+      ]
     },
     {
       "items": null,
@@ -107,7 +168,17 @@
         "height": 1024,
         "width": 1024
       },
-      "steps": []
+      "steps": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "params": {
+            "max_tokens": 3584,
+            "system_preset": "image-prompt-photographer",
+            "temperature": 0.0
+          },
+          "role": "text"
+        }
+      ]
     },
     {
       "items": null,
@@ -119,7 +190,17 @@
         "height": 1024,
         "width": 1024
       },
-      "steps": []
+      "steps": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "params": {
+            "max_tokens": 3584,
+            "system_preset": "image-prompt-fewshot",
+            "temperature": 0.0
+          },
+          "role": "text"
+        }
+      ]
     },
     {
       "items": null,
@@ -131,7 +212,17 @@
         "height": 1024,
         "width": 1024
       },
-      "steps": []
+      "steps": [
+        {
+          "model": "qwen3.5-9b-vl",
+          "params": {
+            "max_tokens": 3584,
+            "system_preset": "image-prompt-concise",
+            "temperature": 0.0
+          },
+          "role": "text"
+        }
+      ]
     },
     {
       "items": null,
@@ -855,8 +946,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 33.022,
+          "peak_vram_mb": 8979,
+          "run_s": 38.391,
           "text": null,
           "turns": null
         },
@@ -900,8 +991,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 33.022,
+          "peak_vram_mb": 8939,
+          "run_s": 37.149,
           "text": null,
           "turns": null
         },
@@ -915,8 +1006,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 33.022,
+          "peak_vram_mb": 8974,
+          "run_s": 35.928,
           "text": null,
           "turns": null
         },
@@ -930,8 +1021,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 33.022,
+          "peak_vram_mb": 8939,
+          "run_s": 137.431,
           "text": null,
           "turns": null
         }
@@ -959,8 +1050,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.801,
+          "peak_vram_mb": 8979,
+          "run_s": 33.769,
           "text": null,
           "turns": null
         },
@@ -1004,8 +1095,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.801,
+          "peak_vram_mb": 8976,
+          "run_s": 39.059,
           "text": null,
           "turns": null
         },
@@ -1019,8 +1110,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.801,
+          "peak_vram_mb": 8939,
+          "run_s": 37.007,
           "text": null,
           "turns": null
         },
@@ -1034,8 +1125,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.801,
+          "peak_vram_mb": 8939,
+          "run_s": 123.138,
           "text": null,
           "turns": null
         }
@@ -1063,8 +1154,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.936,
+          "peak_vram_mb": 8929,
+          "run_s": 44.725,
           "text": null,
           "turns": null
         },
@@ -1108,8 +1199,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.936,
+          "peak_vram_mb": 8939,
+          "run_s": 36.694,
           "text": null,
           "turns": null
         },
@@ -1123,8 +1214,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.936,
+          "peak_vram_mb": 8939,
+          "run_s": 36.555,
           "text": null,
           "turns": null
         },
@@ -1132,14 +1223,14 @@
           "bytes": null,
           "candidate": "qwen3.5-bfl-think+flux3-klein",
           "duration": null,
-          "error": null,
+          "error": "stage 1 (qwen3.5-9b-vl): a stage answered an empty text",
           "kind": null,
-          "media": "media/image-models/child-art__qwen3.5-bfl-think+flux3-klein.webp",
+          "media": null,
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.936,
+          "peak_vram_mb": null,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -1167,8 +1258,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 31.766,
+          "peak_vram_mb": 8929,
+          "run_s": 36.077,
           "text": null,
           "turns": null
         },
@@ -1212,8 +1303,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 31.766,
+          "peak_vram_mb": 8939,
+          "run_s": 36.527,
           "text": null,
           "turns": null
         },
@@ -1227,8 +1318,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 31.766,
+          "peak_vram_mb": 8974,
+          "run_s": 35.256,
           "text": null,
           "turns": null
         },
@@ -1242,8 +1333,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 31.766,
+          "peak_vram_mb": 8974,
+          "run_s": 134.651,
           "text": null,
           "turns": null
         }
@@ -1271,8 +1362,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 31.837,
+          "peak_vram_mb": 8979,
+          "run_s": 46.122,
           "text": null,
           "turns": null
         },
@@ -1316,8 +1407,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 31.837,
+          "peak_vram_mb": 8939,
+          "run_s": 37.451,
           "text": null,
           "turns": null
         },
@@ -1331,8 +1422,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 31.837,
+          "peak_vram_mb": 8974,
+          "run_s": 35.423,
           "text": null,
           "turns": null
         },
@@ -1340,14 +1431,14 @@
           "bytes": null,
           "candidate": "qwen3.5-bfl-think+flux3-klein",
           "duration": null,
-          "error": null,
+          "error": "stage 1 (qwen3.5-9b-vl): a stage answered an empty text",
           "kind": null,
-          "media": "media/image-models/diagram__qwen3.5-bfl-think+flux3-klein.webp",
+          "media": null,
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 31.837,
+          "peak_vram_mb": null,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -1375,8 +1466,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.913,
+          "peak_vram_mb": 8979,
+          "run_s": 39.378,
           "text": null,
           "turns": null
         },
@@ -1420,8 +1511,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.913,
+          "peak_vram_mb": 8939,
+          "run_s": 37.17,
           "text": null,
           "turns": null
         },
@@ -1435,8 +1526,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.913,
+          "peak_vram_mb": 8939,
+          "run_s": 36.344,
           "text": null,
           "turns": null
         },
@@ -1450,8 +1541,8 @@
           "model": "flux3-klein",
           "nodes": null,
           "paths": null,
-          "peak_vram_mb": 8973,
-          "run_s": 32.913,
+          "peak_vram_mb": 8939,
+          "run_s": 100.099,
           "text": null,
           "turns": null
         }
@@ -1548,83 +1639,83 @@
       "items": [
         {
           "id": "portrait",
-          "value": 32.988
+          "value": 39.084
         },
         {
           "id": "hands",
-          "value": 32.825
+          "value": 49.761
         },
         {
           "id": "text",
-          "value": 32.968
+          "value": 44.304
         },
         {
           "id": "counting",
-          "value": 31.766
+          "value": 36.077
         },
         {
           "id": "scene",
-          "value": 34.378
+          "value": 39.101
         },
         {
           "id": "landscape",
-          "value": 31.485
+          "value": 36.166
         },
         {
           "id": "animals",
-          "value": 33.022
+          "value": 38.391
         },
         {
           "id": "child-art",
-          "value": 32.936
+          "value": 44.725
         },
         {
           "id": "architecture",
-          "value": 32.801
+          "value": 33.769
         },
         {
           "id": "food",
-          "value": 32.913
+          "value": 39.378
         },
         {
           "id": "night",
-          "value": 32.935
+          "value": 36.401
         },
         {
           "id": "product",
-          "value": 31.862
+          "value": 34.918
         },
         {
           "id": "several",
-          "value": 32.93
+          "value": 38.513
         },
         {
           "id": "small-faces",
-          "value": 32.908
+          "value": 41.409
         },
         {
           "id": "reflection",
-          "value": 33.05
+          "value": 38.243
         },
         {
           "id": "style-watercolour",
-          "value": 33.139
+          "value": 39.46
         },
         {
           "id": "diagram",
-          "value": 31.837
+          "value": 46.122
         },
         {
           "id": "macro",
-          "value": 32.846
+          "value": 55.001
         },
         {
           "id": "vehicle",
-          "value": 31.823
+          "value": 37.752
         },
         {
           "id": "indoor",
-          "value": 32.902
+          "value": 37.887
         }
       ],
       "missing": 0
@@ -1718,83 +1809,83 @@
       "items": [
         {
           "id": "portrait",
-          "value": 32.988
+          "value": 38.498
         },
         {
           "id": "hands",
-          "value": 32.825
+          "value": 37.081
         },
         {
           "id": "text",
-          "value": 32.968
+          "value": 36.651
         },
         {
           "id": "counting",
-          "value": 31.766
+          "value": 36.206
         },
         {
           "id": "scene",
-          "value": 34.378
+          "value": 38.328
         },
         {
           "id": "landscape",
-          "value": 31.485
+          "value": 37.339
         },
         {
           "id": "animals",
-          "value": 33.022
+          "value": 38.324
         },
         {
           "id": "child-art",
-          "value": 32.936
+          "value": 37.616
         },
         {
           "id": "architecture",
-          "value": 32.801
+          "value": 37.468
         },
         {
           "id": "food",
-          "value": 32.913
+          "value": 37.405
         },
         {
           "id": "night",
-          "value": 32.935
+          "value": 37.701
         },
         {
           "id": "product",
-          "value": 31.862
+          "value": 36.851
         },
         {
           "id": "several",
-          "value": 32.93
+          "value": 37.892
         },
         {
           "id": "small-faces",
-          "value": 32.908
+          "value": 38.737
         },
         {
           "id": "reflection",
-          "value": 33.05
+          "value": 37.641
         },
         {
           "id": "style-watercolour",
-          "value": 33.139
+          "value": 36.761
         },
         {
           "id": "diagram",
-          "value": 31.837
+          "value": 37.65
         },
         {
           "id": "macro",
-          "value": 32.846
+          "value": 36.682
         },
         {
           "id": "vehicle",
-          "value": 31.823
+          "value": 36.724
         },
         {
           "id": "indoor",
-          "value": 32.902
+          "value": 37.67
         }
       ],
       "missing": 0
@@ -1820,83 +1911,83 @@
       "items": [
         {
           "id": "portrait",
-          "value": 32.988
+          "value": 46.662
         },
         {
           "id": "hands",
-          "value": 32.825
+          "value": 37.143
         },
         {
           "id": "text",
-          "value": 32.968
+          "value": 37.049
         },
         {
           "id": "counting",
-          "value": 31.766
+          "value": 36.527
         },
         {
           "id": "scene",
-          "value": 34.378
+          "value": 39.013
         },
         {
           "id": "landscape",
-          "value": 31.485
+          "value": 37.564
         },
         {
           "id": "animals",
-          "value": 33.022
+          "value": 37.149
         },
         {
           "id": "child-art",
-          "value": 32.936
+          "value": 36.694
         },
         {
           "id": "architecture",
-          "value": 32.801
+          "value": 39.059
         },
         {
           "id": "food",
-          "value": 32.913
+          "value": 37.17
         },
         {
           "id": "night",
-          "value": 32.935
+          "value": 39.67
         },
         {
           "id": "product",
-          "value": 31.862
+          "value": 35.69
         },
         {
           "id": "several",
-          "value": 32.93
+          "value": 37.595
         },
         {
           "id": "small-faces",
-          "value": 32.908
+          "value": 39.955
         },
         {
           "id": "reflection",
-          "value": 33.05
+          "value": 37.622
         },
         {
           "id": "style-watercolour",
-          "value": 33.139
+          "value": 36.624
         },
         {
           "id": "diagram",
-          "value": 31.837
+          "value": 37.451
         },
         {
           "id": "macro",
-          "value": 32.846
+          "value": 36.597
         },
         {
           "id": "vehicle",
-          "value": 31.823
+          "value": 37.132
         },
         {
           "id": "indoor",
-          "value": 32.902
+          "value": 38.962
         }
       ],
       "missing": 0
@@ -1990,83 +2081,83 @@
       "items": [
         {
           "id": "portrait",
-          "value": 32.988
+          "value": 36.275
         },
         {
           "id": "hands",
-          "value": 32.825
+          "value": 35.61
         },
         {
           "id": "text",
-          "value": 32.968
+          "value": 35.885
         },
         {
           "id": "counting",
-          "value": 31.766
+          "value": 35.256
         },
         {
           "id": "scene",
-          "value": 34.378
+          "value": 37.093
         },
         {
           "id": "landscape",
-          "value": 31.485
+          "value": 36.482
         },
         {
           "id": "animals",
-          "value": 33.022
+          "value": 35.928
         },
         {
           "id": "child-art",
-          "value": 32.936
+          "value": 36.555
         },
         {
           "id": "architecture",
-          "value": 32.801
+          "value": 37.007
         },
         {
           "id": "food",
-          "value": 32.913
+          "value": 36.344
         },
         {
           "id": "night",
-          "value": 32.935
+          "value": 36.465
         },
         {
           "id": "product",
-          "value": 31.862
+          "value": 35.895
         },
         {
           "id": "several",
-          "value": 32.93
+          "value": 36.468
         },
         {
           "id": "small-faces",
-          "value": 32.908
+          "value": 37.157
         },
         {
           "id": "reflection",
-          "value": 33.05
+          "value": 35.531
         },
         {
           "id": "style-watercolour",
-          "value": 33.139
+          "value": 36.497
         },
         {
           "id": "diagram",
-          "value": 31.837
+          "value": 35.423
         },
         {
           "id": "macro",
-          "value": 32.846
+          "value": 36.378
         },
         {
           "id": "vehicle",
-          "value": 31.823
+          "value": 35.821
         },
         {
           "id": "indoor",
-          "value": 32.902
+          "value": 36.386
         }
       ],
       "missing": 0
@@ -2075,86 +2166,70 @@
       "items": [
         {
           "id": "portrait",
-          "value": 32.988
+          "value": 138.175
         },
         {
           "id": "hands",
-          "value": 32.825
+          "value": 125.827
         },
         {
           "id": "text",
-          "value": 32.968
+          "value": 121.387
         },
         {
           "id": "counting",
-          "value": 31.766
-        },
-        {
-          "id": "scene",
-          "value": 34.378
+          "value": 134.651
         },
         {
           "id": "landscape",
-          "value": 31.485
+          "value": 125.064
         },
         {
           "id": "animals",
-          "value": 33.022
-        },
-        {
-          "id": "child-art",
-          "value": 32.936
+          "value": 137.431
         },
         {
           "id": "architecture",
-          "value": 32.801
+          "value": 123.138
         },
         {
           "id": "food",
-          "value": 32.913
+          "value": 100.099
         },
         {
           "id": "night",
-          "value": 32.935
+          "value": 169.297
         },
         {
           "id": "product",
-          "value": 31.862
+          "value": 95.735
         },
         {
           "id": "several",
-          "value": 32.93
+          "value": 96.882
         },
         {
           "id": "small-faces",
-          "value": 32.908
+          "value": 99.837
         },
         {
           "id": "reflection",
-          "value": 33.05
+          "value": 126.473
         },
         {
           "id": "style-watercolour",
-          "value": 33.139
-        },
-        {
-          "id": "diagram",
-          "value": 31.837
+          "value": 133.823
         },
         {
           "id": "macro",
-          "value": 32.846
+          "value": 95.533
         },
         {
           "id": "vehicle",
-          "value": 31.823
-        },
-        {
-          "id": "indoor",
-          "value": 32.902
+          "value": 128.498
         }
       ],
-      "missing": 0
+      "missing": 4
     },
     "qwen3.5-concise+flux3-klein": {
       "items": [
@@ -2245,83 +2320,83 @@
       "items": [
         {
           "id": "portrait",
-          "value": 32.988
+          "value": 35.687
         },
         {
           "id": "hands",
-          "value": 32.825
+          "value": 33.962
         },
         {
           "id": "text",
-          "value": 32.968
+          "value": 34.735
         },
         {
           "id": "counting",
-          "value": 31.766
+          "value": 33.511
         },
         {
           "id": "scene",
-          "value": 34.378
+          "value": 34.885
         },
         {
           "id": "landscape",
-          "value": 31.485
+          "value": 34.667
         },
         {
           "id": "animals",
-          "value": 33.022
+          "value": 34.841
         },
         {
           "id": "child-art",
-          "value": 32.936
+          "value": 35.4
         },
         {
           "id": "architecture",
-          "value": 32.801
+          "value": 34.892
         },
         {
           "id": "food",
-          "value": 32.913
+          "value": 34.616
         },
         {
           "id": "night",
-          "value": 32.935
+          "value": 35.256
         },
         {
           "id": "product",
-          "value": 31.862
+          "value": 33.566
         },
         {
           "id": "several",
-          "value": 32.93
+          "value": 34.901
         },
         {
           "id": "small-faces",
-          "value": 32.908
+          "value": 34.954
         },
         {
           "id": "reflection",
-          "value": 33.05
+          "value": 34.14
         },
         {
           "id": "style-watercolour",
-          "value": 33.139
+          "value": 34.813
         },
         {
           "id": "diagram",
-          "value": 31.837
+          "value": 34.125
         },
         {
           "id": "macro",
-          "value": 32.846
+          "value": 35.116
         },
         {
           "id": "vehicle",
-          "value": 31.823
+          "value": 34.801
         },
         {
           "id": "indoor",
-          "value": 32.902
+          "value": 34.631
         }
       ],
       "missing": 0
@@ -2330,83 +2405,83 @@
       "items": [
         {
           "id": "portrait",
-          "value": 32.988
+          "value": 36.033
         },
         {
           "id": "hands",
-          "value": 32.825
+          "value": 35.819
         },
         {
           "id": "text",
-          "value": 32.968
+          "value": 35.784
         },
         {
           "id": "counting",
-          "value": 31.766
+          "value": 36.526
         },
         {
           "id": "scene",
-          "value": 34.378
+          "value": 35.907
         },
         {
           "id": "landscape",
-          "value": 31.485
+          "value": 36.58
         },
         {
           "id": "animals",
-          "value": 33.022
+          "value": 35.911
         },
         {
           "id": "child-art",
-          "value": 32.936
+          "value": 37.084
         },
         {
           "id": "architecture",
-          "value": 32.801
+          "value": 35.498
         },
         {
           "id": "food",
-          "value": 32.913
+          "value": 36.027
         },
         {
           "id": "night",
-          "value": 32.935
+          "value": 36.849
         },
         {
           "id": "product",
-          "value": 31.862
+          "value": 35.009
         },
         {
           "id": "several",
-          "value": 32.93
+          "value": 36.537
         },
         {
           "id": "small-faces",
-          "value": 32.908
+          "value": 36.626
         },
         {
           "id": "reflection",
-          "value": 33.05
+          "value": 35.528
         },
         {
           "id": "style-watercolour",
-          "value": 33.139
+          "value": 36.422
         },
         {
           "id": "diagram",
-          "value": 31.837
+          "value": 35.602
         },
         {
           "id": "macro",
-          "value": 32.846
+          "value": 35.615
         },
         {
           "id": "vehicle",
-          "value": 31.823
+          "value": 34.999
         },
         {
           "id": "indoor",
-          "value": 32.902
+          "value": 35.266
         }
       ],
       "missing": 0
@@ -2415,83 +2490,83 @@
       "items": [
         {
           "id": "portrait",
-          "value": 32.988
+          "value": 35.334
         },
         {
           "id": "hands",
-          "value": 32.825
+          "value": 34.134
         },
         {
           "id": "text",
-          "value": 32.968
+          "value": 33.796
         },
         {
           "id": "counting",
-          "value": 31.766
+          "value": 34.148
         },
         {
           "id": "scene",
-          "value": 34.378
+          "value": 34.852
         },
         {
           "id": "landscape",
-          "value": 31.485
+          "value": 34.114
         },
         {
           "id": "animals",
-          "value": 33.022
+          "value": 34.705
         },
         {
           "id": "child-art",
-          "value": 32.936
+          "value": 35.908
         },
         {
           "id": "architecture",
-          "value": 32.801
+          "value": 34.728
         },
         {
           "id": "food",
-          "value": 32.913
+          "value": 34.885
         },
         {
           "id": "night",
-          "value": 32.935
+          "value": 34.749
         },
         {
           "id": "product",
-          "value": 31.862
+          "value": 34.891
         },
         {
           "id": "several",
-          "value": 32.93
+          "value": 35.277
         },
         {
           "id": "small-faces",
-          "value": 32.908
+          "value": 35.267
         },
         {
           "id": "reflection",
-          "value": 33.05
+          "value": 34.741
         },
         {
           "id": "style-watercolour",
-          "value": 33.139
+          "value": 35.184
         },
         {
           "id": "diagram",
-          "value": 31.837
+          "value": 34.081
         },
         {
           "id": "macro",
-          "value": 32.846
+          "value": 35.273
         },
         {
           "id": "vehicle",
-          "value": 31.823
+          "value": 33.997
         },
         {
           "id": "indoor",
-          "value": 32.902
+          "value": 32.946
         }
       ],
       "missing": 0
@@ -2500,83 +2575,83 @@
       "items": [
         {
           "id": "portrait",
-          "value": 32.988
+          "value": 38.033
         },
         {
           "id": "hands",
-          "value": 32.825
+          "value": 36.999
         },
         {
           "id": "text",
-          "value": 32.968
+          "value": 37.749
         },
         {
           "id": "counting",
-          "value": 31.766
+          "value": 36.92
         },
         {
           "id": "scene",
-          "value": 34.378
+          "value": 37.823
         },
         {
           "id": "landscape",
-          "value": 31.485
+          "value": 37.794
         },
         {
           "id": "animals",
-          "value": 33.022
+          "value": 37.883
         },
         {
           "id": "child-art",
-          "value": 32.936
+          "value": 38.006
         },
         {
           "id": "architecture",
-          "value": 32.801
+          "value": 37.251
         },
         {
           "id": "food",
-          "value": 32.913
+          "value": 36.829
         },
         {
           "id": "night",
-          "value": 32.935
+          "value": 37.528
         },
         {
           "id": "product",
-          "value": 31.862
+          "value": 36.502
         },
         {
           "id": "several",
-          "value": 32.93
+          "value": 37.4
         },
         {
           "id": "small-faces",
-          "value": 32.908
+          "value": 37.361
         },
         {
           "id": "reflection",
-          "value": 33.05
+          "value": 36.784
         },
         {
           "id": "style-watercolour",
-          "value": 33.139
+          "value": 37.254
         },
         {
           "id": "diagram",
-          "value": 31.837
+          "value": 36.002
         },
         {
           "id": "macro",
-          "value": 32.846
+          "value": 36.64
         },
         {
           "id": "vehicle",
-          "value": 31.823
+          "value": 36.598
         },
         {
           "id": "indoor",
-          "value": 32.902
+          "value": 36.584
         }
       ],
       "missing": 0
@@ -2621,7 +2696,7 @@
   "provenance": "20 diverse written prompts (`image-prompts-20`) judged blind across 412 pairwise comparisons (Round 1 & Round 2).",
   "question": "Which local model, and which prompt expansion before it, should serve image-generate at 1 MP?",
   "reproduce": {
-    "code_revision": "317e420",
+    "code_revision": "fca2682",
     "report": "uv run strata-models eval report image-models",
     "run": "uv run strata-models eval run image-models",
     "setup": "uv sync",

@@ -645,7 +645,7 @@
         {
           "bytes": null,
           "candidate": "kokoro-lewis",
-          "duration": 4.9,
+          "duration": 4.053,
           "error": null,
           "kind": null,
           "media": "media/speak-pace/n000__kokoro-lewis.wav",
@@ -653,7 +653,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 8.036,
+          "run_s": 2.248,
           "text": null,
           "turns": null
         },
@@ -669,51 +669,6 @@
           "paths": null,
           "peak_vram_mb": null,
           "run_s": 8.036,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-runner",
-          "duration": 4.67,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 12.159,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-runner-160",
-          "duration": 4.67,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 12.159,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-turbo-runner-160",
-          "duration": 3.12,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox-turbo",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 2.298,
           "text": null,
           "turns": null
         },
@@ -751,7 +706,7 @@
         {
           "bytes": null,
           "candidate": "kokoro-lewis",
-          "duration": 1.45,
+          "duration": 1.493,
           "error": null,
           "kind": null,
           "media": "media/speak-pace/n010__kokoro-lewis.wav",
@@ -759,7 +714,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 5.193,
+          "run_s": 0.902,
           "text": null,
           "turns": null
         },
@@ -780,53 +735,8 @@
         },
         {
           "bytes": null,
-          "candidate": "chatterbox-runner",
-          "duration": 1.436,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 8.375,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-runner-160",
-          "duration": 1.436,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 8.375,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-turbo-runner-160",
-          "duration": 1.6,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox-turbo",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 0.805,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen3-design-narrator-160",
-          "duration": 1.44,
+          "duration": 1.41,
           "error": null,
           "kind": null,
           "media": "media/speak-pace/n010__qwen3-design-narrator-160.wav",
@@ -834,7 +744,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 3.044,
+          "run_s": 5.161,
           "text": null,
           "turns": null
         }
@@ -857,7 +767,7 @@
         {
           "bytes": null,
           "candidate": "kokoro-lewis",
-          "duration": 2.756,
+          "duration": 2.539,
           "error": null,
           "kind": null,
           "media": "media/speak-pace/n020__kokoro-lewis.wav",
@@ -865,7 +775,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 3.166,
+          "run_s": 0.967,
           "text": null,
           "turns": null
         },
@@ -886,53 +796,8 @@
         },
         {
           "bytes": null,
-          "candidate": "chatterbox-runner",
-          "duration": 2.779,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 11.957,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-runner-160",
-          "duration": 2.779,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 11.957,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-turbo-runner-160",
-          "duration": 2.4,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox-turbo",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.038,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen3-design-narrator-160",
-          "duration": 2.48,
+          "duration": 2.742,
           "error": null,
           "kind": null,
           "media": "media/speak-pace/n020__qwen3-design-narrator-160.wav",
@@ -940,7 +805,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 5.482,
+          "run_s": 8.584,
           "text": null,
           "turns": null
         }
@@ -963,7 +828,7 @@
         {
           "bytes": null,
           "candidate": "kokoro-lewis",
-          "duration": 1.41,
+          "duration": 1.365,
           "error": null,
           "kind": null,
           "media": "media/speak-pace/n029__kokoro-lewis.wav",
@@ -971,7 +836,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 2.152,
+          "run_s": 0.607,
           "text": null,
           "turns": null
         },
@@ -992,53 +857,8 @@
         },
         {
           "bytes": null,
-          "candidate": "chatterbox-runner",
-          "duration": 1.84,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.903,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-runner-160",
-          "duration": 1.84,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.903,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-turbo-runner-160",
-          "duration": 1.56,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox-turbo",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 0.729,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen3-design-narrator-160",
-          "duration": 1.6,
+          "duration": 1.43,
           "error": null,
           "kind": null,
           "media": "media/speak-pace/n029__qwen3-design-narrator-160.wav",
@@ -1046,7 +866,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 2.84,
+          "run_s": 5.416,
           "text": null,
           "turns": null
         }
@@ -1069,7 +889,7 @@
         {
           "bytes": null,
           "candidate": "kokoro-lewis",
-          "duration": 1.683,
+          "duration": 1.451,
           "error": null,
           "kind": null,
           "media": "media/speak-pace/n039__kokoro-lewis.wav",
@@ -1077,7 +897,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 3.386,
+          "run_s": 0.651,
           "text": null,
           "turns": null
         },
@@ -1098,53 +918,8 @@
         },
         {
           "bytes": null,
-          "candidate": "chatterbox-runner",
-          "duration": 1.84,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.919,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-runner-160",
-          "duration": 1.84,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.919,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "chatterbox-turbo-runner-160",
-          "duration": 1.64,
-          "error": null,
-          "kind": null,
-          "media": null,
-          "model": "chatterbox-turbo",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 0.828,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen3-design-narrator-160",
-          "duration": 1.68,
+          "duration": 1.663,
           "error": null,
           "kind": null,
           "media": "media/speak-pace/n039__qwen3-design-narrator-160.wav",
@@ -1152,7 +927,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 3.1,
+          "run_s": 6.368,
           "text": null,
           "turns": null
         }
@@ -1179,662 +954,167 @@
   "id": "speak-pace",
   "judgments": {},
   "latency_distributions": {
-    "chatterbox-runner": {
-      "items": [
-        {
-          "id": "n000",
-          "value": 12.159
-        },
-        {
-          "id": "n001",
-          "value": 8.778
-        },
-        {
-          "id": "n002",
-          "value": 11.019
-        },
-        {
-          "id": "n003",
-          "value": 21.177
-        },
-        {
-          "id": "n004",
-          "value": 14.202
-        },
-        {
-          "id": "n005",
-          "value": 2.194
-        },
-        {
-          "id": "n006",
-          "value": 2.51
-        },
-        {
-          "id": "n007",
-          "value": 22.013
-        },
-        {
-          "id": "n008",
-          "value": 5.804
-        },
-        {
-          "id": "n009",
-          "value": 18.423
-        },
-        {
-          "id": "n010",
-          "value": 8.375
-        },
-        {
-          "id": "n011",
-          "value": 7.996
-        },
-        {
-          "id": "n012",
-          "value": 7.539
-        },
-        {
-          "id": "n013",
-          "value": 26.296
-        },
-        {
-          "id": "n014",
-          "value": 9.733
-        },
-        {
-          "id": "n015",
-          "value": 28.288
-        },
-        {
-          "id": "n016",
-          "value": 28.606
-        },
-        {
-          "id": "n017",
-          "value": 10.217
-        },
-        {
-          "id": "n018",
-          "value": 18.458
-        },
-        {
-          "id": "n019",
-          "value": 12.431
-        },
-        {
-          "id": "n020",
-          "value": 11.957
-        },
-        {
-          "id": "n021",
-          "value": 8.627
-        },
-        {
-          "id": "n022",
-          "value": 9.548
-        },
-        {
-          "id": "n023",
-          "value": 9.483
-        },
-        {
-          "id": "n024",
-          "value": 6.207
-        },
-        {
-          "id": "n025",
-          "value": 2.014
-        },
-        {
-          "id": "n026",
-          "value": 3.079
-        },
-        {
-          "id": "n027",
-          "value": 1.915
-        },
-        {
-          "id": "n028",
-          "value": 9.465
-        },
-        {
-          "id": "n029",
-          "value": 1.903
-        },
-        {
-          "id": "n030",
-          "value": 2.088
-        },
-        {
-          "id": "n031",
-          "value": 2.449
-        },
-        {
-          "id": "n032",
-          "value": 2.114
-        },
-        {
-          "id": "n033",
-          "value": 6.959
-        },
-        {
-          "id": "n034",
-          "value": 5.244
-        },
-        {
-          "id": "n035",
-          "value": 5.805
-        },
-        {
-          "id": "n036",
-          "value": 8.012
-        },
-        {
-          "id": "n037",
-          "value": 2.337
-        },
-        {
-          "id": "n038",
-          "value": 1.526
-        },
-        {
-          "id": "n039",
-          "value": 1.919
-        }
-      ],
-      "missing": 0
-    },
-    "chatterbox-runner-160": {
-      "items": [
-        {
-          "id": "n000",
-          "value": 12.159
-        },
-        {
-          "id": "n001",
-          "value": 8.778
-        },
-        {
-          "id": "n002",
-          "value": 11.019
-        },
-        {
-          "id": "n003",
-          "value": 21.177
-        },
-        {
-          "id": "n004",
-          "value": 14.202
-        },
-        {
-          "id": "n005",
-          "value": 2.194
-        },
-        {
-          "id": "n006",
-          "value": 2.51
-        },
-        {
-          "id": "n007",
-          "value": 22.013
-        },
-        {
-          "id": "n008",
-          "value": 5.804
-        },
-        {
-          "id": "n009",
-          "value": 18.423
-        },
-        {
-          "id": "n010",
-          "value": 8.375
-        },
-        {
-          "id": "n011",
-          "value": 7.996
-        },
-        {
-          "id": "n012",
-          "value": 7.539
-        },
-        {
-          "id": "n013",
-          "value": 26.296
-        },
-        {
-          "id": "n014",
-          "value": 9.733
-        },
-        {
-          "id": "n015",
-          "value": 28.288
-        },
-        {
-          "id": "n016",
-          "value": 28.606
-        },
-        {
-          "id": "n017",
-          "value": 10.217
-        },
-        {
-          "id": "n018",
-          "value": 18.458
-        },
-        {
-          "id": "n019",
-          "value": 12.431
-        },
-        {
-          "id": "n020",
-          "value": 11.957
-        },
-        {
-          "id": "n021",
-          "value": 8.627
-        },
-        {
-          "id": "n022",
-          "value": 9.548
-        },
-        {
-          "id": "n023",
-          "value": 9.483
-        },
-        {
-          "id": "n024",
-          "value": 6.207
-        },
-        {
-          "id": "n025",
-          "value": 2.014
-        },
-        {
-          "id": "n026",
-          "value": 3.079
-        },
-        {
-          "id": "n027",
-          "value": 1.915
-        },
-        {
-          "id": "n028",
-          "value": 9.465
-        },
-        {
-          "id": "n029",
-          "value": 1.903
-        },
-        {
-          "id": "n030",
-          "value": 2.088
-        },
-        {
-          "id": "n031",
-          "value": 2.449
-        },
-        {
-          "id": "n032",
-          "value": 2.114
-        },
-        {
-          "id": "n033",
-          "value": 6.959
-        },
-        {
-          "id": "n034",
-          "value": 5.244
-        },
-        {
-          "id": "n035",
-          "value": 5.805
-        },
-        {
-          "id": "n036",
-          "value": 8.012
-        },
-        {
-          "id": "n037",
-          "value": 2.337
-        },
-        {
-          "id": "n038",
-          "value": 1.526
-        },
-        {
-          "id": "n039",
-          "value": 1.919
-        }
-      ],
-      "missing": 0
-    },
-    "chatterbox-turbo-runner-160": {
-      "items": [
-        {
-          "id": "n000",
-          "value": 2.298
-        },
-        {
-          "id": "n001",
-          "value": 0.728
-        },
-        {
-          "id": "n002",
-          "value": 1.537
-        },
-        {
-          "id": "n003",
-          "value": 2.48
-        },
-        {
-          "id": "n004",
-          "value": 2.154
-        },
-        {
-          "id": "n005",
-          "value": 0.955
-        },
-        {
-          "id": "n006",
-          "value": 0.941
-        },
-        {
-          "id": "n007",
-          "value": 3.057
-        },
-        {
-          "id": "n008",
-          "value": 0.87
-        },
-        {
-          "id": "n009",
-          "value": 2.748
-        },
-        {
-          "id": "n010",
-          "value": 0.805
-        },
-        {
-          "id": "n011",
-          "value": 0.826
-        },
-        {
-          "id": "n012",
-          "value": 1.033
-        },
-        {
-          "id": "n013",
-          "value": 3.76
-        },
-        {
-          "id": "n014",
-          "value": 0.883
-        },
-        {
-          "id": "n015",
-          "value": 3.561
-        },
-        {
-          "id": "n016",
-          "value": 4.312
-        },
-        {
-          "id": "n017",
-          "value": 0.859
-        },
-        {
-          "id": "n018",
-          "value": 2.11
-        },
-        {
-          "id": "n019",
-          "value": 1.681
-        },
-        {
-          "id": "n020",
-          "value": 1.038
-        },
-        {
-          "id": "n021",
-          "value": 1.074
-        },
-        {
-          "id": "n022",
-          "value": 0.914
-        },
-        {
-          "id": "n023",
-          "value": 2.903
-        },
-        {
-          "id": "n024",
-          "value": 3.235
-        },
-        {
-          "id": "n025",
-          "value": 0.888
-        },
-        {
-          "id": "n026",
-          "value": 1.402
-        },
-        {
-          "id": "n027",
-          "value": 0.788
-        },
-        {
-          "id": "n028",
-          "value": 4.307
-        },
-        {
-          "id": "n029",
-          "value": 0.729
-        },
-        {
-          "id": "n030",
-          "value": 0.957
-        },
-        {
-          "id": "n031",
-          "value": 1.056
-        },
-        {
-          "id": "n032",
-          "value": 0.905
-        },
-        {
-          "id": "n033",
-          "value": 0.988
-        },
-        {
-          "id": "n034",
-          "value": 1.01
-        },
-        {
-          "id": "n035",
-          "value": 0.856
-        },
-        {
-          "id": "n036",
-          "value": 2.69
-        },
-        {
-          "id": "n037",
-          "value": 0.833
-        },
-        {
-          "id": "n038",
-          "value": 0.892
-        },
-        {
-          "id": "n039",
-          "value": 0.828
-        }
-      ],
-      "missing": 0
-    },
     "kokoro-lewis": {
       "items": [
         {
           "id": "n000",
-          "value": 8.036
+          "value": 2.248
         },
         {
           "id": "n001",
-          "value": 2.586
+          "value": 0.616
         },
         {
           "id": "n002",
-          "value": 5.419
+          "value": 2.389
         },
         {
           "id": "n003",
-          "value": 15.541
+          "value": 3.656
         },
         {
           "id": "n004",
-          "value": 14.379
+          "value": 3.701
         },
         {
           "id": "n005",
-          "value": 7.128
+          "value": 1.339
         },
         {
           "id": "n006",
-          "value": 4.876
+          "value": 1.361
         },
         {
           "id": "n007",
-          "value": 17.46
+          "value": 5.093
         },
         {
           "id": "n008",
-          "value": 3.922
+          "value": 1.297
         },
         {
           "id": "n009",
-          "value": 10.699
+          "value": 4.5
         },
         {
           "id": "n010",
-          "value": 5.193
+          "value": 0.902
         },
         {
           "id": "n011",
-          "value": 6.729
+          "value": 1.171
         },
         {
           "id": "n012",
-          "value": 4.811
+          "value": 0.879
         },
         {
           "id": "n013",
-          "value": 16.798
+          "value": 3.891
         },
         {
           "id": "n014",
-          "value": 2.472
+          "value": 0.788
         },
         {
           "id": "n015",
-          "value": 12.175
+          "value": 3.713
         },
         {
           "id": "n016",
-          "value": 21.813
+          "value": 5.595
         },
         {
           "id": "n017",
-          "value": 3.842
+          "value": 1.245
         },
         {
           "id": "n018",
-          "value": 7.923
+          "value": 2.903
         },
         {
           "id": "n019",
-          "value": 6.579
+          "value": 3.212
         },
         {
           "id": "n020",
-          "value": 3.166
+          "value": 0.967
         },
         {
           "id": "n021",
-          "value": 3.996
+          "value": 1.112
         },
         {
           "id": "n022",
-          "value": 2.134
+          "value": 0.72
         },
         {
           "id": "n023",
-          "value": 3.584
+          "value": 0.885
         },
         {
           "id": "n024",
-          "value": 9.342
+          "value": 2.329
         },
         {
           "id": "n025",
-          "value": 2.435
+          "value": 0.695
         },
         {
           "id": "n026",
-          "value": 4.853
+          "value": 1.702
         },
         {
           "id": "n027",
-          "value": 2.402
+          "value": 0.612
         },
         {
           "id": "n028",
-          "value": 16.798
+          "value": 4.19
         },
         {
           "id": "n029",
-          "value": 2.152
+          "value": 0.607
         },
         {
           "id": "n030",
-          "value": 2.643
+          "value": 0.766
         },
         {
           "id": "n031",
-          "value": 2.859
+          "value": 0.841
         },
         {
           "id": "n032",
-          "value": 2.533
+          "value": 0.84
         },
         {
           "id": "n033",
-          "value": 3.002
+          "value": 0.755
         },
         {
           "id": "n034",
-          "value": 2.637
+          "value": 0.621
         },
         {
           "id": "n035",
-          "value": 2.651
+          "value": 0.767
         },
         {
           "id": "n036",
-          "value": 12.025
+          "value": 2.783
         },
         {
           "id": "n037",
-          "value": 6.502
+          "value": 0.827
         },
         {
           "id": "n038",
-          "value": 3.236
+          "value": 0.585
         },
         {
           "id": "n039",
-          "value": 3.386
+          "value": 0.651
         }
       ],
       "missing": 0
@@ -2004,171 +1284,6 @@
       ],
       "missing": 0
     },
-    "qwen3-clone-runner-160": {
-      "items": [
-        {
-          "id": "n000",
-          "value": 9.146
-        },
-        {
-          "id": "n001",
-          "value": 2.959
-        },
-        {
-          "id": "n002",
-          "value": 7.859
-        },
-        {
-          "id": "n003",
-          "value": 10.166
-        },
-        {
-          "id": "n004",
-          "value": 10.113
-        },
-        {
-          "id": "n005",
-          "value": 4.626
-        },
-        {
-          "id": "n006",
-          "value": 4.891
-        },
-        {
-          "id": "n007",
-          "value": 14.239
-        },
-        {
-          "id": "n008",
-          "value": 4.16
-        },
-        {
-          "id": "n009",
-          "value": 11.999
-        },
-        {
-          "id": "n010",
-          "value": 4.222
-        },
-        {
-          "id": "n011",
-          "value": 4.344
-        },
-        {
-          "id": "n012",
-          "value": 5.05
-        },
-        {
-          "id": "n013",
-          "value": 17.548
-        },
-        {
-          "id": "n014",
-          "value": 2.56
-        },
-        {
-          "id": "n015",
-          "value": 14.355
-        },
-        {
-          "id": "n016",
-          "value": 18.696
-        },
-        {
-          "id": "n017",
-          "value": 3.15
-        },
-        {
-          "id": "n018",
-          "value": 8.194
-        },
-        {
-          "id": "n019",
-          "value": 8.66
-        },
-        {
-          "id": "n020",
-          "value": 4.734
-        },
-        {
-          "id": "n021",
-          "value": 6.728
-        },
-        {
-          "id": "n022",
-          "value": 3.438
-        },
-        {
-          "id": "n023",
-          "value": 6.592
-        },
-        {
-          "id": "n024",
-          "value": 11.001
-        },
-        {
-          "id": "n025",
-          "value": 4.216
-        },
-        {
-          "id": "n026",
-          "value": 6.536
-        },
-        {
-          "id": "n027",
-          "value": 3.376
-        },
-        {
-          "id": "n028",
-          "value": 19.764
-        },
-        {
-          "id": "n029",
-          "value": 2.864
-        },
-        {
-          "id": "n030",
-          "value": 3.784
-        },
-        {
-          "id": "n031",
-          "value": 3.638
-        },
-        {
-          "id": "n032",
-          "value": 5.878
-        },
-        {
-          "id": "n033",
-          "value": 4.719
-        },
-        {
-          "id": "n034",
-          "value": 3.286
-        },
-        {
-          "id": "n035",
-          "value": 4.409
-        },
-        {
-          "id": "n036",
-          "value": 11.332
-        },
-        {
-          "id": "n037",
-          "value": 7.614
-        },
-        {
-          "id": "n038",
-          "value": 6.573
-        },
-        {
-          "id": "n039",
-          "value": 7.612
-        }
-      ],
-      "missing": 0
-    },
     "qwen3-design-narrator-160": {
       "items": [
         {
@@ -2185,151 +1300,151 @@
         },
         {
           "id": "n003",
-          "value": 16.373
+          "value": 29.556
         },
         {
           "id": "n004",
-          "value": 11.908
+          "value": 24.636
         },
         {
           "id": "n005",
-          "value": 3.297
+          "value": 7.78
         },
         {
           "id": "n006",
-          "value": 4.045
+          "value": 8.209
         },
         {
           "id": "n007",
-          "value": 17.186
+          "value": 36.169
         },
         {
           "id": "n008",
-          "value": 3.212
+          "value": 7.706
         },
         {
           "id": "n009",
-          "value": 16.695
+          "value": 30.407
         },
         {
           "id": "n010",
-          "value": 3.044
+          "value": 5.161
         },
         {
           "id": "n011",
-          "value": 4.664
+          "value": 7.487
         },
         {
           "id": "n012",
-          "value": 3.919
+          "value": 8.214
         },
         {
           "id": "n013",
-          "value": 25.291
+          "value": 38.348
         },
         {
           "id": "n014",
-          "value": 3.009
+          "value": 5.09
         },
         {
           "id": "n015",
-          "value": 22.587
+          "value": 36.579
         },
         {
           "id": "n016",
-          "value": 27.484
+          "value": 42.98
         },
         {
           "id": "n017",
-          "value": 3.917
+          "value": 7.253
         },
         {
           "id": "n018",
-          "value": 13.581
+          "value": 21.576
         },
         {
           "id": "n019",
-          "value": 10.274
+          "value": 18.982
         },
         {
           "id": "n020",
-          "value": 5.482
+          "value": 8.584
         },
         {
           "id": "n021",
-          "value": 7.206
+          "value": 11.136
         },
         {
           "id": "n022",
-          "value": 3.743
+          "value": 6.472
         },
         {
           "id": "n023",
-          "value": 5.143
+          "value": 9.129
         },
         {
           "id": "n024",
-          "value": 13.984
+          "value": 26.098
         },
         {
           "id": "n025",
-          "value": 2.607
+          "value": 5.514
         },
         {
           "id": "n026",
-          "value": 5.91
+          "value": 12.082
         },
         {
           "id": "n027",
-          "value": 2.325
+          "value": 4.849
         },
         {
           "id": "n028",
-          "value": 22.871
+          "value": 49.544
         },
         {
           "id": "n029",
-          "value": 2.84
+          "value": 5.416
         },
         {
           "id": "n030",
-          "value": 3.876
+          "value": 7.193
         },
         {
           "id": "n031",
-          "value": 3.29
+          "value": 6.932
         },
         {
           "id": "n032",
-          "value": 3.293
+          "value": 6.948
         },
         {
           "id": "n033",
-          "value": 4.859
+          "value": 9.853
         },
         {
           "id": "n034",
-          "value": 2.914
+          "value": 5.621
         },
         {
           "id": "n035",
-          "value": 3.046
+          "value": 6.525
         },
         {
           "id": "n036",
-          "value": 17.271
+          "value": 32.227
         },
         {
           "id": "n037",
-          "value": 2.901
+          "value": 6.549
         },
         {
           "id": "n038",
-          "value": 2.555
+          "value": 5.232
         },
         {
           "id": "n039",
-          "value": 3.1
+          "value": 6.368
         }
       ],
       "missing": 0
@@ -2395,7 +1510,7 @@
   "provenance": "40 narration lines (`narration-40`) testing pace spread, intelligibility (tts_wer), and real-time factor (rtf).",
   "question": "Does asking for a pace (160 words a minute) with long pauses cut make narration even from line to line, without making it harder to follow?",
   "reproduce": {
-    "code_revision": "317e420",
+    "code_revision": "fca2682",
     "report": "uv run strata-models eval report speak-pace",
     "run": "uv run strata-models eval run speak-pace",
     "setup": "uv sync",

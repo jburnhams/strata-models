@@ -115,8 +115,18 @@ export function GartnerQuadrant() {
           onSelect={(pt) => {
             if (pt) setSelectedId(pt.id);
           }}
-          xAxis={{ id: "eff", label: "Local operational efficiency", direction: "higher", format: (v) => `${v}%` }}
-          yAxis={{ id: "gain", label: "Measured gain vs baseline", direction: "higher", format: (v) => `${v}%` }}
+          xAxis={{
+            id: "eff",
+            label: "Editorial local efficiency score (0–100)",
+            direction: "higher",
+            format: (v) => `${v}`,
+          }}
+          yAxis={{
+            id: "gain",
+            label: "Editorial quality impact score (0–100)",
+            direction: "higher",
+            format: (v) => `${v}`,
+          }}
           quadrants={{
             xSplit: 50,
             ySplit: 50,

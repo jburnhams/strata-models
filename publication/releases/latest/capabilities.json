@@ -141,7 +141,7 @@
           "role": "diarize"
         },
         {
-          "model": "ecapa-voxceleb",
+          "model": "titanet-large",
           "role": "speaker-embedding"
         }
       ],

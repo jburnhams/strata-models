@@ -77,6 +77,7 @@ export type ArchitectureSnapshot = {
 
 export type MetricSpec = {
   unit?: string;
+  better?: "lower" | "higher" | string;
   lower_is_better?: boolean;
   higher_is_better?: boolean;
   description?: string;

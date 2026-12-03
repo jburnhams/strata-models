@@ -799,11 +799,11 @@
   },
   "computed_at": 1796151525.9865768,
   "confusion_matrix": {
-    "accuracy": 0.9877,
-    "candidate": "qwen",
+    "accuracy": 1.0,
+    "candidate": "flash-lite",
     "counts": [
       [
-        51,
+        18,
         0,
         0,
         0,
@@ -821,7 +821,7 @@
       [
         0,
         0,
-        6,
+        5,
         0,
         0,
         0
@@ -830,7 +830,7 @@
         0,
         0,
         0,
-        7,
+        5,
         0,
         0
       ],
@@ -839,14 +839,14 @@
         0,
         0,
         0,
-        6,
+        5,
         0
       ],
       [
         0,
         0,
         0,
-        1,
+        0,
         0,
         2
       ]
@@ -859,7 +859,7 @@
       "pattern",
       "handwriting"
     ],
-    "n": 81
+    "n": 43
   },
   "dataset": {
     "description": "292 pictures of three scanned books (and any --other), kinds labelled by eye (scripts/evals/image_kind/labels.toml)",
@@ -953,39 +953,9 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "binding",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.714,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "binding",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.714,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": "empty response (finish length)",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -1000,7 +970,7 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": "empty response (finish length)",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -1061,46 +1031,16 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "binding",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 2.241,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "binding",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 2.241,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": null,
-          "kind": "blank",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 6.279,
+          "run_s": null,
           "text": null,
           "turns": null
         },
@@ -1108,14 +1048,14 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": null,
-          "kind": "blank",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 6.279,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -1169,39 +1109,9 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "colour-print",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.532,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "colour-print",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.532,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": "empty response (finish length)",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -1216,7 +1126,7 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": "empty response (finish length)",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -1277,46 +1187,16 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "diagram",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.732,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "diagram",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.732,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": null,
-          "kind": "diagram",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 6.608,
+          "run_s": null,
           "text": null,
           "turns": null
         },
@@ -1324,14 +1204,14 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": null,
-          "kind": "diagram",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 6.608,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -1385,36 +1265,6 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "wood-engraving",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.536,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "wood-engraving",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.536,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
           "error": null,
@@ -1424,7 +1274,7 @@
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 5.628,
+          "run_s": 49.782,
           "text": null,
           "turns": null
         },
@@ -1432,14 +1282,14 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": null,
-          "kind": "engraving",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 5.628,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -1493,46 +1343,16 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "text",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 2.371,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "text",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 2.371,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": null,
-          "kind": "blank",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 5.164,
+          "run_s": null,
           "text": null,
           "turns": null
         },
@@ -1540,14 +1360,14 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": null,
-          "kind": "blank",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 5.164,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -1601,39 +1421,9 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "line-drawing",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.686,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "line-drawing",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.686,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": "empty response (finish length)",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -1648,7 +1438,7 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": "empty response (finish length)",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -1709,39 +1499,9 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "woodcut",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 0.813,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "woodcut",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 0.813,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": "empty response (finish length)",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -1756,7 +1516,7 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": "empty response (finish length)",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -1817,46 +1577,16 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "pattern",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.251,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "pattern",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.251,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": null,
-          "kind": "pattern",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 4.498,
+          "run_s": null,
           "text": null,
           "turns": null
         },
@@ -1864,14 +1594,14 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": null,
-          "kind": "pattern",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 4.498,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -1925,46 +1655,16 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "diagram",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 2.504,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "diagram",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 2.504,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": null,
-          "kind": "photograph",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 7.321,
+          "run_s": null,
           "text": null,
           "turns": null
         },
@@ -1972,14 +1672,14 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": null,
-          "kind": "photograph",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 7.321,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -2033,39 +1733,9 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "stamp",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.503,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "stamp",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.503,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": "no JSON answer (finish length, 57 characters of text): '{\"colour\": true, \"kind\": \"stamp\", \"why\": \"The image shows'",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -2080,7 +1750,7 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": "no JSON answer (finish length, 57 characters of text): '{\"colour\": true, \"kind\": \"stamp\", \"why\": \"The image shows'",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -2141,46 +1811,16 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "text",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.427,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "text",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.427,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": null,
-          "kind": "text",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 3.39,
+          "run_s": null,
           "text": null,
           "turns": null
         },
@@ -2188,14 +1828,14 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": null,
-          "kind": "text",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 3.39,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -2249,46 +1889,16 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "binding",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 2.053,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "binding",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 2.053,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": null,
-          "kind": "binding",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 4.906,
+          "run_s": null,
           "text": null,
           "turns": null
         },
@@ -2296,14 +1906,14 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": null,
-          "kind": "binding",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 4.906,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -2357,46 +1967,16 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "photograph",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.391,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "photograph",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.391,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": null,
-          "kind": "blank",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 3.852,
+          "run_s": null,
           "text": null,
           "turns": null
         },
@@ -2404,14 +1984,14 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": null,
-          "kind": "blank",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 3.852,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -2452,7 +2032,7 @@
           "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": "empty response (finish length)",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -2467,7 +2047,7 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": "empty response (finish length)",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
           "kind": null,
           "media": null,
           "model": "image-kind-vlm",
@@ -2528,46 +2108,16 @@
         },
         {
           "bytes": null,
-          "candidate": "clip-l14",
-          "duration": null,
-          "error": null,
-          "kind": "wood-engraving",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.277,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
-          "candidate": "clip-h14",
-          "duration": null,
-          "error": null,
-          "kind": "wood-engraving",
-          "media": null,
-          "model": "image-kind-clip",
-          "nodes": null,
-          "paths": null,
-          "peak_vram_mb": null,
-          "run_s": 1.277,
-          "text": null,
-          "turns": null
-        },
-        {
-          "bytes": null,
           "candidate": "qwen",
           "duration": null,
-          "error": null,
-          "kind": "engraving",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 5.848,
+          "run_s": null,
           "text": null,
           "turns": null
         },
@@ -2575,14 +2125,14 @@
           "bytes": null,
           "candidate": "haiku",
           "duration": null,
-          "error": null,
-          "kind": "engraving",
+          "error": "Unavailable: strata-models is not reachable at http://127.0.0.1:8366: timed out",
+          "kind": null,
           "media": null,
           "model": "image-kind-vlm",
           "nodes": null,
           "paths": null,
           "peak_vram_mb": null,
-          "run_s": 5.848,
+          "run_s": null,
           "text": null,
           "turns": null
         }
@@ -2878,737 +2428,119 @@
       ],
       "missing": 38
     },
-    "clip-h14": {
-      "items": [
-        {
-          "id": "c1828-p123-fpage",
-          "value": 1.536
-        },
-        {
-          "id": "c1828-p138-fpage",
-          "value": 1.277
-        },
-        {
-          "id": "c1828-p142-f96",
-          "value": 1.309
-        },
-        {
-          "id": "c1828-p204-fpage",
-          "value": 2.241
-        },
-        {
-          "id": "w1874-p021-f119",
-          "value": 1.427
-        },
-        {
-          "id": "c1828-p147-f97",
-          "value": 2.986
-        },
-        {
-          "id": "c1828-p005-f78",
-          "value": 1.714
-        },
-        {
-          "id": "pub-diagram-1",
-          "value": 1.732
-        },
-        {
-          "id": "c1828-p004-f76",
-          "value": 2.053
-        },
-        {
-          "id": "c1828-p203-fpage",
-          "value": 2.371
-        },
-        {
-          "id": "pub-photo-1",
-          "value": 2.504
-        },
-        {
-          "id": "c1828-p197-f110",
-          "value": 2.27
-        },
-        {
-          "id": "c1828-p191-f108",
-          "value": 2.387
-        },
-        {
-          "id": "c1828-p150-fpage",
-          "value": 1.931
-        },
-        {
-          "id": "c1828-p134-f93",
-          "value": 1.737
-        },
-        {
-          "id": "c1828-p154-fpage",
-          "value": 2.723
-        },
-        {
-          "id": "c1828-p162-f101",
-          "value": 1.271
-        },
-        {
-          "id": "c1828-p006-f133",
-          "value": 1.503
-        },
-        {
-          "id": "w1874-p018-f117",
-          "value": 1.174
-        },
-        {
-          "id": "w1874-p042-f130",
-          "value": 1.251
-        },
-        {
-          "id": "c1828-p001-f77",
-          "value": 1.109
-        },
-        {
-          "id": "c1828-p004-fpage",
-          "value": 0.522
-        },
-        {
-          "id": "c1828-p170-f103",
-          "value": 1.484
-        },
-        {
-          "id": "w1874-p005-fpage",
-          "value": 1.391
-        },
-        {
-          "id": "w1874-p001-f115",
-          "value": 0.92
-        },
-        {
-          "id": "w1874-p043-fpage",
-          "value": 1.012
-        },
-        {
-          "id": "c1828-p012-fpage",
-          "value": 1.324
-        },
-        {
-          "id": "c1828-p138-f94",
-          "value": 0.813
-        },
-        {
-          "id": "c1828-p200-fpage",
-          "value": 0.541
-        },
-        {
-          "id": "c1828-p113-fpage",
-          "value": 0.911
-        },
-        {
-          "id": "c1828-p173-f104",
-          "value": 1.037
-        },
-        {
-          "id": "c1828-p177-f105",
-          "value": 1.171
-        },
-        {
-          "id": "c1828-p206-f112",
-          "value": 0.863
-        },
-        {
-          "id": "c1828-p003-fpage",
-          "value": 1.087
-        },
-        {
-          "id": "c1828-p138-f95",
-          "value": 1.265
-        },
-        {
-          "id": "w1874-p002-fpage",
-          "value": 1.479
-        },
-        {
-          "id": "c1828-p126-fpage",
-          "value": 1.098
-        },
-        {
-          "id": "c1828-p129-fpage",
-          "value": 1.263
-        },
-        {
-          "id": "w1874-p043-f123",
-          "value": 1.267
-        },
-        {
-          "id": "c1828-p186-f107",
-          "value": 1.267
-        },
-        {
-          "id": "c1828-p194-fpage",
-          "value": 1.38
-        },
-        {
-          "id": "w1874-p003-f114",
-          "value": 1.503
-        },
-        {
-          "id": "c1828-p170-fpage",
-          "value": 1.708
-        },
-        {
-          "id": "c1828-p197-fpage",
-          "value": 1.018
-        },
-        {
-          "id": "c1828-p191-fpage",
-          "value": 1.485
-        },
-        {
-          "id": "w1874-p009-fpage",
-          "value": 1.532
-        },
-        {
-          "id": "c1828-p077-f138",
-          "value": 1.097
-        },
-        {
-          "id": "c1828-p159-fpage",
-          "value": 1.167
-        },
-        {
-          "id": "c1828-p150-f98",
-          "value": 1.247
-        },
-        {
-          "id": "c1828-p113-f88",
-          "value": 1.126
-        },
-        {
-          "id": "c1828-p003-f132",
-          "value": 0.934
-        },
-        {
-          "id": "c1828-p186-fpage",
-          "value": 1.253
-        },
-        {
-          "id": "w1874-p023-f120",
-          "value": 0.931
-        },
-        {
-          "id": "c1828-p147-fpage",
-          "value": 1.469
-        },
-        {
-          "id": "c1828-p062-f140",
-          "value": 1.109
-        },
-        {
-          "id": "c1828-p126-f91",
-          "value": 2.183
-        },
-        {
-          "id": "c1828-p142-fpage",
-          "value": 1.1
-        },
-        {
-          "id": "w1874-p029-f121",
-          "value": 1.027
-        },
-        {
-          "id": "c1828-p007-f135",
-          "value": 1.055
-        },
-        {
-          "id": "c1828-p134-fpage",
-          "value": 1.136
-        },
-        {
-          "id": "c1828-p199-fpage",
-          "value": 1.106
-        },
-        {
-          "id": "w1874-p004-fpage",
-          "value": 1.088
-        },
-        {
-          "id": "c1828-p013-f131",
-          "value": 1.536
-        },
-        {
-          "id": "w1874-p036-f129",
-          "value": 1.932
-        },
-        {
-          "id": "pub-linedrawing-1",
-          "value": 1.686
-        },
-        {
-          "id": "c1828-p162-fpage",
-          "value": 2.548
-        }
-      ],
-      "missing": 38
-    },
-    "clip-l14": {
-      "items": [
-        {
-          "id": "c1828-p123-fpage",
-          "value": 1.536
-        },
-        {
-          "id": "c1828-p138-fpage",
-          "value": 1.277
-        },
-        {
-          "id": "c1828-p142-f96",
-          "value": 1.309
-        },
-        {
-          "id": "c1828-p204-fpage",
-          "value": 2.241
-        },
-        {
-          "id": "w1874-p021-f119",
-          "value": 1.427
-        },
-        {
-          "id": "c1828-p147-f97",
-          "value": 2.986
-        },
-        {
-          "id": "c1828-p005-f78",
-          "value": 1.714
-        },
-        {
-          "id": "pub-diagram-1",
-          "value": 1.732
-        },
-        {
-          "id": "c1828-p004-f76",
-          "value": 2.053
-        },
-        {
-          "id": "c1828-p203-fpage",
-          "value": 2.371
-        },
-        {
-          "id": "pub-photo-1",
-          "value": 2.504
-        },
-        {
-          "id": "c1828-p197-f110",
-          "value": 2.27
-        },
-        {
-          "id": "c1828-p191-f108",
-          "value": 2.387
-        },
-        {
-          "id": "c1828-p150-fpage",
-          "value": 1.931
-        },
-        {
-          "id": "c1828-p134-f93",
-          "value": 1.737
-        },
-        {
-          "id": "c1828-p154-fpage",
-          "value": 2.723
-        },
-        {
-          "id": "c1828-p162-f101",
-          "value": 1.271
-        },
-        {
-          "id": "c1828-p006-f133",
-          "value": 1.503
-        },
-        {
-          "id": "w1874-p018-f117",
-          "value": 1.174
-        },
-        {
-          "id": "w1874-p042-f130",
-          "value": 1.251
-        },
-        {
-          "id": "c1828-p001-f77",
-          "value": 1.109
-        },
-        {
-          "id": "c1828-p004-fpage",
-          "value": 0.522
-        },
-        {
-          "id": "c1828-p170-f103",
-          "value": 1.484
-        },
-        {
-          "id": "w1874-p005-fpage",
-          "value": 1.391
-        },
-        {
-          "id": "w1874-p001-f115",
-          "value": 0.92
-        },
-        {
-          "id": "w1874-p043-fpage",
-          "value": 1.012
-        },
-        {
-          "id": "c1828-p012-fpage",
-          "value": 1.324
-        },
-        {
-          "id": "c1828-p138-f94",
-          "value": 0.813
-        },
-        {
-          "id": "c1828-p200-fpage",
-          "value": 0.541
-        },
-        {
-          "id": "c1828-p113-fpage",
-          "value": 0.911
-        },
-        {
-          "id": "c1828-p173-f104",
-          "value": 1.037
-        },
-        {
-          "id": "c1828-p177-f105",
-          "value": 1.171
-        },
-        {
-          "id": "c1828-p206-f112",
-          "value": 0.863
-        },
-        {
-          "id": "c1828-p003-fpage",
-          "value": 1.087
-        },
-        {
-          "id": "c1828-p138-f95",
-          "value": 1.265
-        },
-        {
-          "id": "w1874-p002-fpage",
-          "value": 1.479
-        },
-        {
-          "id": "c1828-p126-fpage",
-          "value": 1.098
-        },
-        {
-          "id": "c1828-p129-fpage",
-          "value": 1.263
-        },
-        {
-          "id": "w1874-p043-f123",
-          "value": 1.267
-        },
-        {
-          "id": "c1828-p186-f107",
-          "value": 1.267
-        },
-        {
-          "id": "c1828-p194-fpage",
-          "value": 1.38
-        },
-        {
-          "id": "w1874-p003-f114",
-          "value": 1.503
-        },
-        {
-          "id": "c1828-p170-fpage",
-          "value": 1.708
-        },
-        {
-          "id": "c1828-p197-fpage",
-          "value": 1.018
-        },
-        {
-          "id": "c1828-p191-fpage",
-          "value": 1.485
-        },
-        {
-          "id": "w1874-p009-fpage",
-          "value": 1.532
-        },
-        {
-          "id": "c1828-p077-f138",
-          "value": 1.097
-        },
-        {
-          "id": "c1828-p159-fpage",
-          "value": 1.167
-        },
-        {
-          "id": "c1828-p150-f98",
-          "value": 1.247
-        },
-        {
-          "id": "c1828-p113-f88",
-          "value": 1.126
-        },
-        {
-          "id": "c1828-p003-f132",
-          "value": 0.934
-        },
-        {
-          "id": "c1828-p186-fpage",
-          "value": 1.253
-        },
-        {
-          "id": "w1874-p023-f120",
-          "value": 0.931
-        },
-        {
-          "id": "c1828-p147-fpage",
-          "value": 1.469
-        },
-        {
-          "id": "c1828-p062-f140",
-          "value": 1.109
-        },
-        {
-          "id": "c1828-p126-f91",
-          "value": 2.183
-        },
-        {
-          "id": "c1828-p142-fpage",
-          "value": 1.1
-        },
-        {
-          "id": "w1874-p029-f121",
-          "value": 1.027
-        },
-        {
-          "id": "c1828-p007-f135",
-          "value": 1.055
-        },
-        {
-          "id": "c1828-p134-fpage",
-          "value": 1.136
-        },
-        {
-          "id": "c1828-p199-fpage",
-          "value": 1.106
-        },
-        {
-          "id": "w1874-p004-fpage",
-          "value": 1.088
-        },
-        {
-          "id": "c1828-p013-f131",
-          "value": 1.536
-        },
-        {
-          "id": "w1874-p036-f129",
-          "value": 1.932
-        },
-        {
-          "id": "pub-linedrawing-1",
-          "value": 1.686
-        },
-        {
-          "id": "c1828-p162-fpage",
-          "value": 2.548
-        }
-      ],
-      "missing": 38
-    },
     "flash-lite": {
       "items": [
         {
           "id": "c1828-p123-fpage",
-          "value": 5.628
+          "value": 1.297
         },
         {
           "id": "c1828-p138-fpage",
-          "value": 5.848
+          "value": 1.436
+        },
+        {
+          "id": "c1828-p142-f96",
+          "value": 1.204
         },
         {
           "id": "c1828-p204-fpage",
-          "value": 6.279
+          "value": 1.298
         },
         {
           "id": "w1874-p021-f119",
-          "value": 3.39
+          "value": 0.97
         },
         {
           "id": "c1828-p147-f97",
-          "value": 7.012
+          "value": 1.321
+        },
+        {
+          "id": "c1828-p005-f78",
+          "value": 1.36
         },
         {
           "id": "pub-diagram-1",
-          "value": 6.608
-        },
-        {
-          "id": "c1828-p004-f76",
-          "value": 4.906
-        },
-        {
-          "id": "c1828-p203-fpage",
-          "value": 5.164
+          "value": 1.288
         },
         {
           "id": "pub-photo-1",
-          "value": 7.321
-        },
-        {
-          "id": "c1828-p197-f110",
-          "value": 7.229
-        },
-        {
-          "id": "c1828-p191-f108",
-          "value": 7.667
+          "value": 1.088
         },
         {
           "id": "c1828-p150-fpage",
-          "value": 6.795
+          "value": 95.825
         },
         {
           "id": "c1828-p134-f93",
-          "value": 6.748
-        },
-        {
-          "id": "c1828-p154-fpage",
-          "value": 4.22
-        },
-        {
-          "id": "c1828-p162-f101",
-          "value": 5.382
+          "value": 157.326
         },
         {
           "id": "w1874-p018-f117",
-          "value": 4.57
+          "value": 93.839
         },
         {
           "id": "w1874-p042-f130",
-          "value": 4.498
+          "value": 154.762
         },
         {
-          "id": "c1828-p170-f103",
-          "value": 4.256
+          "id": "c1828-p004-fpage",
+          "value": 1.208
         },
         {
-          "id": "w1874-p005-fpage",
-          "value": 3.852
-        },
-        {
-          "id": "w1874-p043-fpage",
-          "value": 4.402
-        },
-        {
-          "id": "c1828-p012-fpage",
-          "value": 4.713
-        },
-        {
-          "id": "c1828-p200-fpage",
-          "value": 15.924
-        },
-        {
-          "id": "c1828-p113-fpage",
-          "value": 4.809
-        },
-        {
-          "id": "c1828-p173-f104",
-          "value": 7.838
-        },
-        {
-          "id": "c1828-p177-f105",
-          "value": 6.039
-        },
-        {
-          "id": "c1828-p206-f112",
-          "value": 7.287
-        },
-        {
-          "id": "c1828-p003-fpage",
-          "value": 4.237
-        },
-        {
-          "id": "c1828-p138-f95",
-          "value": 8.489
-        },
-        {
-          "id": "c1828-p126-fpage",
-          "value": 9.2
+          "id": "w1874-p002-fpage",
+          "value": 62.722
         },
         {
           "id": "c1828-p129-fpage",
-          "value": 10.405
+          "value": 58.509
         },
         {
           "id": "w1874-p043-f123",
-          "value": 8.91
+          "value": 56.477
         },
         {
           "id": "c1828-p186-f107",
-          "value": 6.835
+          "value": 57.642
         },
         {
           "id": "c1828-p194-fpage",
-          "value": 4.686
-        },
-        {
-          "id": "w1874-p003-f114",
-          "value": 7.195
-        },
-        {
-          "id": "c1828-p170-fpage",
-          "value": 5.555
+          "value": 116.856
         },
         {
           "id": "c1828-p197-fpage",
-          "value": 6.882
+          "value": 115.857
         },
         {
           "id": "c1828-p191-fpage",
-          "value": 4.991
-        },
-        {
-          "id": "c1828-p077-f138",
-          "value": 5.123
+          "value": 183.99
         },
         {
           "id": "c1828-p159-fpage",
-          "value": 5.412
+          "value": 56.346
         },
         {
-          "id": "c1828-p150-f98",
-          "value": 6.154
-        },
-        {
-          "id": "c1828-p113-f88",
-          "value": 5.308
-        },
-        {
-          "id": "c1828-p186-fpage",
-          "value": 5.706
+          "id": "c1828-p003-f132",
+          "value": 52.246
         },
         {
           "id": "w1874-p023-f120",
-          "value": 7.267
+          "value": 51.34
         },
         {
-          "id": "c1828-p147-fpage",
-          "value": 6.836
+          "id": "c1828-p062-f140",
+          "value": 60.087
         },
         {
           "id": "c1828-p126-f91",
-          "value": 8.653
-        },
-        {
-          "id": "c1828-p142-fpage",
-          "value": 3.671
+          "value": 59.438
         },
         {
           "id": "w1874-p029-f121",
-          "value": 8.733
+          "value": 59.232
         },
         {
           "id": "c1828-p007-f135",
-          "value": 4.17
+          "value": 58.031
         },
         {
           "id": "c1828-p134-fpage",
@@ -3616,487 +2548,102 @@
         },
         {
           "id": "c1828-p199-fpage",
-          "value": 5.449
+          "value": 58.682
         },
         {
-          "id": "w1874-p004-fpage",
-          "value": 9.541
-        },
-        {
-          "id": "c1828-p013-f131",
-          "value": 6.854
-        },
-        {
-          "id": "w1874-p036-f129",
-          "value": 3.919
+          "id": "pub-linedrawing-1",
+          "value": 126.774
         },
         {
           "id": "c1828-p162-fpage",
-          "value": 3.664
+          "value": 120.513
+        },
+        {
+          "id": "w1874-p036-f128",
+          "value": 124.455
         },
         {
           "id": "c1828-p006-f134",
-          "value": 7.194
-        },
-        {
-          "id": "w1874-p044-fpage",
-          "value": 15.95
-        },
-        {
-          "id": "w1874-p042-fpage",
-          "value": 8.972
-        },
-        {
-          "id": "c1828-p012-f82",
-          "value": 8.142
-        },
-        {
-          "id": "c1828-p177-fpage",
-          "value": 6.168
+          "value": 62.509
         },
         {
           "id": "c1828-p125-fpage",
-          "value": 7.739
+          "value": 178.076
         },
         {
-          "id": "w1874-p001-fpage",
-          "value": 4.691
-        },
-        {
-          "id": "c1828-p154-f99",
-          "value": 11.282
-        },
-        {
-          "id": "c1828-p123-f90",
-          "value": 6.568
+          "id": "c1828-p010-fpage",
+          "value": 63.786
         },
         {
           "id": "c1828-p117-f89",
-          "value": 4.261
-        },
-        {
-          "id": "c1828-p100-f139",
-          "value": 5.335
-        },
-        {
-          "id": "c1828-p114-fpage",
-          "value": 7.484
-        },
-        {
-          "id": "c1828-p173-fpage",
-          "value": 13.671
-        },
-        {
-          "id": "c1828-p200-f111",
-          "value": 7.267
-        },
-        {
-          "id": "c1828-p183-fpage",
-          "value": 4.48
+          "value": 180.821
         },
         {
           "id": "w1874-p018-f118",
-          "value": 3.558
+          "value": 117.531
         },
         {
-          "id": "c1828-p183-f106",
-          "value": 6.144
-        },
-        {
-          "id": "w1874-p044-f126",
-          "value": 7.735
+          "id": "w1874-p044-f127",
+          "value": 113.108
         },
         {
           "id": "c1828-p206-fpage",
-          "value": 8.053
+          "value": 6.432
         },
         {
           "id": "c1828-p046-f136",
-          "value": 6.257
+          "value": 8.361
+        },
+        {
+          "id": "w1874-p002-f113",
+          "value": 7.909
         },
         {
           "id": "c1828-p159-f100",
-          "value": 3.538
+          "value": 6.338
         },
         {
           "id": "w1874-p003-fpage",
-          "value": 3.763
+          "value": 5.265
         },
         {
           "id": "c1828-p194-f109",
-          "value": 5.209
+          "value": 64.221
         },
         {
           "id": "c1828-p117-fpage",
-          "value": 5.143
+          "value": 187.645
         },
         {
           "id": "c1828-p166-fpage",
-          "value": 4.041
+          "value": 184.248
         },
         {
           "id": "w1874-p029-f122",
-          "value": 4.69
+          "value": 179.496
         },
         {
           "id": "c1828-p129-f92",
-          "value": 13.729
+          "value": 182.344
         },
         {
           "id": "w1874-p034-f124",
-          "value": 7.178
+          "value": 184.378
+        },
+        {
+          "id": "c1828-p005-fpage",
+          "value": 60.821
         },
         {
           "id": "c1828-p166-f102",
-          "value": 6.169
+          "value": 182.406
         },
         {
           "id": "c1828-p184-fpage",
-          "value": 4.168
+          "value": 121.627
         }
       ],
-      "missing": 20
-    },
-    "haiku": {
-      "items": [
-        {
-          "id": "c1828-p123-fpage",
-          "value": 5.628
-        },
-        {
-          "id": "c1828-p138-fpage",
-          "value": 5.848
-        },
-        {
-          "id": "c1828-p204-fpage",
-          "value": 6.279
-        },
-        {
-          "id": "w1874-p021-f119",
-          "value": 3.39
-        },
-        {
-          "id": "c1828-p147-f97",
-          "value": 7.012
-        },
-        {
-          "id": "pub-diagram-1",
-          "value": 6.608
-        },
-        {
-          "id": "c1828-p004-f76",
-          "value": 4.906
-        },
-        {
-          "id": "c1828-p203-fpage",
-          "value": 5.164
-        },
-        {
-          "id": "pub-photo-1",
-          "value": 7.321
-        },
-        {
-          "id": "c1828-p197-f110",
-          "value": 7.229
-        },
-        {
-          "id": "c1828-p191-f108",
-          "value": 7.667
-        },
-        {
-          "id": "c1828-p150-fpage",
-          "value": 6.795
-        },
-        {
-          "id": "c1828-p134-f93",
-          "value": 6.748
-        },
-        {
-          "id": "c1828-p154-fpage",
-          "value": 4.22
-        },
-        {
-          "id": "c1828-p162-f101",
-          "value": 5.382
-        },
-        {
-          "id": "w1874-p018-f117",
-          "value": 4.57
-        },
-        {
-          "id": "w1874-p042-f130",
-          "value": 4.498
-        },
-        {
-          "id": "c1828-p170-f103",
-          "value": 4.256
-        },
-        {
-          "id": "w1874-p005-fpage",
-          "value": 3.852
-        },
-        {
-          "id": "w1874-p043-fpage",
-          "value": 4.402
-        },
-        {
-          "id": "c1828-p012-fpage",
-          "value": 4.713
-        },
-        {
-          "id": "c1828-p200-fpage",
-          "value": 15.924
-        },
-        {
-          "id": "c1828-p113-fpage",
-          "value": 4.809
-        },
-        {
-          "id": "c1828-p173-f104",
-          "value": 7.838
-        },
-        {
-          "id": "c1828-p177-f105",
-          "value": 6.039
-        },
-        {
-          "id": "c1828-p206-f112",
-          "value": 7.287
-        },
-        {
-          "id": "c1828-p003-fpage",
-          "value": 4.237
-        },
-        {
-          "id": "c1828-p138-f95",
-          "value": 8.489
-        },
-        {
-          "id": "c1828-p126-fpage",
-          "value": 9.2
-        },
-        {
-          "id": "c1828-p129-fpage",
-          "value": 10.405
-        },
-        {
-          "id": "w1874-p043-f123",
-          "value": 8.91
-        },
-        {
-          "id": "c1828-p186-f107",
-          "value": 6.835
-        },
-        {
-          "id": "c1828-p194-fpage",
-          "value": 4.686
-        },
-        {
-          "id": "w1874-p003-f114",
-          "value": 7.195
-        },
-        {
-          "id": "c1828-p170-fpage",
-          "value": 5.555
-        },
-        {
-          "id": "c1828-p197-fpage",
-          "value": 6.882
-        },
-        {
-          "id": "c1828-p191-fpage",
-          "value": 4.991
-        },
-        {
-          "id": "c1828-p077-f138",
-          "value": 5.123
-        },
-        {
-          "id": "c1828-p159-fpage",
-          "value": 5.412
-        },
-        {
-          "id": "c1828-p150-f98",
-          "value": 6.154
-        },
-        {
-          "id": "c1828-p113-f88",
-          "value": 5.308
-        },
-        {
-          "id": "c1828-p186-fpage",
-          "value": 5.706
-        },
-        {
-          "id": "w1874-p023-f120",
-          "value": 7.267
-        },
-        {
-          "id": "c1828-p147-fpage",
-          "value": 6.836
-        },
-        {
-          "id": "c1828-p126-f91",
-          "value": 8.653
-        },
-        {
-          "id": "c1828-p142-fpage",
-          "value": 3.671
-        },
-        {
-          "id": "w1874-p029-f121",
-          "value": 8.733
-        },
-        {
-          "id": "c1828-p007-f135",
-          "value": 4.17
-        },
-        {
-          "id": "c1828-p134-fpage",
-          "value": 59.652
-        },
-        {
-          "id": "c1828-p199-fpage",
-          "value": 5.449
-        },
-        {
-          "id": "w1874-p004-fpage",
-          "value": 9.541
-        },
-        {
-          "id": "c1828-p013-f131",
-          "value": 6.854
-        },
-        {
-          "id": "w1874-p036-f129",
-          "value": 3.919
-        },
-        {
-          "id": "c1828-p162-fpage",
-          "value": 3.664
-        },
-        {
-          "id": "c1828-p006-f134",
-          "value": 7.194
-        },
-        {
-          "id": "w1874-p044-fpage",
-          "value": 15.95
-        },
-        {
-          "id": "w1874-p042-fpage",
-          "value": 8.972
-        },
-        {
-          "id": "c1828-p012-f82",
-          "value": 8.142
-        },
-        {
-          "id": "c1828-p177-fpage",
-          "value": 6.168
-        },
-        {
-          "id": "c1828-p125-fpage",
-          "value": 7.739
-        },
-        {
-          "id": "w1874-p001-fpage",
-          "value": 4.691
-        },
-        {
-          "id": "c1828-p154-f99",
-          "value": 11.282
-        },
-        {
-          "id": "c1828-p123-f90",
-          "value": 6.568
-        },
-        {
-          "id": "c1828-p117-f89",
-          "value": 4.261
-        },
-        {
-          "id": "c1828-p100-f139",
-          "value": 5.335
-        },
-        {
-          "id": "c1828-p114-fpage",
-          "value": 7.484
-        },
-        {
-          "id": "c1828-p173-fpage",
-          "value": 13.671
-        },
-        {
-          "id": "c1828-p200-f111",
-          "value": 7.267
-        },
-        {
-          "id": "c1828-p183-fpage",
-          "value": 4.48
-        },
-        {
-          "id": "w1874-p018-f118",
-          "value": 3.558
-        },
-        {
-          "id": "c1828-p183-f106",
-          "value": 6.144
-        },
-        {
-          "id": "w1874-p044-f126",
-          "value": 7.735
-        },
-        {
-          "id": "c1828-p206-fpage",
-          "value": 8.053
-        },
-        {
-          "id": "c1828-p046-f136",
-          "value": 6.257
-        },
-        {
-          "id": "c1828-p159-f100",
-          "value": 3.538
-        },
-        {
-          "id": "w1874-p003-fpage",
-          "value": 3.763
-        },
-        {
-          "id": "c1828-p194-f109",
-          "value": 5.209
-        },
-        {
-          "id": "c1828-p117-fpage",
-          "value": 5.143
-        },
-        {
-          "id": "c1828-p166-fpage",
-          "value": 4.041
-        },
-        {
-          "id": "w1874-p029-f122",
-          "value": 4.69
-        },
-        {
-          "id": "c1828-p129-f92",
-          "value": 13.729
-        },
-        {
-          "id": "w1874-p034-f124",
-          "value": 7.178
-        },
-        {
-          "id": "c1828-p166-f102",
-          "value": 6.169
-        },
-        {
-          "id": "c1828-p184-fpage",
-          "value": 4.168
-        }
-      ],
-      "missing": 20
+      "missing": 51
     },
     "nemotron": {
       "items": [
@@ -4294,348 +2841,7 @@
         },
         {
           "id": "c1828-p134-fpage",
-          "value": 59.652
-        },
-        {
-          "id": "c1828-p199-fpage",
-          "value": 5.449
-        },
-        {
-          "id": "w1874-p004-fpage",
-          "value": 9.541
-        },
-        {
-          "id": "c1828-p013-f131",
-          "value": 6.854
-        },
-        {
-          "id": "w1874-p036-f129",
-          "value": 3.919
-        },
-        {
-          "id": "c1828-p162-fpage",
-          "value": 3.664
-        },
-        {
-          "id": "c1828-p006-f134",
-          "value": 7.194
-        },
-        {
-          "id": "w1874-p044-fpage",
-          "value": 15.95
-        },
-        {
-          "id": "w1874-p042-fpage",
-          "value": 8.972
-        },
-        {
-          "id": "c1828-p012-f82",
-          "value": 8.142
-        },
-        {
-          "id": "c1828-p177-fpage",
-          "value": 6.168
-        },
-        {
-          "id": "c1828-p125-fpage",
-          "value": 7.739
-        },
-        {
-          "id": "w1874-p001-fpage",
-          "value": 4.691
-        },
-        {
-          "id": "c1828-p154-f99",
-          "value": 11.282
-        },
-        {
-          "id": "c1828-p123-f90",
-          "value": 6.568
-        },
-        {
-          "id": "c1828-p117-f89",
-          "value": 4.261
-        },
-        {
-          "id": "c1828-p100-f139",
-          "value": 5.335
-        },
-        {
-          "id": "c1828-p114-fpage",
-          "value": 7.484
-        },
-        {
-          "id": "c1828-p173-fpage",
-          "value": 13.671
-        },
-        {
-          "id": "c1828-p200-f111",
-          "value": 7.267
-        },
-        {
-          "id": "c1828-p183-fpage",
-          "value": 4.48
-        },
-        {
-          "id": "w1874-p018-f118",
-          "value": 3.558
-        },
-        {
-          "id": "c1828-p183-f106",
-          "value": 6.144
-        },
-        {
-          "id": "w1874-p044-f126",
-          "value": 7.735
-        },
-        {
-          "id": "c1828-p206-fpage",
-          "value": 8.053
-        },
-        {
-          "id": "c1828-p046-f136",
-          "value": 6.257
-        },
-        {
-          "id": "c1828-p159-f100",
-          "value": 3.538
-        },
-        {
-          "id": "w1874-p003-fpage",
-          "value": 3.763
-        },
-        {
-          "id": "c1828-p194-f109",
-          "value": 5.209
-        },
-        {
-          "id": "c1828-p117-fpage",
-          "value": 5.143
-        },
-        {
-          "id": "c1828-p166-fpage",
-          "value": 4.041
-        },
-        {
-          "id": "w1874-p029-f122",
-          "value": 4.69
-        },
-        {
-          "id": "c1828-p129-f92",
-          "value": 13.729
-        },
-        {
-          "id": "w1874-p034-f124",
-          "value": 7.178
-        },
-        {
-          "id": "c1828-p166-f102",
-          "value": 6.169
-        },
-        {
-          "id": "c1828-p184-fpage",
-          "value": 4.168
-        }
-      ],
-      "missing": 20
-    },
-    "opus": {
-      "items": [
-        {
-          "id": "c1828-p123-fpage",
-          "value": 5.628
-        },
-        {
-          "id": "c1828-p138-fpage",
-          "value": 5.848
-        },
-        {
-          "id": "c1828-p204-fpage",
-          "value": 6.279
-        },
-        {
-          "id": "w1874-p021-f119",
-          "value": 3.39
-        },
-        {
-          "id": "c1828-p147-f97",
-          "value": 7.012
-        },
-        {
-          "id": "pub-diagram-1",
-          "value": 6.608
-        },
-        {
-          "id": "c1828-p004-f76",
-          "value": 4.906
-        },
-        {
-          "id": "c1828-p203-fpage",
-          "value": 5.164
-        },
-        {
-          "id": "pub-photo-1",
-          "value": 7.321
-        },
-        {
-          "id": "c1828-p197-f110",
-          "value": 7.229
-        },
-        {
-          "id": "c1828-p191-f108",
-          "value": 7.667
-        },
-        {
-          "id": "c1828-p150-fpage",
-          "value": 6.795
-        },
-        {
-          "id": "c1828-p134-f93",
-          "value": 6.748
-        },
-        {
-          "id": "c1828-p154-fpage",
-          "value": 4.22
-        },
-        {
-          "id": "c1828-p162-f101",
-          "value": 5.382
-        },
-        {
-          "id": "w1874-p018-f117",
-          "value": 4.57
-        },
-        {
-          "id": "w1874-p042-f130",
-          "value": 4.498
-        },
-        {
-          "id": "c1828-p170-f103",
-          "value": 4.256
-        },
-        {
-          "id": "w1874-p005-fpage",
-          "value": 3.852
-        },
-        {
-          "id": "w1874-p043-fpage",
-          "value": 4.402
-        },
-        {
-          "id": "c1828-p012-fpage",
-          "value": 4.713
-        },
-        {
-          "id": "c1828-p200-fpage",
-          "value": 15.924
-        },
-        {
-          "id": "c1828-p113-fpage",
-          "value": 4.809
-        },
-        {
-          "id": "c1828-p173-f104",
-          "value": 7.838
-        },
-        {
-          "id": "c1828-p177-f105",
-          "value": 6.039
-        },
-        {
-          "id": "c1828-p206-f112",
-          "value": 7.287
-        },
-        {
-          "id": "c1828-p003-fpage",
-          "value": 4.237
-        },
-        {
-          "id": "c1828-p138-f95",
-          "value": 8.489
-        },
-        {
-          "id": "c1828-p126-fpage",
-          "value": 9.2
-        },
-        {
-          "id": "c1828-p129-fpage",
-          "value": 10.405
-        },
-        {
-          "id": "w1874-p043-f123",
-          "value": 8.91
-        },
-        {
-          "id": "c1828-p186-f107",
-          "value": 6.835
-        },
-        {
-          "id": "c1828-p194-fpage",
-          "value": 4.686
-        },
-        {
-          "id": "w1874-p003-f114",
-          "value": 7.195
-        },
-        {
-          "id": "c1828-p170-fpage",
-          "value": 5.555
-        },
-        {
-          "id": "c1828-p197-fpage",
-          "value": 6.882
-        },
-        {
-          "id": "c1828-p191-fpage",
-          "value": 4.991
-        },
-        {
-          "id": "c1828-p077-f138",
-          "value": 5.123
-        },
-        {
-          "id": "c1828-p159-fpage",
-          "value": 5.412
-        },
-        {
-          "id": "c1828-p150-f98",
-          "value": 6.154
-        },
-        {
-          "id": "c1828-p113-f88",
-          "value": 5.308
-        },
-        {
-          "id": "c1828-p186-fpage",
-          "value": 5.706
-        },
-        {
-          "id": "w1874-p023-f120",
-          "value": 7.267
-        },
-        {
-          "id": "c1828-p147-fpage",
-          "value": 6.836
-        },
-        {
-          "id": "c1828-p126-f91",
-          "value": 8.653
-        },
-        {
-          "id": "c1828-p142-fpage",
-          "value": 3.671
-        },
-        {
-          "id": "w1874-p029-f121",
-          "value": 8.733
-        },
-        {
-          "id": "c1828-p007-f135",
-          "value": 4.17
-        },
-        {
-          "id": "c1828-p134-fpage",
-          "value": 59.652
+          "value": 6.438
         },
         {
           "id": "c1828-p199-fpage",
@@ -4784,342 +2990,10 @@
       "items": [
         {
           "id": "c1828-p123-fpage",
-          "value": 5.628
-        },
-        {
-          "id": "c1828-p138-fpage",
-          "value": 5.848
-        },
-        {
-          "id": "c1828-p204-fpage",
-          "value": 6.279
-        },
-        {
-          "id": "w1874-p021-f119",
-          "value": 3.39
-        },
-        {
-          "id": "c1828-p147-f97",
-          "value": 7.012
-        },
-        {
-          "id": "pub-diagram-1",
-          "value": 6.608
-        },
-        {
-          "id": "c1828-p004-f76",
-          "value": 4.906
-        },
-        {
-          "id": "c1828-p203-fpage",
-          "value": 5.164
-        },
-        {
-          "id": "pub-photo-1",
-          "value": 7.321
-        },
-        {
-          "id": "c1828-p197-f110",
-          "value": 7.229
-        },
-        {
-          "id": "c1828-p191-f108",
-          "value": 7.667
-        },
-        {
-          "id": "c1828-p150-fpage",
-          "value": 6.795
-        },
-        {
-          "id": "c1828-p134-f93",
-          "value": 6.748
-        },
-        {
-          "id": "c1828-p154-fpage",
-          "value": 4.22
-        },
-        {
-          "id": "c1828-p162-f101",
-          "value": 5.382
-        },
-        {
-          "id": "w1874-p018-f117",
-          "value": 4.57
-        },
-        {
-          "id": "w1874-p042-f130",
-          "value": 4.498
-        },
-        {
-          "id": "c1828-p170-f103",
-          "value": 4.256
-        },
-        {
-          "id": "w1874-p005-fpage",
-          "value": 3.852
-        },
-        {
-          "id": "w1874-p043-fpage",
-          "value": 4.402
-        },
-        {
-          "id": "c1828-p012-fpage",
-          "value": 4.713
-        },
-        {
-          "id": "c1828-p200-fpage",
-          "value": 15.924
-        },
-        {
-          "id": "c1828-p113-fpage",
-          "value": 4.809
-        },
-        {
-          "id": "c1828-p173-f104",
-          "value": 7.838
-        },
-        {
-          "id": "c1828-p177-f105",
-          "value": 6.039
-        },
-        {
-          "id": "c1828-p206-f112",
-          "value": 7.287
-        },
-        {
-          "id": "c1828-p003-fpage",
-          "value": 4.237
-        },
-        {
-          "id": "c1828-p138-f95",
-          "value": 8.489
-        },
-        {
-          "id": "c1828-p126-fpage",
-          "value": 9.2
-        },
-        {
-          "id": "c1828-p129-fpage",
-          "value": 10.405
-        },
-        {
-          "id": "w1874-p043-f123",
-          "value": 8.91
-        },
-        {
-          "id": "c1828-p186-f107",
-          "value": 6.835
-        },
-        {
-          "id": "c1828-p194-fpage",
-          "value": 4.686
-        },
-        {
-          "id": "w1874-p003-f114",
-          "value": 7.195
-        },
-        {
-          "id": "c1828-p170-fpage",
-          "value": 5.555
-        },
-        {
-          "id": "c1828-p197-fpage",
-          "value": 6.882
-        },
-        {
-          "id": "c1828-p191-fpage",
-          "value": 4.991
-        },
-        {
-          "id": "c1828-p077-f138",
-          "value": 5.123
-        },
-        {
-          "id": "c1828-p159-fpage",
-          "value": 5.412
-        },
-        {
-          "id": "c1828-p150-f98",
-          "value": 6.154
-        },
-        {
-          "id": "c1828-p113-f88",
-          "value": 5.308
-        },
-        {
-          "id": "c1828-p186-fpage",
-          "value": 5.706
-        },
-        {
-          "id": "w1874-p023-f120",
-          "value": 7.267
-        },
-        {
-          "id": "c1828-p147-fpage",
-          "value": 6.836
-        },
-        {
-          "id": "c1828-p126-f91",
-          "value": 8.653
-        },
-        {
-          "id": "c1828-p142-fpage",
-          "value": 3.671
-        },
-        {
-          "id": "w1874-p029-f121",
-          "value": 8.733
-        },
-        {
-          "id": "c1828-p007-f135",
-          "value": 4.17
-        },
-        {
-          "id": "c1828-p134-fpage",
-          "value": 59.652
-        },
-        {
-          "id": "c1828-p199-fpage",
-          "value": 5.449
-        },
-        {
-          "id": "w1874-p004-fpage",
-          "value": 9.541
-        },
-        {
-          "id": "c1828-p013-f131",
-          "value": 6.854
-        },
-        {
-          "id": "w1874-p036-f129",
-          "value": 3.919
-        },
-        {
-          "id": "c1828-p162-fpage",
-          "value": 3.664
-        },
-        {
-          "id": "c1828-p006-f134",
-          "value": 7.194
-        },
-        {
-          "id": "w1874-p044-fpage",
-          "value": 15.95
-        },
-        {
-          "id": "w1874-p042-fpage",
-          "value": 8.972
-        },
-        {
-          "id": "c1828-p012-f82",
-          "value": 8.142
-        },
-        {
-          "id": "c1828-p177-fpage",
-          "value": 6.168
-        },
-        {
-          "id": "c1828-p125-fpage",
-          "value": 7.739
-        },
-        {
-          "id": "w1874-p001-fpage",
-          "value": 4.691
-        },
-        {
-          "id": "c1828-p154-f99",
-          "value": 11.282
-        },
-        {
-          "id": "c1828-p123-f90",
-          "value": 6.568
-        },
-        {
-          "id": "c1828-p117-f89",
-          "value": 4.261
-        },
-        {
-          "id": "c1828-p100-f139",
-          "value": 5.335
-        },
-        {
-          "id": "c1828-p114-fpage",
-          "value": 7.484
-        },
-        {
-          "id": "c1828-p173-fpage",
-          "value": 13.671
-        },
-        {
-          "id": "c1828-p200-f111",
-          "value": 7.267
-        },
-        {
-          "id": "c1828-p183-fpage",
-          "value": 4.48
-        },
-        {
-          "id": "w1874-p018-f118",
-          "value": 3.558
-        },
-        {
-          "id": "c1828-p183-f106",
-          "value": 6.144
-        },
-        {
-          "id": "w1874-p044-f126",
-          "value": 7.735
-        },
-        {
-          "id": "c1828-p206-fpage",
-          "value": 8.053
-        },
-        {
-          "id": "c1828-p046-f136",
-          "value": 6.257
-        },
-        {
-          "id": "c1828-p159-f100",
-          "value": 3.538
-        },
-        {
-          "id": "w1874-p003-fpage",
-          "value": 3.763
-        },
-        {
-          "id": "c1828-p194-f109",
-          "value": 5.209
-        },
-        {
-          "id": "c1828-p117-fpage",
-          "value": 5.143
-        },
-        {
-          "id": "c1828-p166-fpage",
-          "value": 4.041
-        },
-        {
-          "id": "w1874-p029-f122",
-          "value": 4.69
-        },
-        {
-          "id": "c1828-p129-f92",
-          "value": 13.729
-        },
-        {
-          "id": "w1874-p034-f124",
-          "value": 7.178
-        },
-        {
-          "id": "c1828-p166-f102",
-          "value": 6.169
-        },
-        {
-          "id": "c1828-p184-fpage",
-          "value": 4.168
+          "value": 49.782
         }
       ],
-      "missing": 20
+      "missing": 103
     },
     "rules": {
       "items": [
@@ -5541,347 +3415,6 @@
         }
       ],
       "missing": 0
-    },
-    "sonnet": {
-      "items": [
-        {
-          "id": "c1828-p123-fpage",
-          "value": 5.628
-        },
-        {
-          "id": "c1828-p138-fpage",
-          "value": 5.848
-        },
-        {
-          "id": "c1828-p204-fpage",
-          "value": 6.279
-        },
-        {
-          "id": "w1874-p021-f119",
-          "value": 3.39
-        },
-        {
-          "id": "c1828-p147-f97",
-          "value": 7.012
-        },
-        {
-          "id": "pub-diagram-1",
-          "value": 6.608
-        },
-        {
-          "id": "c1828-p004-f76",
-          "value": 4.906
-        },
-        {
-          "id": "c1828-p203-fpage",
-          "value": 5.164
-        },
-        {
-          "id": "pub-photo-1",
-          "value": 7.321
-        },
-        {
-          "id": "c1828-p197-f110",
-          "value": 7.229
-        },
-        {
-          "id": "c1828-p191-f108",
-          "value": 7.667
-        },
-        {
-          "id": "c1828-p150-fpage",
-          "value": 6.795
-        },
-        {
-          "id": "c1828-p134-f93",
-          "value": 6.748
-        },
-        {
-          "id": "c1828-p154-fpage",
-          "value": 4.22
-        },
-        {
-          "id": "c1828-p162-f101",
-          "value": 5.382
-        },
-        {
-          "id": "w1874-p018-f117",
-          "value": 4.57
-        },
-        {
-          "id": "w1874-p042-f130",
-          "value": 4.498
-        },
-        {
-          "id": "c1828-p170-f103",
-          "value": 4.256
-        },
-        {
-          "id": "w1874-p005-fpage",
-          "value": 3.852
-        },
-        {
-          "id": "w1874-p043-fpage",
-          "value": 4.402
-        },
-        {
-          "id": "c1828-p012-fpage",
-          "value": 4.713
-        },
-        {
-          "id": "c1828-p200-fpage",
-          "value": 15.924
-        },
-        {
-          "id": "c1828-p113-fpage",
-          "value": 4.809
-        },
-        {
-          "id": "c1828-p173-f104",
-          "value": 7.838
-        },
-        {
-          "id": "c1828-p177-f105",
-          "value": 6.039
-        },
-        {
-          "id": "c1828-p206-f112",
-          "value": 7.287
-        },
-        {
-          "id": "c1828-p003-fpage",
-          "value": 4.237
-        },
-        {
-          "id": "c1828-p138-f95",
-          "value": 8.489
-        },
-        {
-          "id": "c1828-p126-fpage",
-          "value": 9.2
-        },
-        {
-          "id": "c1828-p129-fpage",
-          "value": 10.405
-        },
-        {
-          "id": "w1874-p043-f123",
-          "value": 8.91
-        },
-        {
-          "id": "c1828-p186-f107",
-          "value": 6.835
-        },
-        {
-          "id": "c1828-p194-fpage",
-          "value": 4.686
-        },
-        {
-          "id": "w1874-p003-f114",
-          "value": 7.195
-        },
-        {
-          "id": "c1828-p170-fpage",
-          "value": 5.555
-        },
-        {
-          "id": "c1828-p197-fpage",
-          "value": 6.882
-        },
-        {
-          "id": "c1828-p191-fpage",
-          "value": 4.991
-        },
-        {
-          "id": "c1828-p077-f138",
-          "value": 5.123
-        },
-        {
-          "id": "c1828-p159-fpage",
-          "value": 5.412
-        },
-        {
-          "id": "c1828-p150-f98",
-          "value": 6.154
-        },
-        {
-          "id": "c1828-p113-f88",
-          "value": 5.308
-        },
-        {
-          "id": "c1828-p186-fpage",
-          "value": 5.706
-        },
-        {
-          "id": "w1874-p023-f120",
-          "value": 7.267
-        },
-        {
-          "id": "c1828-p147-fpage",
-          "value": 6.836
-        },
-        {
-          "id": "c1828-p126-f91",
-          "value": 8.653
-        },
-        {
-          "id": "c1828-p142-fpage",
-          "value": 3.671
-        },
-        {
-          "id": "w1874-p029-f121",
-          "value": 8.733
-        },
-        {
-          "id": "c1828-p007-f135",
-          "value": 4.17
-        },
-        {
-          "id": "c1828-p134-fpage",
-          "value": 59.652
-        },
-        {
-          "id": "c1828-p199-fpage",
-          "value": 5.449
-        },
-        {
-          "id": "w1874-p004-fpage",
-          "value": 9.541
-        },
-        {
-          "id": "c1828-p013-f131",
-          "value": 6.854
-        },
-        {
-          "id": "w1874-p036-f129",
-          "value": 3.919
-        },
-        {
-          "id": "c1828-p162-fpage",
-          "value": 3.664
-        },
-        {
-          "id": "c1828-p006-f134",
-          "value": 7.194
-        },
-        {
-          "id": "w1874-p044-fpage",
-          "value": 15.95
-        },
-        {
-          "id": "w1874-p042-fpage",
-          "value": 8.972
-        },
-        {
-          "id": "c1828-p012-f82",
-          "value": 8.142
-        },
-        {
-          "id": "c1828-p177-fpage",
-          "value": 6.168
-        },
-        {
-          "id": "c1828-p125-fpage",
-          "value": 7.739
-        },
-        {
-          "id": "w1874-p001-fpage",
-          "value": 4.691
-        },
-        {
-          "id": "c1828-p154-f99",
-          "value": 11.282
-        },
-        {
-          "id": "c1828-p123-f90",
-          "value": 6.568
-        },
-        {
-          "id": "c1828-p117-f89",
-          "value": 4.261
-        },
-        {
-          "id": "c1828-p100-f139",
-          "value": 5.335
-        },
-        {
-          "id": "c1828-p114-fpage",
-          "value": 7.484
-        },
-        {
-          "id": "c1828-p173-fpage",
-          "value": 13.671
-        },
-        {
-          "id": "c1828-p200-f111",
-          "value": 7.267
-        },
-        {
-          "id": "c1828-p183-fpage",
-          "value": 4.48
-        },
-        {
-          "id": "w1874-p018-f118",
-          "value": 3.558
-        },
-        {
-          "id": "c1828-p183-f106",
-          "value": 6.144
-        },
-        {
-          "id": "w1874-p044-f126",
-          "value": 7.735
-        },
-        {
-          "id": "c1828-p206-fpage",
-          "value": 8.053
-        },
-        {
-          "id": "c1828-p046-f136",
-          "value": 6.257
-        },
-        {
-          "id": "c1828-p159-f100",
-          "value": 3.538
-        },
-        {
-          "id": "w1874-p003-fpage",
-          "value": 3.763
-        },
-        {
-          "id": "c1828-p194-f109",
-          "value": 5.209
-        },
-        {
-          "id": "c1828-p117-fpage",
-          "value": 5.143
-        },
-        {
-          "id": "c1828-p166-fpage",
-          "value": 4.041
-        },
-        {
-          "id": "w1874-p029-f122",
-          "value": 4.69
-        },
-        {
-          "id": "c1828-p129-f92",
-          "value": 13.729
-        },
-        {
-          "id": "w1874-p034-f124",
-          "value": 7.178
-        },
-        {
-          "id": "c1828-p166-f102",
-          "value": 6.169
-        },
-        {
-          "id": "c1828-p184-fpage",
-          "value": 4.168
-        }
-      ],
-      "missing": 20
     }
   },
   "license": "Public domain examples (Ward 1874, Collier 1828); private photos & in-copyright book excluded",
@@ -5951,7 +3484,7 @@
   "provenance": "Rules, CLIP zero-shot, and VLMs classifying figure medium across 20 fine kinds and 3 broad groups. Only public-domain Ward 1874 & Collier 1828 plates are exported as examples.",
   "question": "What kind of picture is each one strata-scan cuts from a book (20 kinds: engraving, woodcut, halftone, hand-coloured plate, marbled pattern...), and is it broadly an illustration, a photo or neither? Which reader says so best: rules, CLIP or a vision-language model?",
   "reproduce": {
-    "code_revision": "317e420",
+    "code_revision": "fca2682",
     "report": "uv run strata-models eval report image-kind",
     "run": "uv run strata-models eval run image-kind",
     "setup": "uv sync",

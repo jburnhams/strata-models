@@ -21,12 +21,15 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import html
 import json
 import os
 import re
 import shutil
 import subprocess
 import tomllib
+import urllib.parse
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -197,7 +200,8 @@ def _connect_readonly(source_db: str):
     expanded = Path(os.path.expanduser(source_db)).resolve()
     if not expanded.exists():
         raise ExportError(f"source_db does not exist: {expanded}")
-    return create_engine(f"sqlite:///{expanded}", connect_args={"check_same_thread": False})
+    uri = urllib.parse.quote(expanded.as_posix())
+    return create_engine(f"sqlite:///file:{uri}?mode=ro&uri=true", connect_args={"check_same_thread": False})
 
 
 def _item_allowed(item_id: str, sel: ExperimentSelection) -> bool:
@@ -212,23 +216,67 @@ def _public_item_id(item_id: str, sel: ExperimentSelection) -> str:
     return sel.allow_items.get(item_id, item_id)
 
 
+def _local_tag(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1].lower()
+
+
+def _is_safe_svg_href(val: str) -> bool:
+    decoded = html.unescape(val).strip()
+    return decoded == "" or decoded.startswith("#")
+
+
 def sanitize_svg(svg_text: str) -> str:
-    """Strip scripts, foreignObject, inline event handlers, javascript: URLs and external hrefs."""
-    cleaned = re.sub(r"<\s*script\b[^>]*>.*?<\s*/\s*script\s*>", "", svg_text, flags=re.IGNORECASE | re.DOTALL)
-    cleaned = re.sub(
-        r"<\s*foreignObject\b[^>]*>.*?<\s*/\s*foreignObject\s*>",
-        "",
-        cleaned,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-    cleaned = re.sub(r"""\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", "", cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(
-        r"""((?:xlink:)?href\s*=\s*["'])\s*javascript:[^"']*(["'])""", r"\1#\2", cleaned, flags=re.IGNORECASE
-    )
-    cleaned = re.sub(
-        r"""((?:xlink:)?href\s*=\s*["'])\s*https?://[^"']*(["'])""", r"\1#\2", cleaned, flags=re.IGNORECASE
-    )
-    return cleaned
+    """Parse SVG and strip scripts, foreignObject, inline event handlers, and non-local hrefs."""
+    try:
+        ET.register_namespace("", "http://www.w3.org/2000/svg")
+        ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+        root = ET.fromstring(svg_text)  # noqa: S314 - local model/tracer SVG sanitized below
+    except ET.ParseError:
+        cleaned = re.sub(r"<\s*script\b[^>]*>.*?<\s*/\s*script\s*>", "", svg_text, flags=re.IGNORECASE | re.DOTALL)
+        cleaned = re.sub(
+            r"<\s*foreignObject\b[^>]*>.*?<\s*/\s*foreignObject\s*>",
+            "",
+            cleaned,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        cleaned = re.sub(r"""\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", "", cleaned, flags=re.IGNORECASE)
+        return re.sub(r"""((?:xlink:)?href\s*=\s*["'])(?!#)[^"']*(["'])""", r"\1#\2", cleaned, flags=re.IGNORECASE)
+
+    def _clean(elem: ET.Element) -> None:
+        for child in list(elem):
+            if _local_tag(child.tag) in ("script", "foreignobject"):
+                elem.remove(child)
+            else:
+                _clean(child)
+        for attr in list(elem.attrib):
+            lname = _local_tag(attr)
+            if lname.startswith("on"):
+                del elem.attrib[attr]
+            elif lname == "href" and not _is_safe_svg_href(elem.attrib[attr]):
+                elem.attrib[attr] = "#"
+
+    _clean(root)
+    return ET.tostring(root, encoding="unicode")
+
+
+def _validate_svg_xml(svg_text: str) -> list[str]:
+    """Validate parsed SVG attributes/elements for unsafe tags, handlers, or non-local hrefs."""
+    issues: list[str] = []
+    try:
+        root = ET.fromstring(svg_text)  # noqa: S314 - validating local staged SVG
+    except ET.ParseError as exc:
+        return [f"invalid_xml ({exc})"]
+    for elem in root.iter():
+        tag = _local_tag(elem.tag)
+        if tag in ("script", "foreignobject"):
+            issues.append(f"unsafe_element<{tag}>")
+        for attr, val in elem.attrib.items():
+            lname = _local_tag(attr)
+            if lname.startswith("on"):
+                issues.append(f"event_handler({lname})")
+            elif lname == "href" and not _is_safe_svg_href(val):
+                issues.append(f"non_local_href({val[:40]})")
+    return issues
 
 
 def _copy_safe_media(src_path: str | Path, dest_dir: Path, slug: str, max_image_dim: int = 1200) -> str | None:
@@ -256,17 +304,12 @@ def _copy_safe_media(src_path: str | Path, dest_dir: Path, slug: str, max_image_
                 # Rebuild pixel data without EXIF/ICC/text chunks.
                 if im.mode not in ("RGB", "RGBA", "L"):
                     im = im.convert("RGB")
-                out_ext = ".webp" if ext in (".png", ".jpg", ".jpeg", ".webp") else ext
-                out = dest_dir / f"{slug}{out_ext}"
-                if out_ext == ".webp":
-                    im.save(out, format="WEBP", quality=86, method=4)
-                else:
-                    im.save(out)
+                out = dest_dir / f"{slug}.webp"
+                im.save(out, format="WEBP", quality=86, method=4)
                 return out.name
         except Exception:
-            out = dest_dir / f"{slug}{ext}"
-            shutil.copy2(src, out)
-            return out.name
+            # Never fall back to copying raw raster bytes (could expose EXIF/location metadata).
+            return None
 
     if ext in (".flac", ".wav", ".mp3", ".ogg", ".opus", ".m4a"):
         out = dest_dir / f"{slug}{ext}"
@@ -437,10 +480,10 @@ def _export_one_experiment(
                 summary_data = finite(summ_row.result)
                 computed_at = summ_row.computed_at
             else:
-                # Compute analysis read-only if not pre-stored in eval_summaries (e.g. scratch vec-eval DB).
-                spec_obj = C.load_spec(sel.name, engine=engine)
-                summary_data = finite(C.analyse(spec_obj, engine=engine))
-                computed_at = None
+                raise ExportError(
+                    f"No precomputed eval_summary for '{sel.name}' in {sel.source_db}; "
+                    f"run 'strata-models eval report {sel.name}' before exporting."
+                )
 
             # Load cached candidate outputs for allowed items only.
             allowed_items = [it for it in items if _item_allowed(it.item_id, sel)]
@@ -471,7 +514,7 @@ def _export_one_experiment(
             "params": _strip_paths(c.get("params") or {}),
             "options": _strip_paths(c.get("options") or {}),
             "note": _strip_paths(c.get("note") or ""),
-            "steps": _strip_paths(c.get("steps") or []),
+            "steps": _strip_paths(c.get("stages") or c.get("steps") or []),
             "items": c.get("items"),
         }
 
@@ -510,14 +553,15 @@ def _export_one_experiment(
 
     def find_result(cand_name: str, item: EvalItem) -> EvalResult | None:
         if spec_obj_for_keys is not None:
+            item_dict = {"id": item.item_id, "input": item.input if isinstance(item.input, dict) else {}}
             for c_obj in spec_obj_for_keys.candidates:
                 if c_obj.name == cand_name:
                     try:
-                        k = C.result_key(spec_obj_for_keys, c_obj, item)
-                        if k in by_key:
-                            return by_key[k]
+                        k = C.result_key(spec_obj_for_keys, c_obj, item_dict)
+                        return by_key.get(k)
                     except Exception:
-                        pass
+                        return None
+            return None
         cdef = candidate_defs.get(cand_name)
         if cdef and cdef.get("model"):
             return by_item_model.get((item.item_id, str(cdef["model"])))
@@ -764,123 +808,142 @@ def export_release(
     only: tuple[str, ...] = (),
     skip: tuple[str, ...] = (),
 ) -> dict[str, Any]:
-    """Export all allowlisted experiments into a deterministic, hashed release directory."""
+    """Export all allowlisted experiments into a deterministic, hashed release directory.
+
+    Stages into a temporary sibling directory and validates before atomically replacing `out_dir`,
+    so a failed export never deletes or corrupts the previous release.
+    """
     cfg = load_selection(selection_path)
     root = Path(repo_root) if repo_root else Path(__file__).resolve().parents[4]
-    out = Path(out_dir)
+    final_out = Path(out_dir)
+    final_out.parent.mkdir(parents=True, exist_ok=True)
+    out = final_out.parent / f".{final_out.name}.staging-{os.getpid()}"
     if out.exists():
         shutil.rmtree(out)
     (out / "experiments").mkdir(parents=True, exist_ok=True)
 
-    exported_exps: list[dict[str, Any]] = []
-    for sel in cfg.experiments:
-        if only and sel.name not in only:
-            continue
-        if sel.name in skip:
-            continue
-        print(f"Exporting {sel.name} ({sel.source_db})...", flush=True)
-        exp_payload = _export_one_experiment(sel, out, root)
-        (out / "experiments" / f"{sel.name}.json").write_text(
-            json.dumps(exp_payload, indent=2, sort_keys=True) + "\n",
+    try:
+        exported_exps: list[dict[str, Any]] = []
+        for sel in cfg.experiments:
+            if only and sel.name not in only:
+                continue
+            if sel.name in skip:
+                continue
+            print(f"Exporting {sel.name} ({sel.source_db})...", flush=True)
+            exp_payload = _export_one_experiment(sel, out, root)
+            (out / "experiments" / f"{sel.name}.json").write_text(
+                json.dumps(exp_payload, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            exported_exps.append(exp_payload)
+
+        arch_payload = _build_architecture_snapshot(root)
+        (out / "architecture.json").write_text(
+            json.dumps(arch_payload, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
-        exported_exps.append(exp_payload)
 
-    arch_payload = _build_architecture_snapshot(root)
-    (out / "architecture.json").write_text(
-        json.dumps(arch_payload, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+        role_model_map = {r["id"]: r.get("model") for r in arch_payload["roles"]}
 
-    role_model_map = {r["id"]: r.get("model") for r in arch_payload["roles"]}
+        # Capabilities index linking curated capabilities -> exported experiments + configured models.
+        exp_by_cap: dict[str, list[str]] = {}
+        for e in exported_exps:
+            exp_by_cap.setdefault(e["capability_id"], []).append(e["id"])
 
-    # Capabilities index linking curated capabilities -> exported experiments + configured models.
-    exp_by_cap: dict[str, list[str]] = {}
-    for e in exported_exps:
-        exp_by_cap.setdefault(e["capability_id"], []).append(e["id"])
-
-    caps_payload = {
-        "schema_version": SCHEMA_VERSION,
-        "capabilities": [
-            {
-                "id": c.id,
-                "title": c.title,
-                "domain": c.domain,
-                "task_contract": c.task_contract,
-                "input_type": c.input_type,
-                "output_type": c.output_type,
-                "roles": list(c.roles),
-                "configured_models": [
-                    {"role": r, "model": role_model_map.get(r)} for r in c.roles if role_model_map.get(r)
-                ],
-                "primary_metrics": list(c.primary_metrics),
-                "evidence_note": c.evidence_note,
-                "experiments": exp_by_cap.get(c.id, []),
-            }
-            for c in cfg.capabilities
-        ],
-    }
-    (out / "capabilities.json").write_text(
-        json.dumps(caps_payload, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-
-    # Index summary for fast landing-page loading without fetching every experiment file.
-    index_entries = []
-    for e in exported_exps:
-        per_cand = (e.get("decision") or {}).get("per_candidate") or {}
-        adopted = [k for k, v in per_cand.items() if isinstance(v, dict) and v.get("verdict") == "adopt"]
-        index_entries.append(
-            {
-                "id": e["id"],
-                "title": e["title"],
-                "capability_id": e["capability_id"],
-                "domain": e["domain"],
-                "question": e["question"],
-                "role": e["role"],
-                "baseline": e["baseline"],
-                "primary_metric": e["primary_metric"],
-                "reproducibility": e["reproducibility"],
-                "license": e["license"],
-                "featured": e["featured"],
-                "featured_summary": e["featured_summary"],
-                "dataset_name": e["dataset"]["name"],
-                "total_items": e["dataset"]["total_items"],
-                "public_items": e["dataset"]["public_items"],
-                "candidate_count": len(e["candidates"]),
-                "adopted": adopted,
-                "example_count": len(e["examples"]),
-                "computed_at": e["computed_at"],
-            }
+        caps_payload = {
+            "schema_version": SCHEMA_VERSION,
+            "capabilities": [
+                {
+                    "id": c.id,
+                    "title": c.title,
+                    "domain": c.domain,
+                    "task_contract": c.task_contract,
+                    "input_type": c.input_type,
+                    "output_type": c.output_type,
+                    "roles": list(c.roles),
+                    "configured_models": [
+                        {"role": r, "model": role_model_map.get(r)} for r in c.roles if role_model_map.get(r)
+                    ],
+                    "primary_metrics": list(c.primary_metrics),
+                    "evidence_note": c.evidence_note,
+                    "experiments": exp_by_cap.get(c.id, []),
+                }
+                for c in cfg.capabilities
+            ],
+        }
+        (out / "capabilities.json").write_text(
+            json.dumps(caps_payload, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
         )
 
-    # Compute SHA-256 manifest of every file written so far.
-    file_hashes: dict[str, str] = {}
-    for p in sorted(out.rglob("*")):
-        if p.is_file() and p.name != "manifest.json":
-            rel = p.relative_to(out).as_posix()
-            file_hashes[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+        # Index summary for fast landing-page loading without fetching every experiment file.
+        index_entries = []
+        for e in exported_exps:
+            per_cand = (e.get("decision") or {}).get("per_candidate") or {}
+            adopted = [k for k, v in per_cand.items() if isinstance(v, dict) and v.get("verdict") == "adopt"]
+            index_entries.append(
+                {
+                    "id": e["id"],
+                    "title": e["title"],
+                    "capability_id": e["capability_id"],
+                    "domain": e["domain"],
+                    "question": e["question"],
+                    "role": e["role"],
+                    "baseline": e["baseline"],
+                    "primary_metric": e["primary_metric"],
+                    "reproducibility": e["reproducibility"],
+                    "license": e["license"],
+                    "featured": e["featured"],
+                    "featured_summary": e["featured_summary"],
+                    "dataset_name": e["dataset"]["name"],
+                    "total_items": e["dataset"]["total_items"],
+                    "public_items": e["dataset"]["public_items"],
+                    "candidate_count": len(e["candidates"]),
+                    "adopted": adopted,
+                    "example_count": len(e["examples"]),
+                    "computed_at": e["computed_at"],
+                }
+            )
 
-    manifest = {
-        "schema_version": SCHEMA_VERSION,
-        "release_id": cfg.release_id,
-        "site_title": cfg.site_title,
-        "code_revision": _git_revision(root),
-        "exported_at": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "counts": {
-            "capabilities_evaluated": sum(1 for c in caps_payload["capabilities"] if c["experiments"]),
-            "capabilities_total": len(caps_payload["capabilities"]),
-            "experiments": len(exported_exps),
-            "examples": sum(len(e["examples"]) for e in exported_exps),
-        },
-        "experiments": index_entries,
-        "files": file_hashes,
-    }
-    (out / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    return manifest
+        # Compute SHA-256 manifest of every file written so far.
+        file_hashes: dict[str, str] = {}
+        for p in sorted(out.rglob("*")):
+            if p.is_file() and p.name != "manifest.json":
+                rel = p.relative_to(out).as_posix()
+                file_hashes[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+
+        manifest = {
+            "schema_version": SCHEMA_VERSION,
+            "release_id": cfg.release_id,
+            "site_title": cfg.site_title,
+            "code_revision": _git_revision(root),
+            "exported_at": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "counts": {
+                "capabilities_evaluated": sum(1 for c in caps_payload["capabilities"] if c["experiments"]),
+                "capabilities_total": len(caps_payload["capabilities"]),
+                "experiments": len(exported_exps),
+                "examples": sum(len(e["examples"]) for e in exported_exps),
+            },
+            "experiments": index_entries,
+            "files": file_hashes,
+        }
+        (out / "manifest.json").write_text(
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+        report = validate_release(out, selection_path=selection_path)
+        if not report.ok:
+            raise ExportError("Staged release failed validation: " + "; ".join(report.errors[:5]))
+
+        if final_out.exists():
+            shutil.rmtree(final_out)
+        out.replace(final_out)
+        return manifest
+    except Exception:
+        if out.exists():
+            shutil.rmtree(out, ignore_errors=True)
+        raise
 
 
 def validate_release(release_dir: str | Path, selection_path: str | Path | None = None) -> ValidationReport:
@@ -896,10 +959,11 @@ def validate_release(release_dir: str | Path, selection_path: str | Path | None 
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     selection = load_selection(selection_path) if selection_path else None
-    forbidden_by_exp = {e.name: e.forbidden_item_prefixes for e in selection.experiments} if selection else {}
+    sel_by_exp = {e.name: e for e in selection.experiments} if selection else {}
+    manifest_files: dict[str, str] = manifest.get("files") or {}
 
     # 1. Verify every file listed in manifest exists and matches SHA-256.
-    for rel, expected_sha in (manifest.get("files") or {}).items():
+    for rel, expected_sha in manifest_files.items():
         if ".." in Path(rel).parts or rel.startswith("/"):
             report.errors.append(f"Path traversal in manifest: {rel}")
             continue
@@ -911,12 +975,17 @@ def validate_release(release_dir: str | Path, selection_path: str | Path | None 
         if actual_sha != expected_sha:
             report.errors.append(f"Checksum mismatch for {rel}")
 
-    # 2. Scan all text/JSON/SVG files for forbidden privacy/secret patterns and SVG script vectors.
+    # 2. Scan all files on disk: reject untracked files, privacy/secret patterns, and unsafe SVGs.
+    disk_media: set[str] = set()
     for p in sorted(out.rglob("*")):
         if not p.is_file():
             continue
         report.files_checked += 1
         rel = p.relative_to(out).as_posix()
+        if rel != "manifest.json" and rel not in manifest_files:
+            report.errors.append(f"Untracked file not in manifest: {rel}")
+        if rel.startswith("media/"):
+            disk_media.add(rel)
         ext = p.suffix.lower()
         if ext in (".json", ".svg", ".txt", ".md", ".html"):
             text = p.read_text(encoding="utf-8", errors="replace")
@@ -927,29 +996,54 @@ def validate_release(release_dir: str | Path, selection_path: str | Path | None 
                 for label, pat in SVG_UNSAFE_PATTERNS:
                     if pat.search(text):
                         report.errors.append(f"Unsafe SVG pattern '{label}' matched in {rel}")
+                for issue in _validate_svg_xml(text):
+                    report.errors.append(f"Unsafe SVG XML '{issue}' in {rel}")
 
-    # 3. Verify experiment cross-references, media paths, and forbidden prefixes.
+    # 3. Verify experiment cross-references, selection enforcement, media paths, and forbidden prefixes.
+    referenced_media: set[str] = set()
     for entry in manifest.get("experiments") or []:
         eid = entry["id"]
+        if selection is not None and eid not in sel_by_exp:
+            report.errors.append(f"Experiment '{eid}' is not allowlisted in {selection_path}")
+            continue
         ep = out / "experiments" / f"{eid}.json"
         if not ep.exists():
             report.errors.append(f"Missing experiment JSON: {ep.name}")
             continue
         edata = json.loads(ep.read_text(encoding="utf-8"))
-        forb = forbidden_by_exp.get(eid, ())
+        exp_sel = sel_by_exp.get(eid)
+        forb = exp_sel.forbidden_item_prefixes if exp_sel else ()
+        excl_cands = set(exp_sel.exclude_candidates) if exp_sel else set()
+        excl_media_cands = set(exp_sel.exclude_media_candidates) if exp_sel else set()
+
+        for cname in excl_cands:
+            if cname in (edata.get("results") or {}):
+                report.errors.append(f"Excluded candidate '{cname}' present in results of {eid}")
+
         for ex in edata.get("examples") or []:
             iid = str(ex.get("item_id") or "")
             if any(iid.startswith(pref) for pref in forb):
                 report.errors.append(f"Forbidden item_id '{iid}' exported in {eid}")
             if ex.get("input_media"):
+                referenced_media.add(ex["input_media"])
                 mp = out / ex["input_media"]
                 if not mp.exists():
                     report.errors.append(f"Dangling input_media '{ex['input_media']}' in {eid}")
             for o in ex.get("outputs") or []:
+                ocand = str(o.get("candidate") or "")
+                if ocand in excl_cands:
+                    report.errors.append(f"Excluded candidate '{ocand}' present in example outputs of {eid}")
                 if o.get("media"):
+                    if ocand in excl_media_cands:
+                        report.errors.append(f"Excluded media for candidate '{ocand}' exported in {eid}")
+                    referenced_media.add(o["media"])
                     mp = out / o["media"]
                     if not mp.exists():
                         report.errors.append(f"Dangling output media '{o['media']}' in {eid}")
+
+    if selection is not None:
+        for orphan in sorted(disk_media - referenced_media):
+            report.errors.append(f"Unreferenced media file on disk: {orphan}")
 
     report.ok = len(report.errors) == 0
     return report

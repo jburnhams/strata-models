@@ -184,10 +184,10 @@ export function ExperimentPage() {
 
   // DER decomposition check (diarize-vhs-mix).
   const hasDerParts =
-    metricKeys.includes("der_miss") && metricKeys.includes("der_false") && metricKeys.includes("der_conf");
+    metricKeys.includes("der_miss") && metricKeys.includes("der_false") && metricKeys.includes("der_confusion");
 
   // Pipeline steps preview if any candidate is a multi-stage pipeline.
-  const pipelineCands = exp.candidates.filter((c) => c.steps.length > 1);
+  const pipelineCands = exp.candidates.filter((c) => c.steps.length > 0);
 
   const activeExample = exp.examples[exampleIdx] ?? null;
 
@@ -400,13 +400,24 @@ export function ExperimentPage() {
                   <PipelineDiagram
                     label={`Multi-stage pipeline candidate: ${pipelineCands[0]!.name}`}
                     note="Stage sequence from effective experiment spec"
-                    steps={pipelineCands[0]!.steps.map(
-                      (st, idx): PipelineStep => ({
-                        id: `step-${idx}`,
-                        label: String(st.role ?? st.name ?? `Stage ${idx + 1}`),
-                        subtitle: String(st.model ?? ""),
-                      }),
-                    )}
+                    steps={[
+                      ...pipelineCands[0]!.steps.map(
+                        (st, idx): PipelineStep => ({
+                          id: `step-${idx}`,
+                          label: String(st.role ?? st.name ?? `Stage ${idx + 1}`),
+                          subtitle: String(st.model ?? ""),
+                        }),
+                      ),
+                      ...(pipelineCands[0]!.model
+                        ? [
+                            {
+                              id: "final-stage",
+                              label: exp.role,
+                              subtitle: pipelineCands[0]!.model,
+                            },
+                          ]
+                        : []),
+                    ]}
                   />
                 )}
               </div>
@@ -434,7 +445,7 @@ export function ExperimentPage() {
                         const m = exp.results[cand.name]?.metrics;
                         const miss = m?.der_miss?.value ?? 0;
                         const fal = m?.der_false?.value ?? 0;
-                        const conf = m?.der_conf?.value ?? 0;
+                        const conf = m?.der_confusion?.value ?? 0;
                         if (miss + fal + conf <= 0) return null;
                         return (
                           <div key={cand.name} className="rounded-surface border border-border bg-card p-4">
