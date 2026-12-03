@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from stratamodels.registry import Model, Registry, Role
-from stratamodels.runtimes import RunError, fake
+from stratamodels.runtimes import RunError, fake, vectorise
 from stratamodels.scheduler import Scheduler
 from stratamodels.server.app import create_app
 from stratamodels.store import memory_store
@@ -26,6 +26,10 @@ def _make_app(monkeypatch, tmp_path: Path, *, mode: str = "ok"):
     def _fake_run(handle, params):
         opts = handle["options"]
         m = opts.get("mode", "ok")
+        if m != "image_kind":
+            unknown = set(params) - vectorise.PARAMS
+            if unknown:
+                raise RunError(f"unknown params {sorted(unknown)}")
         if m == "fail":
             raise RunError("boom from fake")
         if m == "slow":
