@@ -178,6 +178,13 @@ export const faceHandlers = [
     const hits = faceMock.searchHits.filter(h => h.face.id !== b.face_id).slice(0, k)
     return HttpResponse.json({ model: 'buffalo_l', hits })
   }),
+  http.post('/api/faces/suggest', async ({ request }) => {
+    const f = failing('suggest'); if (f) return f
+    const b = (await request.json()) as { identity_id?: number; tags?: string[] }
+    faceMock.calls.push(`suggest${b.identity_id !== undefined ? ` person=${b.identity_id}` : ' all'}${b.tags ? ` tags=${b.tags.join(',')}` : ''}`)
+    const count = b.identity_id === 2 ? 0 : 2
+    return HttpResponse.json({ model: 'buffalo_l', dry_run: false, identity_id: b.identity_id ?? null, hint_suggested: 0, embed_suggested: count, suggested: count, by_person: count ? [{ identity_id: b.identity_id ?? 1, suggested: count }] : [], batch: count ? 12 : null })
+  }),
   http.post('/api/faces/ages', async ({ request }) => {
     const b = (await request.json()) as { app: string; items: { face_id: number; age_years: number | null; source?: 'human' | 'model' }[] }
     faceMock.calls.push(`ages ${b.items.map(it => `${it.face_id}=${it.age_years}`).join(',')} by ${b.app}`)

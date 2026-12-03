@@ -38,6 +38,7 @@ export interface Person { id: number; name: string | null; fields: Record<string
 export interface Review { basis: 'confirmed' | 'group' | null; basis_faces: number; suggested: number; confirmed: number; near: Record<string, number>; counts: Record<string, number>; left_out?: number; items: (Face & { distance: number })[] }
 export interface Group { faces: number[]; size: number }
 export interface SearchHit { face: Face; distance: number; app: string; ref: string }
+export interface SuggestResult { model: string; dry_run: boolean; identity_id: number | null; hint_suggested: number; embed_suggested: number; suggested: number; by_person: { identity_id: number; suggested: number }[]; batch: number | null }
 export interface Suggestion { a: number; b: number; distance: number; apps_a: string[]; apps_b: string[] }
 export interface Tag { tag: string; images: number; opt_in: boolean; share_named: boolean; note: string }
 
@@ -87,6 +88,13 @@ export const facesApi = {
       app: APP,
       face_id: faceId,
       k,
+      ...(source ? { tags: [source] } : {}),
+    }),
+  /** Run the unified batch suggestion process (all people, or one person when `identityId` is given). */
+  suggest: (identityId?: number, source = '') =>
+    call<SuggestResult>('POST', '/api/faces/suggest', {
+      app: APP,
+      ...(identityId !== undefined ? { identity_id: identityId } : {}),
       ...(source ? { tags: [source] } : {}),
     }),
   /** Faces nobody has decided about, grouped; faces waiting on a suggestion are decided on their person's page, so they are left out. */

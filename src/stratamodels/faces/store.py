@@ -14,6 +14,7 @@ consent). Decided with the owner 2026-11-25:
 Every call opens its own session (as store.Store does), so the API's threads never share one. Times are epoch seconds."""
 
 import dataclasses
+import threading
 import time
 from collections import defaultdict
 from typing import cast
@@ -124,6 +125,7 @@ class FaceStore:
         """`bar` gives (min_score, min_px): the faces worth a person's look or a match, read on every query so a changed setting applies at
         once. Faces under it are kept (a lower bar later brings them back) but never searched, grouped, suggested or proposed."""
         self.engine, self.clock, self.bar = engine, clock, bar
+        self._assign_lock = threading.Lock()
 
     def usable(self, min_score=None):
         """The store's one bar for a face worth matching: the detector's score at least faces_min_score (or `min_score` when higher), and the
@@ -1287,11 +1289,14 @@ class FaceStore:
         only the suggestions from pictures carrying it (one source, such as a video eval's stills)."""
         from scipy.cluster.hierarchy import fcluster, linkage
 
-        centre = None
+        centres: list[np.ndarray] = []
         with self.session() as s:
             root = self._root(s, identity_id)
-            if s.get(Identity, root) is None:
+            ident = s.get(Identity, root)
+            if ident is None:
                 raise NotFound(f"no such person: {identity_id}")
+            raw_dob = (ident.fields or {}).get("birth_date")
+            dob = raw_dob if isinstance(raw_dob, str) and raw_dob.strip() else None
             state = self._current(s)
             mine = {f: a for f, a in state.items() if a.identity_id == root}
             sug = [f for f, a in mine.items() if a.status == "suggested"]
@@ -1321,23 +1326,33 @@ class FaceStore:
                 ):
                     emb[fid] = plan_hints.unit(np.array(vec, dtype=np.float64))
             if len(conf) >= min_confirmed:
-                C = [
-                    plan_hints.unit(np.array(v, dtype=np.float64))
-                    for (v,) in s.execute(
-                        sa.select(FaceEmbedding.vector)
+                c_rows = list(
+                    s.execute(
+                        sa.select(FaceEmbedding.vector, FaceImage.taken_at)
                         .join(Face, Face.id == FaceEmbedding.face_id)
-                        .where(FaceEmbedding.model == model, FaceEmbedding.face_id.in_(conf))
+                        .join(FaceImage, FaceImage.id == Face.image_id)
+                        .where(FaceEmbedding.model == model, FaceEmbedding.face_id.in_(conf), self.usable())
                         .order_by(Face.det_score.desc())
                         .limit(EXEMPLARS * 10)
                     )
-                ]
-                if C:
-                    centre = plan_hints.centroid(np.array(C))
-                    out.update(basis="confirmed", basis_faces=len(C))
+                )
+                if c_rows:
+                    vecs = [plan_hints.unit(np.array(v, dtype=np.float64)) for v, _ in c_rows]
+                    centres = [plan_hints.centroid(np.array(vecs))]
+                    if dob:
+                        by_band: dict[str, list[np.ndarray]] = defaultdict(list)
+                        for vec, taken_at in zip(vecs, (t for _, t in c_rows), strict=True):
+                            band = age_band(age_at(dob, taken_at))
+                            if band:
+                                by_band[band].append(vec)
+                        for b_vecs in by_band.values():
+                            if len(b_vecs) >= 3:
+                                centres.append(plan_hints.centroid(np.array(b_vecs)))
+                    out.update(basis="confirmed", basis_faces=len(vecs))
         cand = [f for f in sug if f in emb]
         if not cand:
             return out
-        if centre is None:
+        if not centres:
             best = sorted(cand, key=lambda f: -(mine[f].confidence or 0.0))[: max(2, int(pool))]
             X = np.array([emb[f] for f in best])
             if len(best) > 1:
@@ -1346,10 +1361,11 @@ class FaceStore:
                 group = X[lab == top]
             else:
                 group = X
-            centre = plan_hints.unit(group.mean(0))
+            centres = [plan_hints.unit(group.mean(0))]
             out.update(basis="group", basis_faces=len(group))
         A = np.array([emb[f] for f in cand])
-        d = 1.0 - A @ centre
+        C_mat = np.array(centres)
+        d = (1.0 - A @ C_mat.T).min(1)
         if rej and any(f in emb for f in rej):
             R = np.array([emb[f] for f in rej if f in emb])
             nearest_rej = (1.0 - A @ R.T).min(1)
@@ -1379,7 +1395,7 @@ class FaceStore:
         if not face_ids:
             raise ValueError("no faces given")
         now = self.clock()
-        with self.session() as s:
+        with self._assign_lock, self.session() as s:
             root = None
             if identity_id is not None:
                 root = self._root(s, identity_id)
@@ -1422,7 +1438,7 @@ class FaceStore:
 
     def merge(self, identity_id, into, app):
         """Merge one person into another: a person's decision (the service only suggests). Their faces are read through `into` from now on."""
-        with self.session() as s:
+        with self._assign_lock, self.session() as s:
             a, b = self._root(s, identity_id), self._root(s, into)
             if s.get(Identity, a) is None or s.get(Identity, b) is None:
                 raise NotFound(f"no such person: {identity_id if s.get(Identity, a) is None else into}")
@@ -1618,7 +1634,22 @@ class FaceStore:
                 out[img].append((fid, plan_hints.unit(np.array(vec, dtype=np.float64)), float(score)))
         return dict(out)
 
-    def propose(self, app, model, *, dry_run=True, groups=False, tags=None, include=(), limit=None, **params):
+    def propose(
+        self,
+        app,
+        model,
+        *,
+        dry_run=True,
+        groups=False,
+        tags=None,
+        include=(),
+        limit=None,
+        exclude_faces=None,
+        max_per_person=None,
+        person_budgets=None,
+        batch_id=None,
+        **params,
+    ):
         """Turn an app's hints into suggested faces (faces/propose.py says how). `dry_run` (the default) only counts. Otherwise each person
         who qualifies gets the global person their app_ref points at (identity_app_metadata), or a new one named from the hint, and their
         suggestions are written as one batch (`suggested`, source `hint`, confidence 1 - distance), undone as one. `groups` also weighs the
@@ -1639,6 +1670,18 @@ class FaceStore:
         with self.session() as s:
             rows = self._live_hints(s, app)
             images = {h.image_id for h in rows}
+            if images:
+                in_scope: set[int] = set()
+                for part in _chunks(sorted(images)):
+                    in_scope.update(
+                        s.scalars(
+                            sa.select(FaceImage.id).where(
+                                FaceImage.id.in_(part), self._scope(s, tags, include, named_too=False)
+                            )
+                        )
+                    )
+                rows = [h for h in rows if h.image_id in in_scope]
+                images = in_scope
             if group_list:
                 members = sorted({f for g in group_list for f in g})
                 for part in _chunks(members):
@@ -1668,11 +1711,29 @@ class FaceStore:
                         )
                     ]
         hints = [plan_hints.Hint(h.image_id, h.app_ref, h.face_id, h.name, h.status) for h in rows]
-        people = plan_hints.plan(hints, faces, set(state), confirmed, group_list, p)
+        decided_for_plan = set(state) | (set(exclude_faces) if exclude_faces else set())
+        people = plan_hints.plan(hints, faces, decided_for_plan, confirmed, group_list, p)
+        if max_per_person is not None or person_budgets is not None:
+            remaining_by_pid: dict[int, int] = dict(person_budgets or {})
+            for ref, who in people.items():
+                pid = mapped.get(ref)
+                cap = remaining_by_pid.get(pid, max_per_person) if pid is not None else max_per_person
+                if cap is not None:
+                    allowed = max(0, cap)
+                    if len(who.suggestions) > allowed:
+                        who.suggestions.sort(key=lambda x: x[1])
+                        del who.suggestions[allowed:]
+                    if pid is not None:
+                        remaining_by_pid[pid] = max(0, allowed - len(who.suggestions))
+        planned_fids = sorted({f for who in people.values() for f, _d, _h in who.suggestions})
+        planned_by_identity: dict[int, list[int]] = defaultdict(list)
         out = []
         for ref, who in people.items():
             row = who.summary()
-            row["identity_id"] = mapped.get(ref)
+            pid = mapped.get(ref)
+            row["identity_id"] = pid
+            if pid is not None and who.suggestions:
+                planned_by_identity[pid].extend(int(f) for f, _d, _h in who.suggestions)
             out.append(row)
         result = dict(
             app=app,
@@ -1686,14 +1747,20 @@ class FaceStore:
             groups=len(group_list),
             batch=None,
             created=0,
+            planned_face_ids=planned_fids,
+            planned_by_identity=dict(planned_by_identity),
         )
         if dry_run or not result["suggested"]:
             return result
         now = self.clock()
-        with self.session() as s:
-            b = FaceBatch(kind="assign", app=app[:64], at=now, note=f"propose from {app} hints")
-            s.add(b)
-            s.flush()
+        with self._assign_lock, self.session() as s:
+            if batch_id is None:
+                b = FaceBatch(kind="assign", app=app[:64], at=now, note=f"propose from {app} hints")
+                s.add(b)
+                s.flush()
+                use_batch_id = b.id
+            else:
+                use_batch_id = int(batch_id)
             for row, who in zip(out, people.values(), strict=True):
                 if not who.suggestions:
                     continue
@@ -1714,13 +1781,439 @@ class FaceStore:
                             at=now,
                             identity_id=pid,
                             source="hint",
-                            batch_id=b.id,
+                            batch_id=use_batch_id,
                             confidence=round(max(0.0, 1.0 - d), 6),
                         )
                     )
             s.commit()
-            result["batch"] = b.id
+            result["batch"] = use_batch_id
         return result
+
+    def refresh_suggestions(
+        self,
+        model,
+        *,
+        identity_id=None,
+        app="strata-models",
+        dry_run=False,
+        include_hints=True,
+        max_distance=0.45,
+        margin=0.05,
+        min_confirmed=1,
+        max_per_person=2000,
+        tags=None,
+        include=(),
+    ):
+        """Unified batch suggestion generator: runs hint-based `propose` (when `include_hints` and `identity_id is None`)
+        and confirmed-face embedding matching across undecided usable faces in scope.
+
+        Uses per-age-band centroids (plus overall dense centroid) per confirmed person, enforces a cross-person `margin`
+        against all other confirmed identities (protecting siblings/relatives) and a rejection margin against faces
+        already rejected for that person, and keeps at most one face per person per image. Writes normal `suggested`
+        rows in a `FaceBatch` so `review()` and `/faces` counts work identically for everyone."""
+        app_str = str(app or "strata-models")[:64]
+        max_distance = float(max_distance)
+        margin = float(margin)
+        min_confirmed = max(1, int(min_confirmed))
+        max_per_person = max(1, int(max_per_person))
+
+        hint_suggested = 0
+        batches: list[int] = []
+        hint_apps: list[str] = []
+        planned_hint_fids: set[int] = set()
+        planned_hint_by_id: dict[int, list[int]] = defaultdict(list)
+        hint_used_by_id: dict[int, int] = defaultdict(int)
+        if include_hints and identity_id is None:
+            with self.session() as s:
+                hint_apps = list(s.scalars(sa.select(FaceHint.app).distinct()))
+            for h_app in hint_apps:
+                r = self.propose(
+                    h_app,
+                    model,
+                    dry_run=True,
+                    tags=tags,
+                    include=include,
+                    exclude_faces=planned_hint_fids,
+                    max_distance=max_distance,
+                    margin=margin,
+                    max_per_person=max_per_person,
+                    person_budgets={pid_k: max(0, max_per_person - n) for pid_k, n in hint_used_by_id.items()},
+                )
+                hint_suggested += int(r.get("suggested") or 0)
+                raw_by_id = r.get("planned_by_identity")
+                if isinstance(raw_by_id, dict):
+                    for pid_k, fids_v in raw_by_id.items():
+                        if isinstance(fids_v, list):
+                            hint_used_by_id[int(pid_k)] += len(fids_v)
+                            planned_hint_by_id[int(pid_k)].extend(int(f) for f in fids_v)
+                raw_planned = r.get("planned_face_ids")
+                if isinstance(raw_planned, list):
+                    planned_hint_fids.update(int(f) for f in raw_planned)
+
+        with self.session() as s:
+            target_root = None
+            if identity_id is not None:
+                target_root = self._root(s, identity_id)
+                if s.get(Identity, target_root) is None:
+                    raise NotFound(f"no such person: {identity_id}")
+            state = self._current(s)
+            conf_by_id: dict[int, list[int]] = defaultdict(list)
+            rej_by_id: dict[int, list[int]] = defaultdict(list)
+            existing_fids_by_id: dict[int, list[int]] = defaultdict(list)
+            for fid, a in state.items():
+                if a.identity_id is None:
+                    continue
+                if a.status == "confirmed":
+                    conf_by_id[a.identity_id].append(fid)
+                    existing_fids_by_id[a.identity_id].append(fid)
+                elif a.status == "suggested":
+                    existing_fids_by_id[a.identity_id].append(fid)
+                elif a.status == "rejected":
+                    rej_by_id[a.identity_id].append(fid)
+            for pid_k, fids_v in planned_hint_by_id.items():
+                existing_fids_by_id[pid_k].extend(fids_v)
+
+            qual_pids = [pid for pid, fids in conf_by_id.items() if len(fids) >= min_confirmed]
+            dob_by_id: dict[int, str | None] = {}
+            for part in _chunks(qual_pids):
+                for ident in s.scalars(sa.select(Identity).where(Identity.id.in_(part))):
+                    raw_dob = (ident.fields or {}).get("birth_date")
+                    dob_by_id[ident.id] = raw_dob if isinstance(raw_dob, str) and raw_dob.strip() else None
+
+            centroids: dict[int, list[np.ndarray]] = {}
+            exemplar_include = tuple({*include, *(tags or ())})
+            exemplar_scope = self._scope(s, None, exemplar_include, named_too=True)
+            for pid in qual_pids:
+                rows = list(
+                    s.execute(
+                        sa.select(FaceEmbedding.vector, FaceImage.taken_at)
+                        .join(Face, Face.id == FaceEmbedding.face_id)
+                        .join(FaceImage, FaceImage.id == Face.image_id)
+                        .where(
+                            FaceEmbedding.model == model,
+                            FaceEmbedding.face_id.in_(conf_by_id[pid]),
+                            exemplar_scope,
+                            self.usable(),
+                        )
+                        .order_by(Face.det_score.desc())
+                        .limit(EXEMPLARS * 10)
+                    )
+                )
+                if len(rows) < min_confirmed:
+                    continue
+                vecs = [plan_hints.unit(np.array(v, dtype=np.float64)) for v, _ in rows]
+                c_list = [plan_hints.centroid(np.array(vecs))]
+                dob = dob_by_id.get(pid)
+                if dob:
+                    by_band: dict[str, list[np.ndarray]] = defaultdict(list)
+                    for vec, taken_at in zip(vecs, (t for _, t in rows), strict=True):
+                        band = age_band(age_at(dob, taken_at))
+                        if band:
+                            by_band[band].append(vec)
+                    for b_vecs in by_band.values():
+                        if len(b_vecs) >= 3:
+                            c_list.append(plan_hints.centroid(np.array(b_vecs)))
+                centroids[pid] = c_list
+
+            def _write_hints(shared_batch_id: int | None, vetoed: set[int]) -> tuple[int, int | None]:
+                if dry_run or not hint_apps or hint_suggested <= 0:
+                    return hint_suggested, shared_batch_id
+                written = 0
+                used_by_id: dict[int, int] = defaultdict(int)
+                excl = set(vetoed)
+                bid = shared_batch_id
+                for h_app in hint_apps:
+                    r_live = self.propose(
+                        h_app,
+                        model,
+                        dry_run=False,
+                        tags=tags,
+                        include=include,
+                        exclude_faces=excl,
+                        max_distance=max_distance,
+                        margin=margin,
+                        max_per_person=max_per_person,
+                        person_budgets={pid_k: max(0, max_per_person - n) for pid_k, n in used_by_id.items()},
+                        batch_id=bid,
+                    )
+                    written += int(r_live.get("suggested") or 0)
+                    if r_live.get("batch") is not None and bid is None:
+                        bid = int(r_live["batch"])
+                    raw_by_id_live = r_live.get("planned_by_identity")
+                    if isinstance(raw_by_id_live, dict):
+                        for pid_k, fids_v in raw_by_id_live.items():
+                            if isinstance(fids_v, list):
+                                used_by_id[int(pid_k)] += len(fids_v)
+                    raw_pl = r_live.get("planned_face_ids")
+                    if isinstance(raw_pl, list):
+                        excl.update(int(f) for f in raw_pl)
+                return written, bid
+
+            target_set = {target_root} if target_root is not None else set(centroids)
+            if not centroids or (target_root is not None and target_root not in centroids):
+                written_hints, bid = _write_hints(None, set())
+                out_batches = [bid] if bid is not None else []
+                return dict(
+                    model=model,
+                    dry_run=bool(dry_run),
+                    identity_id=target_root,
+                    hint_suggested=written_hints,
+                    embed_suggested=0,
+                    suggested=written_hints,
+                    by_person=[],
+                    batch=bid,
+                    batches=out_batches,
+                )
+
+            # Validate planned hints for existing identities against the same cross-person, rejection, and occupancy checks.
+            vetoed_hint_fids: set[int] = set()
+            rej_scope = self._scope(s, None, tuple({*include, *(tags or ())}), named_too=False)
+            if planned_hint_by_id:
+                hint_fid_list = sorted({fid for fids in planned_hint_by_id.values() for fid in fids})
+                hint_vec_by_fid: dict[int, tuple[int, np.ndarray]] = {}
+                for part in _chunks(hint_fid_list):
+                    for fid, img_id, vec in s.execute(
+                        sa.select(FaceEmbedding.face_id, Face.image_id, FaceEmbedding.vector)
+                        .join(Face, Face.id == FaceEmbedding.face_id)
+                        .where(FaceEmbedding.model == model, FaceEmbedding.face_id.in_(part))
+                    ):
+                        u = np.asarray(vec, dtype=np.float32)
+                        u /= max(float(np.linalg.norm(u)), 1e-9)
+                        hint_vec_by_fid[int(fid)] = (int(img_id), u)
+                for pid_h, fids_h in list(planned_hint_by_id.items()):
+                    if pid_h not in centroids:
+                        continue
+                    occ_imgs: set[int] = set()
+                    persisted_fids = [f for f in existing_fids_by_id.get(pid_h, []) if f not in planned_hint_fids]
+                    for part in _chunks(persisted_fids):
+                        occ_imgs.update(s.scalars(sa.select(Face.image_id).where(Face.id.in_(part))))
+                    rej_mat_h = None
+                    rej_fids_h = rej_by_id.get(pid_h)
+                    if rej_fids_h:
+                        rv_h = []
+                        for part in _chunks(rej_fids_h):
+                            for (rv,) in s.execute(
+                                sa.select(FaceEmbedding.vector)
+                                .join(Face, Face.id == FaceEmbedding.face_id)
+                                .join(FaceImage, FaceImage.id == Face.image_id)
+                                .where(
+                                    FaceEmbedding.model == model,
+                                    FaceEmbedding.face_id.in_(part),
+                                    rej_scope,
+                                    self.usable(),
+                                )
+                            ):
+                                rv_h.append(rv)
+                        if rv_h:
+                            R_h = np.asarray(rv_h, dtype=np.float32)
+                            R_h /= np.maximum(np.linalg.norm(R_h, axis=1, keepdims=True), 1e-9)
+                            rej_mat_h = R_h
+                    kept_h: list[int] = []
+                    for fid in fids_h:
+                        info = hint_vec_by_fid.get(fid)
+                        if info is None:
+                            kept_h.append(fid)
+                            continue
+                        img_id, u = info
+                        d_self = min(float(1.0 - np.dot(u, c)) for c in centroids[pid_h])
+                        d_other = min(
+                            (
+                                float(1.0 - np.dot(u, c))
+                                for other_pid, c_list in centroids.items()
+                                if other_pid != pid_h
+                                for c in c_list
+                            ),
+                            default=2.0,
+                        )
+                        if (
+                            img_id in occ_imgs
+                            or d_other - d_self < margin
+                            or (rej_mat_h is not None and float((1.0 - rej_mat_h @ u).min()) < d_self)
+                        ):
+                            vetoed_hint_fids.add(fid)
+                            planned_hint_fids.discard(fid)
+                            hint_used_by_id[pid_h] = max(0, hint_used_by_id[pid_h] - 1)
+                            hint_suggested = max(0, hint_suggested - 1)
+                            continue
+                        occ_imgs.add(img_id)
+                        kept_h.append(fid)
+                    planned_hint_by_id[pid_h] = kept_h
+                    existing_fids_by_id[pid_h] = persisted_fids + kept_h
+
+            cand_rows = list(
+                s.execute(
+                    sa.select(FaceEmbedding.face_id, Face.image_id, FaceEmbedding.vector)
+                    .join(Face, Face.id == FaceEmbedding.face_id)
+                    .join(FaceImage, FaceImage.id == Face.image_id)
+                    .where(
+                        FaceEmbedding.model == model,
+                        self._scope(s, tags, include, named_too=False),
+                        self.usable(),
+                    )
+                )
+            )
+            decided_ids = set(state) | planned_hint_fids
+            cands = [(fid, img_id, vec) for fid, img_id, vec in cand_rows if fid not in decided_ids]
+
+            pids = sorted(centroids)
+            col_slices: list[tuple[int, int]] = []
+            c_vecs: list[np.ndarray] = []
+            for pid in pids:
+                start_col = len(c_vecs)
+                c_vecs.extend(centroids[pid])
+                col_slices.append((start_col, len(c_vecs)))
+            C_all = np.asarray(c_vecs, dtype=np.float32)
+
+            raw_hits: dict[int, list[tuple[int, int, float, np.ndarray]]] = defaultdict(list)
+            chunk_size = 10_000
+            for i0 in range(0, len(cands), chunk_size):
+                chunk = cands[i0 : i0 + chunk_size]
+                U = np.asarray([v for _, _, v in chunk], dtype=np.float32)
+                U /= np.maximum(np.linalg.norm(U, axis=1, keepdims=True), 1e-9)
+                D_all = 1.0 - U @ C_all.T
+                P_d = np.empty((len(chunk), len(pids)), dtype=np.float32)
+                for j, (c0, c1) in enumerate(col_slices):
+                    P_d[:, j] = D_all[:, c0:c1].min(axis=1)
+                best_j = np.argmin(P_d, axis=1)
+                best_d = P_d[np.arange(len(chunk)), best_j]
+                if len(pids) > 1:
+                    P_masked = P_d.copy()
+                    P_masked[np.arange(len(chunk)), best_j] = np.inf
+                    second_d = P_masked.min(axis=1)
+                else:
+                    second_d = np.full(len(chunk), 2.0, dtype=np.float32)
+                for row_i, (fid, img_id, _) in enumerate(chunk):
+                    pid = pids[int(best_j[row_i])]
+                    d = float(best_d[row_i])
+                    if pid not in target_set or d > max_distance:
+                        continue
+                    if float(second_d[row_i]) - d < margin:
+                        continue
+                    raw_hits[pid].append((fid, img_id, d, U[row_i]))
+
+            rej_scope = self._scope(s, None, tuple({*include, *(tags or ())}), named_too=False)
+            chosen: dict[int, list[tuple[int, int, float]]] = {}
+            for pid, rows in raw_hits.items():
+                rej_fids = rej_by_id.get(pid)
+                rej_mat = None
+                if rej_fids:
+                    r_vecs = []
+                    for part in _chunks(rej_fids):
+                        for (rv,) in s.execute(
+                            sa.select(FaceEmbedding.vector)
+                            .join(Face, Face.id == FaceEmbedding.face_id)
+                            .join(FaceImage, FaceImage.id == Face.image_id)
+                            .where(
+                                FaceEmbedding.model == model,
+                                FaceEmbedding.face_id.in_(part),
+                                rej_scope,
+                                self.usable(),
+                            )
+                        ):
+                            r_vecs.append(rv)
+                    if r_vecs:
+                        R = np.asarray(r_vecs, dtype=np.float32)
+                        R /= np.maximum(np.linalg.norm(R, axis=1, keepdims=True), 1e-9)
+                        rej_mat = R
+                rows.sort(key=lambda x: x[2])
+                seen_imgs: set[int] = set()
+                for part in _chunks(existing_fids_by_id.get(pid, [])):
+                    seen_imgs.update(s.scalars(sa.select(Face.image_id).where(Face.id.in_(part))))
+                budget = max(0, max_per_person - hint_used_by_id.get(pid, 0))
+                if budget == 0:
+                    continue
+                kept: list[tuple[int, int, float]] = []
+                for fid, img_id, d, u_vec in rows:
+                    if img_id in seen_imgs:
+                        continue
+                    if rej_mat is not None and float((1.0 - rej_mat @ u_vec).min()) < d:
+                        continue
+                    seen_imgs.add(img_id)
+                    kept.append((fid, img_id, d))
+                    if len(kept) >= budget:
+                        break
+                if kept:
+                    chosen[pid] = kept
+
+            total_embed = sum(len(v) for v in chosen.values())
+            batch_id: int | None = None
+            if not dry_run and hint_suggested > 0:
+                hint_suggested, batch_id = _write_hints(None, vetoed_hint_fids)
+                if batch_id is not None:
+                    batches.append(batch_id)
+            final_chosen: dict[int, list[tuple[int, int, float]]] = chosen
+            if not dry_run and total_embed > 0:
+                all_fids = [fid for kept in chosen.values() for fid, _, _ in kept]
+                all_imgs = sorted({img_id for kept in chosen.values() for _, img_id, _ in kept})
+                with self._assign_lock, self.session() as ws:
+                    # Revalidate both undecided face state and per-person image occupancy under the assignment lock.
+                    img_faces: list[tuple[int, int]] = []
+                    for part in _chunks(all_imgs):
+                        img_faces.extend(ws.execute(sa.select(Face.id, Face.image_id).where(Face.image_id.in_(part))))
+                    all_check_fids = list({*all_fids, *(fid for fid, _ in img_faces)})
+                    fresh: dict[int, FaceAssignment] = {}
+                    for part in _chunks(all_check_fids):
+                        fresh.update(self._current(ws, part))
+                    img_of_fid = dict(img_faces)
+                    occupied_by_pid: dict[int, set[int]] = defaultdict(set)
+                    for fid, a in fresh.items():
+                        if a.identity_id is not None and a.status in ("confirmed", "suggested"):
+                            im_id = img_of_fid.get(fid)
+                            if im_id is not None:
+                                occupied_by_pid[a.identity_id].add(im_id)
+                    final_chosen: dict[int, list[tuple[int, int, float]]] = {}
+                    for pid, kept in chosen.items():
+                        root_pid = self._root(ws, pid)
+                        occ = occupied_by_pid[root_pid]
+                        still_open = final_chosen.setdefault(root_pid, [])
+                        for fid, img_id, d in kept:
+                            if fid in fresh or img_id in occ:
+                                continue
+                            occ.add(img_id)
+                            still_open.append((fid, img_id, d))
+                        if not still_open:
+                            final_chosen.pop(root_pid, None)
+                    total_embed = sum(len(v) for v in final_chosen.values())
+                    if total_embed > 0:
+                        now = self.clock()
+                        if batch_id is None:
+                            note = (
+                                f"suggest for person {target_root}"
+                                if target_root is not None
+                                else "suggest from confirmed faces"
+                            )
+                            b = FaceBatch(kind="assign", app=app_str, at=now, note=note)
+                            ws.add(b)
+                            ws.flush()
+                            batch_id = b.id
+                            batches.append(b.id)
+                        for pid, kept in final_chosen.items():
+                            for fid, _img_id, d in kept:
+                                ws.add(
+                                    FaceAssignment(
+                                        face_id=fid,
+                                        status="suggested",
+                                        app=app_str,
+                                        at=now,
+                                        identity_id=pid,
+                                        source="embed",
+                                        batch_id=batch_id,
+                                        confidence=round(max(0.0, 1.0 - d), 6),
+                                    )
+                                )
+                        ws.commit()
+
+            return dict(
+                model=model,
+                dry_run=bool(dry_run),
+                identity_id=target_root,
+                hint_suggested=hint_suggested,
+                embed_suggested=total_embed,
+                suggested=hint_suggested + total_embed,
+                by_person=[{"identity_id": pid, "suggested": len(kept)} for pid, kept in sorted(final_chosen.items())],
+                batch=batch_id,
+                batches=batches,
+            )
 
 
 def _chunks(ids, n=CHUNK):

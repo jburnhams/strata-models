@@ -79,9 +79,16 @@ function People() {
   const [text, setText] = useState(q)
   const [missingDob, setMissingDob] = useState(false)
   const [editing, setEditing] = useState<Person | null>(null)
+  const [suggestNote, setSuggestNote] = useState<string | null>(null)
+  const qc = useQueryClient()
   useEffect(() => { const next = text.trim(); if (next === q) return; const t = setTimeout(() => setQ(next || null), 250); return () => clearTimeout(t) }, [text, q, setQ])
   const [source] = useSource()
   const load = useLoad({ queryKey: ['faces', 'people', q, source], queryFn: () => facesApi.people(q, source) })
+  const refresh = useAsyncAction(async () => {
+    const res = await facesApi.suggest(undefined, source)
+    setSuggestNote(res.suggested > 0 ? `Added ${format.count(res.suggested, 'suggestion')}.` : 'Suggestions are up to date.')
+    await qc.invalidateQueries({ queryKey: ['faces'] })
+  })
   const filterPeople = (all: Person[]) => (missingDob ? all.filter(p => !readBirth(p.fields)) : all)
   return (
     <div className="grid gap-4">
@@ -89,7 +96,15 @@ function People() {
         <Field label="Find a person" className="max-w-sm"><Input type="search" value={text} onChange={e => setText(e.target.value)} /></Field>
         <SourcePicker />
         <Checkbox label="Missing DOB only" checked={missingDob} onCheckedChange={setMissingDob} />
+        <AsyncButton
+          variant="outline"
+          phase={refresh.phase}
+          error={refresh.error}
+          onPress={() => refresh.run()}
+          labels={{ idle: 'Refresh suggestions', pending: 'Refreshing…', done: 'Refreshed' }}
+        />
       </div>
+      {suggestNote && <p className="type-body-sm text-muted-foreground">{suggestNote}</p>}
       {editing && <QuickDobEditor key={editing.id} person={editing} onClose={() => setEditing(null)} />}
       <DataView state={load} isEmpty={p => filterPeople(p).length === 0} skeleton={<TableSkeleton rows={6} columns={5} />} empty={<EmptyState title={missingDob ? 'Everyone here has a birth date' : q ? `Nobody called “${q}”` : source ? `Nobody has faces from ${source}` : 'Nobody is named yet'}>{missingDob ? 'Untick “Missing DOB only” to see everyone.' : q ? 'Try part of the name.' : <>Name a group of faces on <TextLink to={withSource('/faces?tab=groups', source)}>Unnamed groups</TextLink>.</>}</EmptyState>}>
         {p => <DataTable caption={source ? `People with faces from ${source}` : 'People'} columns={peopleColumns(source, setEditing)} rows={[...filterPeople(p)].sort((a, b) => b.faces - a.faces || b.suggested - a.suggested || byName(a, b))} rowKey={x => String(x.id)} sortParam="sort" />}
