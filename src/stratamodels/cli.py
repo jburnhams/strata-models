@@ -400,6 +400,49 @@ def cmd_serve(args):
     return 0
 
 
+def cmd_publish(args):
+    from stratamodels.evals.publication import export_release, plan_release, validate_release
+
+    if args.action == "plan":
+        rows = plan_release(args.selection)
+        if args.json:
+            print(json.dumps(rows, indent=2))
+            return 0
+        for r in rows:
+            print(
+                f"  {r['experiment']:22s} {r['status']:12s} "
+                f"public={r.get('public_items', '-')}/{r.get('total_items', '-')} "
+                f"db={r['source_db']}"
+            )
+        return 0
+    if args.action == "export":
+        manifest = export_release(
+            args.selection,
+            args.out,
+            only=tuple(args.only or ()),
+            skip=tuple(args.skip or ()),
+        )
+        print(
+            f"Exported release {manifest['release_id']} -> {args.out} "
+            f"({manifest['counts']['experiments']} experiments, {manifest['counts']['examples']} examples, "
+            f"{len(manifest['files'])} files)"
+        )
+        return 0
+    if args.action == "validate":
+        report = validate_release(args.target, selection_path=args.selection)
+        if args.json:
+            print(
+                json.dumps({"ok": report.ok, "files_checked": report.files_checked, "errors": report.errors}, indent=2)
+            )
+        else:
+            status = "PASS" if report.ok else "FAIL"
+            print(f"[{status}] Checked {report.files_checked} files, {len(report.errors)} errors")
+            for err in report.errors:
+                print(f"  ERROR: {err}")
+        return 0 if report.ok else 1
+    return 1
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="strata-models")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -492,6 +535,15 @@ def main(argv=None):
     c.add_argument("--url", default="http://127.0.0.1:8366")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_route)
+    pub = sub.add_parser("publish", help="default-deny public evaluation atlas export: plan | export | validate")
+    pub.add_argument("action", choices=["plan", "export", "validate"])
+    pub.add_argument("target", nargs="?", default="publication/releases/latest", help="release directory (validate)")
+    pub.add_argument("--selection", default="publication/approved.toml", help="allowlist TOML")
+    pub.add_argument("--out", default="publication/releases/latest", help="output release directory (export)")
+    pub.add_argument("--only", action="append", help="export only this experiment (repeatable)")
+    pub.add_argument("--skip", action="append", help="skip this experiment (repeatable)")
+    pub.add_argument("--json", action="store_true")
+    pub.set_defaults(fn=cmd_publish)
     v = sub.add_parser("serve", help="start the service")
     v.add_argument("--host", default="127.0.0.1")
     v.add_argument("--port", type=int, default=8366)
