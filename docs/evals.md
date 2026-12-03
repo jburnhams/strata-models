@@ -146,6 +146,17 @@ Cleanup evals (`vhs-chroma-shift`, `vhs-chroma-cleanup`, `vhs-grain`) hold the u
 stage, one problem per eval; a winner is then given as `cleanup` to every upscaler's candidate. `vhs-smear` does the same for the
 tape's horizontal trail after high-contrast edges (`cleanup.vs.desmear`, kernel from `scripts/evals/smear_kernel.py`).
 
+`video-enhance-vhs` answered its question (SeedVR2-3B adopted over plain lanczos), so `video-enhance-vhs-refs` asks the next
+one against that answer: does a restorer too big for the 12 GB card beat SeedVR2-3B, judged blind on the same clips? Its
+candidates run on Google Colab (LTX-2.5-22b IC-LoRA Restore and its identity-reference-image arm; SVFR face crops) and stand
+in the eval as `recorded` outputs: `scripts/evals/colab_restore_pack.py` builds the upload pack (the clips prepared exactly as
+the worker prepares them, the face clips' people's C4 references, a manifest), `scripts/evals/colab/ltx25-restore-colab.ipynb`
+runs them per clip with checkpointing, and `scripts/evals/colab_ingest.py` gives each output the eval's own finish, crops,
+stills and quality readings, with Colab's real seconds and peak VRAM (`scripts/evals/comfy_workflow_api.py` is the converter
+that makes Lightricks' UI-format ComfyUI workflows runnable headless). A recorded candidate whose JSONL is missing fails — and
+the failure caches — so the eval runs only once the outputs are home. A Colab winner cannot serve on the card: adopting it
+means the archive's restore pass runs through the notebook, not a role switch (decided 2026-12-03).
+
 ## Shots: where a video cuts (`shots-spliced`)
 `shot-boundaries` answers the cuts of a video as times; `shots-spliced` scores them against cuts that are known because the builder made them
 (`scripts/evals/spliced_shots.py`): stretches of uncut camera files (the race footage: each file one continuous shot) are spliced end to end
