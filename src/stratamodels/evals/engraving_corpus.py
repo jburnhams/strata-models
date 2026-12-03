@@ -201,6 +201,15 @@ def _collect_strings(obj: Any) -> list[str]:
     return found
 
 
+def _has_key(obj: Any, name: str) -> bool:
+    """True when any dict nested in `obj` has `name` as a key (keys are not quoted in the flattened haystack)."""
+    if isinstance(obj, dict):
+        return name in obj or any(_has_key(v, name) for v in obj.values())
+    if isinstance(obj, (list, tuple)):
+        return any(_has_key(v, name) for v in obj)
+    return False
+
+
 def verify_no_leakage(agent_payload: Any, manifest_items: list[dict[str, Any]]) -> list[str]:
     """Verify that an agent-facing payload contains no evaluator-only paths, hashes, or sentinel tokens."""
     haystack = "\n".join(_collect_strings(agent_payload))
@@ -223,7 +232,7 @@ def verify_no_leakage(agent_payload: Any, manifest_items: list[dict[str, Any]]) 
             sentinel = gt.get("sentinel")
             if isinstance(sentinel, str) and len(sentinel) >= 6 and sentinel in haystack:
                 leaks.append(f"leaked ground_truth.sentinel for {item_id}")
-    if '"evaluator_only"' in haystack or "'evaluator_only'" in haystack:
+    if _has_key(agent_payload, "evaluator_only"):
         leaks.append("leaked key 'evaluator_only' in agent payload")
     return leaks
 
@@ -295,6 +304,10 @@ def extract_native_crops(
     """
     from scipy.ndimage import sobel, uniform_filter
 
+    if max_crops < 0:
+        raise ValueError("max_crops must be >= 0")
+    if max_crops == 0:
+        return []
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     with Image.open(image_path) as im:
@@ -380,6 +393,12 @@ def extract_native_crops(
         return crop_items
 
 
+def _canonical_work(name: str) -> str:
+    """Canonical lower-case `work_id` for a book short name (or for a work_id itself)."""
+    prov = WORK_PROVENANCE.get(name.lower())
+    return str(prov["work_id"] if prov else name).lower()
+
+
 def _group_key_for_book_item(book: str, page_locator: str) -> tuple[str, str]:
     return (book.lower(), page_locator.lower())
 
@@ -398,11 +417,15 @@ def build_engraving_splits(
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for rec in records:
         src = rec["source"]
-        book_short = str(src.get("book_short") or src["work_id"])
+        work = _canonical_work(str(src.get("work_id") or src.get("book_short")))
         page = str(src.get("page_locator") or rec["item_id"])
-        groups.setdefault((book_short.lower(), page.lower()), []).append(rec)
+        groups.setdefault((work, page.lower()), []).append(rec)
 
-    pinned_keys = set(PINNED_DEV_WORK_PAGES)
+    # Pins are written with book short names; a group is pinned when its work id or any of its records' short names match.
+    pinned_keys = {(_canonical_work(w), p) for w, p in PINNED_DEV_WORK_PAGES}
+    for gk, recs in groups.items():
+        if any((str(r["source"].get("book_short") or "").lower(), gk[1]) in PINNED_DEV_WORK_PAGES for r in recs):
+            pinned_keys.add(gk)
     dev_items: list[dict[str, Any]] = []
     test_items: list[dict[str, Any]] = []
 
@@ -531,7 +554,15 @@ def build_book_engraving_manifest(
         if prev is None or (is_figure and not prev[0]):
             best_per_label[lkey] = (is_figure, rec)
 
-    records = [rec for _, rec in best_per_label.values()]
+    # A full-page scan and a cropped figure of the same artwork can match different label indices: keep the figure.
+    figure_keys = {
+        (k[0], k[1], rec["labels"]["techniques"][0]) for k, (is_fig, rec) in best_per_label.items() if is_fig
+    }
+    records = [
+        rec
+        for k, (is_fig, rec) in best_per_label.items()
+        if is_fig or (k[0], k[1], rec["labels"]["techniques"][0]) not in figure_keys
+    ]
 
     dev, test = build_engraving_splits(records, test_fraction=test_fraction)
 

@@ -6,6 +6,7 @@ import copy
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
 from PIL import Image, ImageDraw
 
 from stratamodels.evals.engraving_corpus import (
@@ -182,6 +183,35 @@ def test_native_crops_and_book_manifest_builder(tmp_path: Path):
     tiny = tmp_path / "tiny.png"
     Image.new("RGB", (64, 64), (255, 255, 255)).save(tiny)
     assert extract_native_crops(tiny, tmp_path / "tiny_crops", all_items[0], crop_size=256) == []
+
+    # max_crops=0 writes nothing; a negative limit is rejected
+    big = pic_dir / "hist-p200-f99.png"
+    zero_dir = tmp_path / "zero_crops"
+    assert extract_native_crops(big, zero_dir, all_items[0], crop_size=256, max_crops=0) == []
+    assert not zero_dir.exists()
+    with pytest.raises(ValueError, match="max_crops"):
+        extract_native_crops(big, zero_dir, all_items[0], crop_size=256, max_crops=-1)
+
+
+def test_unstripped_record_is_caught_by_its_evaluator_only_key():
+    """A payload that still carries the `evaluator_only` key leaks even with no path, hash or sentinel."""
+    payload = {"item": {"reference": {"availability": "none", "evaluator_only": True}}}
+    assert any("evaluator_only" in leak for leak in verify_no_leakage(payload, []))
+    assert verify_no_leakage({"item": {"reference": {"availability": "none"}}}, []) == []
+    assert any("evaluator_only" in leak for leak in verify_no_leakage([{"a": [{"evaluator_only": 1}]}], []))
+
+
+def test_splits_group_by_work_id_even_when_book_short_is_missing():
+    """Two records of one work and page stay together whether or not they carry `book_short`; pins use short names."""
+
+    def rec(item_id, **src):
+        return {
+            "item_id": item_id,
+            "source": {"work_id": "collier-cruikshank-1828-punch-and-judy", "page_locator": "p012", **src},
+        }
+
+    dev, test = build_engraving_splits([rec("a", book_short="c1828"), rec("b")], test_fraction=1.0)
+    assert [r["item_id"] for r in dev] == ["a", "b"] and test == []
 
 
 def test_validate_manifest_item_catches_missing_rights_and_evaluator_flag():
