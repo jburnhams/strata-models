@@ -760,10 +760,12 @@ def hybrid_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
     )
     families = hatch_families(fitted, min_lines=int(o.get("hatch_min_lines", HATCH_MIN_LINES)))
     fam_of: dict[int, int] = {id(s): fi for fi, fam in enumerate(families) for s in fam.strokes}
+    fitted_by_id: dict[int, Stroke] = {id(s): s for s in fitted}
     tol = float(o.get("select_tol", SELECT_TOL))
 
-    chosen_strokes: list[Stroke] = []
-    chosen_families: dict[int, list[Stroke]] = {}
+    # `chosen` maps a stroke's identity to where the winning candidate put it, so what the SVG gets is exactly what the
+    # winner scored — no extra families, and the strokes candidate keeps the family lines it was measured with.
+    chosen: dict[int, tuple[str, int]] = {}
     for comp in comps:
         comp_strokes = [s for s in fitted if _inside(s, comp)]
         if not comp_strokes:
@@ -778,23 +780,32 @@ def hybrid_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
         def _trace_local(body: str) -> str:
             return f'<g transform="translate({PAD} {PAD})">{body}</g>'
 
-        cands: list[tuple[float, int, str]] = []  # (local IoU, fragment nodes, kind)
-        cands.append((_fragment_iou(_trace_local(trace_body), comp.local_mask), V.stats(trace_body)["nodes"], "trace"))
+        # A candidate carries the exact strokes it would draw, so the winner's measured fidelity and node count are the
+        # ones the final SVG reproduces.
+        cands: list[tuple[float, int, str, int, list[Stroke]]] = []  # (local IoU, nodes, kind, family, strokes drawn)
+        cands.append(
+            (_fragment_iou(_trace_local(trace_body), comp.local_mask), V.stats(trace_body)["nodes"], "trace", -1, [])
+        )
         stroke_frag = _stroke_body(comp_strokes, indent="")
         cands.append(
             (
                 _fragment_iou(_pic_to_local(stroke_frag, comp.bbox), comp.local_mask),
                 V.stats(stroke_frag)["nodes"],
                 "strokes",
+                -1,
+                comp_strokes,
             )
         )
         for fi in fam_hits:
-            fam_frag = _stroke_body([s for s in families[fi].strokes if _inside(s, comp)], indent="")
+            fam_strokes = [s for s in families[fi].strokes if _inside(s, comp)]
+            fam_frag = _stroke_body(fam_strokes, indent="")
             cands.append(
                 (
                     _fragment_iou(_pic_to_local(fam_frag, comp.bbox), comp.local_mask),
                     V.stats(fam_frag)["nodes"],
                     "hatch",
+                    fi,
+                    fam_strokes,
                 )
             )
         best_iou = max(c[0] for c in cands)
@@ -802,17 +813,16 @@ def hybrid_svg(rgb: np.ndarray, o: Mapping[str, Any]) -> str:
         # Fewest nodes wins among admissible; the tie-break orders kinds so a hatch line beats an equal stroke, and the
         # trace loses only to measured structure.
         pick = min(admissible, key=lambda c: (c[1], {"hatch": 0, "strokes": 1, "trace": 2}[c[2]]))
-        if pick[2] == "trace":
-            continue
-        if pick[2] == "hatch":
-            for fi in fam_hits:
-                for s in families[fi].strokes:
-                    if _inside(s, comp) and s not in chosen_families.get(fi, []):
-                        chosen_families.setdefault(fi, []).append(s)
+        for s in pick[4]:
+            chosen[id(s)] = (pick[2], pick[3])
+
+    chosen_families: dict[int, list[Stroke]] = {}
+    chosen_strokes: list[Stroke] = []
+    for stroke_id, (kind, fi) in chosen.items():
+        if kind == "hatch":
+            chosen_families.setdefault(fi, []).append(fitted_by_id[stroke_id])
         else:
-            for s in comp_strokes:
-                if id(s) not in fam_of and s not in chosen_strokes:
-                    chosen_strokes.append(s)
+            chosen_strokes.append(fitted_by_id[stroke_id])
 
     fam_groups = [
         f'  <g id="hatch-family-{fi:02d}" data-angle="{families[fi].angle_deg}" data-spacing="{families[fi].mean_spacing_px}">\n'

@@ -43,8 +43,12 @@ def drawn_mask(svg: str, width: int, height: int) -> np.ndarray:
 
 
 def _dt(mask: np.ndarray) -> np.ndarray:
+    """Distance to the nearest ink; a side with no ink is infinitely far away, never a finite artificial distance (a
+    one-sided residual must not read as near anything)."""
     from scipy.ndimage import distance_transform_edt
 
+    if not bool(mask.any()):
+        return np.full(mask.shape, np.inf)
     return np.asarray(distance_transform_edt(~mask), dtype=np.float64)
 
 

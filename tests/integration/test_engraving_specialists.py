@@ -2,13 +2,10 @@
 an end-to-end pass over a real synthetic-geometry archetype (the corpus's own generator), scored by the Phase 2 metrics.
 Unit tests cover the geometry; these prove the composed SVGs trace, draw and hold their ink on disk-level inputs."""
 
-import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from stratamodels.evals import engraving_specialists as S
 from stratamodels.evals.engraving_corpus import generate_synthetic_geometry, load_manifest_jsonl, write_manifest_jsonl
@@ -34,7 +31,8 @@ def test_the_backends_trace_the_remainder_with_real_potrace(tmp_path):
     for fn in (S.hatch_svg, S.strokes_svg, S.hybrid_svg):
         svg = fn(rgb, {})
         assert 'd="M' in svg and "C " in svg  # the fitted centrelines
-        assert 'fill="#111111"' in svg or "path" in svg  # and the traced remainder
+        # and potrace's own remainder path: the traced blob's fill, which no fitted stroke produces
+        assert 'fill="#000000"' in svg
         assert svg == fn(rgb, {})  # deterministic with the real tracer too
 
 

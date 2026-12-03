@@ -85,7 +85,7 @@ def test_skeletonize_thins_to_about_one_pixel_per_column():
     mask[5:7, 2:18] = True  # a 2px bar
     skel = S.skeletonize(mask)
     assert skel.any() and int(skel.sum()) <= 20
-    assert not np.logical_and(skel[0:4, :], mask[0:4, :]).any()
+    assert not np.logical_and(skel, ~mask).any()  # the skeleton never leaves the ink it thinned
 
 
 def test_width_estimate_of_a_long_bar_is_its_thickness():
@@ -367,9 +367,9 @@ def test_a_noise_soup_is_handled_without_inventing_structure(fake_trace):
         for sub in subs:
             S.fit_strokes(sub)
     fitted, remainders, _b = S._all_strokes(comps, accept_iou=S.STROKE_ACCEPT_IOU)
-    assert int(sum(bool(s.local_mask.any()) for s in fitted)) + int(sum(r.pixel_count for r in remainders)) >= int(
-        sum(c.pixel_count for c in comps) * 0.9
-    )  # whatever was decided, at least the fitted-ink bookkeeping is consistent
+    fitted_px = sum(int(s.local_mask.sum()) for s in fitted)
+    assert fitted_px + sum(r.pixel_count for r in remainders) >= int(sum(c.pixel_count for c in comps) * 0.9)
+    # whatever was decided, at least the fitted-ink bookkeeping is consistent
     assert S.hatch_families(fitted) == []
     for fn in (S.hatch_svg, S.strokes_svg, S.hybrid_svg):
         assert renders(fn(rgb, {}))

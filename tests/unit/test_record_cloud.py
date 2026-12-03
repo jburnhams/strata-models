@@ -72,7 +72,7 @@ def test_codex_quota_message_stops_and_other_failures_are_per_item():
 
 def test_opencode_attaches_pictures_takes_the_prompt_on_stdin_and_reads_its_event_stream(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
-    monkeypatch.setenv("OPENCODE_API_KEY", "oc-test")
+    monkeypatch.setenv("OPENCODE_API_KEY", "oc-test")  # readable for Go usage, but a call must not spend it
     img = tmp_path / "p.jpg"
     img.write_bytes(b"x")
     seen = {}
@@ -94,8 +94,20 @@ def test_opencode_attaches_pictures_takes_the_prompt_on_stdin_and_reads_its_even
                             part=dict(
                                 messageID="m1",
                                 reason="stop",
-                                cost=0,
+                                cost=0.01,
                                 tokens=dict(input=11, output=4, reasoning=2, cache=dict(read=7, write=0)),
+                            ),
+                        )
+                    ),
+                    # A second step: a run's usage is the sum of its steps, not the last one's.
+                    json.dumps(
+                        dict(
+                            type="step_finish",
+                            part=dict(
+                                messageID="m1",
+                                reason="stop",
+                                cost=0.02,
+                                tokens=dict(input=5, output=6, reasoning=0, cache=dict(read=0, write=3)),
                             ),
                         )
                     ),
@@ -106,14 +118,14 @@ def test_opencode_attaches_pictures_takes_the_prompt_on_stdin_and_reads_its_even
     schema = {"type": "object", "properties": {"caption": {"type": "string"}}, "required": ["caption"]}
     r = R.call_opencode("SYS", "go", [str(img)], schema, model="opencode/x", run=run)
     assert json.loads(r["text"]) == {"caption": "c"}
-    assert r["usage"] == dict(input_tokens=11, output_tokens=4, reasoning=2, cache_read=7, cache_write=0, cost=0.0)
+    assert r["usage"] == dict(input_tokens=16, output_tokens=10, reasoning=2, cache_read=7, cache_write=3, cost=0.03)
     c = seen["cmd"]
     assert (
         c[:2] == ["opencode", "run"]
         and c[c.index("-m") + 1] == "opencode/x"
         and c[c.index("--agent") + 1] == "plan"
         and c[c.index("--file") + 1] == str(img)
-        and c[-1] == "-"
+        and c[-1] == str(img)  # no `-` stdin sentinel (that is codex's convention): the piped stdin is the prompt
     )
     assert "SYS" in seen["input"] and "go" in seen["input"]
     # opencode has no schema channel (codex: --output-schema; agy: structured_output), so the schema itself must reach the model

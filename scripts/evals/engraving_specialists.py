@@ -174,7 +174,7 @@ def main() -> None:
     (out / "specialists.jsonl").write_text(
         "\n".join(json.dumps(r, sort_keys=True) for r in rows) + "\n", encoding="utf-8"
     )
-    _table, md = summarise(rows, GROUPS[:1] if a.synthetic_only else GROUPS)
+    _table, md = summarise(rows, GROUPS[:2] if a.synthetic_only else GROUPS)
     report = f"# Phase 3 specialist candidates (dev splits, native resolution)\n\n{len(items)} items.\n\n{md}\n"
     if a.full:
         fulls = [i for i in dev if not i["labels"].get("is_crop")][: a.full]

@@ -48,7 +48,7 @@ Model choices still come from evals with the current model as baseline: routing 
 
 ## The subscription CLIs
 
-Since 2026-11-30 agy (Google AI Pro) and codex (ChatGPT Plus) are live runtimes, `agy-cli` and `codex-cli` ([`runtimes/subscription.py`](../src/stratamodels/runtimes/subscription.py)), not only `recorded` outputs for evals; `opencode-cli` (OpenCode's free models and Go plan) joined them on 2026-12-03. A model of any of them is called like an API model, by key or through a role, with the same params (prompt or preset, system, images, schema, effort) and the same result:
+Since 2026-11-30 agy (Google AI Pro) and codex (ChatGPT Plus) are live runtimes, `agy-cli` and `codex-cli` ([`runtimes/subscription.py`](../src/stratamodels/runtimes/subscription.py)), not only `recorded` outputs for evals; `opencode-cli` (OpenCode's free models and Go plan) joined them on 2026-12-03. A model of any of them is called like an API model, by key or through a role, with the same params (prompt or preset, system, images, schema) and the same result — except that OpenCode neither enforces the schema (the model is asked for JSON and the answer parsed) nor takes an effort setting, and only its Go windows are readable (`usage_opencode`, through OpenCode's own server): a free-model call carries no readable allowance, so it fails on the CLI's own quota answer instead of a pre-check.
 
 ```python
 from strata_python.clients import models as sm

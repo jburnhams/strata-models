@@ -12,7 +12,7 @@ lines file of {"key": <the item's `by` param>, "item": <id>, "output": {...}} th
     uv run python scripts/evals/record_cloud.py SPEC --like CANDIDATE --cli codex|agy|opencode [--model SLUG] [--effort low] \
         --out <data>/evals/recorded/<name>.jsonl [--by image] [--limit N] [--timeout 600] [--min-left 0.10]
 
-The spec's role picks the job: describe-style roles (text and pictures in, JSON out) through either CLI; image-generate (both CLIs make
+The spec's role picks the job: describe-style roles (text and pictures in, JSON out) through any of the three CLIs; image-generate (agy and codex make
 pictures, saved under <data>/generated/recorded/<out name>/, keyed by prompt); transcribe roles through agy only (Codex cannot hear),
 keyed by path and clip, as plain text in one segment (agy's timings drift, so none are recorded).
 
