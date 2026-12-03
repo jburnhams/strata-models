@@ -492,3 +492,41 @@ def test_assign_and_merge_trigger_debounced_background_suggest(monkeypatch):
     # Background refresh exception is logged without crashing the timer thread
     monkeypatch.setattr(fs, "refresh_suggestions", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
     timers[-1].fn()
+
+
+def test_faces_api_validation_errors(monkeypatch):
+    fs, client = _client()
+    p1 = fs.create_identity("ValPerson")
+    # Invalid identity / tag / not-same / undo / hints / propose / suggest / assign(None) paths
+    assert client.post("/api/identities", json={"name": "Bad", "fields": {"birth_source": "nope"}}).status_code == 400
+    assert client.post("/api/identities/not-same", json={"a": p1["id"], "b": p1["id"]}).status_code == 400
+    assert client.patch(f"/api/identities/{p1['id']}", json={"fields": {"birth_source": "nope"}}).status_code == 400
+    assert client.post("/api/faces/batches/99999/undo").status_code == 404
+    assert client.post("/api/faces/hints", json={"app": "", "hints": []}).status_code == 400
+    assert client.put("/api/faces/tags/   ", json={"opt_in": True}).status_code == 400
+
+    # Force ValueError on propose and suggest routes
+    monkeypatch.setattr(fs, "propose", lambda *a, **kw: (_ for _ in ()).throw(ValueError("bad propose")))
+    assert client.post("/api/faces/propose", json={"app": "gphotos"}).status_code == 400
+    monkeypatch.setattr(fs, "refresh_suggestions", lambda *a, **kw: (_ for _ in ()).throw(ValueError("bad suggest")))
+    assert client.post("/api/faces/suggest", json={}).status_code == 400
+
+    # schedule_suggest early return when identity_id is None
+    im = fs.save_image(
+        app="immich",
+        ref="ign-bg",
+        faces=[{"bbox": [0, 0, 100, 100], "det_score": 0.95, "embedding": _unit_vec(16)}],
+        model="buffalo_l",
+    )
+    assert (
+        client.post(
+            "/api/faces/assign",
+            json={
+                "face_ids": [im["faces"][0]["id"]],
+                "identity_id": None,
+                "app": "strata-models",
+                "status": "rejected",
+            },
+        ).status_code
+        == 200
+    )
