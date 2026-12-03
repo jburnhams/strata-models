@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-02
 
+**`GET /api/roles/{role}/models`: the models an app can pick for a role (branch `claude/project-thread-t3xqoh`)**
+Jonathan: strata-voice's writer should offer a choice of model, and strata-models should have an endpoint listing them. `/api/route/{role}` already ranks every way to serve a role, but with costs, allowances and eval evidence an app's picker does not need.
+- `src/stratamodels/server/app.py`: the endpoint answers `{role, current, models: [{key, name, backend, kind, tier, leaves, current}]}`, only the models a job can name by `model=` and that are callable here now (`routing.options`, recorded eval stand-ins and unregistered offers left out); `leaves` says whether the inputs leave this machine; an unknown role is 404. Listed in the module's API summary.
+- `tests/unit/test_server.py`.
+
 **Speaker embedding eval & upgrade: TitaNet-Large and WeSpeaker ResNet34-LM (`speaker-embedding`, branch `speaker-id`)**
 Extends `workers/speaker.py` to support `nvidia/speakerverification_en_titanet_large` (192-d, venv `diarize-nemo`) and `pyannote/wespeaker-voxceleb-resnet34-LM` (256-d, venv `diarize-pyannote`) alongside `ecapa-voxceleb`. On a 40-speaker benchmark across clean, VHS, short 1.5 s turns, music+SFX mixes, and BandIt v2 separated speech stems, `titanet-large` cuts EER 13× on separated speech (0.38% EER, 100% Top-1 vs 5.00% / 90% for ECAPA and WeSpeaker) and is promoted to default for `[roles.speaker-embedding]`.
 - `src/stratamodels/workers/speaker.py`, `src/stratamodels/models.toml`, `docs/evals.md`, `tests/unit/test_speaker_worker.py`.

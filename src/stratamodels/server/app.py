@@ -34,6 +34,7 @@ API (JSON), for apps (through the client in client/) and for the web app:
   GET  /api/spend/calls/{id}             one call with what was sent and what came back
   GET  /api/catalogue                    every backend (local lanes, subscriptions, API keys) and cloud model, with roles, tier and cost (routing.py)
   GET  /api/route/{role}?goal=cheapest|best&private=&min_tier=&allowance=true   every way to serve the role, ranked, and the pick
+  GET  /api/roles/{role}/models         the models an app can ask for in this role by key (callable here now), compact: key, name, backend, kind, tier, leaves, current
   GET  /api/allowances                   what is left of each cloud backend's allowance (read from its CLI or spend tracking, cached 5 min)
   GET/PUT /api/settings
   GET  /api/images?before=&limit=        generated pictures (image-generate jobs), newest first
@@ -475,6 +476,32 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             )
         except ValueError as e:
             raise HTTPException(404 if str(e).startswith("no role") else 400, str(e))
+
+    @app.get("/api/roles/{role}/models")
+    def get_role_models(role: str):
+        """What an app's model picker lists: each model that can serve `role` and that a job can name (`model=` on
+        /api/jobs and /api/run), without the ranking, costs and eval evidence of /api/route/{role}."""
+        cat = app.state.catalogue
+        if role not in s.registry.roles and not any(role in m.roles for m in s.registry.models.values()):
+            raise HTTPException(404, f"no role {role!r}")
+        opts = routing.options(cat, s.registry, role, missing=runtimes.available())
+        return dict(
+            role=role,
+            current=s.registry.roles[role].model if role in s.registry.roles else None,
+            models=[
+                dict(
+                    key=o["key"],
+                    name=o["name"],
+                    backend=o["backend"],
+                    kind=o["kind"],
+                    tier=o["tier"],
+                    leaves=cat.backends[o["backend"]].leaves,
+                    current=o["current"],
+                )
+                for o in opts
+                if o["callable"] and o["registered"]
+            ],
+        )
 
     @app.get("/api/memory")
     def get_memory():

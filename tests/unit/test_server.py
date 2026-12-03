@@ -355,6 +355,12 @@ def test_catalogue_route_and_allowances(client):
     r = client.get("/api/route/echo", params=dict(goal="best", private="true", min_tier=1)).json()
     assert r["private"] and r["min_tier"] == 1 and r["pick"] == "small"
     assert client.get("/api/route/nope").status_code == 404
+    got = client.get("/api/roles/echo/models").json()
+    assert got["role"] == "echo" and got["current"] == "small"
+    assert {m["key"] for m in got["models"]} == {"small", "big"}
+    assert [m["key"] for m in got["models"] if m["current"]] == ["small"]
+    assert all(m["kind"] == "local" and m["leaves"] is False for m in got["models"])
+    assert client.get("/api/roles/nope/models").status_code == 404
     bad = client.get("/api/route/echo", params=dict(goal="fast"))
     assert bad.status_code == 400 and "goal is one of" in bad.json()["detail"]
 
