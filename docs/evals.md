@@ -101,7 +101,8 @@ more later (pairs nobody has time for, or a first pass before people).
 
 ## Written voice: drafts in a person's voice (`writing-pilot-send`, `writing-pilot-like`)
 strata-voice's written-voice pilot (its `docs/written-voice.md`, step 2) asks which way of choosing examples makes Claude write replies
-that sound like the person. strata-voice draws the tasks (30 real replies of the person's, from a held-out split) and writes each arm's
+that sound like the person. strata-voice draws the tasks (40 real replies of the person's, from a held-out split: ten each of work mail, personal mail, direct chat
+and, since 2026-12-02, long replies of 100 words or more, tagged `medium = "long"` with the medium they were written in as `form`) and writes each arm's
 drafts; `strata-voice writing pilot export` writes them here as the dataset `writing-pilot` (item input: `task`, `context` the
 conversation before the reply, `examples` the person's own messages in the medium; reference: `reply`, the reply sent) and the recorded
 outputs of model `writing-pilot-v1` (`by = ["task", "arm"]`), so the drafts are judged without being written again. Both files are the
@@ -114,6 +115,8 @@ person's writing and stay in the data folder.
   recorded model has no A5 output until then. On 2026-12-01 A5 was redrafted in place with the person's measured layout (blank lines
   were a tell): its candidate gained the param `drafted`, which the recorded runtime ignores but the result key includes, so the new
   drafts are new results and verdicts on the old ones stop counting. A later redraft changes `drafted` again.
+  The long replies (2026-12-02) add 10 items, so 70 pairs more per experiment; their arms learn from long pieces only, and nothing in
+  the specs changes but the dataset's size. Read their results by the `medium` tag.
 - Judges: `local` (the judge-text role's model, every pair, free) on both; on `like`, Gemini Flash through agy on each pair the person
   judges (another family than the Claude drafts), and `closest` (Jonathan, 2026-11-30): shown the real reply as the reference and asked
   which draft is closer in style, with R left out. All but `closest` have the reference hidden, which would give R away. The `like` judges' criteria name spacing (line breaks, blank lines, paragraph length) since 2026-12-01, so they judge every pair again.
