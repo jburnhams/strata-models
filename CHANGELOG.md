@@ -2,6 +2,15 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-04
+
+**The P3 specialist engines served: `vectorise-hatch`, `vectorise-strokes`, `vectorise-hybrid` on the vectorise role and over MCP**
+P4's seam: the deterministic backends the harness arms have to beat are now callable the way the architecture requires — as engines of the `vectorise` runtime, reachable through `vectorise_image` over `POST /mcp` (Keel agents call them; strata-agent hosts no domain tools), and as candidates of `vectorise-plates`.
+- `src/stratamodels/runtimes/vectorise.py`: engines `hatch-field`, `width-strokes`, `hybrid-select` dispatching to `evals/engraving_specialists.py` (imported at call time; they trace at the picture's own pixels, so the `scale` knob stays potrace's), and their acceptance knobs (`min_component_px`, `hatch_min_lines`, `stroke_accept_iou`, `select_tol`) added to the runtime's params.
+- `src/stratamodels/models.toml`: one model per engine, CPU-only, `roles = ["vectorise"]`; the role's chosen model is unchanged (an eval decides that, not this change).
+- `evals/specs/vectorise-plates.toml`: candidates `hatch`, `strokes`, `hybrid` — the deterministic baseline beside the tracers and the LLM arms, so the blind judge and the vec_* metrics can say what the specialists are worth on the books' own plates.
+- `tests/unit/test_vectorise_runtime.py`: the engines draw their structure and trace the remainder (potrace faked with the suite's `boxes`), accept their knobs, reject unknown ones, and invent nothing on a plain plate.
+
 ## 2026-12-03
 
 **Review fixes (cubic on #244): two bugs in #234's OpenCode call, the hybrid's exact winner, one-sided residuals**
