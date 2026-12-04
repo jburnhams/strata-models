@@ -44,6 +44,12 @@ model = "video-ltx25-restore-ref-recorded"
 items = ["02-kids-on-striped-sofa", "03-kitchen-pan-tungsten", "05-face-reading-book", "06-fast-motion-tumbling", "07-face-zoom-closeup"]   # the clips the notebook records: 04's faces are too far and dim to identify, 01 and 08 have none
 note = "Restore + the card's reference image: the clip's people's C4 face-store references on a grey canvas (era-matched: all VHS frames in this archive)"
 
+[[candidates]]
+name = "keep"
+model = "video-keep"
+items = ["02-kids-on-striped-sofa", "03-kitchen-pan-tungsten", "04-backlit-window-lowlight", "05-face-reading-book", "06-fast-motion-tumbling", "07-face-zoom-closeup"]   # the clips with a face region: KEEP restores the one face it tracks, so 01 and 08 hold nothing for it
+note = "the local arm (SVFR does not fit the 12 GB card; KEEP does, 9.1 GB peak): the Kalman track's face restored and pasted over a realesrgan background. Blind — no identity references — and single-track, so a clip with several faces gets its main face; what it can add over SeedVR2-3B is temporal face stability, not reference truth"
+
 # Model judges (evals.judges), the same three as video-enhance-vhs, verdicts on the pairs people judge and never
 # counted as theirs, to measure how far each agrees before relying on one.
 [[judges]]

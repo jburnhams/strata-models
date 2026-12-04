@@ -306,7 +306,7 @@ def test_load_spandrel_puts_the_model_on_the_device_in_half_when_it_can(monkeypa
 def test_engine_cmd_builds_each_clis_command(tmp_path):
     V.E.clear()
     V.E.update(engine="seedvr2", repo="/r", models_dir="/m", options=dict(args=dict(blocks_to_swap=16, batch_size=5)))
-    cmd, cwd = V.engine_cmd(P(), "prep.mp4", "up.mp4")
+    cmd, cwd = V.engine_cmd(P(), "prep.mp4", "up.mp4", 50.0)
     assert (
         cmd[1:5] == [os.path.join("/r", "inference_cli.py"), "prep.mp4", "--output", "up.mp4"] and cwd == "/r"
     )  # the OS's separator
@@ -316,7 +316,7 @@ def test_engine_cmd_builds_each_clis_command(tmp_path):
         and cmd[cmd.index("--blocks_to_swap") + 1] == "16"
     )
     V.E.update(engine="flashvsr", options=dict(args=dict(mode="base", cf=True)))
-    cmd, _ = V.engine_cmd(P(), "prep.mp4", "up.mp4")
+    cmd, _ = V.engine_cmd(P(), "prep.mp4", "up.mp4", 50.0)
     assert (
         cmd[1:3] == ["-m", "inference.run_stream"]
         and cmd[cmd.index("--width") + 1] == "1536"
@@ -324,7 +324,7 @@ def test_engine_cmd_builds_each_clis_command(tmp_path):
     )
     assert cmd[cmd.index("--mode") + 1] == "base" and "--cf" in cmd
     with pytest.raises(protocol.ParamError, match="multiples of 128"):
-        V.engine_cmd(P(engine_size=[1440, 1080]), "prep.mp4", "up.mp4")
+        V.engine_cmd(P(engine_size=[1440, 1080]), "prep.mp4", "up.mp4", 50.0)
 
 
 def test_run_ffmpeg_engine_end_to_end(monkeypatch, tmp_path, clip, ffmpeg_on_path):
@@ -1205,3 +1205,37 @@ def test_desmear_rows_does_not_wrap_the_row_end_into_its_start(d):
     y = np.where(np.arange(720) < 620, 128.0, 16.0)[None, :].repeat(2, axis=0)
     out = V.desmear_rows(y, d["taps"], d["h"], lam=d["lam"], sigma=d["sigma"])
     assert np.abs(out[:, :500] - 128).max() < 0.5  # flat far from the step, the left end included
+
+
+def test_engine_cmd_keep_builds_the_cli_with_the_clips_own_rate(monkeypatch):
+    """The KEEP engine: inference_keep.py from its repo, the work folder as -o (its result lands one folder deeper,
+    which _run's search picks up), and the prepared clip's own rate passed -- or the writer's 15 fps default slows
+    the result by half."""
+    monkeypatch.setattr(
+        V,
+        "E",
+        dict(engine="keep", options=dict(engine="keep", args={}), repo="/m/src/keep", models_dir="/m"),
+    )
+    p = dict(seed=42, size=[1440, 1080])
+    cmd, cwd = V.engine_cmd(p, "/w/prep.mp4", "/w/up.mp4", 50.0)
+    assert cmd[0].endswith("python3") or cmd[0].endswith("python")  # sys.executable
+    assert cmd[1] == "/m/src/keep/inference_keep.py"
+    flat = list(cmd)
+    assert flat[flat.index("-i") + 1] == "/w/prep.mp4" and flat[flat.index("-o") + 1] == "/w"
+    assert "--save_video" in flat
+    assert flat[flat.index("--save_video_fps") + 1] == "50.0"
+    assert flat[flat.index("--upscale") + 1] == "2" and flat[flat.index("--bg_upsampler") + 1] == "realesrgan"
+    assert "--face_upsample" in flat  # a True flag, not "--face_upsample True" (store_true would take the value)
+    assert cwd == "/m/src/keep"
+
+
+def test_engine_cmd_keep_merges_the_models_args_over_the_defaults(monkeypatch):
+    monkeypatch.setattr(
+        V,
+        "E",
+        dict(engine="keep", options=dict(engine="keep", args={"max_length": 12}), repo="/m/src/keep", models_dir="/m"),
+    )
+    cmd, _ = V.engine_cmd(dict(seed=42, size=[1440, 1080]), "/w/prep.mp4", "/w/up.mp4", 50.0)
+    flat = list(cmd)
+    assert flat[flat.index("--max_length") + 1] == "12"
+    assert flat[flat.index("--upscale") + 1] == "2"  # the untouched defaults stay

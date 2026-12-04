@@ -1,5 +1,22 @@
 # Progress
 
+## 2026-12-04: KEEP fits where SVFR does not — the local face arm
+SVFR's 12 GB verdict is closed: a 16-frame single window (the model's own minimum) OOMs exactly like the 100- and
+200-frame clips (9.6 GiB held, 2.0 GiB wanted in the conditioned unet forward), so its peak is window-shaped, not
+clip-shaped — neither shorter clips nor #246's tiling pattern (which fixes accumulation OOMs like BandIt's) can
+bring it to this card. The local face arm instead: KEEP (NTU S-Lab, ECCV 2024) — Kalman feature propagation over
+one face track, VQGAN-based, 0.63 GB of weights. Probed on the 3060 through the service's lease, with the engine's
+own flags (2x, realesrgan background, face upsampling): 10.86 GB peak, 172 s for a 2 s clip (face-only is 9.1 GB
+and 68 s — the background upsampler costs the difference), whole-frame mode (its own detector + paste-back). An
+8 s clip is ~12 min. Its design limits, recorded in the spec: blind (no identity references — what it can add
+over SeedVR2-3B is temporal face stability, not reference truth) and single-track (`only_keep_largest` hardcoded:
+a clip with several faces gets its main face). The engine wiring: `inference_keep.py` takes a folder as -o and
+writes one level deeper (the worker's output search now looks there); its writer's 15 fps default must be
+overridden with the prepared clip's own rate; basicsr pins `huggingface_hub==0.25.1` (HfFolder, gone in newer
+releases) and is not pip-installed at all (its setup.py imports torch at build time; running from the repo folder
+finds the vendored basicsr/). The candidate runs alone (`eval run video-enhance-vhs-refs --candidate keep`), so
+the recorded LTX arms stay untouched until their Colab outputs are home.
+
 ## 2026-12-03: Phase 3 specialist candidates benchmarked on the dev splits
 
 Implemented the programme's §12.5 step ("hatch/width/topology candidate tools and a strong deterministic selection baseline; only then test whether the agent adds value") as `evals/engraving_specialists.py` + `scripts/evals/engraving_specialists.py`, porting strata-agent's proven fitters (Zhang-Suen thinning, junction splitting with collinear-arm merging, least-squares centreline cubics) and upgrading where the programme asks for more: families cluster globally across components (a floating family with no border is found; `cross_hatch_graduated` yields two families), every recovered line keeps its curvature as a cubic (not a straight `<line>`), and a junction's cut-region ink is reassigned to the bar whose axis it lies nearest, so crossings keep whole bars where the geometry allows and fitted arms where it does not, never losing ink. Every backend is isolated with graceful fallback: unclaimed ink keeps its potrace contour, and `hybrid_svg` is the measured deterministic controller (fidelity within tolerance, then fewest nodes).
