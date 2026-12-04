@@ -1226,7 +1226,7 @@ def test_engine_cmd_keep_builds_the_cli_with_the_clips_own_rate(monkeypatch):
     assert flat[flat.index("--save_video_fps") + 1] == "50.0"
     assert flat[flat.index("--upscale") + 1] == "2" and flat[flat.index("--bg_upsampler") + 1] == "realesrgan"
     assert "--face_upsample" in flat  # a True flag, not "--face_upsample True" (store_true would take the value)
-    assert cwd == os.path.join("/m/src", "keep")  # the OS's separator, as the seedvr2/flashvsr test does
+    assert cwd == "/m/src/keep"  # E["repo"] passed through verbatim, never joined: the same string on every OS
 
 
 def test_engine_cmd_keep_merges_the_models_args_over_the_defaults(monkeypatch):
