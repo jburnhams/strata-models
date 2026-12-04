@@ -194,7 +194,9 @@ def test_cli_flags():
 def test_tiles_cover_the_frame_with_overlap():
     assert V._tiles(576, 0, 16) == [0] and V._tiles(200, 256, 16) == [0]
     t = V._tiles(576, 256, 16)
-    assert t == [0, 240, 320] and t[-1] + 256 == 576
+    assert (
+        t == [0, 240, 480] and t[-1] < 576 <= t[-1] + 256
+    )  # the last tile is partial, its overlap with the one before stays 16
 
 
 def test_descendants_walks_the_process_tree(tmp_path):
