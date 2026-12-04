@@ -1218,15 +1218,15 @@ def test_engine_cmd_keep_builds_the_cli_with_the_clips_own_rate(monkeypatch):
     )
     p = dict(seed=42, size=[1440, 1080])
     cmd, cwd = V.engine_cmd(p, "/w/prep.mp4", "/w/up.mp4", 50.0)
-    assert cmd[0].endswith("python3") or cmd[0].endswith("python")  # sys.executable
-    assert cmd[1] == "/m/src/keep/inference_keep.py"
+    assert cmd[0] == sys.executable  # not endswith("python"): Windows runs python.exe
+    assert cmd[1] == os.path.join("/m/src/keep", "inference_keep.py")
     flat = list(cmd)
     assert flat[flat.index("-i") + 1] == "/w/prep.mp4" and flat[flat.index("-o") + 1] == "/w"
     assert "--save_video" in flat
     assert flat[flat.index("--save_video_fps") + 1] == "50.0"
     assert flat[flat.index("--upscale") + 1] == "2" and flat[flat.index("--bg_upsampler") + 1] == "realesrgan"
     assert "--face_upsample" in flat  # a True flag, not "--face_upsample True" (store_true would take the value)
-    assert cwd == "/m/src/keep"
+    assert cwd == os.path.join("/m/src", "keep")  # the OS's separator, as the seedvr2/flashvsr test does
 
 
 def test_engine_cmd_keep_merges_the_models_args_over_the_defaults(monkeypatch):
