@@ -347,3 +347,24 @@ def test_load_and_run_mossformer2(tmp_path, monkeypatch):
     out = SA.run_mossformer2(mix)
     assert np.allclose(out["music"], 0.0)
     assert np.allclose(out["speech"] + out["sfx"], mix, atol=1e-4)
+
+
+def test_run_bandit_windows_overlap_add_and_stay_bounded(monkeypatch):
+    """Long inputs run in windows (VRAM bounded by one window) and overlap-add back to the full length, exactly for a constant."""
+    monkeypatch.setattr(SA, "BANDIT_WINDOW_S", 1.0)  # 48000 samples per window
+    monkeypatch.setattr(SA, "BANDIT_OVERLAP_S", 0.1)  # 4800 samples of crossfade
+    seen = []
+
+    def once(mix):
+        seen.append(len(mix))
+        assert len(mix) <= 48000
+        return {"speech": mix * 0.5, "music": mix * 0.3, "sfx": mix * 0.2}
+
+    monkeypatch.setattr(SA, "_bandit_once", once)
+    monkeypatch.setattr(SA, "torch_cuda_free", lambda: None)
+    n = 48000 * 3 + 777
+    mix = np.full(n, 0.5, np.float32)
+    out = SA.run_bandit(mix)
+    assert len(seen) > 1 and sum(seen) > n
+    for k, g in (("speech", 0.25), ("music", 0.15), ("sfx", 0.10)):
+        assert out[k].shape == (n,) and np.allclose(out[k], g, atol=1e-6)
