@@ -8,9 +8,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 SVFR was probed off the 12 GB card conclusively (a single 16-frame window OOMs wanting ~2 GB more — the peak is
 window-shaped, not clip-shaped, so neither shorter clips nor the #246 tiling pattern can bring it here), which
 opened the question of what DOES fit: KEEP (NTU S-Lab, ECCV 2024) — Kalman feature propagation for video faces,
-VQGAN-based (no diffusion), 0.63 GB of weights. Probed on the 3060 with the engine's own flags: **10.86 GB peak,
-172 s for a 2 s clip** (the realesrgan background at 2x is the difference from face-only's 9.1 GB / 68 s) — an 8 s
-clip is ~12 min, and the card fits with ~1 GB to spare where SVFR does not. Blind (no identity references) and
+VQGAN-based (no diffusion), 0.63 GB of weights. Probed on the 3060 with the engine's own flags (2x, realesrgan
+background, face upsampling): **10.86 GB peak / 172 s on a 2 s clip AND 10.04 GB peak / 663 s on an 8 s clip**
+(both fit with ~1.5-2 GB spare; not monotonic at these sizes; KEEP stacks every face on the GPU in one tensor and
+holds outputs till the end, `max_length` bounds model calls not those — lengths beyond the eval's 8 s would need
+external chunking, `workers/tiling.py`'s pattern; face-only mode is 9.1 GB, the realesrgan background at 2x costs
+the rest) — where SVFR does not fit at all. Blind (no identity references) and
 single-track by design (`only_keep_largest` is hardcoded): the face its Kalman track holds is the one restored,
 pasted back over a realesrgan-upscaled background; a clip with several faces gets its main face.
 - `src/stratamodels/workers/video.py`: engine `keep` — `inference_keep.py` from `<models>/src/keep`, the work folder

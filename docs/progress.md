@@ -6,9 +6,12 @@ SVFR's 12 GB verdict is closed: a 16-frame single window (the model's own minimu
 clip-shaped — neither shorter clips nor #246's tiling pattern (which fixes accumulation OOMs like BandIt's) can
 bring it to this card. The local face arm instead: KEEP (NTU S-Lab, ECCV 2024) — Kalman feature propagation over
 one face track, VQGAN-based, 0.63 GB of weights. Probed on the 3060 through the service's lease, with the engine's
-own flags (2x, realesrgan background, face upsampling): 10.86 GB peak, 172 s for a 2 s clip (face-only is 9.1 GB
-and 68 s — the background upsampler costs the difference), whole-frame mode (its own detector + paste-back). An
-8 s clip is ~12 min. Its design limits, recorded in the spec: blind (no identity references — what it can add
+own flags (2x, realesrgan background, face upsampling): 10.86 GB peak / 172 s on a 2 s clip AND 10.04 GB peak /
+663 s on an 8 s clip (both fit with ~1.5-2 GB spare; not monotonic at these sizes; KEEP stacks every face on the
+GPU in one tensor and holds outputs till the end — `max_length` bounds model calls, not those, so lengths beyond
+the eval's 8 s would need external chunking, `workers/tiling.py`'s pattern; face-only is 9.1 GB, the background
+upsampler costs the difference; whole-frame mode, its own detector + paste-back). Its design limits, recorded in
+the spec: blind (no identity references — what it can add
 over SeedVR2-3B is temporal face stability, not reference truth) and single-track (`only_keep_largest` hardcoded:
 a clip with several faces gets its main face). The engine wiring: `inference_keep.py` takes a folder as -o and
 writes one level deeper (the worker's output search now looks there); its writer's 15 fps default must be

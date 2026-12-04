@@ -101,7 +101,13 @@ case $name in
     VIRTUAL_ENV=$venv uv pip install --index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX \
       "torch==2.8.*" "torchvision==0.23.*" addict future lmdb "numpy<2" opencv-python Pillow pyyaml requests scikit-image scipy \
       tqdm yapf lpips gdown einops "diffusers==0.11.0" "huggingface_hub==0.25.1" "pydantic==2.10.6" "ffmpeg-python" av
-    for f in KEEP-b76feb75.pth gmflow_sintel-0c07dcb3.pth RealESRGAN_x2plus.pth; do
+    for f in KEEP-b76feb75.pth; do
+      fetch "https://github.com/jnjaby/KEEP/releases/download/v1.0.0/$f" "$src/weights/KEEP/$f"   # inference_keep.py loads it from weights/KEEP (its checkpoint_dir)
+    done
+    for f in RealESRGAN_x2plus.pth; do
+      fetch "https://github.com/jnjaby/KEEP/releases/download/v1.0.0/$f" "$src/weights/realesrgan/$f"   # the bg upsampler's URL form resolves here
+    done
+    for f in gmflow_sintel-0c07dcb3.pth; do
       fetch "https://github.com/jnjaby/KEEP/releases/download/v1.0.0/$f" "$src/weights/$f"
     done
     for f in detection_Resnet50_Final.pth parsing_parsenet.pth yolov5l-face.pth shape_predictor_5_face_landmarks-c4b1e980.dat mmod_human_face_detector-4cb19393.dat; do
