@@ -431,3 +431,52 @@ def test_hairlines_of_a_coloured_plate_are_kept(monkeypatch):
     darkest = masks[-1][1]
     assert darkest[30, 20:40].all()  # the hairline is in the darkest ink's layer
     assert not darkest[20, 20:40].any()
+
+
+def hatch_plate(path):
+    """A curved hatch family plus a filled blob: the P3 specialists' smallest honest workload."""
+    im = Image.new("RGB", (128, 96), (236, 226, 200))
+    d = ImageDraw.Draw(im)
+    for i in range(5):
+        y = 12 + i * 12
+        d.arc([12, y - 3, 116, y + 3], 200, 340, fill=(20, 20, 20), width=3)
+    d.ellipse((14, 74, 42, 94), fill=(15, 15, 15))
+    im.save(path)
+    return str(path)
+
+
+def test_the_specialist_engines_draw_structure_and_trace_the_rest(tmp_path, monkeypatch):
+    boxes(monkeypatch)
+    p = hatch_plate(tmp_path / "h.png")
+    for engine, group in (
+        ("hatch-field", 'id="hatch-family-00"'),
+        ("width-strokes", 'id="centreline-strokes"'),
+    ):
+        h, _ = handle(engine=engine)
+        out = vectorise.run(h, {"image": p})
+        assert out["engine"] == engine and out["width"] == 128 and out["height"] == 96
+        assert group in out["svg"] and "<g fill=" in out["svg"]  # the fitted strokes and the traced remainder
+        assert out["paths"] >= 2 and out["nodes"] > 10
+    # the hybrid adopts structure only where the measured comparison keeps its ink; on this plate it adopts the family
+    h, _ = handle(engine="hybrid-select")
+    out = vectorise.run(h, {"image": p})
+    assert out["engine"] == "hybrid-select" and 'id="hatch-family-00"' in out["svg"]
+
+
+def test_the_specialist_engines_accept_their_acceptance_knobs(tmp_path, monkeypatch):
+    boxes(monkeypatch)
+    p = hatch_plate(tmp_path / "h.png")
+    h, _ = handle(engine="hatch-field")
+    out = vectorise.run(h, {"image": p, "hatch_min_lines": 3, "min_component_px": 4})
+    assert out["engine"] == "hatch-field" and 'id="hatch-family-00"' in out["svg"]
+    with pytest.raises(vectorise.RunError, match="unknown params"):
+        vectorise.run(h, {"image": p, "hatch_angle_tol": 5})  # a real knob of the classifier, not a runtime param
+
+
+def test_a_specialist_engine_on_a_plain_shape_falls_back_to_the_trace(tmp_path, monkeypatch):
+    boxes(monkeypatch)
+    h, _ = handle(engine="hybrid-select")
+    out = vectorise.run(h, {"image": plate(tmp_path / "p.png")})
+    # The plate has no hatch family; its ring and bar are real strokes and may be fitted, but nothing is *invented*:
+    # every fitted stroke's ink is the plate's own, and what is not fitted keeps its traced box.
+    assert out["engine"] == "hybrid-select" and "hatch-family" not in out["svg"] and "<g fill=" in out["svg"]

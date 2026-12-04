@@ -41,7 +41,19 @@ from PIL import Image, ImageFilter, ImageOps
 
 from stratamodels.runtimes import RunError, pageclean
 
-ENGINES = ("potrace", "potrace-tones", "vtracer", "lines-colour", "llm", "llm-plan", "llm-colour", "llm-clean")
+ENGINES = (
+    "potrace",
+    "potrace-tones",
+    "vtracer",
+    "lines-colour",
+    "hatch-field",
+    "width-strokes",
+    "hybrid-select",
+    "llm",
+    "llm-plan",
+    "llm-colour",
+    "llm-clean",
+)
 PARAMS = {
     "image",
     "out",
@@ -60,6 +72,11 @@ PARAMS = {
     "max_tokens",
     "background",
     "context",
+    # the P3 specialist engines (evals/engraving_specialists.py): acceptance knobs an MCP experiment may want to vary
+    "min_component_px",
+    "hatch_min_lines",
+    "stroke_accept_iou",
+    "select_tol",
 }
 LONG_SIDE = (
     2400  # the most a picture is traced at (before `scale`): book plates at 400 dpi; more only adds the paper's grain
@@ -117,6 +134,15 @@ def run(handle: dict[str, Any], params: Mapping[str, Any]) -> dict[str, Any]:
         svg = vtracer_svg(rgb, o)
     elif engine == "lines-colour":
         svg = lines_colour_svg(rgb, o)
+    elif engine in ("hatch-field", "width-strokes", "hybrid-select"):
+        # The P3 specialist candidates live in evals, not here: imported at call time because they import this module
+        # for rendering and the tracing convention. They trace at the picture's own pixels (the scale knob is potrace's),
+        # and they are the deterministic baseline the harness arms call over MCP (P4 of the engraving programme).
+        from stratamodels.evals import engraving_specialists as ES
+
+        svg = {"hatch-field": ES.hatch_svg, "width-strokes": ES.strokes_svg, "hybrid-select": ES.hybrid_svg}[engine](
+            rgb, o
+        )
     else:
         svg, extra = _llm_engine(handle, engine, path, rgb, o)
     if o.get("background") == "white":
