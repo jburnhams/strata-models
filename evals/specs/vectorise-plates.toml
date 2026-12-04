@@ -57,6 +57,21 @@ params = { colours = 2 }
 note = "VTracer on the same black-and-white cut as potrace"
 
 [[candidates]]
+name = "hatch"
+model = "vectorise-hatch"
+note = "the P3 hatch-field specialist: regular families as curved measured-width strokes, the rest potrace-traced at native pixels (dev benchmark: F1 0.997, 43% fewer gzipped bytes than the default trace)"
+
+[[candidates]]
+name = "strokes"
+model = "vectorise-strokes"
+note = "the P3 width-aware stroke specialist: junction-split centreline strokes with measured widths (dev benchmark: F1 0.989)"
+
+[[candidates]]
+name = "hybrid"
+model = "vectorise-hybrid"
+note = "the P3 deterministic selection controller — the baseline the harness arms have to beat (dev benchmark: F1 0.999, zero unexplained residuals)"
+
+[[candidates]]
 name = "lines-colour"
 model = "vectorise-potrace"
 params = { engine = "lines-colour", colours = 8 }
