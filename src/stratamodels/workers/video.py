@@ -834,7 +834,9 @@ def upscale_frame(frame, tile=0, overlap=16, mm=None):
                 wh = tiling.weights(te - t, ov, fade_in=i > 0, fade_out=i < len(rows) - 1)
                 for j, (l, le) in enumerate(cols):
                     ww = tiling.weights(le - l, ov, fade_in=j > 0, fade_out=j < len(cols) - 1)
-                    w2 = torch.from_numpy(np.outer(wh, ww)).to(device=x.device, dtype=dt)[None, None]
+                    w2 = torch.from_numpy(tiling.scaled_outer(wh, ww, s)).to(device=x.device, dtype=dt)[
+                        None, None
+                    ]  # output resolution
                     y[:, :, t * s : te * s, l * s : le * s] += m(x[:, :, t:te, l:le]) * w2
                     wt[:, :, t * s : te * s, l * s : le * s] += w2
             y = y / wt.clamp_min(1e-6)

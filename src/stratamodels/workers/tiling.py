@@ -15,14 +15,28 @@ import numpy as np
 
 
 def spans(n, size, overlap):
-    """(start, end) windows covering 0..n, `size` long, neighbours sharing about `overlap` samples; the last is flush with the end."""
+    """(start, end) windows covering 0..n: each `size` long except possibly the last (which ends at n), and each shares exactly
+    `overlap` samples with the next, so no window repeats most of its neighbour's work."""
     if size <= 0 or n <= size:
         return [(0, n)]
     if not 0 <= overlap < size:
         raise ValueError(f"overlap must be in [0, size): {overlap} vs {size}")
     step = size - overlap
-    starts = sorted(set(range(0, n - size, step)) | {n - size})
-    return [(s, s + size) for s in starts]
+    out = []
+    s = 0
+    while True:
+        out.append((s, min(s + size, n)))
+        if s + size >= n:
+            return out
+        s += step
+
+
+def scaled_outer(wh, ww, scale):
+    """The 2-D weight of a tile whose model output is `scale` times its input: outer(wh, ww) with each sample repeated scale x scale."""
+    import numpy as np
+
+    w = np.outer(np.asarray(wh, np.float32), np.asarray(ww, np.float32))
+    return np.kron(w, np.ones((int(scale), int(scale)), np.float32))
 
 
 def weights(length, overlap, fade_in, fade_out):

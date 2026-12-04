@@ -15,8 +15,15 @@ def test_spans_cover_the_input_and_neighbours_overlap():
     for n, size, ov in [(1000, 300, 50), (301, 300, 50), (5000, 512, 0), (7, 3, 1)]:
         parts = tiling.spans(n, size, ov)
         assert parts[0][0] == 0 and parts[-1][1] == n
-        assert all(e - s == size for s, e in parts)
+        assert all(e - s == size for s, e in parts[:-1]) and 0 < parts[-1][1] - parts[-1][0] <= size
+        assert all(parts[i][1] - parts[i + 1][0] == ov for i in range(len(parts) - 1))  # exactly `overlap` shared
         assert all(parts[i + 1][0] <= parts[i][1] for i in range(len(parts) - 1))  # no gap between windows
+
+
+def test_scaled_outer_matches_model_output_resolution():
+    wh, ww = np.array([0.5, 1.0], np.float32), np.array([0.25, 1.0, 0.5], np.float32)
+    w2 = tiling.scaled_outer(wh, ww, 4)
+    assert w2.shape == (8, 12) and np.allclose(w2[:4, :4], 0.5 * 0.25) and np.allclose(w2[4:, 8:], 1.0 * 0.5)
 
 
 def test_short_input_is_one_window():
