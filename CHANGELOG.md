@@ -4,6 +4,35 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-04
 
+**`video-keep`: the local face arm of `video-enhance-vhs-refs` (KEEP, ECCV 2024)**
+SVFR was probed off the 12 GB card conclusively (a single 16-frame window OOMs wanting ~2 GB more — the peak is
+window-shaped, not clip-shaped, so neither shorter clips nor the #246 tiling pattern can bring it here), which
+opened the question of what DOES fit: KEEP (NTU S-Lab, ECCV 2024) — Kalman feature propagation for video faces,
+VQGAN-based (no diffusion), 0.63 GB of weights. Probed on the 3060 with the engine's own flags (2x, realesrgan
+background, face upsampling): **10.86 GB peak / 172 s on a 2 s clip AND 10.04 GB peak / 663 s on an 8 s clip**
+(both fit with ~1.5-2 GB spare; not monotonic at these sizes; KEEP stacks every face on the GPU in one tensor and
+holds outputs till the end, `max_length` bounds model calls not those — lengths beyond the eval's 8 s would need
+external chunking, `workers/tiling.py`'s pattern; face-only mode is 9.1 GB, the realesrgan background at 2x costs
+the rest) — where SVFR does not fit at all. Blind (no identity references) and
+single-track by design (`only_keep_largest` is hardcoded): the face its Kalman track holds is the one restored,
+pasted back over a realesrgan-upscaled background; a clip with several faces gets its main face.
+- `src/stratamodels/workers/video.py`: engine `keep` — `inference_keep.py` from `<models>/src/keep`, the work folder
+  as `-o` (its result nests one folder deeper, which the engine output search now picks up), the prepared clip's
+  own rate through `--save_video_fps` (the writer's 15 fps default would slow the result by half), `engine_cmd`
+  taking the clip's fps.
+- `models.toml`: `[models.video-keep]` (vram 11.0, measured 10.86 with the background upsampler; NTU S-Lab License 1.0:
+  non-commercial, the family archive qualifies).
+- `scripts/setup_worker_venv.sh`: recipe `keep` — recursive clone (the gmflow submodule), the repo's own pins
+  (`huggingface_hub==0.25.1`: basicsr imports HfFolder, gone from newer releases; `diffusers==0.11.0`,
+  `pydantic==2.10.6`), all weights from the GitHub release into `weights/` and `weights/facelib/`. No pip install
+  from the repo: basicsr's setup.py imports torch at build time, and running from the folder finds the vendored
+  `basicsr/` anyway.
+- `evals/specs/video-enhance-vhs-refs.toml`: candidate `keep` on the six clips with a face region (01 and 08 hold
+  nothing for it) — `eval run video-enhance-vhs-refs --candidate keep` runs it alone, leaving the recorded LTX
+  candidates untouched until their Colab outputs are home.
+- `tests/unit/test_video_worker.py`: the keep engine's command (the fps flag, the store_true face_upsample, args
+  merged over defaults) and `engine_cmd`'s new fps parameter.
+
 **The P3 specialist engines served: `vectorise-hatch`, `vectorise-strokes`, `vectorise-hybrid` on the vectorise role and over MCP**
 P4's seam: the deterministic backends the harness arms have to beat are now callable the way the architecture requires — as engines of the `vectorise` runtime, reachable through `vectorise_image` over `POST /mcp` (Keel agents call them; strata-agent hosts no domain tools), and as candidates of `vectorise-plates`.
 - `src/stratamodels/runtimes/vectorise.py`: engines `hatch-field`, `width-strokes`, `hybrid-select` dispatching to `evals/engraving_specialists.py` (imported at call time; they trace at the picture's own pixels, so the `scale` knob stays potrace's), and their acceptance knobs (`min_component_px`, `hatch_min_lines`, `stroke_accept_iou`, `select_tol`) added to the runtime's params.
