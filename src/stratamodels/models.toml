@@ -1324,6 +1324,39 @@ source = "https://github.com/visioncortex/vtracer"
 used_by = []
 options = { engine = "vtracer" }
 
+# The P3 deterministic specialists (evals/engraving_specialists.py, benchmarked on the engraving dev splits 2026-12-03):
+# hatch families and width-aware centreline strokes where the measured comparison adopts them, a potrace contour for
+# everything else. CPU-only, no learned weights; the harness arms call them over `vectorise_image` (P4).
+[models.vectorise-hatch]
+runtime = "vectorise"
+name = "Curved hatch-field specialist (P3): regular families as measured-width cubic strokes, the rest traced"
+roles = ["vectorise"]
+vram_gb = 0.0
+licence = "own code (strata-models, MIT)"
+source = "https://github.com/jburnhams/strata-models/blob/main/src/stratamodels/evals/engraving_specialists.py"
+used_by = []
+options = { engine = "hatch-field" }
+
+[models.vectorise-strokes]
+runtime = "vectorise"
+name = "Width-aware stroke specialist (P3): junction-split, collinear-merged centrelines, the rest traced"
+roles = ["vectorise"]
+vram_gb = 0.0
+licence = "own code (strata-models, MIT)"
+source = "https://github.com/jburnhams/strata-models/blob/main/src/stratamodels/evals/engraving_specialists.py"
+used_by = []
+options = { engine = "width-strokes" }
+
+[models.vectorise-hybrid]
+runtime = "vectorise"
+name = "Hybrid selection controller (P3): per component, structure only where the measured comparison keeps its ink"
+roles = ["vectorise"]
+vram_gb = 0.0
+licence = "own code (strata-models, MIT)"
+source = "https://github.com/jburnhams/strata-models/blob/main/src/stratamodels/evals/engraving_specialists.py"
+used_by = []
+options = { engine = "hybrid-select" }
+
 [models.vectorise-llm]
 runtime = "vectorise"
 name = "A vision-language model writing the SVG (preset vectorise-llm-v1), or steering a tracer"
