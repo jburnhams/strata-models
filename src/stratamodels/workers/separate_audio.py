@@ -229,10 +229,8 @@ def run_tiger(mix):
     )
 
 
-# BandIt's chunked handler keeps every chunk's output for the whole input on the GPU (`_tensor_forward` appends per batch,
-# then cats and folds on device), so VRAM grew with the length of the file: a 21-minute tape asked for 10 GiB on a 12 GB card
-# (2026-12-04, four separate-audio jobs from strata-reels failed). Run the model on overlapping windows instead, move each
-# window's stems to the CPU, and overlap-add them with linear crossfades, so VRAM stays bounded by one window.
+# BandIt's chunked handler keeps every chunk's output on the GPU for the whole input, so VRAM grew with the file's length: a
+# 21-minute tape asked for 10 GiB on a 12 GB card (2026-12-04). Run it in windows instead (tiling.py), one on the device at a time.
 BANDIT_WINDOW_S = 120.0
 BANDIT_OVERLAP_S = 4.0
 
@@ -250,47 +248,23 @@ def _bandit_once(mix):
     return {k: est[k]["audio"][0, 0].cpu().numpy()[:n] for k in ("speech", "music", "sfx")}
 
 
-def run_bandit(mix):
-    import numpy as np
-
-    mix = np.asarray(mix, np.float32).reshape(-1)
-    n = len(mix)
-    win = int(BANDIT_WINDOW_S * OUT_RATE)
-    if n <= win:
-        out = _bandit_once(mix)
-        return {k: resample_to(out[k], OUT_RATE, OUT_RATE, n) for k in ("speech", "music", "sfx")}
-
-    overlap = min(int(BANDIT_OVERLAP_S * OUT_RATE), win // 4)
-    acc = {k: np.zeros(n, np.float32) for k in ("speech", "music", "sfx")}
-    wsum = np.zeros(n, np.float32)
-    step = win - overlap
-    start = 0
-    while True:
-        end = min(start + win, n)
-        seg = _bandit_once(mix[start:end])
-        length = end - start
-        w = np.ones(length, np.float32)
-        if start > 0:  # fade in over the overlap shared with the previous window
-            w[:overlap] = np.linspace(0.0, 1.0, overlap + 2, dtype=np.float32)[1:-1]
-        if end < n:  # fade out over the overlap shared with the next window
-            w[length - overlap :] = np.linspace(1.0, 0.0, overlap + 2, dtype=np.float32)[1:-1]
-        for k in acc:
-            acc[k][start:end] += resample_to(seg[k], OUT_RATE, OUT_RATE, length) * w
-        wsum[start:end] += w
-        torch_cuda_free()
-        if end >= n:
-            break
-        start += step
-    den = np.maximum(wsum, 1e-6)
-    return {k: (acc[k] / den).astype(np.float32) for k in acc}
-
-
-def torch_cuda_free():
-    """Return cached VRAM to the driver between windows so the next window gets the same room."""
+def _free_cached_vram():
     import torch
 
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
+
+
+def run_bandit(mix):
+    import tiling
+
+    return tiling.run_1d(
+        mix,
+        _bandit_once,
+        size=int(BANDIT_WINDOW_S * OUT_RATE),
+        overlap=int(BANDIT_OVERLAP_S * OUT_RATE),
+        after=_free_cached_vram,
+    )
 
 
 def run_demucs_dfn3(mix):

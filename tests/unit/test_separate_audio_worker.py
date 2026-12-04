@@ -361,7 +361,7 @@ def test_run_bandit_windows_overlap_add_and_stay_bounded(monkeypatch):
         return {"speech": mix * 0.5, "music": mix * 0.3, "sfx": mix * 0.2}
 
     monkeypatch.setattr(SA, "_bandit_once", once)
-    monkeypatch.setattr(SA, "torch_cuda_free", lambda: None)
+    monkeypatch.setattr(SA, "_free_cached_vram", lambda: None)
     n = 48000 * 3 + 777
     mix = np.full(n, 0.5, np.float32)
     out = SA.run_bandit(mix)
