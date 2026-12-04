@@ -61,6 +61,7 @@ import uuid
 E = {}
 
 
+import tiling  # noqa: E402  (overlapping windows joined by crossfade, workers/tiling.py)
 from protocol import ParamError, serve  # noqa: E402  (the shared JSON-lines loop, workers/protocol.py)
 
 DEFAULTS = dict(
@@ -806,12 +807,8 @@ def cleanup_model(p):
 
 
 def _tiles(n, tile, overlap):
-    """Start offsets that cover 0..n in tiles of `tile` with at least `overlap` between them."""
-    if tile <= 0 or n <= tile:
-        return [0]
-    step = tile - overlap
-    starts = list(range(0, n - tile, step)) + [n - tile]
-    return sorted(set(starts))
+    """Start offsets that cover 0..n in tiles of `tile` with at least `overlap` between them (tiling.spans)."""
+    return [s for s, _ in tiling.spans(n, tile, overlap)] if tile > 0 else [0]
 
 
 def upscale_frame(frame, tile=0, overlap=16, mm=None):
@@ -827,14 +824,22 @@ def upscale_frame(frame, tile=0, overlap=16, mm=None):
         if tile <= 0 or (h <= tile and w <= tile):
             y = m(x)
         else:
+            # Tiles share `overlap` pixels with their neighbours and are joined by a linear crossfade (tiling.weights, per axis,
+            # outer product), normalised by the weight each output pixel received: no seam where two tiles meet.
             y = torch.zeros((1, 3, h * s, w * s), dtype=dt, device=x.device)
             wt = torch.zeros((1, 1, h * s, w * s), dtype=dt, device=x.device)
-            for t in _tiles(h, tile, overlap):
-                for l in _tiles(w, tile, overlap):
-                    th, tw = min(tile, h - t), min(tile, w - l)
-                    y[:, :, t * s : (t + th) * s, l * s : (l + tw) * s] += m(x[:, :, t : t + th, l : l + tw])
-                    wt[:, :, t * s : (t + th) * s, l * s : (l + tw) * s] += 1
-            y = y / wt
+            ov = min(int(overlap), tile // 4)
+            rows, cols = tiling.spans(h, tile, ov), tiling.spans(w, tile, ov)
+            for i, (t, te) in enumerate(rows):
+                wh = tiling.weights(te - t, ov, fade_in=i > 0, fade_out=i < len(rows) - 1)
+                for j, (l, le) in enumerate(cols):
+                    ww = tiling.weights(le - l, ov, fade_in=j > 0, fade_out=j < len(cols) - 1)
+                    w2 = torch.from_numpy(tiling.scaled_outer(wh, ww, s)).to(device=x.device, dtype=dt)[
+                        None, None
+                    ]  # output resolution
+                    y[:, :, t * s : te * s, l * s : le * s] += m(x[:, :, t:te, l:le]) * w2
+                    wt[:, :, t * s : te * s, l * s : le * s] += w2
+            y = y / wt.clamp_min(1e-6)
         return (y.clamp(0, 1) * 255).round().to(torch.uint8)[0].permute(1, 2, 0).cpu().numpy()
 
 
