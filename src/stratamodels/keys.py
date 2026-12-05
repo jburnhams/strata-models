@@ -62,7 +62,11 @@ def get(provider):
 
 
 def have(provider):
-    """Whether a key is set (never the key)."""
+    """Whether a key is set (never the key). Pangram has no key: its hosted server needs a sign-in, so "have" means its token file exists."""
+    if provider == "pangram":
+        from stratamodels.runtimes import pangram
+
+        return os.path.isfile(pangram.default_tokens())
     try:
         get(provider)
         return True
