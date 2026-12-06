@@ -171,7 +171,8 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
                 name="Fake Chat",
                 vram_gb=0.0,
                 roles=["chat"],
-            )
+            ),
+            "fake-text": Model(key="fake-text", runtime="fake", name="Fake Text", vram_gb=0.0, roles=["text"]),
         },
     )
     fake_rt = FakeChatRuntime()
@@ -219,5 +220,14 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
 
         fail = client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "boom"}]})
         assert fail.status_code == 422
+
+        # A model that is unknown or has no chat role is an error naming the choices, never a quiet fallback.
+        for name, why in (("fake-text", "does not have the chat role"), ("no-such-model", "is not in the registry")):
+            bad = client.post(
+                "/v1/chat/completions", json={"model": name, "messages": [{"role": "user", "content": "hi"}]}
+            )
+            assert bad.status_code == 400
+            assert why in bad.json()["detail"]
+            assert "chat models:" in bad.json()["detail"]
     finally:
         t.join(timeout=5)
