@@ -2,6 +2,16 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-06
+
+**`music-analysis`: tempo, bars, key and loudness of a track, for strata-tunes' auto-DJ mixes**
+strata-tunes joins uploaded tracks into one seamless mix, which needs each track's beat grid, bar lines, key, loudness and where its sound starts and ends. No role served that, so this adds one (signal processing, no trained weights, so tests run on synthetic tracks); the mixing arithmetic is `strata_python.mix`.
+- `src/stratamodels/workers/music.py` **new**: spectral-flux onset strength in five bands (bass weighted most: with one broadband sum the tracker followed off-beat hats at half a beat's offset, found by the first test), tempo by autocorrelation with a preference for 120 BPM, Ellis's beat tracker, a straight-line beat grid where the track is steady (drum machines do not drift, so neither does the grid), the bar's first beat by kick energy, key by mean chroma against Krumhansl-Schmuckler as a Camelot code (null under 0.55 correlation), LUFS through ffmpeg's ebur128, energy and a per-second curve, sound bounds.
+- `src/stratamodels/models.toml`: role `music-analysis`, model `music-classic` (venv-worker, `audio` venv, 0 VRAM).
+- `tests/unit/test_music_worker.py` **new**: synthetic tracks at 100, 126 and 140 BPM (beats within 30 ms, bar lines on the loud kicks), A minor and C major chords, noise and silence, bad params. Not run: `tests/gpu` (no real-track eval yet; the eval against Beat This! on real music is the next step).
+- `README.md`: role table row.
+- **Beat This! (asked for by Jonathan the same day)**: `workers/music.py` engine `beat-this` (`T["tracker"]`, `from_tracker`): the learned tracker supplies beats and bar lines, which go through the same straight-grid rule as the classic ones; key, loudness and energy stay classic. `models.toml`: model `music-beat-this` (not the role's default until an eval on real tracks says so; `vram_gb` 0.6 is a guess and its checkpoint licence is not checked). `scripts/setup_worker_venv.sh music-beat-this` (`beat-this==1.1.0`, torch 2.8). Not run: the real model (no GPU or checkpoint here); the unit tests use a fake tracker and fake libraries.
+
 ## 2026-12-04
 
 **`video-keep`: the local face arm of `video-enhance-vhs-refs` (KEEP, ECCV 2024)**
