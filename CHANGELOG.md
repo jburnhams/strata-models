@@ -2,8 +2,6 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
-## 2026-12-04
-
 ## 2026-12-06
 
 **`music-analysis`: tempo, bars, key and loudness of a track, for strata-tunes' auto-DJ mixes**
