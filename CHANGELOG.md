@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-06
 
+**`/v1/chat/completions` refuses a model it cannot serve instead of answering with another**
+An eval asked for `gemini-4-argon-api` (no chat role) and was silently answered by Claude Haiku, so its Gemini numbers were Haiku's. A named model that is unknown or has no chat role is now a 400 that lists the chat models; no model still means the role's default.
+- `src/stratamodels/server/app.py`: the check and its message. **Breaking for callers that relied on the fallback**: name a chat model or none.
+- `tests/unit/test_chat_endpoint.py`: a `fake-text` model without the chat role; both refusals are asserted.
+
 **`music-analysis`: tempo, bars, key and loudness of a track, for strata-tunes' auto-DJ mixes**
 strata-tunes joins uploaded tracks into one seamless mix, which needs each track's beat grid, bar lines, key, loudness and where its sound starts and ends. No role served that, so this adds one (signal processing, no trained weights, so tests run on synthetic tracks); the mixing arithmetic is `strata_python.mix`.
 - `src/stratamodels/workers/music.py` **new**: spectral-flux onset strength in five bands (bass weighted most: with one broadband sum the tracker followed off-beat hats at half a beat's offset, found by the first test), tempo by autocorrelation with a preference for 120 BPM, Ellis's beat tracker, a straight-line beat grid where the track is steady (drum machines do not drift, so neither does the grid), the bar's first beat by kick energy, key by mean chroma against Krumhansl-Schmuckler as a Camelot code (null under 0.55 correlation), LUFS through ffmpeg's ebur128, energy and a per-second curve, sound bounds.

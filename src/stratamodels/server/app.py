@@ -286,10 +286,20 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             params["tool_choice"] = b.tool_choice
         if b.max_tokens is not None:
             params["max_tokens"] = b.max_tokens
-        # If the caller named a known model key for the chat role, route to it; otherwise let the role pick its default.
-        chosen_model = (
-            b.model if b.model and b.model in s.registry.models and "chat" in s.registry.models[b.model].roles else None
-        )
+        # A model the caller names must be a registry model with the chat role: answering a request for one model with
+        # another is how an eval of Gemini ended up scoring Claude Haiku without anyone being told (2026-12-06). No model
+        # at all lets the role pick its default.
+        chosen_model = None
+        if b.model:
+            known = s.registry.models.get(b.model)
+            if known is None or "chat" not in known.roles:
+                chat_models = sorted(k for k, m in s.registry.models.items() if "chat" in m.roles)
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"model {b.model!r} {'is not in the registry' if known is None else 'does not have the chat role'}; "
+                    f"chat models: {', '.join(chat_models)}",
+                )
+            chosen_model = b.model
         j = s.submit("chat", params, app_name, "high", chosen_model)
         end = time.monotonic() + max(b.timeout, 0.0)
         while True:
