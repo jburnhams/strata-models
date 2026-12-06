@@ -189,3 +189,19 @@ def test_loading_beat_this_builds_the_tracker_on_the_available_device(monkeypatc
         assert M.T["tracker"]("x.wav") == ([1.0, 1.5], [1.0])
     finally:
         M.T.clear()
+
+
+def test_sound_bounds_count_a_final_partial_window_and_do_not_drift():
+    import numpy as np
+
+    music = M
+    sr = music.SR
+    w = int(0.05 * sr)
+    silent = np.zeros(sr, dtype=np.float32)
+    tail = np.full(w // 2, 0.5, dtype=np.float32)  # half a window of sound after a second of silence
+    start, end = music.sound_bounds(np.concatenate([silent, tail]))
+    assert abs(start - (len(silent) // w) * w / sr) < 1e-6 and end > start
+    long = np.zeros(sr * 600, dtype=np.float32)
+    long[12000 * w : 12001 * w] = 0.5
+    start, _ = music.sound_bounds(long)
+    assert abs(start - 12000 * w / sr) < 1e-6  # 599.73 s, not the 600.0 that 12000 * 0.05 gives

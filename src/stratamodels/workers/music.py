@@ -236,19 +236,24 @@ def estimate_key(x):
 
 
 def sound_bounds(x):
-    """(start_s, end_s): the first and last 50 ms windows within 45 dB of the loudest (and over -60 dBFS)."""
+    """(start_s, end_s): the first and last 50 ms windows within 45 dB of the loudest (and over -60 dBFS). The last window may be partial
+    (the samples left over) and is measured on its own length, so a short sound at the very end still counts."""
     import numpy as np
 
-    w = int(0.05 * SR)
-    n = len(x) // w
-    if n == 0:
+    w = int(
+        0.05 * SR
+    )  # 1102 samples at 22050 Hz: seconds are index * w / SR, not index * 0.05, which drifts a second in ten minutes
+    n, rest = divmod(len(x), w)
+    if n == 0 and rest == 0:
         return 0.0, len(x) / SR
-    rms = np.sqrt((x[: n * w].reshape(n, w) ** 2).mean(axis=1))
-    db = 20 * np.log10(np.maximum(rms, 1e-9))
+    rms = list(np.sqrt((x[: n * w].reshape(n, w) ** 2).mean(axis=1))) if n else []
+    if rest:
+        rms.append(float(np.sqrt((x[n * w :] ** 2).mean())))
+    db = 20 * np.log10(np.maximum(np.asarray(rms), 1e-9))
     live = np.nonzero(db > max(db.max() - 45.0, -60.0))[0]
     if len(live) == 0:
         return 0.0, len(x) / SR
-    return float(live[0] * 0.05), float(min((live[-1] + 1) * 0.05, len(x) / SR))
+    return float(live[0] * w / SR), float(min((live[-1] + 1) * w / SR, len(x) / SR))
 
 
 def energy_of(x, S):
