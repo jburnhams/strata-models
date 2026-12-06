@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Make the venv a venv-worker model runs in: <models>/venvs/NAME (models dir: STRATAMODELS_MODELS, default ~/models). Needs uv (and git, curl).
-#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|speaker|video|seedvr2|flashvsr-plus|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs
+#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|music-beat-this|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs
 # Each pins what its model needs; they are kept apart from the service's venv on purpose (Chatterbox wants torch 2.6, for one).
 set -euo pipefail
-name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, speaker, video, seedvr2, flashvsr-plus, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit or separate-demucs}
+name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, music-beat-this, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit or separate-demucs}
 models=${STRATAMODELS_MODELS:-$HOME/models}; venv=$models/venvs/$name
 TORCH_INDEX=https://download.pytorch.org/whl/cu128   # CUDA 12.8 wheels: they bring their own CUDA libraries, any recent driver runs them
 py=3.12
@@ -18,6 +18,7 @@ case $name in
   video) pkgs="torch spandrel numpy" ;;                  # workers/video.py, engines ffmpeg and spandrel; weights below, into <models>/spandrel/
   seedvr2) pkgs="" ;;                                    # SeedVR2 through numz/ComfyUI-SeedVR2_VideoUpscaler's CLI (Apache-2.0), cloned into <models>/src/seedvr2
   flashvsr-plus) pkgs=""; py=3.10 ;;                     # FlashVSR+ (OpenImagingLab, Apache-2.0), cloned into <models>/src/flashvsr-plus; wants Python 3.10 and torch <2.8
+  keep) pkgs=""; py=3.10 ;;                               # KEEP (NTU S-Lab, ECCV 2024, NTU S-Lab License 1.0: non-commercial), cloned into <models>/src/keep; runs from its own folder
   # VapourSynth R82 and its plugins as PyPI wheels (no system packages, no sudo) with vsjetpack (MIT): QTGMC (vsdeinterlace.QTempGaussMC)
   # and SMDegrain-style motion-compensated denoise (vsdenoise.mc_degrain, on mvutensils: vsjetpack 3 calls core.mvu) for workers/video.py's
   # VapourSynth stage, which runs its vspipe
@@ -37,6 +38,7 @@ case $name in
   face-restore-ref) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless omegaconf einops pytorch-lightning tqdm taming-transformers-rom1504" ;;   # workers/face_restore_ref.py (ReF-LDM, role face-restore-ref)
   face-age) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* transformers==4.51.* timm==0.8.13.dev0 accelerate huggingface-hub onnxruntime opencv-python-headless pillow numpy scipy setuptools<81 strata-python[images]" ;;   # workers/face_age.py (MiVOLO v2, FAHR-FaceAge, InsightFace genderage; role face-age)
   face-generate) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* diffusers==0.31.* transformers==4.51.* accelerate peft safetensors huggingface-hub einops timm insightface onnxruntime-gpu opencv-python-headless pillow numpy strata-python[images]" ;;   # workers/face_generate.py (IP-Adapter FaceID Plus v2, PhotoMaker v2, InstantID; role face-generate)
+  music-beat-this) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* beat-this==1.1.0 numpy scipy soundfile" ;;   # workers/music.py engine beat-this (Beat This!, ISMIR 2024); its checkpoint downloads into torch's hub cache on first load
   audio-quality) pkgs="--index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu torch==2.8.* torchaudio==2.8.* onnxruntime pesq pystoi numpy scipy soundfile" ;;   # CPU only
   # workers/diarize.py (role diarize), one venv per engine because they pin different torches and pyannotes. Weights come from Hugging Face
   # into HF_HOME (<models>/hf) on first load; community-1 is gated (accept its conditions; the worker takes HF_TOKEN, else the token
@@ -86,6 +88,31 @@ case $name in
     VIRTUAL_ENV=$venv uv pip install --no-deps --no-build-isolation -e "$src/operators/flashvsr_attn"
     for f in TCDecoder.ckpt turbo/dit.safetensors turbo/lq_proj_in.safetensors base/dit.safetensors base/lq_proj_in.safetensors; do   # into the repo's ckpts/, where the CLI looks
       fetch "https://huggingface.co/ruchangyao/FlashVSR_plus/resolve/main/$f" "$src/ckpts/$f"
+    done
+    ;;
+  keep)
+    # KEEP's repo needs its gmflow submodule; its weights all come from the GitHub release. Nothing is pip-installed from
+    # the repo: basicsr's setup.py imports torch at build time (which breaks build isolation), and running inference_keep.py
+    # from its own folder finds the vendored basicsr/ through the script directory. huggingface_hub is pinned to the repo's
+    # own pin: basicsr imports HfFolder, gone from newer releases.
+    src=$models/src/keep
+    if [ ! -d "$src/.git" ]; then git clone -q --recursive https://github.com/jnjaby/KEEP "$src"; fi
+    git -C "$src" checkout -q f382730e329d5924fcaf5344b392a6036ba59a4d
+    git -C "$src" submodule update -q --init
+    VIRTUAL_ENV=$venv uv pip install --index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX \
+      "torch==2.8.*" "torchvision==0.23.*" addict future lmdb "numpy<2" opencv-python Pillow pyyaml requests scikit-image scipy \
+      tqdm yapf lpips gdown einops "diffusers==0.11.0" "huggingface_hub==0.25.1" "pydantic==2.10.6" "ffmpeg-python" av
+    for f in KEEP-b76feb75.pth; do
+      fetch "https://github.com/jnjaby/KEEP/releases/download/v1.0.0/$f" "$src/weights/KEEP/$f"   # inference_keep.py loads it from weights/KEEP (its checkpoint_dir)
+    done
+    for f in RealESRGAN_x2plus.pth; do
+      fetch "https://github.com/jnjaby/KEEP/releases/download/v1.0.0/$f" "$src/weights/realesrgan/$f"   # the bg upsampler's URL form resolves here
+    done
+    for f in gmflow_sintel-0c07dcb3.pth; do
+      fetch "https://github.com/jnjaby/KEEP/releases/download/v1.0.0/$f" "$src/weights/$f"
+    done
+    for f in detection_Resnet50_Final.pth parsing_parsenet.pth yolov5l-face.pth shape_predictor_5_face_landmarks-c4b1e980.dat mmod_human_face_detector-4cb19393.dat; do
+      fetch "https://github.com/jnjaby/KEEP/releases/download/v1.0.0/$f" "$src/weights/facelib/$f"
     done
     ;;
   diarize-diarizen)

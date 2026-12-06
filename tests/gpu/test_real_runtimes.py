@@ -913,3 +913,15 @@ def test_separate_speech_real_runtime(key, venv, tmp_path):
     for p in out["sources"]:
         y, sr = sf.read(p, dtype="float32")
         assert sr == 16000 and len(y) == len(sig)
+
+
+@pytest.mark.skipif(
+    not AUDIO or not os.path.isdir(os.path.join(MODELS, "venvs", "audio")),
+    reason="needs STRATAMODELS_TEST_AUDIO (any music or speech file) and the audio worker venv",
+)
+def test_music_analysis_on_the_gpu_machine():
+    """The role's default engine on a real file: the answer has every field a mix needs, and a second run gives the same one."""
+    out, again = measure(Registry.load().resolve("music-analysis"), dict(path=AUDIO))
+    assert out["duration"] > 0 and out["end_s"] > out["start_s"] >= 0 and -60 < out["lufs"] < 0
+    assert 0 <= out["energy"] <= 1 and out["bpm"] == again["bpm"]
+    print(f"music-analysis: {out['bpm']} BPM, key {out['key']}, {len(out['downbeats'])} bars")

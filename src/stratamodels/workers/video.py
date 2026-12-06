@@ -23,6 +23,11 @@ Engines (models.toml options.engine):
   flashvsr   FlashVSR+ (OpenImagingLab, Apache-2.0), streaming one-step video diffusion SR, through `python -m inference.run_stream`:
              options.repo (default <models>/src/flashvsr-plus), options.args ({mode = "turbo"} ...). Its output size must be a multiple of
              128 on each side (`engine_size`, default 1536 x 1152 for 4:3).
+  keep       KEEP (NTU S-Lab, ECCV 2024; NTU S-Lab License 1.0: non-commercial), Kalman feature propagation for video faces, through
+             `inference_keep.py`: options.repo (default <models>/src/keep), options.args ({upscale = 2, bg_upsampler = "realesrgan",
+             face_upsample = true, max_length = 20} ...). Restores the one face it tracks (the Kalman propagation is single-track, so a
+             clip with several faces gets its main face), realesrgan-upscales the rest of the frame, writes the field rate through
+             `save_video_fps`; its result lands in <out>/<clip name>/<clip name>.mp4, which the engine's output search finds one folder deep.
 
 params:
   path           the clip (anything ffmpeg reads; an interlaced source stays interlaced until prepare)
@@ -48,6 +53,7 @@ peak_vram_mb (the engine's processes on the card, at their highest), quality {ss
 sharpness, luma_noise, chroma_noise}}."""
 
 import contextlib
+import glob
 import json
 import os
 import shutil
@@ -762,15 +768,14 @@ def load(model, models_dir):
         eng == "refine"
     ):  # CPU (numpy, Pillow): works on other engines' finished outputs (params `sources`), nothing on the card
         return dict(engine=eng)
-    if eng in ("seedvr2", "flashvsr"):
-        repo = o.get("repo") or os.path.join(models_dir, "src", "seedvr2" if eng == "seedvr2" else "flashvsr-plus")
+    if eng in ("seedvr2", "flashvsr", "keep"):
+        folders = {"seedvr2": "seedvr2", "flashvsr": "flashvsr-plus", "keep": "keep"}
+        repo = o.get("repo") or os.path.join(models_dir, "src", folders[eng])
         if not os.path.isdir(repo):
-            raise RuntimeError(
-                f"no {repo}: run scripts/setup_worker_venv.sh {'seedvr2' if eng == 'seedvr2' else 'flashvsr-plus'}"
-            )
+            raise RuntimeError(f"no {repo}: run scripts/setup_worker_venv.sh {folders[eng]}")
         E["repo"] = repo
         return dict(engine=eng, repo=repo)
-    raise RuntimeError(f"unknown engine {eng!r} (ffmpeg, spandrel, seedvr2, flashvsr, refine)")
+    raise RuntimeError(f"unknown engine {eng!r} (ffmpeg, spandrel, seedvr2, flashvsr, keep, refine)")
 
 
 def load_spandrel(f, models_dir, half=True, cpu=False):
@@ -1117,7 +1122,7 @@ def prepare_file(p, src, work, run=subprocess.run, cleanup=None, popen=subproces
     return path, 0.0
 
 
-def engine_cmd(p, prep, up):
+def engine_cmd(p, prep, up, fps):
     """The command line of a CLI engine, and the folder to run it in."""
     o, eng = E["options"], E["engine"]
     args = dict(o.get("args") or {})
@@ -1136,6 +1141,21 @@ def engine_cmd(p, prep, up):
             prep,
             "--output",
             up,
+            *cli_flags({**base, **args}),
+        ], E["repo"]
+    if eng == "keep":
+        # KEEP's whole-frame mode: detect the face, restore it, paste it back over a realesrgan-upscaled background.
+        # -o is a folder root (the result lands one folder deeper, which _run's search picks up); the prepared clip's
+        # own rate must be passed or the writer's 15 fps default slows the result by half.
+        base = dict(upscale=2, bg_upsampler="realesrgan", face_upsample=True, save_video_fps=fps, max_length=20)
+        return [
+            sys.executable,
+            os.path.join(E["repo"], "inference_keep.py"),
+            "-i",
+            prep,
+            "-o",
+            os.path.dirname(up),
+            "--save_video",
             *cli_flags({**base, **args}),
         ], E["repo"]
     W, H = _pair(p.get("engine_size") or [1536, 1152], "engine_size")
@@ -1211,7 +1231,7 @@ def _run(p, src, crop, tape, tape_src, stem, out, fps, audio, t0, vs_work, run_,
         try:
             prep, prep_peak = prepare_file(p, src, work, run=run_, cleanup=cm, popen=popen)
             up = os.path.join(work, "up.mp4")
-            cmd, cwd = engine_cmd(p, prep, up)
+            cmd, cwd = engine_cmd(p, prep, up, fps)
             log = open(os.path.join(work, "engine.log"), "w")
             try:
                 peak = max(run_cli(cmd, cwd, log, popen=popen), prep_peak)
@@ -1223,10 +1243,13 @@ def _run(p, src, crop, tape, tape_src, stem, out, fps, audio, t0, vs_work, run_,
                 up
                 if os.path.isfile(up)
                 else next(
-                    (
-                        os.path.join(work, f)
-                        for f in sorted(os.listdir(work))
-                        if f.endswith(".mp4") and f not in ("prep.mp4",)
+                    iter(
+                        [
+                            os.path.join(work, f)
+                            for f in sorted(os.listdir(work))
+                            if f.endswith(".mp4") and f != "prep.mp4"
+                        ]
+                        + sorted(glob.glob(os.path.join(work, "*", "*.mp4")))  # KEEP nests its result one folder deep
                     ),
                     None,
                 )
