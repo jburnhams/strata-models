@@ -1067,6 +1067,30 @@ source = "https://github.com/microsoft/DNS-Challenge/tree/master/DNSMOS"
 used_by = []
 options = { worker = "audio_quality", venv = "audio-quality" }
 
+[roles.music-analysis]
+description = "What a DJ needs to know about a track: tempo, beat and bar lines, Camelot key, loudness (LUFS), energy, where the sound starts and ends (strata-tunes)"
+model = "music-classic"
+
+[models.music-classic]
+runtime = "venv-worker"
+name = "Classic music analysis (spectral-flux tempo, Ellis beat tracking, Krumhansl-Schmuckler key, EBU R128)"
+roles = ["music-analysis"]
+vram_gb = 0.0                                # signal processing on the CPU: the CPU lane, never waiting for the card
+licence = "MIT (this repository; numpy and scipy are BSD)"
+source = "workers/music.py"
+used_by = ["strata-tunes"]
+options = { worker = "music", venv = "audio" }
+
+[models.music-beat-this]
+runtime = "venv-worker"
+name = "Beat This! (ISMIR 2024) beats and downbeats, with the classic key, loudness and energy"
+roles = ["music-analysis"]
+vram_gb = 0.6                                # a guess for a ~20M-parameter transformer: measure it (not yet run on the card)
+licence = "code MIT; the final0 checkpoint's licence is not checked here: read it before an app ships with it"
+source = "https://github.com/CPJKU/beat_this"
+used_by = []
+options = { worker = "music", venv = "music-beat-this", engine = "beat-this" }
+
 [roles.judge-audio]
 description = "Judge two recordings made from the same one, blind (cleaned sound, speech): an eval's model judge of kind audio (evals.judges)"
 model = "qwen3-omni-30b-a3b"                 # failed its clear-cut GPU test (2026-11-12: called a clean and a noisy recording a tie); not used by the evals yet

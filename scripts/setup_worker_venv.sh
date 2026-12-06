@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Make the venv a venv-worker model runs in: <models>/venvs/NAME (models dir: STRATAMODELS_MODELS, default ~/models). Needs uv (and git, curl).
-#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs
+#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|music-beat-this|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs
 # Each pins what its model needs; they are kept apart from the service's venv on purpose (Chatterbox wants torch 2.6, for one).
 set -euo pipefail
-name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit or separate-demucs}
+name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, music-beat-this, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit or separate-demucs}
 models=${STRATAMODELS_MODELS:-$HOME/models}; venv=$models/venvs/$name
 TORCH_INDEX=https://download.pytorch.org/whl/cu128   # CUDA 12.8 wheels: they bring their own CUDA libraries, any recent driver runs them
 py=3.12
@@ -38,6 +38,7 @@ case $name in
   face-restore-ref) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless omegaconf einops pytorch-lightning tqdm taming-transformers-rom1504" ;;   # workers/face_restore_ref.py (ReF-LDM, role face-restore-ref)
   face-age) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* transformers==4.51.* timm==0.8.13.dev0 accelerate huggingface-hub onnxruntime opencv-python-headless pillow numpy scipy setuptools<81 strata-python[images]" ;;   # workers/face_age.py (MiVOLO v2, FAHR-FaceAge, InsightFace genderage; role face-age)
   face-generate) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* diffusers==0.31.* transformers==4.51.* accelerate peft safetensors huggingface-hub einops timm insightface onnxruntime-gpu opencv-python-headless pillow numpy strata-python[images]" ;;   # workers/face_generate.py (IP-Adapter FaceID Plus v2, PhotoMaker v2, InstantID; role face-generate)
+  music-beat-this) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* beat-this==1.1.0 numpy scipy soundfile" ;;   # workers/music.py engine beat-this (Beat This!, ISMIR 2024); its checkpoint downloads into torch's hub cache on first load
   audio-quality) pkgs="--index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu torch==2.8.* torchaudio==2.8.* onnxruntime pesq pystoi numpy scipy soundfile" ;;   # CPU only
   # workers/diarize.py (role diarize), one venv per engine because they pin different torches and pyannotes. Weights come from Hugging Face
   # into HF_HOME (<models>/hf) on first load; community-1 is gated (accept its conditions; the worker takes HF_TOKEN, else the token
