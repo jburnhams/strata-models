@@ -159,7 +159,7 @@ def test_a_learned_tracker_replaces_beats_and_bars_but_not_key_or_loudness(ffmpe
 
 def test_a_live_track_keeps_the_trackers_own_times():
     beats = [i * 0.5 + 0.05 * np.sin(i) for i in range(40)]
-    bpm, got, bars, steady = M.from_tracker(beats, [beats[2]], 25.0)
+    _bpm, got, bars, steady = M.from_tracker(beats, [beats[2]], 25.0)
     assert steady is False and got[0] == round(beats[0], 3) and bars == [round(beats[2], 3)]
     assert M.from_tracker([1.0, 2.0], [], 5.0) == (None, [], [], False)
 
