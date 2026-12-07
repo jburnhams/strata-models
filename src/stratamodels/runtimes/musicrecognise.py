@@ -285,7 +285,9 @@ def _number(params: dict[str, Any], key: str, default: float, low: float, high: 
 def settings(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, float]:
     """The job's planning settings: the model's options, overridden by the params, each checked (a bad one fails before ffmpeg runs)."""
     return dict(
-        window_s=_number(params, "window_s", handle["window_s"], 1.0, 14.0),  # a backend finds nothing from 15 s on
+        window_s=_number(
+            params, "window_s", handle["window_s"], 1.0, 12.0
+        ),  # ShazamIO signs 12 s (15 s and over finds nothing); AudD's standard endpoint is for short clips
         hop_s=_number(params, "hop_s", handle["hop_s"], 0.1, 3600.0),
         min_coverage=_number(params, "min_coverage", handle["min_coverage"], 0.0, 1.0),
         max_queries=_number(params, "max_queries", handle["max_queries"], 1, 100000),
