@@ -898,11 +898,15 @@ class Scheduler:
                 self.loading[key] = model.vram_gb * MB
             if model is not None and lane == "gpu" and self._whole_model(model):
                 self.alone.add(key)
+            entry = None
             if j is not None:
-                self.running[j["id"]] = (j, lane)
+                entry = self.running[j["id"]] = (
+                    j,
+                    lane,
+                )  # the ticket's own mark: a retry may replace it before this ticket ends
             if lane == "gpu":
                 self._epoch += 1
-        return dict(job=j, model=model, key=key, lane=lane)
+        return dict(job=j, model=model, key=key, lane=lane, entry=entry)
 
     def dispatch(self):
         """Decide one thing: grant a lease (returns its row), or claim a job or a load (returns a ticket for `execute`), or None."""
@@ -974,8 +978,10 @@ class Scheduler:
                     self.busy.pop(t["key"], None)
                     self.loading.pop(t["key"], None)
                     self.alone.discard(t["key"])
-                if t["job"] is not None:
-                    self.running.pop(t["job"]["id"], None)
+                if t["job"] is not None and ("entry" not in t or self.running.get(t["job"]["id"]) is t["entry"]):
+                    self.running.pop(
+                        t["job"]["id"], None
+                    )  # only this ticket's entry: a retry queued in its place is not ours
                 if t["lane"] == "gpu":
                     self._epoch += 1
             self._notify()
@@ -993,6 +999,9 @@ class Scheduler:
         try:
             if model is None or not model.served:
                 raise runtimes.RunError(f"model {j['model']!r} is no longer served")
+            self._allow_large(
+                j["model"], reason
+            )  # checked again now: the model's size may have changed while the job waited
             r, load_s = self._ensure(model)
             t0 = time.perf_counter()
             try:

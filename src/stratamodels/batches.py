@@ -44,7 +44,7 @@ def clean(params):
     """A batch job's params as the runtime reads them (without the scheduler's own keys)."""
     from stratamodels.scheduler import AFTER, OPTIONS
 
-    return {k: v for k, v in (params or {}).items() if k not in (BATCH, OPTIONS, AFTER, SCHEDULER_ONLY)}
+    return {k: v for k, v in (params or {}).items() if k not in (BATCH, OPTIONS, AFTER, *SCHEDULER_ONLY)}
 
 
 def snapshot(model, logs):

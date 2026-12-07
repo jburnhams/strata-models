@@ -24,8 +24,12 @@ CAPACITY = re.compile(
     re.IGNORECASE,
 )
 # Checked first: a message that names a 4xx other than 429 is the request's fault, whatever else it says ("quota" in a 400 body).
-BAD_REQUEST = re.compile(r"(?<!\d)(?:400|401|403|404|413|422)(?!\d)|invalid|malformed|validation", re.IGNORECASE)
-UNAVAILABLE = re.compile(r"no key|missing key|no longer served|not served", re.IGNORECASE)
+BAD_REQUEST = re.compile(
+    r"(?<!\d)4(?!29)\d{2}(?!\d)|invalid|malformed|validation", re.IGNORECASE
+)  # every 4xx but 429 (a rate limit)
+UNAVAILABLE = re.compile(
+    r"no key|missing key|no \S*key\b|no longer served|not served", re.IGNORECASE
+)  # keys.get: "no ANTHROPIC_API_KEY: set it ..."
 
 
 def needs(role, params=None):
@@ -37,6 +41,16 @@ def needs(role, params=None):
         caps.add("audio")
     if (params or {}).get("tools"):
         caps.add("tools")
+    for m in (params or {}).get(
+        "messages"
+    ) or []:  # a chat picture or clip needs a model that takes it, whatever the role
+        content = m.get("content") if isinstance(m, dict) else None
+        for part in content if isinstance(content, list) else []:
+            kind = part.get("type") if isinstance(part, dict) else None
+            if kind == "image_url":
+                caps.add("images")
+            elif kind == "input_audio":
+                caps.add("audio")
     return caps
 
 

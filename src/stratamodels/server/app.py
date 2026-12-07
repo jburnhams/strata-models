@@ -763,7 +763,9 @@ def build(demo=False, sample_every_s=5.0):
         groups=group_resolver(
             catalogue,
             lambda: sch.registry,  # the registry reloads when a model or role is edited
-            settings.whole_card_gb() - settings.vram_reserve_gb(),
+            lambda: gpu_card_gb(
+                settings.vram_reserve_gb()
+            ),  # what the card gives a model now; not the whole-card threshold
             store.engine,
         ),
     )
@@ -778,6 +780,13 @@ def build(demo=False, sample_every_s=5.0):
     return app
 
 
+def gpu_card_gb(reserve_gb):
+    """What the GPU gives a model now: its memory less the reserve, or None without an NVIDIA card (the size filter is then off). Read per
+    call, so a card change needs no restart. Not settings.whole_card_gb(), which decides exclusive execution."""
+    state = gpu.query()
+    return None if state is None else max(state["total_mb"] / 1024 - reserve_gb, 0.0)
+
+
 def group_resolver(catalogue, get_registry, card_gb, engine=None):
     """The scheduler's view of the size groups: the group's served models for a role and the capabilities a job needs, cheapest first
     (routing.group_members). `card_gb` is what the GPU gives a model; a local model that cannot fit is left out, as the routing page does.
@@ -790,7 +799,7 @@ def group_resolver(catalogue, get_registry, card_gb, engine=None):
             role,
             group,
             need,
-            card_gb=card_gb,
+            card_gb=card_gb() if callable(card_gb) else card_gb,
             missing=runtimes.available(),
             config=modelconfig.load(engine) if engine is not None else None,
         )

@@ -329,3 +329,21 @@ def test_a_client_cannot_set_the_group_state_of_a_job(grouped):
     # the fallback state belongs to the service: a client naming it gets a plain job, not a fallback it chose
     j = grouped.submit("text", {"x": 1, GROUP: {"next": ["z"], "tried": [], "group": "small"}}, "app", model="a")
     assert GROUP not in grouped.store.get(j["id"])["params"]
+
+
+@pytest.mark.parametrize("msg", ["Claude API 402: quota exceeded", "HTTP 413: too large"])
+def test_every_4xx_but_429_is_a_bad_request_even_when_it_names_quota(msg):
+    assert not groups.is_capacity(RunError(msg))
+
+
+@pytest.mark.parametrize("msg", ["no ANTHROPIC_API_KEY: set it in the environment", "no key for the Gemini API"])
+def test_a_missing_key_moves_on_to_the_next_model(msg):
+    assert groups.is_capacity(RunError(msg))
+
+
+def test_a_chat_with_a_picture_or_clip_needs_a_model_that_takes_it():
+    chat = {"messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:,"}}]}]}
+    audio = {"messages": [{"role": "user", "content": [{"type": "input_audio", "input_audio": {}}]}]}
+    assert groups.needs("chat", chat) == {"images"}
+    assert groups.needs("chat", audio) == {"audio"}
+    assert groups.needs("chat", {"messages": [{"role": "user", "content": "plain"}]}) == set()
