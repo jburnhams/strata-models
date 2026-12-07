@@ -8,6 +8,7 @@ options (models.toml):
   extra     fields added to every request body (e.g. {chat_template_kwargs = {enable_thinking = false}})
 Params and result: runtimes/cloud.py. Uses no GPU here."""
 
+import json
 import time
 
 from stratamodels import keys, spend
@@ -36,7 +37,46 @@ def load(model, models_dir):
     )
 
 
+def _tool_calls(msg):
+    """The model's tool calls in the result's shape (as claude.py returns them): arguments parsed to a dict. An argument string that is not
+    JSON becomes {} rather than failing the whole turn, so the agent sees the tool's own error and can retry."""
+    out = []
+    for tc in msg.get("tool_calls") or []:
+        fn = tc.get("function") or {}
+        try:
+            args = json.loads(fn.get("arguments") or "{}")
+        except ValueError:
+            args = {}
+        out.append(
+            dict(
+                id=str(tc.get("id") or ""),
+                name=str(fn.get("name") or ""),
+                arguments=args if isinstance(args, dict) else {},
+            )
+        )
+    return out
+
+
+def _chat_body(handle, job):
+    """A multi-turn chat: the messages are already OpenAI-style (the API's own), so they go through with the system prompt first; tools
+    are OpenAI function tools, passed on as they are (NIM's endpoint speaks that dialect, unlike Claude's)."""
+    msgs = ([{"role": "system", "content": job["system"]}] if job["system"] else []) + list(job["messages"])
+    b = dict(model=handle["model"], messages=msgs, max_tokens=job["max_tokens"], **handle["extra"])
+    if job.get("tools"):
+        b["tools"] = [t if t.get("type") == "function" else {"type": "function", "function": t} for t in job["tools"]]
+        if job.get("tool_choice") is not None:
+            b["tool_choice"] = job["tool_choice"]
+    if job["schema"]:
+        b["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "answer", "schema": cloud.portable(job["schema"]), "strict": True},
+        }
+    return b
+
+
 def body(handle, job):
+    if job.get("messages"):
+        return _chat_body(handle, job)
     content = [{"type": "image_url", "image_url": {"url": f"data:{m};base64,{b}"}} for _, m, b in job["images"]] + [
         {"type": "text", "text": job["text"]}
     ]
@@ -91,6 +131,7 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
     ch = (r.get("choices") or [{}])[0]
     msg = ch.get("message") or {}
     text = msg.get("content") or ""
+    tool_calls = _tool_calls(msg)
     u = r.get("usage") or {}
     tin, tout = int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
     spend.record(
@@ -105,8 +146,14 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
         request=log,
         response=text,
     )
+    chat = {}
+    if job.get("messages"):
+        chat = dict(
+            tool_calls=tool_calls, stop_reason=ch.get("finish_reason"), resolved_model=r.get("model") or handle["model"]
+        )
     return dict(
-        cloud.answer(job, text, ch.get("finish_reason")),
+        dict(text=text) if tool_calls else cloud.answer(job, text, ch.get("finish_reason")),
+        **chat,
         tokens_in=tin,
         tokens_out=tout,
         cost_usd=0.0,

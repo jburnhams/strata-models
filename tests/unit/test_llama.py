@@ -9,6 +9,7 @@ import types
 
 import pytest
 
+from stratamodels import runtimes
 from stratamodels.registry import Model
 from stratamodels.runtimes import RunError, llama, recorded
 
@@ -241,6 +242,66 @@ def test_run_parses_the_answer_and_measures_vram(setup):
         llama.run(h, dict(prompt="x", image=str(img)), post=post)
 
 
+def test_chat_messages_and_tools_go_through_and_calls_come_back(setup):
+    tmp, _ = setup
+    h = llama.load(model(), str(tmp), popen=FakeProc)
+    tool = {"type": "function", "function": {"name": "read", "parameters": {"type": "object"}}}
+    msgs = [
+        {"role": "user", "content": "go"},
+        {
+            "role": "assistant",
+            "tool_calls": [{"id": "0", "type": "function", "function": {"name": "read", "arguments": "{}"}}],
+        },
+    ]
+    sent = []
+
+    def post(url, body):
+        sent.append(body)
+        call = {"id": "c1", "function": {"name": "read", "arguments": '{"path": "a.py"}'}}
+        return dict(
+            choices=[
+                dict(
+                    message=dict(content=None, tool_calls=[call, {"function": {"name": "x", "arguments": "{bad"}}]),
+                    finish_reason="tool_calls",
+                )
+            ],
+            usage={},
+        )
+
+    r = llama.run(h, dict(system="s", messages=msgs, tools=[tool], tool_choice="auto"), probe=lambda: None, post=post)
+    assert sent[0]["messages"][0] == {"role": "system", "content": "s"} and sent[0]["messages"][1:] == msgs
+    assert sent[0]["tools"] == [tool] and sent[0]["tool_choice"] == "auto"
+    assert r["tool_calls"] == [
+        {"id": "c1", "name": "read", "arguments": {"path": "a.py"}},
+        {"id": "", "name": "x", "arguments": {}},
+    ]
+    assert r["stop_reason"] == "tool_calls" and r["text"] == ""
+    with pytest.raises(RunError, match="non-empty list"):
+        llama.request(dict(messages=[]))
+    with pytest.raises(RunError, match="need messages"):
+        llama.request(dict(prompt="x", tools=[tool]))
+    with pytest.raises(RunError, match="schema or offer tools"):
+        llama.request(dict(messages=msgs, schema={"type": "object"}, tools=[tool]))
+    body, _ = llama.request(dict(messages=msgs, schema={"type": "object"}, system_preset="image-prompt-bfl"))
+    assert (
+        body["response_format"]["json_schema"]["schema"] == {"type": "object"}
+        and body["messages"][0]["role"] == "system"
+    )
+    with pytest.raises(RunError, match="not both"):
+        llama.request(dict(messages=msgs, system="s", system_preset="image-prompt-bfl"))
+    # a tool-only reply is not parsed as the final JSON answer, even when a schema was asked for
+    call = {"id": "c", "function": {"name": "read", "arguments": "{}"}}
+    only = lambda url, b: dict(
+        choices=[dict(message=dict(content="", tool_calls=[call]), finish_reason="tool_calls")], usage={}
+    )
+    assert (
+        llama.run(h, dict(messages=msgs, schema={"type": "object"}), probe=lambda: None, post=only)["tool_calls"][0][
+            "name"
+        ]
+        == "read"
+    )
+
+
 def test_recordings_go_as_input_audio_after_the_pictures(setup):
     tmp, img = setup
     wav, mp3 = tmp / "a.wav", tmp / "b.mp3"
@@ -397,3 +458,37 @@ def test_the_chapter_preset_is_text_only_and_keeps_guesses_apart():
     assert schema["required"] == ["title", "summary", "inferred", "tags", "mixed"]
     assert schema["properties"]["inferred"]["items"]["required"] == ["guess", "because"]
     assert body["response_format"]["json_schema"]["schema"] is schema
+
+
+def test_a_model_with_its_own_build_runs_that_binary_and_fetches_every_part(setup, monkeypatch):
+    tmp, _ = setup
+    own = tmp / "bin" / "llama" / "b2"
+    own.mkdir()
+    (own / "llama-server").write_text("#!/bin/sh\n")
+    got = []
+    monkeypatch.setattr(llama, "fetch", lambda ref, d: got.append(ref) or "/w/" + ref.partition(":")[2])
+    m = model(build="b2")
+    m.options["model"] = "org/m-GGUF:q/m-00001-of-00002.gguf"
+    procs = []
+    llama.unload(llama.load(m, str(tmp), popen=lambda cmd, **kw: procs.append(FakeProc(cmd, **kw)) or procs[-1]))
+    cmd = procs[0].cmd
+    assert cmd[0] == str(own / "llama-server") and cmd[cmd.index("-m") + 1] == "/w/q/m-00001-of-00002.gguf"
+    assert got[:2] == ["org/m-GGUF:q/m-00001-of-00002.gguf", "org/m-GGUF:q/m-00002-of-00002.gguf"]
+    assert llama.binary(str(tmp)).endswith(os.path.join("llama-b1", "llama-server"))  # the others do not move
+
+
+def test_a_missing_build_is_named(setup):
+    tmp, _ = setup
+    with pytest.raises(RunError, match="b9"):
+        llama.load(model(build="b9"), str(tmp))
+
+
+def test_a_model_with_its_own_build_is_missing_only_what_it_needs(setup, monkeypatch):
+    tmp, _ = setup
+    monkeypatch.setenv("STRATAMODELS_MODELS", str(tmp))
+    missing = {"llama-server": [runtimes.LLAMA_BINARY]}
+    assert runtimes.missing_for(model(), missing) == [runtimes.LLAMA_BINARY]
+    assert runtimes.missing_for(model(build="b2"), missing) == ["llama.cpp build b2"]
+    (tmp / "bin" / "llama" / "b2").mkdir()
+    (tmp / "bin" / "llama" / "b2" / "llama-server").write_text("")
+    assert runtimes.missing_for(model(build="b2"), missing) == []

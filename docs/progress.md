@@ -1,4 +1,34 @@
+## 2026-12-07: music recognition — built, not yet measured
+
+Jonathan asked for a way to name the songs in strata-reels' music tracks, with AudD and ShazamIO as the first backends to compare. Built as `music-recognise` (see the CHANGELOG entry): the track's music is found from the signal first (loud and tonal blocks), the 12 s windows that hold the most of it are asked first, and a song named by a hit is not asked about again through its windows, so a long song costs about one query a window. Budget 30 queries a job.
+
+What is measured: the planner on a synthetic 60 s track (noise, a 30 s chord, noise) with a local server standing in for AudD: 2 of 9 windows asked and the 24 s of the chord named. What is not measured: any real recognition. The build machine had no AudD key and no route to api.audd.io or shazam.com (both refused at the proxy), so there is no hit rate, latency, rate-limit or cost figure for either backend. The 0.25 flatness threshold is a guess, and speech is tonal too, so speech costs queries that find nothing.
+
+Known limit: the windows before the first named one are skipped when they overlap it, so up to one window of a song's lead-in is not named.
+
+Needed to finish the comparison: an AudD API token (`AUDD_API_TOKEN` in the environment or `~/.config/strata-models/secrets.env`, chmod 600); a set of real clips with their known songs, cut from the family tapes' music stems, kept out of the repo; then a run of both backends over them measuring hits, false names, queries per clip and seconds. Until then `music-recognise`'s model is `audd` only as a default.
+
 # Progress
+
+## 2026-12-04: KEEP fits where SVFR does not — the local face arm
+SVFR's 12 GB verdict is closed: a 16-frame single window (the model's own minimum) OOMs exactly like the 100- and
+200-frame clips (9.6 GiB held, 2.0 GiB wanted in the conditioned unet forward), so its peak is window-shaped, not
+clip-shaped — neither shorter clips nor #246's tiling pattern (which fixes accumulation OOMs like BandIt's) can
+bring it to this card. The local face arm instead: KEEP (NTU S-Lab, ECCV 2024) — Kalman feature propagation over
+one face track, VQGAN-based, 0.63 GB of weights. Probed on the 3060 through the service's lease, with the engine's
+own flags (2x, realesrgan background, face upsampling): 10.86 GB peak / 172 s on a 2 s clip AND 10.04 GB peak /
+663 s on an 8 s clip (both fit with ~1.5-2 GB spare; not monotonic at these sizes; KEEP stacks every face on the
+GPU in one tensor and holds outputs till the end — `max_length` bounds model calls, not those, so lengths beyond
+the eval's 8 s would need external chunking, `workers/tiling.py`'s pattern; face-only is 9.1 GB, the background
+upsampler costs the difference; whole-frame mode, its own detector + paste-back). Its design limits, recorded in
+the spec: blind (no identity references — what it can add
+over SeedVR2-3B is temporal face stability, not reference truth) and single-track (`only_keep_largest` hardcoded:
+a clip with several faces gets its main face). The engine wiring: `inference_keep.py` takes a folder as -o and
+writes one level deeper (the worker's output search now looks there); its writer's 15 fps default must be
+overridden with the prepared clip's own rate; basicsr pins `huggingface_hub==0.25.1` (HfFolder, gone in newer
+releases) and is not pip-installed at all (its setup.py imports torch at build time; running from the repo folder
+finds the vendored basicsr/). The candidate runs alone (`eval run video-enhance-vhs-refs --candidate keep`), so
+the recorded LTX arms stay untouched until their Colab outputs are home.
 
 ## 2026-12-03: Phase 3 specialist candidates benchmarked on the dev splits
 

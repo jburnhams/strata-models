@@ -50,6 +50,9 @@ export interface ApiCall {
   request?: { system?: string | null; prompt?: string; images?: string[]; schema?: unknown; max_tokens?: number; effort?: string | null } | null; response?: string | null
 }
 export interface ApiCallPage { calls: ApiCall[]; next: number | null }
+/** One group of GET /api/spend/groups: its key values (`day` as YYYY-MM-DD, `size` as the band's label, `–` for no app) and its figures. */
+export interface SpendGroup { [key: string]: string | number | null; calls: number; failed: number; tokens_in: number; tokens_out: number; cost_usd: number; batch_calls: number; batch_cost_usd: number }
+export interface SpendGroups { by: string[]; since: number; until: number | null; groups: SpendGroup[]; options: { models: string[]; apps: string[] } }
 export interface CallFilters { provider?: string; model?: string; app?: string; ok?: string; batch?: string; days?: number }
 export interface BudgetChange { claude_budget_usd?: number; claude_rollover?: string; gemini_budget_usd?: number; gemini_rollover?: string }
 
@@ -83,8 +86,18 @@ async function send<T>(method: string, u: string, body?: unknown): Promise<T> {
   return d as T
 }
 
+// The Model config table: each model's size group and capabilities, as the database holds them and as the catalogue tags them.
+export type ModelConfigRow = {
+  key: string; name: string; runtime: string; served: boolean; vram_gb: number; roles: string[]
+  size: string; capabilities: string[]; edited: boolean; catalogue: { size: string; capabilities: string[] }
+}
+export type ModelConfigPage = { sizes: string[]; capabilities: string[]; models: ModelConfigRow[] }
+
 export const api = {
   health: () => get<Health>('/api/health'),
+  modelConfig: () => get<ModelConfigPage>('/api/model-config'),
+  saveModelConfig: (key: string, size: string, capabilities: string[]) =>
+    send<ModelConfigRow>('PUT', `/api/model-config/${encodeURIComponent(key)}`, { size, capabilities }),
   status: () => get<Status>('/api/status'),
   history: () => get<History>('/api/gpu/history'),
   registry: () => get<Registry>('/api/registry'),
@@ -97,6 +110,7 @@ export const api = {
   saveSettings: (s: Partial<Settings>) => send<Settings>('PUT', '/api/settings', s),
   spend: () => get<Spend>('/api/spend'),
   spendSeries: (f: CallFilters) => get<SpendSeries>(spendUrl('/api/spend/series', { provider: f.provider, model: f.model, app: f.app }, { days: f.days ?? 30, bucket: (f.days ?? 30) <= 2 ? 'hour' : 'day' })),
+  spendGroups: (f: CallFilters, by: readonly string[], since: number, until: number) => get<SpendGroups>(spendUrl('/api/spend/groups', f, { by: by.join(','), since, until })),
   calls: (f: CallFilters, before?: number) => get<ApiCallPage>(spendUrl('/api/spend/calls', f, { before, limit: 50 })),
   call: (id: number) => get<ApiCall>(`/api/spend/calls/${id}`),
   saveBudgets: (b: BudgetChange) => send<Settings>('PUT', '/api/settings', b),

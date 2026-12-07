@@ -2,7 +2,117 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-07
+
+**Qwen4-35B-A3B added as an eval candidate (`qwen4-35b-a3b-vl`); no role moves**
+Released 2026-12-04. On the 12 GB card the UD-Q4_K_M quant loads in 11-28 s, holds 10.6 GB of VRAM with about 1 GB of private RAM (the rest is memory-mapped), and writes about 30 tokens/s (Qwen3.5-9B: 55), reading a 5.7k-token prompt at about 530 tokens/s (9B: 1900). Its built-in speculative head made no useful difference here, so it is off.
+- `src/stratamodels/runtimes/llama.py`: a model may name its own llama.cpp `build` (`<models>/bin/llama/<build>/`), so an architecture newer than the common build does not move the other models; a split GGUF is fetched with all its parts.
+- `src/stratamodels/models.toml`, `catalogue.toml`: the model, group `small`, capability `images`. Not on `chat`, so no job reaches it unasked.
+- `runtimes/__init__.py`, `routing.py`: a model with its own build is callable only when that build is installed.
+- Install: unpack llama.cpp b13046 (`ubuntu-cuda-12.8-x64`) into `<models>/bin/llama/b13046/`; the weights (36 GB) are fetched on first load.
+- `tests/unit/test_llama.py`: the own build and the split files.
+
+**Music recognition follow-up: bounded memory, the worker fallback, and no network in the unit suite (after #260)**
+The review findings CodeRabbit raised after #260 merged, which Jonathan asked to be fixed in a follow-up.
+- `src/stratamodels/runtimes/musicrecognise.py`: `music_blocks` works 60 s at a time (`CHUNK_BLOCKS`), so a two-hour track no longer holds its spectra at once (about 1.5 GB by estimate). The ShazamIO venv falls back to `worker` as `runtimes/worker.python_of` does, then to `recognise`; an explicit `venv` still wins. `listen` takes an optional `recognise` stand-in for the service, so the planner is tested in the unit suite without a network.
+- Review on this PR (CodeRabbit, two Minor findings, both fixed): the missing-venv error names the folder `load` checked and says the setup script builds only its listed names; `listen` uses the supplied recogniser whenever it is not `None`, so a falsy callable is still called.
+- `tests/unit/test_music_recognise.py`: no loopback server and no subprocess. The venv choice is tested for the default, a `worker` folder and an explicit `venv`.
+- `tests/integration/test_music_recognise_runtime.py`: the HTTP cases moved here: AudD sends the token and the clip, a refusal (HTTP 500) is named, the query budget stops the planner over real HTTP. The ShazamIO failure uses a stand-in probe that exits 1, so it no longer depends on whether `shazamio` is installed.
+
+**Music recognition: which song plays in a track, found by asking about the windows that hold the most music first**
+Asked for by Jonathan for strata-reels: a whole track with music in it goes in, and the songs it names come out, without asking a service about every window of a two-hour tape. The track is cut into 0.1 s blocks, a block counts as music when it is loud and tonal, and 12 s windows every 6 s are queried in order of their music coverage, skipping any that overlaps a song already named, up to a budget of 30 queries. Two backends behind one role, so the eval can compare them: AudD (its standard endpoint, the key in `AUDD_API_TOKEN`) and ShazamIO (unofficial, in its own venv). Nothing is measured yet: this build machine has no AudD key and no route to either service, so the role's model is a provisional default (see `docs/progress.md`).
+- `src/stratamodels/runtimes/musicrecognise.py`: **new**. Each service call gets one 12 s clip (the window cap is 12 s: ShazamIO signs 12 s and finds nothing from 15 s; AudD's standard endpoint is documented for short clips, its long-file mode is the enterprise endpoint, not used here). The runtime `music-recognise`: decoding (ffmpeg, mono 16 kHz), the music blocks (rms above -40 dBFS and spectral flatness of 100-4000 Hz under 0.25), windows, coverage, the priority order and the skip rule, the AudD call (standard library only, a multipart POST) and the ShazamIO call (one clip per process in the venv); a backend failure raises rather than answering "no music".
+- `src/stratamodels/workers/shazam_probe.py`: **new**. One clip through ShazamIO, printing the song as JSON; a one-shot process so an unofficial client's failure costs one clip.
+- `src/stratamodels/runtimes/__init__.py`: the runtime registered; `available()` reports a missing ffmpeg.
+- `src/stratamodels/catalogue.toml`: backends `audd` and `shazamio`, kind `api`, `leaves = true`: a private track's clips are sent to these services, so routing never picks them for a private job (CodeRabbit, PR #260).
+- `src/stratamodels/keys.py`: `audd` is `AUDD_API_TOKEN` (read from the environment or `secrets.env`, never printed).
+- `src/stratamodels/models.toml`: role `music-recognise` (provisional model `audd`); models `audd` and `shazamio` (both `music-recognise`, options `backend`, `window_s`, `hop_s`, `min_coverage`, `max_queries`).
+- `scripts/setup_worker_venv.sh`: the `recognise` venv (`shazamio`).
+- `tests/unit/test_music_recognise.py`: **new**. Block flatness on tones, noise and silence; windows and coverage; priority order; the skip rule; the multipart body; AudD's answers (match, no match, refusal); AudD over real HTTP to a local server (token sent, HTTP 500 named); a missing key named at the job; load refusals.
+- `tests/integration/test_music_recognise_runtime.py`: **new**. Real ffmpeg decode of a 60 s WAV (noise, then a 30 s chord, then noise), a local server that recognises only the chord: the chord is named with at most 30 queries and fewer than the 9 windows; a silent music stem names nothing.
+- `README.md`: the roles table row for `music-recognise`.
+- `docs/progress.md`: what is and is not measured, and what the eval needs.
+
+**Model groups: ask for `small`, `medium` or `large`, and the service picks a model and falls back down the group**
+Each cloud and local model is tagged with a power group, by its catalogue tier: small is Haiku class (tier 3 and under), medium is Sonnet class (tier 4), large is Opus class (tier 5). A job that names a group runs on the group's cheapest served model that takes what the job needs (pictures for the picture roles, audio for the audio roles, tools when the request sends any). If that model is out of capacity (a rate limit, a quota, a budget, an overloaded server, a model that is not served), the job goes back on the queue for the group's next model, and the failure is kept in its params as `tried`. A bad request (4xx other than 429, malformed input, an auth failure) fails the job at once, as before.
+- `src/stratamodels/groups.py` (**new**): what a request needs, and which failures move on. Tested in `tests/unit/test_groups.py`.
+- `src/stratamodels/catalogue.toml`: `group` on every tiered offer and local model, `capabilities` (tools on the Claude API offers; images and audio on the local vision models). `nim-nemotron-parse` has no tier and is left untagged.
+- `src/stratamodels/routing.py`: `group_members` (served models of a group for a role, cheapest first: backend order, then price per call); `Offer.group` and `Offer.capabilities`, also in `options()`.
+- `src/stratamodels/scheduler.py`: a group name is resolved at submit (`submit`, `submit_many`); `_next_in_group` requeues on a capacity error. A name that a registered model already has keeps meaning that model.
+- `src/stratamodels/server/app.py`: `group_resolver` hands the scheduler the groups, with the GPU's card size and the runtimes that are available.
+- `docs/routing.md`: the groups section.
+- **Model config: each model's size group and capabilities are stored in the database and edited on a page.** The `model_config` table (migration `4c1e0a7b9d2f`) holds the size and the capabilities of every registry model, seeded from `catalogue.toml` and then kept as edited. `GET /api/model-config` lists them with the catalogue's tags; `PUT /api/model-config/{key}` changes one and refuses a size or capability the table does not take. Routing and the scheduler read the table on every job, so an edit applies to the next job. The page is `#/model-config`. `modelconfig.py`, `db/models.py`, `routing.py` (`model_tags`, the `config` override), `server/app.py`, `web/src/components/ModelConfigPage.tsx` (**new**), `web/tests/integration/ModelConfig.test.tsx` (**new**), `tests/unit/test_modelconfig.py` (**new**).
+- **Gemini tool calling; large-class models need allowLarge; GLM 5.3 medium** (earlier entry, same PR).
+- **Large-class models need a reason with the request.** A request to a `large` model (by name, by the `large` group, or through a variant of one) is refused unless it carries `allowLarge="<reason>"` (a non-empty string): a job, each job of a bulk call, the chat endpoint's `allowLarge` field. The reason is stored with the job for later validation and never reaches the runtime. (Jonathan, 2026-12-07.) **Breaking for callers that name a large model**: send `allowLarge`. `scheduler.py`, `server/app.py`, `tests/unit/test_groups.py`.
+- **Gemini tool calling**: the `gemini-api` runtime sends a chat job's `tools` as `functionDeclarations` (the schema as `parametersJsonSchema`), `tool_choice` as `functionCallingConfig`, and returns the answer's function calls as the Claude runtime does (`tool_calls`, `stop_reason`, `resolved_model`). A tool result is sent back under the function's name, with Gemini 3's thought signature kept. The Gemini 3.8 Flash offers are tagged `tools`. `runtimes/gemini.py`, `catalogue.toml`, `tests/unit/test_gemini_tools.py` (**new**).
+- **GLM 5.3 (OpenCode Go) is medium**, not large: Jonathan, 2026-12-07, Sonnet class.
+- `routing.py`: the cost of an API offer reads the price table that applies now (`spend.price_now`); a price with `from` dates crashed the routing and groups reads.
+**Multi-turn chat and function calling on `llama-server`, and a `qwen3.5-9b-chat` model for the PR reviewer**
+So a local model can be tried as the reviewer. `llama.py` passes `messages`, `tools` and `tool_choice` to llama-server and returns `tool_calls` as the cloud runtimes do. `qwen3.5-9b-chat` is the existing 9B weights with a 64k context and `--jinja` (the model's tool template). Not run on a GPU here: it needs the review back-test before anyone relies on it.
+- `src/stratamodels/runtimes/llama.py`: the chat branch of `request`, `_tool_calls`, an answer with only tool calls is not "empty".
+- `src/stratamodels/models.toml`: `qwen3.5-9b-chat` (role `chat`).
+- `tests/unit/test_llama.py`, `tests/unit/test_chat_endpoint.py`: tools sent as given, calls parsed; the chat-model runtimes list.
+
+**Cloud APIs page: groupings of the calls by app, request size, model and day over a chosen period**
+Asked for by Jonathan: see what the requests went out as, over a custom period, grouped by source, request size, model and similar. The ledger already held every call's app, model, tokens, cost, outcome and batch; the page only had the charts and the log. The counting is generic and went to strata-python (`groups`, PR #148) and the table to strata-react (`GroupTable`, PR #486); this repo keeps the model-specific parts (the size bands, which keys exist).
+- `src/stratamodels/spend.py`: `GROUP_BY` (app, model, size, provider, sent, outcome, day), `SIZE` (request size in input tokens with cache: under 1k, 1k to 10k, 10k to 100k, 100k and over), `groups(rows, by)` counting calls, failures, tokens, cost and batch share per group. Sizes come out smallest first.
+- `src/stratamodels/store.py`: `api_rows(since, until, ...)`, the ledger's columns for those groupings, filtered like `api_log`.
+- `src/stratamodels/server/app.py`: `GET /api/spend/groups?by=app,model&since=&until=` (one or two keys; `days` back when no `since`; 400 for an unknown key or until before since).
+- `web/src/components/CloudPage.tsx`: a Groups section with From and To dates and `GroupTable`; the choice is kept in the URL (`by`, `from`, `to`). `web/src/api.ts`: `spendGroups`, `SpendGroup`. `web/tests/utils/server.ts`: the handler. `web/tests/integration/Cloud.test.tsx`: the grouping and the dash for a call with no app.
+- `tests/unit/test_spend.py`, `tests/unit/test_server.py`: the groupings over the ledger, the endpoint and its refusals.
+- Pins: strata-python 0.5.6 (`groups`) in `pyproject.toml`, strata-react 2.3.6 (`GroupTable`) in `web/package.json`.
+
+**Function calling and multi-turn chat for NVIDIA NIM models (`nim-nemotron-3.5-super-vl`, `nim-mistral-large-4` get the `chat` role)**
+So the PR reviewer can run on a free model while the Claude budget is spent. NIM speaks the OpenAI dialect, so messages and tools pass through unchanged and the reply's tool calls come back in the result shape `claude.py` uses.
+- `src/stratamodels/runtimes/nim.py`: `messages`/`tools`/`tool_choice` params; `tool_calls` (arguments parsed, bad JSON becomes `{}`), `stop_reason`, `resolved_model` in the result.
+- `src/stratamodels/models.toml`: the `chat` role on the two models. Not yet checked against the live API: run a review on each before relying on them.
+- `tests/unit/test_cloud_runtimes.py`: tools sent as given, calls parsed.
+
+## 2026-12-06
+
+**`/v1/chat/completions` refuses a model it cannot serve instead of answering with another**
+An eval asked for `gemini-4-argon-api` (no chat role) and was silently answered by Claude Haiku, so its Gemini numbers were Haiku's. A named model that is unknown or has no chat role is now a 400 that lists the chat models; no model still means the role's default.
+- `src/stratamodels/server/app.py`: the check and its message. **Breaking for callers that relied on the fallback**: name a chat model or none.
+- `tests/unit/test_chat_endpoint.py`: a `fake-text` model without the chat role; both refusals are asserted.
+
+**`music-analysis`: tempo, bars, key and loudness of a track, for strata-tunes' auto-DJ mixes**
+strata-tunes joins uploaded tracks into one seamless mix, which needs each track's beat grid, bar lines, key, loudness and where its sound starts and ends. No role served that, so this adds one (signal processing, no trained weights, so tests run on synthetic tracks); the mixing arithmetic is `strata_python.mix`.
+- `src/stratamodels/workers/music.py` **new**: spectral-flux onset strength in five bands (bass weighted most: with one broadband sum the tracker followed off-beat hats at half a beat's offset, found by the first test), tempo by autocorrelation with a preference for 120 BPM, Ellis's beat tracker, a straight-line beat grid where the track is steady (drum machines do not drift, so neither does the grid), the bar's first beat by kick energy, key by mean chroma against Krumhansl-Schmuckler as a Camelot code (null under 0.55 correlation), LUFS through ffmpeg's ebur128, energy and a per-second curve, sound bounds.
+- `src/stratamodels/models.toml`: role `music-analysis`, model `music-classic` (venv-worker, `audio` venv, 0 VRAM).
+- `tests/unit/test_music_worker.py` **new**: synthetic tracks at 100, 126 and 140 BPM (beats within 30 ms, bar lines on the loud kicks), A minor and C major chords, noise and silence, bad params. Not run: `tests/gpu` (no real-track eval yet; the eval against Beat This! on real music is the next step).
+- `README.md`: role table row.
+- **Beat This! (asked for by Jonathan the same day)**: `workers/music.py` engine `beat-this` (`T["tracker"]`, `from_tracker`): the learned tracker supplies beats and bar lines, which go through the same straight-grid rule as the classic ones; key, loudness and energy stay classic. `models.toml`: model `music-beat-this` (not the role's default until an eval on real tracks says so; `vram_gb` 0.6 is a guess and its checkpoint licence is not checked). `scripts/setup_worker_venv.sh music-beat-this` (`beat-this==1.1.0`, torch 2.8). Not run: the real model (no GPU or checkpoint here); the unit tests use a fake tracker and fake libraries.
+
 ## 2026-12-04
+
+**`video-keep`: the local face arm of `video-enhance-vhs-refs` (KEEP, ECCV 2024)**
+SVFR was probed off the 12 GB card conclusively (a single 16-frame window OOMs wanting ~2 GB more — the peak is
+window-shaped, not clip-shaped, so neither shorter clips nor the #246 tiling pattern can bring it here), which
+opened the question of what DOES fit: KEEP (NTU S-Lab, ECCV 2024) — Kalman feature propagation for video faces,
+VQGAN-based (no diffusion), 0.63 GB of weights. Probed on the 3060 with the engine's own flags (2x, realesrgan
+background, face upsampling): **10.86 GB peak / 172 s on a 2 s clip AND 10.04 GB peak / 663 s on an 8 s clip**
+(both fit with ~1.5-2 GB spare; not monotonic at these sizes; KEEP stacks every face on the GPU in one tensor and
+holds outputs till the end, `max_length` bounds model calls not those — lengths beyond the eval's 8 s would need
+external chunking, `workers/tiling.py`'s pattern; face-only mode is 9.1 GB, the realesrgan background at 2x costs
+the rest) — where SVFR does not fit at all. Blind (no identity references) and
+single-track by design (`only_keep_largest` is hardcoded): the face its Kalman track holds is the one restored,
+pasted back over a realesrgan-upscaled background; a clip with several faces gets its main face.
+- `src/stratamodels/workers/video.py`: engine `keep` — `inference_keep.py` from `<models>/src/keep`, the work folder
+  as `-o` (its result nests one folder deeper, which the engine output search now picks up), the prepared clip's
+  own rate through `--save_video_fps` (the writer's 15 fps default would slow the result by half), `engine_cmd`
+  taking the clip's fps.
+- `models.toml`: `[models.video-keep]` (vram 11.0, measured 10.86 with the background upsampler; NTU S-Lab License 1.0:
+  non-commercial, the family archive qualifies).
+- `scripts/setup_worker_venv.sh`: recipe `keep` — recursive clone (the gmflow submodule), the repo's own pins
+  (`huggingface_hub==0.25.1`: basicsr imports HfFolder, gone from newer releases; `diffusers==0.11.0`,
+  `pydantic==2.10.6`), all weights from the GitHub release into `weights/` and `weights/facelib/`. No pip install
+  from the repo: basicsr's setup.py imports torch at build time, and running from the folder finds the vendored
+  `basicsr/` anyway.
+- `evals/specs/video-enhance-vhs-refs.toml`: candidate `keep` on the six clips with a face region (01 and 08 hold
+  nothing for it) — `eval run video-enhance-vhs-refs --candidate keep` runs it alone, leaving the recorded LTX
+  candidates untouched until their Colab outputs are home.
+- `tests/unit/test_video_worker.py`: the keep engine's command (the fps flag, the store_true face_upsample, args
+  merged over defaults) and `engine_cmd`'s new fps parameter.
 
 **The P3 specialist engines served: `vectorise-hatch`, `vectorise-strokes`, `vectorise-hybrid` on the vectorise role and over MCP**
 P4's seam: the deterministic backends the harness arms have to beat are now callable the way the architecture requires — as engines of the `vectorise` runtime, reachable through `vectorise_image` over `POST /mcp` (Keel agents call them; strata-agent hosts no domain tools), and as candidates of `vectorise-plates`.
