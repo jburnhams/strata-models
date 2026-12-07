@@ -180,3 +180,47 @@ def test_concurrent_reservations_cannot_overrun_the_budget(ledger, monkeypatch):
     for t in threads:
         t.join()
     assert sorted(x is None for x in got) == [False, True]
+
+
+def test_groups_count_the_ledger_by_source_size_model_and_day(ledger, monkeypatch):  # noqa: F811
+    day = 86400.0
+    calls = (
+        # app, at, model, tokens_in, tokens_out, usd, ok, batch
+        ("scan", 10.0, "haiku", 500, 10, 0.1, True, None),
+        ("scan", 20.0, "haiku", 50_000, 10, 0.2, False, "msgbatch_1"),
+        (None, day + 5, "opus", 200_000, 100, 1.0, True, None),
+        ("reels", day + 6, "haiku", 2_000, 10, 0.05, True, None),
+    )
+    for app, at, model, tin, tout, usd, ok, batch in calls:
+        with spend.job(app, 1):
+            spend.record(("claude", 0), model, usd, now=at, ok=ok, tokens_in=tin, tokens_out=tout, batch=batch)
+    rows = ledger.api_rows(0.0)
+    assert [r["batch"] for r in rows] == [False, True, False, False]
+    assert [r["model"] for r in ledger.api_rows(day)] == ["opus", "haiku"]
+    assert [r["model"] for r in ledger.api_rows(0.0, model="haiku", ok=True)] == ["haiku", "haiku"]
+    assert [r["model"] for r in ledger.api_rows(0.0, batch=True)] == ["haiku"]
+    assert [r["model"] for r in ledger.api_rows(0.0, until=day)] == ["haiku", "haiku"]
+
+    by_app = spend.groups(rows, ["app"])
+    assert [(g["app"], g["calls"], g["failed"]) for g in by_app] == [("scan", 2, 1), ("–", 1, 0), ("reels", 1, 0)]
+    assert by_app[0]["cost_usd"] == pytest.approx(0.3) and by_app[0]["batch_calls"] == 1
+
+    by_size = spend.groups(rows, ["size"])
+    assert [(g["size"], g["calls"]) for g in by_size] == [
+        ("under 1k tokens", 1),
+        ("1k to 10k tokens", 1),
+        ("10k to 100k tokens", 1),
+        ("100k tokens and over", 1),
+    ]
+
+    by_day_model = spend.groups(rows, ["day", "model"])
+    assert [(g["day"], g["model"], g["calls"]) for g in by_day_model] == [
+        ("1970-01-01", "haiku", 2),
+        ("1970-01-02", "opus", 1),
+        ("1970-01-02", "haiku", 1),
+    ]
+    assert {g["sent"]: g["batch_cost_usd"] for g in spend.groups(rows, ["sent"])} == {"at once": 0.0, "in a batch": 0.2}
+    assert spend.groups(rows, [])[0]["calls"] == 4
+    assert spend.groups([], ["app"]) == []
+    with pytest.raises(ValueError, match="group by"):
+        spend.groups(rows, ["cost"])

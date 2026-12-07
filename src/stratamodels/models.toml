@@ -205,6 +205,19 @@ source = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF"
 used_by = ["strata-360", "strata-reels"]
 options = { model = "unsloth/Qwen3.5-9B-GGUF:Qwen3.5-9B-Q4_K_M.gguf", mmproj = "unsloth/Qwen3.5-9B-GGUF:mmproj-F16.gguf", ctx = 16384 }
 
+# The PR reviewer's local candidate (Jonathan, 2026-12-07: "what about local models"): the same weights as qwen3.5-9b-vl with a context big enough
+# for a diff plus files and `--jinja` so llama-server applies the model's tool template. Not measured yet: run the review back-test on it
+# (strata-agent docs/review-eval.md) before trusting it; a 9B model may not follow the loop.
+[models."qwen3.5-9b-chat"]
+runtime = "llama-server"
+name = "Qwen3.5-9B Q4_K_M, 64k context, tool calling"
+roles = ["chat"]
+vram_gb = 9.0
+licence = "Apache-2.0"
+source = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF"
+used_by = []
+options = { model = "unsloth/Qwen3.5-9B-GGUF:Qwen3.5-9B-Q4_K_M.gguf", ctx = 65536, args = ["--jinja"] }
+
 [models."gemma-4-12b-vl"]
 runtime = "llama-server"
 name = "Gemma 4 12B QAT UD-Q4_K_XL"

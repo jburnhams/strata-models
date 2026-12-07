@@ -241,6 +241,66 @@ def test_run_parses_the_answer_and_measures_vram(setup):
         llama.run(h, dict(prompt="x", image=str(img)), post=post)
 
 
+def test_chat_messages_and_tools_go_through_and_calls_come_back(setup):
+    tmp, _ = setup
+    h = llama.load(model(), str(tmp), popen=FakeProc)
+    tool = {"type": "function", "function": {"name": "read", "parameters": {"type": "object"}}}
+    msgs = [
+        {"role": "user", "content": "go"},
+        {
+            "role": "assistant",
+            "tool_calls": [{"id": "0", "type": "function", "function": {"name": "read", "arguments": "{}"}}],
+        },
+    ]
+    sent = []
+
+    def post(url, body):
+        sent.append(body)
+        call = {"id": "c1", "function": {"name": "read", "arguments": '{"path": "a.py"}'}}
+        return dict(
+            choices=[
+                dict(
+                    message=dict(content=None, tool_calls=[call, {"function": {"name": "x", "arguments": "{bad"}}]),
+                    finish_reason="tool_calls",
+                )
+            ],
+            usage={},
+        )
+
+    r = llama.run(h, dict(system="s", messages=msgs, tools=[tool], tool_choice="auto"), probe=lambda: None, post=post)
+    assert sent[0]["messages"][0] == {"role": "system", "content": "s"} and sent[0]["messages"][1:] == msgs
+    assert sent[0]["tools"] == [tool] and sent[0]["tool_choice"] == "auto"
+    assert r["tool_calls"] == [
+        {"id": "c1", "name": "read", "arguments": {"path": "a.py"}},
+        {"id": "", "name": "x", "arguments": {}},
+    ]
+    assert r["stop_reason"] == "tool_calls" and r["text"] == ""
+    with pytest.raises(RunError, match="non-empty list"):
+        llama.request(dict(messages=[]))
+    with pytest.raises(RunError, match="need messages"):
+        llama.request(dict(prompt="x", tools=[tool]))
+    with pytest.raises(RunError, match="schema or offer tools"):
+        llama.request(dict(messages=msgs, schema={"type": "object"}, tools=[tool]))
+    body, _ = llama.request(dict(messages=msgs, schema={"type": "object"}, system_preset="image-prompt-bfl"))
+    assert (
+        body["response_format"]["json_schema"]["schema"] == {"type": "object"}
+        and body["messages"][0]["role"] == "system"
+    )
+    with pytest.raises(RunError, match="not both"):
+        llama.request(dict(messages=msgs, system="s", system_preset="image-prompt-bfl"))
+    # a tool-only reply is not parsed as the final JSON answer, even when a schema was asked for
+    call = {"id": "c", "function": {"name": "read", "arguments": "{}"}}
+    only = lambda url, b: dict(
+        choices=[dict(message=dict(content="", tool_calls=[call]), finish_reason="tool_calls")], usage={}
+    )
+    assert (
+        llama.run(h, dict(messages=msgs, schema={"type": "object"}), probe=lambda: None, post=only)["tool_calls"][0][
+            "name"
+        ]
+        == "read"
+    )
+
+
 def test_recordings_go_as_input_audio_after_the_pictures(setup):
     tmp, img = setup
     wav, mp3 = tmp / "a.wav", tmp / "b.mp3"

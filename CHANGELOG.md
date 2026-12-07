@@ -18,6 +18,21 @@ Each cloud and local model is tagged with a power group, by its catalogue tier: 
 - **Gemini tool calling**: the `gemini-api` runtime sends a chat job's `tools` as `functionDeclarations` (the schema as `parametersJsonSchema`), `tool_choice` as `functionCallingConfig`, and returns the answer's function calls as the Claude runtime does (`tool_calls`, `stop_reason`, `resolved_model`). A tool result is sent back under the function's name, with Gemini 3's thought signature kept. The Gemini 3.8 Flash offers are tagged `tools`. `runtimes/gemini.py`, `catalogue.toml`, `tests/unit/test_gemini_tools.py` (**new**).
 - **GLM 5.3 (OpenCode Go) is medium**, not large: Jonathan, 2026-12-07, Sonnet class.
 - `routing.py`: the cost of an API offer reads the price table that applies now (`spend.price_now`); a price with `from` dates crashed the routing and groups reads.
+**Multi-turn chat and function calling on `llama-server`, and a `qwen3.5-9b-chat` model for the PR reviewer**
+So a local model can be tried as the reviewer. `llama.py` passes `messages`, `tools` and `tool_choice` to llama-server and returns `tool_calls` as the cloud runtimes do. `qwen3.5-9b-chat` is the existing 9B weights with a 64k context and `--jinja` (the model's tool template). Not run on a GPU here: it needs the review back-test before anyone relies on it.
+- `src/stratamodels/runtimes/llama.py`: the chat branch of `request`, `_tool_calls`, an answer with only tool calls is not "empty".
+- `src/stratamodels/models.toml`: `qwen3.5-9b-chat` (role `chat`).
+- `tests/unit/test_llama.py`, `tests/unit/test_chat_endpoint.py`: tools sent as given, calls parsed; the chat-model runtimes list.
+
+**Cloud APIs page: groupings of the calls by app, request size, model and day over a chosen period**
+Asked for by Jonathan: see what the requests went out as, over a custom period, grouped by source, request size, model and similar. The ledger already held every call's app, model, tokens, cost, outcome and batch; the page only had the charts and the log. The counting is generic and went to strata-python (`groups`, PR #148) and the table to strata-react (`GroupTable`, PR #486); this repo keeps the model-specific parts (the size bands, which keys exist).
+- `src/stratamodels/spend.py`: `GROUP_BY` (app, model, size, provider, sent, outcome, day), `SIZE` (request size in input tokens with cache: under 1k, 1k to 10k, 10k to 100k, 100k and over), `groups(rows, by)` counting calls, failures, tokens, cost and batch share per group. Sizes come out smallest first.
+- `src/stratamodels/store.py`: `api_rows(since, until, ...)`, the ledger's columns for those groupings, filtered like `api_log`.
+- `src/stratamodels/server/app.py`: `GET /api/spend/groups?by=app,model&since=&until=` (one or two keys; `days` back when no `since`; 400 for an unknown key or until before since).
+- `web/src/components/CloudPage.tsx`: a Groups section with From and To dates and `GroupTable`; the choice is kept in the URL (`by`, `from`, `to`). `web/src/api.ts`: `spendGroups`, `SpendGroup`. `web/tests/utils/server.ts`: the handler. `web/tests/integration/Cloud.test.tsx`: the grouping and the dash for a call with no app.
+- `tests/unit/test_spend.py`, `tests/unit/test_server.py`: the groupings over the ledger, the endpoint and its refusals.
+- Pins: strata-python 0.5.6 (`groups`) in `pyproject.toml`, strata-react 2.3.6 (`GroupTable`) in `web/package.json`.
+
 **Function calling and multi-turn chat for NVIDIA NIM models (`nim-nemotron-3.5-super-vl`, `nim-mistral-large-4` get the `chat` role)**
 So the PR reviewer can run on a free model while the Claude budget is spent. NIM speaks the OpenAI dialect, so messages and tools pass through unchanged and the reply's tool calls come back in the result shape `claude.py` uses.
 - `src/stratamodels/runtimes/nim.py`: `messages`/`tools`/`tool_choice` params; `tool_calls` (arguments parsed, bad JSON becomes `{}`), `stop_reason`, `resolved_model` in the result.
