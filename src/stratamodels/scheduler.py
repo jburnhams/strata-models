@@ -60,6 +60,7 @@ def rank(p):
 
 
 OPTIONS = "__options__"  # a job's params key holding the load options of a model variant (never passed to the runtime)
+ALLOW_LARGE = "allowLarge"  # a job's param naming why a large-class model may take it (Jonathan, 2026-12-07): stored with the job, never passed to the runtime
 GROUP = "__group__"  # a job asked for a size group: {"next": the models left to try, in order, "tried": what failed}; never passed to the runtime
 AFTER = "__after__"  # a job's params key: the step job (a prompt upsampler) whose answer becomes this job's prompt; it waits for that job
 MB = 1024.0
@@ -120,9 +121,11 @@ class Scheduler:
         whole_card_gb=10.0,
         idle_unload_min=0.0,
         groups=None,
+        group_of=None,
     ):
         self.store, self.registry, self.models_dir, self.probe = store, registry, models_dir, probe
         self.groups = groups  # callable(role, group, needs) -> the group's served model keys, cheapest first (routing.group_members)
+        self.group_of = group_of  # callable(model key) -> its size group: a large model takes a request only with an allowLarge reason
         self.reserve_mb, self.clock, self.get_runtime, self.max_skip_s = reserve_gb * MB, clock, get_runtime, max_skip_s
         self.gpu_jobs, self.cpu_jobs = max(int(gpu_jobs), 1), max(int(cpu_jobs), 1)
         self.wait_jobs = max(int(wait_jobs), 1)
@@ -174,6 +177,7 @@ class Scheduler:
         }  # the app's default params (preferences), its job's own over them
         params.pop(batches.BATCH, None)
         m, left = self._resolve(role, model, app, params, options)
+        self._allow_large(m.key, params.get(ALLOW_LARGE))  # kept with the job, as sent, for later validation
         if left:
             params[GROUP] = {"next": left, "tried": [], "group": model}
         if _batch is None:
@@ -204,6 +208,8 @@ class Scheduler:
         priority = self._priority(priority)
         app = str(app or "unknown")[:64]
         m, left = self._resolve(role, model, app, {"tools": any(p.get("tools") for p in items)}, options)
+        reasons = [p.get(ALLOW_LARGE) for p in items]  # a large model takes each job only with its own reason
+        self._allow_large(m.key, reasons[0] if reasons and all(reasons) else None)
         mark = self.batcher.decide(m, len(items), priority)
         items = [{k: v for k, v in p.items() if k != batches.BATCH} for p in items]
         extra = {batches.BATCH: True} if mark else {}
@@ -231,6 +237,14 @@ class Scheduler:
             ids = self.store.add_many(rows)
             self._notify()
         return ids
+
+    def _allow_large(self, key, reason):
+        """Refuses a request for a large-class model (group `large`) that names no reason. Jonathan, 2026-12-07: a large model is sent a
+        request only with allowLarge="<why>", whichever way the request came in (a job, a bulk call, the chat endpoint, MCP, an eval)."""
+        if self.group_of is None or self.group_of(key) != "large":
+            return
+        if not isinstance(reason, str) or not reason.strip():
+            raise QueueError(f'{key} is a large model: send allowLarge="<the reason>" with the request to use it')
 
     def _resolve(self, role, model, app, params, options=None):
         """The model a job runs on, and the models left to try after it. A size group (small, medium, large) is the group's cheapest model
@@ -959,6 +973,7 @@ class Scheduler:
         params = dict(j["params"] or {})
         params.pop(OPTIONS, None)
         params.pop(GROUP, None)
+        params.pop(ALLOW_LARGE, None)  # stored for validation, not a runtime param
         params.pop(batches.BATCH, None)  # asked for a batch on a model without a batch API: it runs at once
         upsampled = self._from_step(params)
         load_s = 0.0

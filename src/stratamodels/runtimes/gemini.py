@@ -89,16 +89,133 @@ def load(model, models_dir):
 
 
 def body(job):
-    parts = [{"inline_data": {"mime_type": m, "data": b}} for _, m, b in job["images"]] + [{"text": job["text"]}]
+    """The generateContent request. A chat job (`messages`, OpenAI-style, as the Claude runtime reads them) becomes Gemini's contents, with
+    its `tools` as functionDeclarations and its `tool_choice` as functionCallingConfig; any other job is one user turn, as before."""
     gc = dict(maxOutputTokens=job["max_tokens"])
     if job["effort"]:
         gc["thinkingConfig"] = {"thinkingLevel": job["effort"]}
     if job["schema"]:
         gc.update(responseMimeType="application/json", responseJsonSchema=cloud.portable(job["schema"]))
-    b = dict(contents=[{"role": "user", "parts": parts}], generationConfig=gc)
-    if job["system"]:
-        b["systemInstruction"] = {"parts": [{"text": job["system"]}]}
+    if job.get("messages"):
+        contents, merged_sys = _contents(job["messages"], job["system"])
+    else:
+        contents = [{"role": "user", "parts": _parts(job)}]
+        merged_sys = job["system"]
+    b = dict(contents=contents, generationConfig=gc)
+    if merged_sys:
+        b["systemInstruction"] = {"parts": [{"text": merged_sys}]}
+    if job.get("tools"):
+        b["tools"] = [{"functionDeclarations": _declarations(job["tools"])}]
+        cfg = _function_config(job.get("tool_choice"))
+        if cfg is not None:
+            b["toolConfig"] = {"functionCallingConfig": cfg}
     return b
+
+
+def _parts(job):
+    return [{"inline_data": {"mime_type": m, "data": b}} for _, m, b in job["images"]] + [{"text": job["text"]}]
+
+
+def _data_url(url):
+    """(mime, base64) of a data: URL, the form a chat message's picture comes in."""
+    head, _, data = str(url).partition(",")
+    return head[5:].split(";")[0] or "image/png", data
+
+
+def _message_parts(content):
+    if isinstance(content, str):
+        return [{"text": content}] if content else []
+    parts = []
+    for block in content or []:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "image_url":
+            mime, data = _data_url((block.get("image_url") or {}).get("url", ""))
+            parts.append({"inline_data": {"mime_type": mime, "data": data}})
+        elif block.get("text"):
+            parts.append({"text": str(block["text"])})
+    return parts
+
+
+def _contents(messages, system):
+    """OpenAI-style messages as Gemini contents. A tool result is a functionResponse under the name of the function it answers (Gemini
+    matches by name, the OpenAI form gives only the call's id), and a tool call keeps the thought signature Gemini 3 asks back."""
+    sys_parts = [system] if system else []
+    names = {}  # tool call id -> function name, from the assistant turns before the result
+    out = []
+    for m in messages:
+        role = m.get("role")
+        if role == "system":
+            if m.get("content"):
+                sys_parts.append(str(m["content"]))
+            continue
+        if role == "tool":
+            name = names.get(str(m.get("tool_call_id") or ""), "")
+            part = {"functionResponse": {"name": name, "response": {"content": str(m.get("content") or "")}}}
+            if out and out[-1]["role"] == "user" and out[-1]["parts"] and "functionResponse" in out[-1]["parts"][0]:
+                out[-1]["parts"].append(part)  # one turn for the results of one round of calls
+            else:
+                out.append({"role": "user", "parts": [part]})
+            continue
+        if role == "assistant":
+            parts = _message_parts(m.get("content"))
+            for tc in m.get("tool_calls") or []:
+                fn = tc.get("function") or {}
+                raw = fn.get("arguments", "{}")
+                args = json.loads(raw) if isinstance(raw, str) else dict(raw or {})
+                names[str(tc.get("id") or "")] = str(fn.get("name") or "")
+                part = {"functionCall": {"name": str(fn.get("name") or ""), "args": args}}
+                if tc.get("thought_signature"):
+                    part["thoughtSignature"] = tc["thought_signature"]
+                parts.append(part)
+            out.append({"role": "model", "parts": parts or [{"text": ""}]})
+            continue
+        out.append({"role": "user", "parts": _message_parts(m.get("content")) or [{"text": ""}]})
+    return out, "\n\n".join(s for s in sys_parts if s) or None
+
+
+def _declarations(tools):
+    """OpenAI-style tool definitions as functionDeclarations. The parameters go as the JSON Schema they are (parametersJsonSchema), so no
+    part of the schema is rewritten to Gemini's older OpenAPI subset."""
+    out = []
+    for t in tools:
+        fn = t.get("function") if t.get("type") == "function" else t
+        if not isinstance(fn, dict) or not fn.get("name"):
+            continue
+        decl = {"name": str(fn["name"]), "description": str(fn.get("description") or "")}
+        decl["parametersJsonSchema"] = fn.get("parameters") or {"type": "object", "properties": {}}
+        out.append(decl)
+    return out
+
+
+def _function_config(tc):
+    """tool_choice as functionCallingConfig: auto, none, required (ANY), or one named function (ANY, only that one)."""
+    if tc is None or tc == "auto":
+        return {"mode": "AUTO"}
+    if tc == "none":
+        return {"mode": "NONE"}
+    if tc == "required":
+        return {"mode": "ANY"}
+    if isinstance(tc, dict) and tc.get("type") == "function":
+        name = (tc.get("function") or {}).get("name")
+        if name:
+            return {"mode": "ANY", "allowedFunctionNames": [str(name)]}
+    return None
+
+
+def tool_calls(cand):
+    """The function calls in a candidate's parts, as the Claude runtime returns them: {id, name, arguments} (Gemini gives no ids, so the
+    call's position stands in) and the thought signature, which the next turn must send back."""
+    out = []
+    parts = (cand.get("content") or {}).get("parts") or []
+    for i, p in enumerate(parts):
+        fc = p.get("functionCall") if isinstance(p, dict) else None
+        if fc:
+            call = {"id": f"call_{i}", "name": str(fc.get("name") or ""), "arguments": dict(fc.get("args") or {})}
+            if p.get("thoughtSignature"):
+                call["thought_signature"] = p["thoughtSignature"]
+            out.append(call)
+    return out
 
 
 def _usage(r):
@@ -184,6 +301,7 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
         cand = (r.get("candidates") or [{}])[0]
         text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []) if not p.get("thought"))
         finish = cand.get("finishReason") or (r.get("promptFeedback") or {}).get("blockReason")
+        calls = tool_calls(cand)
         blocked = not cand or finish in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION")
         spend.record(
             ticket,
@@ -200,8 +318,8 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
         )
         if blocked:
             raise RunError(f"Gemini declined this request ({finish})")
-        return dict(
-            cloud.answer(job, text, finish),
+        out = dict(
+            dict(text=text) if calls else cloud.answer(job, text, finish),
             tokens_in=u["tokens_in"] + u["cache_read"],
             tokens_out=u["tokens_out"],
             cost_usd=round(usd, 6),
@@ -210,6 +328,14 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
             provider=provider,
             finish=finish,
         )
+        if job.get("messages"):  # a chat answer: what the Claude runtime returns, so the chat endpoint reads both alike
+            out.update(
+                tool_calls=calls,
+                stop_reason=finish,
+                resolved_model=r.get("modelVersion") or handle["model"],
+                usage=dict(tokens_in=u["tokens_in"], tokens_out=u["tokens_out"], cache_read=u["cache_read"]),
+            )
+        return out
     raise RunError("no Google AI Studio key could take this call: " + ("; ".join(errors) or "none is set"))
 
 

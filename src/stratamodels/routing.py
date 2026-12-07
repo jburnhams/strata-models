@@ -367,6 +367,11 @@ def _backend_of(cat, m):
 
 
 def _usd(price, tokens):
+    from stratamodels import (
+        spend,
+    )  # a price may be a list with `from` dates: the table that applies now (spend.price_now)
+
+    price = spend.price_now(price)
     if not price or price.get("in") is None or price.get("out") is None:
         return None
     return (float(price["in"]) * tokens["in"] + float(price["out"]) * tokens["out"]) / 1e6
@@ -485,6 +490,19 @@ def _capabilities(offer, cat, key):
     if offer is not None:
         return set(offer.capabilities) | ({"images"} if offer.images else set()) | ({"audio"} if offer.audio else set())
     return set((cat.local.get(key) or {}).get("capabilities") or ())
+
+
+def model_groups(cat, reg):
+    """{registry model key: its size group}: the group of the offer or local entry it is, over every role it serves ("" when none)."""
+    out = {}
+    for m in reg.models.values():
+        if "~" in m.key:
+            continue
+        for role in m.roles:
+            for o in options(cat, reg, role):
+                if o["key"] == m.key and o["group"]:
+                    out[m.key] = o["group"]
+    return out
 
 
 def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None):

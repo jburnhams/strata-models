@@ -8,7 +8,7 @@ import pytest
 from stratamodels import groups, routing, spend
 from stratamodels.registry import Registry
 from stratamodels.runtimes import RunError, fake
-from stratamodels.scheduler import GROUP, QueueError, Scheduler
+from stratamodels.scheduler import ALLOW_LARGE, GROUP, QueueError, Scheduler
 from stratamodels.store import memory_store
 
 # ---- what a failure means ------------------------------------------------------------------------------------------------------------------
@@ -159,7 +159,9 @@ def grouped(monkeypatch, clock, tmp_path):
     ran, failing = [], {}
 
     def run(handle, params):
-        assert GROUP not in params  # the group's bookkeeping stays with the scheduler
+        assert (
+            GROUP not in params and ALLOW_LARGE not in params
+        )  # the scheduler's bookkeeping never reaches the runtime
         ran.append(handle["model"])
         if handle["model"] in failing:
             raise RunError(failing[handle["model"]])
@@ -261,3 +263,62 @@ def test_a_bulk_call_to_a_group_gives_every_job_the_same_fallback_and_no_batch_m
     rows = [grouped.store.get(i) for i in ids]
     assert [r["model"] for r in rows] == ["a", "a"]
     assert all(r["params"][GROUP]["next"] == ["b", "c"] and r["params"][GROUP]["group"] == "small" for r in rows)
+
+
+# ---- large-class models: a reason with the request (Jonathan, 2026-12-07) ------------------------------------------------------------------
+
+
+@pytest.fixture
+def large(grouped):
+    grouped.group_of = lambda key: "large" if key == "c" else ""
+    return grouped
+
+
+def test_a_large_model_refuses_a_request_with_no_reason(large):
+    with pytest.raises(QueueError, match='allowLarge="<the reason>"'):
+        large.submit("text", {}, "app", model="c")
+    with pytest.raises(QueueError, match="allowLarge"):
+        large.submit("text", {"allowLarge": "   "}, "app", model="c")
+    assert large.store.queued() == []
+
+
+def test_a_large_model_takes_a_request_with_a_reason_and_keeps_the_reason_with_the_job(large):
+    j = large.submit("text", {"allowLarge": "hard OCR page"}, "app", model="c")
+    assert j["params"][ALLOW_LARGE] == "hard OCR page"
+    done = large.step()
+    assert done["status"] == "done" and large.ran == ["c"]
+    assert done["params"][ALLOW_LARGE] == "hard OCR page"  # kept for later validation
+
+
+def test_a_large_group_refuses_a_request_with_no_reason_and_takes_one_with_it(large):
+    large.groups = lambda role, group, need: ["c"] if group == "large" else []
+    with pytest.raises(QueueError, match="allowLarge"):
+        large.submit("text", {}, "app", model="large")
+    assert large.submit("text", {"allowLarge": "a judge pass"}, "app", model="large")["model"] == "c"
+
+
+def test_a_bulk_call_to_a_large_model_needs_a_reason_on_every_job(large):
+    with pytest.raises(QueueError, match="allowLarge"):
+        large.submit_many("text", [{"allowLarge": "one"}, {}], "app", model="c")
+    ids = large.submit_many("text", [{"allowLarge": "one"}, {"allowLarge": "two"}], "app", model="c")
+    assert [large.store.get(i)["params"][ALLOW_LARGE] for i in ids] == ["one", "two"]
+
+
+def test_a_small_model_needs_no_reason(grouped):
+    assert grouped.submit("text", {}, "app", model="a")["model"] == "a"
+
+
+def test_the_catalogue_names_the_group_of_every_registry_model_and_a_variant_takes_its_base(grouped):
+    cat = routing.Catalogue.load()
+    reg = Registry.from_dict(
+        dict(
+            roles=dict(text=dict(model="haiku")),
+            models=dict(
+                haiku=dict(runtime="claude-api", roles=["text"], vram_gb=0, options=dict(model="claude-haiku-5-5")),
+                opus=dict(runtime="claude-api", roles=["text"], vram_gb=0, options=dict(model="claude-opus-5-5")),
+            ),
+        )
+    )
+    groups_of = routing.model_groups(cat, reg)
+    assert groups_of == {"haiku": "small", "opus": "large"}
+    assert groups_of.get("opus", "") == "large"  # the scheduler strips a variant key to its base before this lookup

@@ -287,7 +287,7 @@ model = "opencode-go/glm-5.3"
 family = "glm-5.3"
 roles = ["text", "summarise", "write", "judge-text"]
 tier = 5
-group = "large"
+group = "medium"
 price = { in = 0.0, out = 0.0 }
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
 note = "On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
@@ -405,6 +405,7 @@ family = "gemini-3.8-flash"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr", "transcribe"]
 tier = 4
 group = "medium"
+capabilities = ["tools"]
 images = true
 audio = true
 price = { in = 0.0, out = 0.0 }
@@ -416,6 +417,7 @@ family = "gemini-3.8-flash"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr", "transcribe"]
 tier = 4
 group = "medium"
+capabilities = ["tools"]
 images = true
 audio = true
 note = "A gemini-api model with keys [gemini-free, gemini] is routed as the free offer: it falls to this paid key itself on 429/503 (the result's provider says which paid). This offer stands for a model with keys = [gemini] only."

@@ -12,6 +12,10 @@ Each cloud and local model is tagged with a power group, by its catalogue tier: 
 - `src/stratamodels/scheduler.py`: a group name is resolved at submit (`submit`, `submit_many`); `_next_in_group` requeues on a capacity error. A name that a registered model already has keeps meaning that model.
 - `src/stratamodels/server/app.py`: `group_resolver` hands the scheduler the groups, with the GPU's card size and the runtimes that are available.
 - `docs/routing.md`: the groups section.
+- **Large-class models need a reason with the request.** A request to a `large` model (by name, by the `large` group, or through a variant of one) is refused unless it carries `allowLarge="<reason>"` (a non-empty string): a job, each job of a bulk call, the chat endpoint's `allowLarge` field. The reason is stored with the job for later validation and never reaches the runtime. (Jonathan, 2026-12-07.) **Breaking for callers that name a large model**: send `allowLarge`. `scheduler.py`, `server/app.py`, `tests/unit/test_groups.py`.
+- **Gemini tool calling**: the `gemini-api` runtime sends a chat job's `tools` as `functionDeclarations` (the schema as `parametersJsonSchema`), `tool_choice` as `functionCallingConfig`, and returns the answer's function calls as the Claude runtime does (`tool_calls`, `stop_reason`, `resolved_model`). A tool result is sent back under the function's name, with Gemini 3's thought signature kept. The Gemini 3.8 Flash offers are tagged `tools`. `runtimes/gemini.py`, `catalogue.toml`, `tests/unit/test_gemini_tools.py` (**new**).
+- **GLM 5.3 (OpenCode Go) is medium**, not large: Jonathan, 2026-12-07, Sonnet class.
+- `routing.py`: the cost of an API offer reads the price table that applies now (`spend.price_now`); a price with `from` dates crashed the routing and groups reads.
 
 ## 2026-12-06
 

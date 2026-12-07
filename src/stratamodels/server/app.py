@@ -95,6 +95,7 @@ class ChatCompletionIn(BaseModel):
     tool_choice: str | dict | None = None
     max_tokens: int | None = None
     timeout: float = 300.0
+    allowLarge: str | None = None  # the reason a large-class model is sent this request (scheduler._allow_large)
 
 
 class LeaseIn(BaseModel):
@@ -286,6 +287,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             params["tool_choice"] = b.tool_choice
         if b.max_tokens is not None:
             params["max_tokens"] = b.max_tokens
+        if b.allowLarge is not None:
+            params["allowLarge"] = b.allowLarge
         # A model the caller names must be a registry model with the chat role: answering a request for one model with
         # another is how an eval of Gemini ended up scoring Claude Haiku without anyone being told (2026-12-06). No model
         # at all lets the role pick its default.
@@ -656,6 +659,8 @@ def build(demo=False, sample_every_s=5.0):
     history = gpu.History(gpu.query, every_s=sample_every_s)
     history.sample()
     registry = Registry.from_db(store.engine)
+    catalogue = routing.Catalogue.load()
+    groups_of = routing.model_groups(catalogue, registry)
     sch = Scheduler(
         store,
         registry,
@@ -666,9 +671,8 @@ def build(demo=False, sample_every_s=5.0):
         cpu_jobs=settings.jobs("cpu_jobs"),
         whole_card_gb=settings.whole_card_gb(),
         idle_unload_min=settings.idle_unload_min(),
-        groups=group_resolver(
-            routing.Catalogue.load(), registry, settings.whole_card_gb() - settings.vram_reserve_gb()
-        ),
+        group_of=lambda key: groups_of.get(key.split("~")[0], ""),  # a variant (key~hash) is its base model
+        groups=group_resolver(catalogue, registry, settings.whole_card_gb() - settings.vram_reserve_gb()),
     )
     sch.start()
     history.start()
