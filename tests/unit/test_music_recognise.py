@@ -247,6 +247,13 @@ def test_listen_stops_at_the_query_budget():
     assert out["queried"] == 3 and len(calls) == 3 and out["hits"] == []
 
 
+def test_listen_pauses_between_clips_only(monkeypatch):
+    waits: list[float] = []
+    monkeypatch.setattr(mr.time, "sleep", waits.append)
+    mr.listen(tone(30.0), handle(NO_SERVER, pause_s=15.0), dict(path="x", max_queries=3), recognise=lambda *a: None)
+    assert waits == [15.0, 15.0]  # none before the first clip or after the last
+
+
 def test_a_supplied_recogniser_is_used_even_when_it_is_falsy():
     class FalsyRecogniser:
         def __bool__(self) -> bool:

@@ -5,8 +5,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 ## 2026-12-07
 
 **Music recognition: ShazamIO is the default, with time to sit out rate limits**
-Asked for by Jonathan after the first real run, on a home recording with one released song and the 30-query budget, on both the separated music stem and the full mix. ShazamIO named the song from 6 queries (the first was its 7th) with no wrong names; AudD named nothing, and matched only when a clip was slowed to cancel the 1.5% by which the song on the recording runs fast. AudD accepted the WAV the runtime sends. ShazamIO is slow: Shazam answers 429 and the library retries inside the call, so 13 of 58 clips took over the old 60 s timeout, which would have failed the whole job.
-- `src/stratamodels/models.toml`: role `music-recognise` uses `shazamio` (was `audd`); its `timeout_s` is 600 (was 60); `used_by` follows the default.
+Asked for by Jonathan after the first real run, on a home recording with one released song and the 30-query budget, on both the separated music stem and the full mix. ShazamIO named the song from 6 queries (the first was its 7th) with no wrong names; AudD named nothing, and matched only when a clip was slowed to cancel the 1.5% by which the song on the recording runs fast. AudD accepted the WAV the runtime sends. ShazamIO is slow: Shazam answers 429 and the library retries inside the call, so 13 of 58 clips took over the old 60 s timeout, which would have failed the whole job. A run with the longer timeout but no pause between clips still failed (one clip passed 600 s), so clips are now spaced.
+- `src/stratamodels/models.toml`: role `music-recognise` uses `shazamio` (was `audd`); its `timeout_s` is 600 (was 60) and it has the new `pause_s` 15; `used_by` follows the default.
+- `src/stratamodels/runtimes/musicrecognise.py`: model option `pause_s`, a wait between clips (0 when unset, so AudD is unchanged).
+- `tests/unit/test_music_recognise.py`: the pause falls between clips only.
 - `docs/progress.md`: the figures.
 
 **Music recognition follow-up: bounded memory, the worker fallback, and no network in the unit suite (after #260)**

@@ -1787,5 +1787,5 @@ vram_gb = 0.0
 licence = "MIT (ShazamIO); Shazam's own endpoints are unofficial and their terms apply"
 source = "https://github.com/shazamio/ShazamIO"
 used_by = ["strata-reels"]
-# timeout_s: Shazam rate limits (HTTP 429) and ShazamIO retries inside the one call, so a clip can take minutes (13 of 58 over 60 s, longest 443 s)
-options = { backend = "shazamio", venv = "recognise", window_s = 12.0, hop_s = 6.0, min_coverage = 0.5, max_queries = 30, timeout_s = 600.0 }
+# timeout_s, pause_s: Shazam rate limits (HTTP 429) and ShazamIO retries inside the one call. With 15 s between clips 13 of 58 still took over 60 s (longest 443 s); with no pause a clip passed 600 s
+options = { backend = "shazamio", venv = "recognise", window_s = 12.0, hop_s = 6.0, min_coverage = 0.5, max_queries = 30, timeout_s = 600.0, pause_s = 15.0 }

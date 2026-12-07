@@ -8,7 +8,7 @@ One home recording (21 minutes, VHS) with one released song of about 80 s and so
 | Queries naming the song | 6, first at the 7th | 0 |
 | Wrong names from the planner | 0 | 0 |
 
-The song runs 1.5% fast on the recording (ShazamIO's reported skew; the recording's PAL line whistle and mains hum are exact, so the capture is not). ShazamIO tolerates that; AudD matched one of three clips once slowed by it. Neither named the live singing. Shazam rate limits: with 15 s between clips, 13 of 58 took over 60 s (longest 443 s), hence `timeout_s` 600. Back to back without that pause is not measured. This is one song, not an eval: a set of clips with known songs, kept out of the repo, is still needed.
+The song runs 1.5% fast on the recording (ShazamIO's reported skew; the recording's PAL line whistle and mains hum are exact, so the capture is not). ShazamIO tolerates that; AudD matched one of three clips once slowed by it. Neither named the live singing. Shazam rate limits: with 15 s between clips, 13 of 58 took over 60 s (longest 443 s), hence `timeout_s` 600. Back to back, a clip passed 600 s and failed the job, hence `pause_s` 15. This is one song, not an eval: a set of clips with known songs, kept out of the repo, is still needed.
 
 ## 2026-12-07: music recognition — built, not yet measured
 
