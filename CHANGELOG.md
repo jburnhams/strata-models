@@ -11,6 +11,26 @@ Jonathan wants a subtle film grain as the last step of a reel, so a restored VHS
 - `src/stratamodels/models.toml`: `video-grain`. `evals/specs/film-grain-look.toml` **new**: `clean` (the enhanced clip, the baseline) and six grains made from it, judged blind, `pairs = "all"`.
 - `tests/unit/test_film_grain.py` **new**, `tests/unit/test_video_worker.py`: the renderers' strength, bias, tone, size and determinism, and the engine's frame loop and refusals. `docs/evals.md`, `docs/progress.md`.
 
+**Music recognition: ShazamIO is the default, with time to sit out rate limits**
+Asked for by Jonathan after the first real run, on a home recording with one released song and the 30-query budget, on both the separated music stem and the full mix. ShazamIO named the song from 6 queries (the first was its 7th) with no wrong names; AudD named nothing, and matched only when a clip was slowed to cancel the 1.5% by which the song on the recording runs fast. AudD accepted the WAV the runtime sends. ShazamIO is slow: Shazam answers 429 and the library retries inside the call, so 13 of 58 clips took over the old 60 s timeout, which would have failed the whole job. A run with the longer timeout but no pause between clips still failed (one clip passed 600 s), so clips are now spaced.
+- `src/stratamodels/models.toml`: role `music-recognise` uses `shazamio` (was `audd`); its `timeout_s` is 600 (was 60) and it has the new `pause_s` 15; `used_by` follows the default.
+- `src/stratamodels/runtimes/musicrecognise.py`: model option `pause_s`, a wait between clips (0 when unset, so AudD is unchanged).
+- Review (CodeRabbit, two Minor): `load` refuses a negative or non-finite `pause_s` (it would only have failed at the second query), with a test.
+- Deploy: the default now needs the `recognise` worker venv; run `scripts/setup_worker_venv.sh recognise` on the host before the first default `music-recognise` job (jobs naming `audd` do not need it). Already built on omarchy.
+- `tests/unit/test_music_recognise.py`: the pause falls between clips only.
+- `docs/progress.md`: the figures.
+
+**`gemini-4-argon-api` is tagged large, so it needs an `allowLarge` reason**
+The allowLarge gate (#256) fires only for models the catalogue gives group `large`, and the paid Argon API model had no catalogue offer, so it had no group and a request for it went through unchecked (a review dry run used it). Corrects the claim that every large-class model needs a reason: only tagged ones did.
+- `src/stratamodels/catalogue.toml`: **new** offer `gemini-api-4-argon` (tier 5, group `large`).
+- `tests/unit/test_groups.py`: Argon API and Opus API are both group `large` in the real catalogue.
+
+**A model with no size group is refused; every untagged model is now tagged**
+Jonathan: reject untagged models so each has to be classified. 123 models had no group (specialists, embedders, whisper, the vectorise and video-enhance variants, `qwen3.5-9b-chat`, `gemini-3.5-flash-lite-api`...).
+- `src/stratamodels/scheduler.py` (`_allow_large`): a request for a model with no group raises a `QueueError` that says to tag it.
+- `src/stratamodels/catalogue.toml` (`[local]`): **new** entries, every one `small` except `pagebuild-opus-layout` (large: it drives Opus) and `doctr-sonnet-fix` (medium: a Sonnet call). Recorded eval outputs serve nothing and need none.
+- `tests/unit/test_groups.py`: every registry model but a recording has a group, so a model added to `models.toml` fails here until it is tagged.
+
 **vtracer 1.0 API in the vectorise runtime (PR #241)**
 vtracer 1.0.0 removed `convert_raw_image_to_svg`, which failed the vectorise integration test. `vtracer_svg` now builds a `vtracer.Config(clustering=...)` and calls `convert_bytes`; same options as before.
 - `src/stratamodels/runtimes/vectorise.py`: the call.

@@ -149,6 +149,142 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "gemma-4-e4b" = { tier = 1, group = "small" }
 "qwen3-omni-30b-a3b" = { tier = 2, group = "small", capabilities = ["images", "audio"] }
 
+# Tagged 2026-12-07 (Jonathan: an untagged model is refused, scheduler._allow_large): every specialist that runs on this machine is small (a recorded eval output serves nothing, so needs none);
+# a model that calls a paid API is sized by that model. Add a new model here when it is added to models.toml.
+# face-kind
+"face-kind-clip-b32" = { group = "small" }
+# face-tracks
+"buffalo_l-tracks" = { group = "small" }
+# ffmpeg-scenes
+"ffmpeg-scene-score" = { group = "small" }
+# fontfit
+"fontfit" = { group = "small" }
+# gemini-api
+"gemini-3.5-flash-lite-api" = { group = "small", note = "Flash-Lite, the cheapest Gemini" }
+# image-kind
+"image-kind-rules" = { group = "small" }
+"image-kind-clip" = { group = "small" }
+"image-kind-vlm" = { group = "small" }
+"image-kind-qwen" = { group = "small" }
+"image-kind-flash-lite" = { group = "small", note = "Flash-Lite call" }
+# insightface
+"buffalo_l" = { group = "small" }
+# llama-embed
+"qwen3-embedding-0.6b" = { group = "small" }
+"qwen3-embedding-4b" = { group = "small" }
+"bge-m3" = { group = "small" }
+"embeddinggemma-300m" = { group = "small" }
+"nomic-embed-v1_5" = { group = "small" }
+# llama-server
+"qwen3.5-9b-chat" = { group = "small", note = "9B on the local GPU" }
+# music-recognise
+"audd" = { group = "small", note = "paid per-call lookup, cents" }
+"shazamio" = { group = "small" }
+# nsfw
+"nsfw-marqo-384" = { group = "small" }
+# nudenet
+"nudenet-320n" = { group = "small" }
+# ocr-fix
+"doctr-haiku-fix" = { group = "small", note = "a Haiku call fixes the OCR" }
+"doctr-sonnet-fix" = { group = "medium", note = "a Sonnet call fixes the OCR" }
+# open-clip
+"clip-vit-b-32" = { group = "small" }
+"clip-vit-bigg" = { group = "small" }
+# page-build
+"pagebuild" = { group = "small" }
+"pagebuild-opus-layout" = { group = "large", note = "drives Opus for the layout" }
+# sd-cpp
+"flux3-klein" = { group = "small" }
+"qwen-image-2.1-turbo" = { group = "small" }
+# spandrel
+"realplksr-nomos" = { group = "small" }
+"scunet-real" = { group = "small" }
+# tesseract
+"tesseract-eng" = { group = "small" }
+# transformers
+"ast-audioset" = { group = "small" }
+# ultralytics
+"yolo11s-pose" = { group = "small" }
+# vectorise
+"vectorise-potrace" = { group = "small" }
+"vectorise-potrace-tones" = { group = "small" }
+"vectorise-vtracer" = { group = "small" }
+"vectorise-hatch" = { group = "small" }
+"vectorise-strokes" = { group = "small" }
+"vectorise-hybrid" = { group = "small" }
+"vectorise-llm" = { group = "small" }
+# venv-worker
+"whisper-large-v3" = { group = "small" }
+"whisper-large-v3-turbo" = { group = "small" }
+"whisper-small" = { group = "small" }
+"ecapa-voxceleb" = { group = "small" }
+"titanet-large" = { group = "small" }
+"wespeaker-resnet34-lm" = { group = "small" }
+"adaface-ir101-webface12m" = { group = "small" }
+"face-restore-lanczos" = { group = "small" }
+"codeformer" = { group = "small" }
+"gfpgan-v14" = { group = "small" }
+"ref-ldm" = { group = "small" }
+"face-restore-c5-blend" = { group = "small" }
+"pyannote-community-1" = { group = "small" }
+"diarizen-large-v2" = { group = "small" }
+"nemotron-3-diarization" = { group = "small" }
+"tiger-dnr" = { group = "small" }
+"bandit-v2-multi" = { group = "small" }
+"bandit-v2-eng" = { group = "small" }
+"demucs-dfn3" = { group = "small" }
+"mossformer2-sep" = { group = "small" }
+"speech-passthrough" = { group = "small" }
+"mossformer2-ss-16k" = { group = "small" }
+"sepformer-whamr16k" = { group = "small" }
+"sepformer-wsj02mix" = { group = "small" }
+"tiger-speech" = { group = "small" }
+"doctr-db-parseq" = { group = "small" }
+"doctr-db-parseq-layout" = { group = "small" }
+"doctr-db-parseq-cpu" = { group = "small" }
+"transnetv2" = { group = "small" }
+"transnetv2-cpu" = { group = "small" }
+"pyscenedetect-adaptive" = { group = "small" }
+"pyscenedetect-content" = { group = "small" }
+"kokoro-v1" = { group = "small" }
+"chatterbox" = { group = "small" }
+"chatterbox-turbo" = { group = "small" }
+"qwen3-tts-custom" = { group = "small" }
+"qwen3-tts-design" = { group = "small" }
+"qwen3-tts-clone" = { group = "small" }
+"deepfilternet3" = { group = "small" }
+"mossformer2-se-48k" = { group = "small" }
+"mossformergan-se-16k" = { group = "small" }
+"frcrn-se-16k" = { group = "small" }
+"resemble-enhance" = { group = "small" }
+"audio-passthrough" = { group = "small" }
+"afftdn" = { group = "small" }
+"noisereduce" = { group = "small" }
+"dnsmos-squim" = { group = "small" }
+"music-classic" = { group = "small" }
+"music-beat-this" = { group = "small" }
+"video-lanczos" = { group = "small" }
+"video-lanczos-hqdn3d" = { group = "small" }
+"video-lanczos-cleanup" = { group = "small" }
+"video-refine" = { group = "small" }
+"video-realesrgan-x4plus" = { group = "small" }
+"video-realesrgan-x2plus" = { group = "small" }
+"video-realesr-general-x4v3" = { group = "small" }
+"video-realplksr-nomos" = { group = "small" }
+"video-swinir-real-x4" = { group = "small" }
+"video-seedvr2-3b" = { group = "small" }
+"video-flashvsr-plus-turbo" = { group = "small" }
+"video-flashvsr-plus-base" = { group = "small" }
+"video-keep" = { group = "small" }
+"vectorise-starvector-1b" = { group = "small" }
+"insightface-genderage" = { group = "small" }
+"fahr-faceage" = { group = "small" }
+"mivolo-v2" = { group = "small" }
+"face-gen-nearest-ref" = { group = "small" }
+"ip-adapter-faceid-sd15" = { group = "small" }
+"photomaker-v2" = { group = "small" }
+"instantid-sdxl" = { group = "small" }
+
 # ---- agy (Google AI Pro) ------------------------------------------------------------------------------------------------------------------
 # Measured 2026-11-12 (record_cloud.py, the describe-photos and media evals): quota is the share of the bucket's weekly window one call takes.
 [offers."agy-gemini-3.8-flash"]
@@ -440,3 +576,13 @@ capabilities = ["tools"]
 images = true
 audio = true
 note = "A gemini-api model with keys [gemini-free, gemini] is routed as the free offer: it falls to this paid key itself on 429/503 (the result's provider says which paid). This offer stands for a model with keys = [gemini] only."
+
+[offers."gemini-api-4-argon"]
+backend = "gemini-api"
+model = "gemini-4-argon"
+family = "gemini-4-argon"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 5
+group = "large"
+images = true
+note = "Paid key only, no free tier. Tagged large (Jonathan, 2026-12-07) so a request needs allowLarge=<reason>: before this the API model had no offer, so no group, and the gate in scheduler._allow_large never fired for it."

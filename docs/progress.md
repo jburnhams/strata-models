@@ -6,6 +6,18 @@ Built: `film-grain-look` (candidates: no grain, white noise, shaped noise fine/c
 
 Not measured: any judgment by a person, and anything on restored SeedVR2 output (needs the card and the clips). Not tried: Lesne et al.'s neural renderer (code licensed for academic research only; the repo is outside this session's GitHub scope), colour grain, grain matched to a reference stock.
 
+## 2026-12-07: music recognition tried on a real recording — ShazamIO is the default
+
+One home recording (21 minutes, VHS) with one released song of about 80 s and some live singing; the planner's 30 queries on the separated music stem and again on the full mix.
+
+| | ShazamIO | AudD |
+|---|---|---|
+| Queries a run | 30 | 30 |
+| Queries naming the song | 6, first at the 7th | 0 |
+| Wrong names from the planner | 0 | 0 |
+
+The song runs 1.5% fast on the recording (ShazamIO's reported skew; the recording's PAL line whistle and mains hum are exact, so the capture is not). ShazamIO tolerates that; AudD matched one of three clips once slowed by it. Neither named the live singing. Shazam rate limits: with 15 s between clips, 13 of 58 took over 60 s (longest 443 s), hence `timeout_s` 600. Back to back, a clip passed 600 s and failed the job, hence `pause_s` 15. This is one song, not an eval: a set of clips with known songs, kept out of the repo, is still needed.
+
 ## 2026-12-07: music recognition — built, not yet measured
 
 Jonathan asked for a way to name the songs in strata-reels' music tracks, with AudD and ShazamIO as the first backends to compare. Built as `music-recognise` (see the CHANGELOG entry): the track's music is found from the signal first (loud and tonal blocks), the 12 s windows that hold the most of it are asked first, and a song named by a hit is not asked about again through its windows, so a long song costs about one query a window. Budget 30 queries a job.

@@ -122,6 +122,13 @@ def test_load_refuses_an_unknown_backend_and_a_missing_shazamio_venv(tmp_path, m
     assert ok["backend"] == "audd" and ok["python"] is None
 
 
+@pytest.mark.parametrize("bad", [-1, float("inf"), float("nan")])
+def test_load_refuses_a_negative_or_non_finite_pause(tmp_path, monkeypatch, bad):
+    monkeypatch.setattr(mr, "binary", lambda option=None: "/usr/bin/ffmpeg")
+    with pytest.raises(RunError, match="pause_s must be"):
+        mr.load(model(backend="audd", pause_s=bad), str(tmp_path))
+
+
 def test_load_without_ffmpeg_says_how_to_install_it(tmp_path, monkeypatch):
     monkeypatch.setattr(mr, "binary", lambda option=None: None)
     with pytest.raises(RunError, match="ffmpeg is not installed"):
@@ -245,6 +252,13 @@ def test_listen_stops_at_the_query_budget():
 
     out = mr.listen(tone(30.0), handle(NO_SERVER), dict(path="x", max_queries=3), recognise=never_matches)
     assert out["queried"] == 3 and len(calls) == 3 and out["hits"] == []
+
+
+def test_listen_pauses_between_clips_only(monkeypatch):
+    waits: list[float] = []
+    monkeypatch.setattr(mr.time, "sleep", waits.append)
+    mr.listen(tone(30.0), handle(NO_SERVER, pause_s=15.0), dict(path="x", max_queries=3), recognise=lambda *a: None)
+    assert waits == [15.0, 15.0]  # none before the first clip or after the last
 
 
 def test_a_supplied_recogniser_is_used_even_when_it_is_falsy():

@@ -72,6 +72,10 @@ def service(isolated_env, monkeypatch):
     os.makedirs(data, exist_ok=True)
     with open(os.path.join(data, "models.toml"), "w", encoding="utf8") as f:
         f.write(FAKE_ROLES)
+    with open(os.path.join(data, "catalogue.toml"), "w", encoding="utf8") as f:
+        f.write(
+            '[local]\n"echo-small" = { group = "small" }\n'
+        )  # an untagged model is refused, so the fake one is tagged like any other
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"), PYTHONWARNINGS="ignore")

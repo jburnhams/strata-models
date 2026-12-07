@@ -59,7 +59,7 @@ note = "VTracer on the same black-and-white cut as potrace"
 [[candidates]]
 name = "hatch"
 model = "vectorise-hatch"
-note = "the P3 hatch-field specialist: regular families as curved measured-width strokes, the rest potrace-traced at native pixels (dev benchmark: F1 0.997, 43% fewer gzipped bytes than the default trace)"
+note = "the P3 hatch-field specialist: regular families as curved measured-width strokes, the rest potrace-traced at native pixels (dev benchmark: F1 0.997, 40% fewer gzipped bytes than the default trace)"
 
 [[candidates]]
 name = "strokes"

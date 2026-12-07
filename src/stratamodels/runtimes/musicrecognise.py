@@ -25,7 +25,7 @@ fails (no key, the network, a quota error) raises RunError: the job fails and sa
 listened.
 
 options (models.toml): backend ("audd" or "shazamio"), endpoint (AudD's URL, for tests and enterprise), venv (shazamio's, default
-"recognise"), window_s, hop_s, min_coverage, max_queries, timeout_s (per clip), binary (the ffmpeg command, else `ffmpeg` on PATH).
+"recognise"), window_s, hop_s, min_coverage, max_queries, timeout_s (per clip), pause_s (seconds between clips), binary (the ffmpeg command, else `ffmpeg` on PATH).
 
 params:
   path        the track: any file ffmpeg reads (a video's sound too)
@@ -86,6 +86,13 @@ def load(model: Any, models_dir: str) -> dict[str, Any]:
     backend = str(opts.get("backend", ""))
     if backend not in BACKENDS:
         raise RunError(f"model {model.key}: backend must be one of {', '.join(BACKENDS)}, not {backend!r}")
+    pause_s = float(opts.get("pause_s", 0.0))
+    if (
+        not 0.0 <= pause_s < float("inf")
+    ):  # a negative or non-finite wait would only fail at the second query, after the first one's hits
+        raise RunError(
+            f"model {model.key}: pause_s must be a finite number of seconds, 0 or more, not {opts.get('pause_s')!r}"
+        )
     exe = binary(opts.get("binary"))
     if not exe:
         raise RunError(
@@ -101,6 +108,7 @@ def load(model: Any, models_dir: str) -> dict[str, Any]:
         min_coverage=float(opts.get("min_coverage", DEFAULT_MIN_COVERAGE)),
         max_queries=int(opts.get("max_queries", DEFAULT_MAX_QUERIES)),
         timeout_s=float(opts.get("timeout_s", DEFAULT_TIMEOUT_S)),
+        pause_s=pause_s,
         python=None,
     )
     if backend == "shazamio":
@@ -342,6 +350,10 @@ def listen(
                 continue
             a, b = int(span[0] * SAMPLE_RATE), int(span[1] * SAMPLE_RATE)
             clip = wav_bytes(samples[a:b])
+            if queried:
+                time.sleep(
+                    handle.get("pause_s") or 0.0
+                )  # a service that throttles bursts (Shazam) gets a gap between clips
             queried += 1
             found = (identify if recognise is None else recognise)(
                 clip, handle, tmp
