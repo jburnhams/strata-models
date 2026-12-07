@@ -31,6 +31,8 @@ import datetime
 import threading
 import time
 
+from strata_python import groups as _groups
+
 from stratamodels import settings
 from stratamodels.runtimes import RunError
 
@@ -304,3 +306,49 @@ def series(since, bucket_s=86400.0, provider=None, model=None, app=None):
         dict(b, cost_usd=round(b["cost_usd"], 6), batch_cost_usd=round(b["batch_cost_usd"], 6))
         for _, b in sorted(out.items())
     ]
+
+
+# ---- groupings: the same ledger counted by source, request size, model... over any period (GET /api/spend/groups) -----------------------
+
+GROUP_BY = ("provider", "model", "app", "size", "sent", "outcome", "day")
+# A request's size is its input (uncached, cache read and cache write together) in tokens: what the price is charged on, and what a
+# person means by "a big request". The bands are the ones the apps' calls fall into (a picture page, a long transcript, a whole book).
+SIZE = _groups.Bands(
+    [1_000, 10_000, 100_000], ["under 1k tokens", "1k to 10k tokens", "10k to 100k tokens", "100k tokens and over"]
+)
+MEASURES = ("calls", "failed", "tokens_in", "tokens_out", "cost_usd", "batch_calls", "batch_cost_usd")
+
+
+def _key(row, by):
+    """The group's value of one grouping key for a ledger row (see GROUP_BY)."""
+    if by == "size":
+        return SIZE.of(row["tokens_in"] + row["cache_read"] + row["cache_write"])
+    if by == "sent":
+        return "in a batch" if row["batch"] else "at once"
+    if by == "outcome":
+        return "answered" if row["ok"] else "failed"
+    if by == "day":
+        return datetime.datetime.fromtimestamp(row["at"], datetime.UTC).date().isoformat()
+    return row[by] or "–"
+
+
+def groups(rows, by):
+    """The ledger rows counted per group of the keys in `by` (any of GROUP_BY, in that order): one dict per group with its key values
+    and calls, failed, tokens in/out, cost_usd and what went in batches. Sizes come out smallest first, days and the rest in the order the
+    calls were made, so a table reads the same way every time."""
+    if any(k not in GROUP_BY for k in by):
+        raise ValueError(f"group by {', '.join(GROUP_BY)}")
+    measured = {
+        "calls": lambda r: 1,
+        "failed": lambda r: 0 if r["ok"] else 1,
+        "tokens_in": lambda r: r["tokens_in"] + r["cache_read"] + r["cache_write"],
+        "tokens_out": lambda r: r["tokens_out"],
+        "cost_usd": lambda r: r["cost_usd"],
+        "batch_calls": lambda r: 1 if r["batch"] else 0,
+        "batch_cost_usd": lambda r: r["cost_usd"] if r["batch"] else 0.0,
+    }
+    out = _groups.aggregate(rows, by={k: (lambda r, k=k: _key(r, k)) for k in by}, measures=measured)
+    # aggregate keeps the order calls were first seen in; sizes are the one key with a natural order of its own
+    if "size" in by:
+        out.sort(key=lambda g: SIZE.labels.index(g["size"]))
+    return [dict(g, cost_usd=round(g["cost_usd"], 6), batch_cost_usd=round(g["batch_cost_usd"], 6)) for g in out]

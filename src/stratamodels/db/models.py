@@ -253,6 +253,20 @@ class ModelRole(Base):
     position: Mapped[int] = mapped_column(default=0)
 
 
+class ModelConfig(Base):
+    """A model's size group (small, medium, large, or "" for none) and the capabilities it takes (tools, images, audio): what routing's model
+    groups read (stratamodels.modelconfig). Seeded from catalogue.toml; a row edited on the Model config page is kept (`edited`)."""
+
+    __tablename__ = "model_config"
+    key: Mapped[str] = mapped_column(
+        sa.ForeignKey("models.key", ondelete="CASCADE", onupdate="CASCADE"), primary_key=True
+    )
+    updated_at: Mapped[float]
+    size: Mapped[str] = mapped_column(sa.String(16), default="")
+    capabilities: Mapped[list] = mapped_column(sa.JSON, default_factory=list)
+    edited: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
+
+
 class Setting(Base):
     """The service's settings (data_dir, models_dir, vram_reserve_gb); environment variables still override them."""
 
