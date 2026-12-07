@@ -248,13 +248,13 @@ def test_the_service_resolves_groups_against_its_registry_and_catalogue(monkeypa
     monkeypatch.setattr(
         runtimes, "available", lambda: {}
     )  # the runtimes this machine can run (a key is set for claude-api)
-    keys = group_resolver(routing.Catalogue.load(), reg, card_gb=11.0)
+    keys = group_resolver(routing.Catalogue.load(), lambda: reg, card_gb=11.0)
     assert keys("text", "small", set()) == ["haiku"]
     assert keys("text", "small", {"images"}) == ["haiku"]  # Haiku's offer takes pictures
     assert keys("text", "large", set()) == []  # no served model of that group for this role
     monkeypatch.setattr(runtimes, "available", lambda: {"claude-api": ["the key ANTHROPIC_API_KEY"]})
     assert (
-        group_resolver(routing.Catalogue.load(), reg, card_gb=11.0)("text", "small", set()) == []
+        group_resolver(routing.Catalogue.load(), lambda: reg, card_gb=11.0)("text", "small", set()) == []
     )  # no key: not a candidate
 
 

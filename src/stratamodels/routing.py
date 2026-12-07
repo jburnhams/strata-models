@@ -377,10 +377,11 @@ def _usd(price, tokens):
     return (float(price["in"]) * tokens["in"] + float(price["out"]) * tokens["out"]) / 1e6
 
 
-def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, measured=None):
+def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, measured=None, config=None):
     """Every way to serve `role`, unranked: dicts with key, backend, kind, model, tier, family, callable (and why not), evals, cost.
     `card_gb`: what the GPU can give a model (the card less the reserve); a local model that needs more cannot be called.
-    `measured`: {(role, model key): {n, usd, ...}} (stratamodels.spend.per_task): what a job really cost, over the catalogue's estimate."""
+    `measured`: {(role, model key): {n, usd, ...}} (stratamodels.spend.per_task): what a job really cost, over the catalogue's estimate.
+    `config`: {model key: {"size", "capabilities"}} from the Model config table: it overrides the catalogue's tags for those models."""
     stats, found, missing, measured = stats or {}, found or {}, missing or {}, measured or {}
     out = []
     matched = set()
@@ -430,6 +431,8 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
             group=_group(offer, cat, m.key),
             capabilities=sorted(_capabilities(offer, cat, m.key)),
         )
+        if m.key in (config or {}):
+            o["group"], o["capabilities"] = config[m.key]["size"], sorted(config[m.key]["capabilities"])
         price = (m.options or {}).get("price") or (offer.price if offer else None)
         o["cost"] = _cost(cat, b, role, price, offer.quota if offer else None, st, m.vram_gb)
         got = measured.get((role, m.key)) or {}
@@ -492,20 +495,26 @@ def _capabilities(offer, cat, key):
     return set((cat.local.get(key) or {}).get("capabilities") or ())
 
 
-def model_groups(cat, reg):
-    """{registry model key: its size group}: the group of the offer or local entry it is, over every role it serves ("" when none)."""
+def model_tags(cat, reg):
+    """{registry model key: {"size": its group ("" when none), "capabilities": sorted list}} from the catalogue, over every role the model
+    serves. The Model config page seeds its table from this (stratamodels.modelconfig)."""
     out = {}
     for m in reg.models.values():
         if "~" in m.key:
             continue
         for role in m.roles:
             for o in options(cat, reg, role):
-                if o["key"] == m.key and o["group"]:
-                    out[m.key] = o["group"]
+                if o["key"] == m.key:
+                    out[m.key] = {"size": o["group"], "capabilities": list(o["capabilities"])}
     return out
 
 
-def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None):
+def model_groups(cat, reg):
+    """{registry model key: its size group}, from the catalogue alone."""
+    return {k: t["size"] for k, t in model_tags(cat, reg).items() if t["size"]}
+
+
+def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None):
     """The served models in size `group` that can serve `role` and take every capability in `needs`, cheapest first: the backend's `order`
     (the GPU, then the free but limited ones, codex, the paid keys), then the price of a call. A subscription's call costs nothing until its
     allowance runs out, so it sorts first in its order; a paid API call with no known price sorts last. Nothing is read from an allowance
@@ -514,7 +523,7 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None):
         raise ValueError(f"a model group is one of {', '.join(SIZES)}, not {group!r}")
     need = set(needs)
     picks = []
-    for o in options(cat, reg, role, missing=missing, card_gb=card_gb):
+    for o in options(cat, reg, role, missing=missing, card_gb=card_gb, config=config):
         m = reg.models.get(o["key"])
         if o["group"] != group or not o["registered"] or not o["callable"] or m is None or not m.served:
             continue

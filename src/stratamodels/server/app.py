@@ -52,7 +52,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from strata_python import web
 
-from stratamodels import __version__, gpu, keys, memory, routing, runtimes, settings, spend
+from stratamodels import __version__, gpu, keys, memory, modelconfig, routing, runtimes, settings, spend
 from stratamodels.registry import Registry, RegistryError
 from stratamodels.scheduler import QueueError, Scheduler
 
@@ -105,6 +105,11 @@ class LeaseIn(BaseModel):
     ttl_s: float = 120.0
     priority: str = "normal"
     note: str | None = None
+
+
+class ModelConfigIn(BaseModel):
+    size: str = ""  # "", small, medium or large
+    capabilities: list[str] = Field(default_factory=list)  # tools, images, audio
 
 
 class RoleIn(BaseModel):
@@ -193,6 +198,47 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         reg.set_role(s.store.engine, key, b.model, b.description)
         s.reload_registry()
         return get_registry()
+
+    @app.get("/api/model-config")
+    def get_model_config():
+        """Every registry model with its size group and capabilities as the table holds them, and as the catalogue tags them (a row
+        `edited` on the page is kept over the catalogue)."""
+        rows = modelconfig.rows(s.store.engine)
+        tags = routing.model_tags(app.state.catalogue, s.registry)
+        models = []
+        for m in s.registry.models.values():
+            if "~" in m.key:
+                continue
+            r = rows.get(m.key, {"size": "", "capabilities": [], "edited": False})
+            t = tags.get(m.key, {"size": "", "capabilities": []})
+            models.append(
+                dict(
+                    key=m.key,
+                    name=m.name,
+                    runtime=m.runtime,
+                    served=m.served,
+                    vram_gb=m.vram_gb,
+                    roles=list(m.roles),
+                    size=r["size"],
+                    capabilities=r["capabilities"],
+                    edited=r["edited"],
+                    catalogue=t,
+                )
+            )
+        return dict(
+            sizes=list(modelconfig.SIZES),
+            capabilities=list(modelconfig.CAPABILITIES),
+            models=sorted(models, key=lambda x: x["key"]),
+        )
+
+    @app.put("/api/model-config/{key}")
+    def put_model_config(key: str, b: ModelConfigIn):
+        try:
+            return modelconfig.save(s.store.engine, key, b.size, b.capabilities)
+        except modelconfig.ConfigError as e:
+            raise HTTPException(400, str(e))
+        except LookupError as e:
+            raise HTTPException(404, str(e))
 
     @app.put("/api/models/{key}")
     def put_model(key: str, b: ModelIn):
@@ -660,7 +706,9 @@ def build(demo=False, sample_every_s=5.0):
     history.sample()
     registry = Registry.from_db(store.engine)
     catalogue = routing.Catalogue.load()
-    groups_of = routing.model_groups(catalogue, registry)
+    modelconfig.seed(
+        store.engine, catalogue, registry
+    )  # the sizes and capabilities table: catalogue rows not yet edited follow the catalogue
     sch = Scheduler(
         store,
         registry,
@@ -671,8 +719,13 @@ def build(demo=False, sample_every_s=5.0):
         cpu_jobs=settings.jobs("cpu_jobs"),
         whole_card_gb=settings.whole_card_gb(),
         idle_unload_min=settings.idle_unload_min(),
-        group_of=lambda key: groups_of.get(key.split("~")[0], ""),  # a variant (key~hash) is its base model
-        groups=group_resolver(catalogue, registry, settings.whole_card_gb() - settings.vram_reserve_gb()),
+        group_of=lambda key: modelconfig.size_of(store.engine, key),
+        groups=group_resolver(
+            catalogue,
+            lambda: sch.registry,  # the registry reloads when a model or role is edited
+            settings.whole_card_gb() - settings.vram_reserve_gb(),
+            store.engine,
+        ),
     )
     sch.start()
     history.start()
@@ -685,13 +738,21 @@ def build(demo=False, sample_every_s=5.0):
     return app
 
 
-def group_resolver(catalogue, registry, card_gb):
+def group_resolver(catalogue, get_registry, card_gb, engine=None):
     """The scheduler's view of the size groups: the group's served models for a role and the capabilities a job needs, cheapest first
-    (routing.group_members). `card_gb` is what the GPU gives a model; a local model that cannot fit is left out, as the routing page does."""
+    (routing.group_members). `card_gb` is what the GPU gives a model; a local model that cannot fit is left out, as the routing page does.
+    The sizes and capabilities are read from the Model config table on every call, so an edit on the page applies to the next job."""
 
     def keys(role, group, need):
         return routing.group_members(
-            catalogue, registry, role, group, need, card_gb=card_gb, missing=runtimes.available()
+            catalogue,
+            get_registry(),
+            role,
+            group,
+            need,
+            card_gb=card_gb,
+            missing=runtimes.available(),
+            config=modelconfig.load(engine) if engine is not None else None,
         )
 
     return keys

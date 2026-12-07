@@ -83,8 +83,18 @@ async function send<T>(method: string, u: string, body?: unknown): Promise<T> {
   return d as T
 }
 
+// The Model config table: each model's size group and capabilities, as the database holds them and as the catalogue tags them.
+export type ModelConfigRow = {
+  key: string; name: string; runtime: string; served: boolean; vram_gb: number; roles: string[]
+  size: string; capabilities: string[]; edited: boolean; catalogue: { size: string; capabilities: string[] }
+}
+export type ModelConfigPage = { sizes: string[]; capabilities: string[]; models: ModelConfigRow[] }
+
 export const api = {
   health: () => get<Health>('/api/health'),
+  modelConfig: () => get<ModelConfigPage>('/api/model-config'),
+  saveModelConfig: (key: string, size: string, capabilities: string[]) =>
+    send<ModelConfigRow>('PUT', `/api/model-config/${encodeURIComponent(key)}`, { size, capabilities }),
   status: () => get<Status>('/api/status'),
   history: () => get<History>('/api/gpu/history'),
   registry: () => get<Registry>('/api/registry'),

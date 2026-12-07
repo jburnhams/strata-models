@@ -2,10 +2,11 @@
 // Jobs: what ran, for whom, how long, and why did it fail? Evals: which model, settings or prompt should serve a role, with what evidence? Faces: who is in every app's pictures, and what is left to decide? Usage: which apps use the GPU most? Cloud: what the API keys spend, and on what? Settings: where weights live and how much VRAM to keep free.
 import { Navigate, Route, Routes } from 'react-router'
 import { AppShell, useLoad } from 'strata-react'
-import { Activity, Boxes, ScanFace, Cloud, Cpu, FlaskConical, History, ImagePlus, Settings, Gauge } from 'lucide-react'
+import { Activity, Boxes, ScanFace, Cloud, Cpu, FlaskConical, History, ImagePlus, Settings, Gauge, SlidersHorizontal } from 'lucide-react'
 import { api } from './api'
 import OverviewPage from './components/OverviewPage'
 import ModelsPage from './components/ModelsPage'
+import ModelConfigPage from './components/ModelConfigPage'
 import JobsPage from './components/JobsPage'
 import UsagePage from './components/UsagePage'
 import CloudPage from './components/CloudPage'
@@ -21,6 +22,7 @@ const nav = [
   { to: '/', label: 'Overview', icon: Gauge, end: true },
   { to: '/generate', label: 'Generate', icon: ImagePlus },
   { to: '/models', label: 'Models', icon: Boxes },
+  { to: '/model-config', label: 'Model config', icon: SlidersHorizontal },
   { to: '/jobs', label: 'Jobs', icon: History },
   { to: '/evals', label: 'Evals', icon: FlaskConical },
   { to: '/faces', label: 'Faces', icon: ScanFace },
@@ -37,6 +39,7 @@ export default function App() {
         <Route path="/" element={<OverviewPage />} />
         <Route path="/generate" element={<GeneratePage />} />
         <Route path="/models" element={<ModelsPage />} />
+        <Route path="/model-config" element={<ModelConfigPage />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/evals" element={<EvalsPage />} />
         <Route path="/evals/:name" element={<EvalPage />} />
