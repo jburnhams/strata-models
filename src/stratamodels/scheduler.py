@@ -40,7 +40,7 @@ import collections
 import threading
 import time
 
-from stratamodels import batches, gpu, memory, runtimes, spend
+from stratamodels import batches, gpu, groups, memory, runtimes, spend
 from stratamodels.store import FINISHED
 
 PRIORITY = {
@@ -60,6 +60,8 @@ def rank(p):
 
 
 OPTIONS = "__options__"  # a job's params key holding the load options of a model variant (never passed to the runtime)
+ALLOW_LARGE = "allowLarge"  # a job's param naming why a large-class model may take it (Jonathan, 2026-12-07): stored with the job, never passed to the runtime
+GROUP = "__group__"  # a job asked for a size group: {"next": the models left to try, in order, "tried": what failed}; never passed to the runtime
 AFTER = "__after__"  # a job's params key: the step job (a prompt upsampler) whose answer becomes this job's prompt; it waits for that job
 MB = 1024.0
 MAX_BULK = 100_000  # jobs in one submit_many (the Claude batch API takes 100 000 requests in a batch)
@@ -118,8 +120,12 @@ class Scheduler:
         wait_jobs=WAIT_JOBS,
         whole_card_gb=10.0,
         idle_unload_min=0.0,
+        groups=None,
+        group_of=None,
     ):
         self.store, self.registry, self.models_dir, self.probe = store, registry, models_dir, probe
+        self.groups = groups  # callable(role, group, needs) -> the group's served model keys, cheapest first (routing.group_members)
+        self.group_of = group_of  # callable(model key) -> its size group: a large model takes a request only with an allowLarge reason
         self.reserve_mb, self.clock, self.get_runtime, self.max_skip_s = reserve_gb * MB, clock, get_runtime, max_skip_s
         self.gpu_jobs, self.cpu_jobs = max(int(gpu_jobs), 1), max(int(cpu_jobs), 1)
         self.wait_jobs = max(int(wait_jobs), 1)
@@ -165,14 +171,21 @@ class Scheduler:
         priority (batches.py; `batch` in its params is not read). `_batch`: submit_many's decision for the lot it belongs to."""
         app = str(app or "unknown")[:64]
         pref = self.registry.preference(app, role)
-        m = self.registry.resolve(role, model, app)
         params = {
             **((pref.params or {}) if pref else {}),
             **(params or {}),
         }  # the app's default params (preferences), its job's own over them
         params.pop(batches.BATCH, None)
+        params.pop(GROUP, None)  # the service's own fallback state: a client cannot set it
+        m, left = self._resolve(role, model, app, params, options)
+        grouped = self._grouped(model, m)
+        self._allow_large(m.key, params.get(ALLOW_LARGE))  # kept with the job, as sent, for later validation
+        if left:
+            params[GROUP] = {"next": left, "tried": [], "group": model}
         if _batch is None:
-            _batch = self.batcher.decide(m, 1, self._priority(priority))
+            _batch = (
+                False if grouped else self.batcher.decide(m, 1, self._priority(priority))
+            )  # a group job must be able to move on
         if _batch:
             params[batches.BATCH] = True
         if options:
@@ -198,18 +211,30 @@ class Scheduler:
             raise QueueError(f"at most {MAX_BULK} jobs in one call")
         priority = self._priority(priority)
         app = str(app or "unknown")[:64]
-        m = self.registry.resolve(role, model, app)
-        mark = self.batcher.decide(m, len(items), priority)
-        items = [{k: v for k, v in p.items() if k != batches.BATCH} for p in items]
+        pref = self.registry.preference(app, role)
+        base = {k: v for k, v in ((pref.params or {}) if pref else {}).items() if k not in (batches.BATCH, GROUP)}
+        items = [{k: v for k, v in p.items() if k not in (batches.BATCH, GROUP)} for p in items]
+        # the app's preference params count too: its tools reach the job, so they decide the model
+        eff = [{**base, **p} for p in items]  # what each job will be sent, its app preferences included
+        need = {
+            "tools": any(p.get("tools") for p in eff),
+            # a malformed value (not a list) is left for the runtime's own validation, not raised here
+            "messages": [m for p in eff if isinstance(p.get("messages"), list) for m in p["messages"]],
+        }
+        m, left = self._resolve(role, model, app, need, options)
+        grouped = self._grouped(model, m)
+        for p in items:  # a large model takes every job in the call only with that job's own reason
+            self._allow_large(m.key, p.get(ALLOW_LARGE))
+        mark = False if grouped else self.batcher.decide(m, len(items), priority)
         extra = {batches.BATCH: True} if mark else {}
         if isinstance(m.options.get("upsample"), dict):  # each job may need its own upsampling step: one at a time
             ids = [self.submit(role, p, app, priority, model, options, _batch=mark)["id"] for p in items]
         else:  # one transaction for the lot: tens of thousands of rows in seconds
-            pref = self.registry.preference(app, role)
-            base = {k: v for k, v in ((pref.params or {}) if pref else {}).items() if k != batches.BATCH}
             if options:
                 m = self.registry.variant(m.key, options)
                 base[OPTIONS] = dict(options)
+            if left:
+                base[GROUP] = {"next": left, "tried": [], "group": model}
             rows = [
                 dict(
                     kind="run",
@@ -224,6 +249,39 @@ class Scheduler:
             ids = self.store.add_many(rows)
             self._notify()
         return ids
+
+    def _grouped(self, model, m):
+        """True when a request named a size group (small, medium, large) and was resolved to one of its models: such a job runs on the
+        queue, where a capacity failure can move it to the group's next model. The batch API cannot move a job, so it is not used."""
+        return model in groups.SIZES and m.key != model
+
+    def _allow_large(self, key, reason):
+        """Refuses a request for a large-class model (group `large`) that names no reason. Jonathan, 2026-12-07: a large model is sent a
+        request only with allowLarge="<why>", whichever way the request came in (a job, a bulk call, the chat endpoint, MCP, an eval)."""
+        if self.group_of is None or self.group_of(key) != "large":
+            return
+        if not isinstance(reason, str) or not reason.strip():
+            raise QueueError(f'{key} is a large model: send allowLarge="<the reason>" with the request to use it')
+
+    def _resolve(self, role, model, app, params, options=None):
+        """The model a job runs on, and the models left to try after it. A size group (small, medium, large) is the group's cheapest model
+        that takes what the job needs (routing.group_members); the rest of the group follows it, for a job whose model runs out of capacity.
+        Any other name is the registry's, as before, with nothing to fall back to."""
+        if (
+            model not in groups.SIZES or model in self.registry.models
+        ):  # a model registered under a group's name keeps its name
+            return self.registry.resolve(role, model, app), []
+        if options:
+            raise QueueError(f"a model group ({model}) cannot take load options: name the model")
+        if self.groups is None:
+            raise QueueError("model groups are not set up in this service: name a model")
+        need = groups.needs(role, params)
+        keys = self.groups(role, model, need)
+        if not keys:
+            raise QueueError(
+                f"no {model} model can serve {role!r}" + (f" with {', '.join(sorted(need))}" if need else "")
+            )
+        return self.registry.resolve(role, keys[0], app), keys[1:]
 
     def _upsample_step(self, m, params, app, priority):
         """A model whose options name an `upsample` step (FLUX.3 Klein: its prompt upsampler) gets the job's short prompt expanded first: a job
@@ -846,11 +904,15 @@ class Scheduler:
                 self.loading[key] = model.vram_gb * MB
             if model is not None and lane == "gpu" and self._whole_model(model):
                 self.alone.add(key)
+            entry = None
             if j is not None:
-                self.running[j["id"]] = (j, lane)
+                entry = self.running[j["id"]] = (
+                    j,
+                    lane,
+                )  # the ticket's own mark: a retry may replace it before this ticket ends
             if lane == "gpu":
                 self._epoch += 1
-        return dict(job=j, model=model, key=key, lane=lane)
+        return dict(job=j, model=model, key=key, lane=lane, entry=entry)
 
     def dispatch(self):
         """Decide one thing: grant a lease (returns its row), or claim a job or a load (returns a ticket for `execute`), or None."""
@@ -922,8 +984,10 @@ class Scheduler:
                     self.busy.pop(t["key"], None)
                     self.loading.pop(t["key"], None)
                     self.alone.discard(t["key"])
-                if t["job"] is not None:
-                    self.running.pop(t["job"]["id"], None)
+                if t["job"] is not None and ("entry" not in t or self.running.get(t["job"]["id"]) is t["entry"]):
+                    self.running.pop(
+                        t["job"]["id"], None
+                    )  # only this ticket's entry: a retry queued in its place is not ours
                 if t["lane"] == "gpu":
                     self._epoch += 1
             self._notify()
@@ -931,17 +995,28 @@ class Scheduler:
     def _run(self, j, model):
         params = dict(j["params"] or {})
         params.pop(OPTIONS, None)
+        params.pop(GROUP, None)
+        reason = params.pop(
+            ALLOW_LARGE, None
+        )  # stored for validation, not a runtime param; a delegated call carries it on
         params.pop(batches.BATCH, None)  # asked for a batch on a model without a batch API: it runs at once
         upsampled = self._from_step(params)
         load_s = 0.0
         try:
             if model is None or not model.served:
                 raise runtimes.RunError(f"model {j['model']!r} is no longer served")
+            self._allow_large(
+                j["model"], reason
+            )  # checked again now: the model's size may have changed while the job waited
             r, load_s = self._ensure(model)
             t0 = time.perf_counter()
             try:
-                with spend.job(j.get("app"), j["id"]):  # a cloud API call's ledger row names the app and the job
-                    result = self.get_runtime(model.runtime).run(r.handle, params)
+                token = groups.LARGE_REASON.set(reason)
+                try:
+                    with spend.job(j.get("app"), j["id"]):  # a cloud API call's ledger row names the app and the job
+                        result = self.get_runtime(model.runtime).run(r.handle, params)
+                finally:
+                    groups.LARGE_REASON.reset(token)
                 if upsampled is not None and isinstance(result, dict):
                     result = {**result, "upsampled": upsampled}  # what was typed, what the picture was made from
             except runtimes.RunError:
@@ -961,6 +1036,9 @@ class Scheduler:
                 run_s=round(time.perf_counter() - t0, 3),
             )
         except Exception as e:
+            moved = self._next_in_group(j, e)
+            if moved is not None:
+                return moved
             return self.store.update(
                 j["id"],
                 status="failed",
@@ -968,6 +1046,20 @@ class Scheduler:
                 finished_at=self.clock(),
                 load_s=round(load_s, 3),
             )
+
+    def _next_in_group(self, j, error):
+        """A job asked for a size group whose model failed for lack of capacity (groups.is_capacity) goes back on the queue for the group's
+        next model, with the failure kept in its params. Any other failure, or the last model of the group, fails the job as before."""
+        grp = (j.get("params") or {}).get(GROUP)
+        if not grp or not grp.get("next") or not groups.is_capacity(error):
+            return None
+        nxt, left = grp["next"][0], grp["next"][1:]
+        tried = [*grp.get("tried", []), {"model": j["model"], "error": str(error)[:300]}]
+        params = {k: v for k, v in (j["params"] or {}).items() if k not in (GROUP, batches.BATCH)}
+        params[GROUP] = {"next": left, "tried": tried, "group": grp.get("group")}
+        self.events.append(dict(at=self.clock(), job=j["id"], text=f"{j['model']} has no capacity: {nxt} next"))
+        self._notify()
+        return self.store.update(j["id"], status="queued", model=nxt, params=params, error=None, started_at=None)
 
     def _tidy(self):
         """Give memory freed since last time back to the system, at most every TIDY_S."""

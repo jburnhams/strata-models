@@ -29,6 +29,9 @@ from stratamodels import runtimes, spend
 from stratamodels.store import FINISHED
 
 BATCH = "batch"  # a job's params key: send it through the vendor's batch API
+SCHEDULER_ONLY = (
+    "allowLarge",
+)  # the scheduler's own params (scheduler.ALLOW_LARGE), kept with the job and never sent to a vendor
 PREFIX = "job-"  # an entry's custom_id is PREFIX + the job id
 
 
@@ -41,7 +44,7 @@ def clean(params):
     """A batch job's params as the runtime reads them (without the scheduler's own keys)."""
     from stratamodels.scheduler import AFTER, OPTIONS
 
-    return {k: v for k, v in (params or {}).items() if k not in (BATCH, OPTIONS, AFTER)}
+    return {k: v for k, v in (params or {}).items() if k not in (BATCH, OPTIONS, AFTER, *SCHEDULER_ONLY)}
 
 
 def snapshot(model, logs):

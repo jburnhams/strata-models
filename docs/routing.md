@@ -75,9 +75,20 @@ Between them they serve `text`, `summarise`, `write`, `vision-language`, `judge-
 - None of the plans reports a price, so a call's `cost_usd` is 0 and it is not in the API keys' spend ledger (`api_calls`); it is a job in the job history like any other.
 - One prompt per call: no multi-turn `messages` or `tools` (the `chat` role stays on the Claude API), and no audio here (transcription stays on Whisper). OpenCode runs as the `plan` agent in a temporary folder (edits denied) and the prompt tells it not to run commands or edit files; its JSON event stream gives the answer and the token usage, and a schema call spells the schema out in the prompt (it has no `--output-schema`).
 
+## Model groups
+
+A job can name a group instead of a model: `small`, `medium` or `large` (`model` in `POST /api/jobs`, or in a bulk call). Each model is tagged in `catalogue.toml` by power, by its tier (Haiku-class small: tier 3 and under; Sonnet-class medium: tier 4; Opus-class large: tier 5), and a group holds the models tagged with its name. A group's models are ordered as the rules above order them: the GPU, then the free but limited backends, codex, the paid keys; a subscription call costs nothing until its allowance runs out, and an API call without a known price comes last.
+
+- The job runs on the group's first model that takes what the job needs: `images` for the picture roles, `audio` for the audio roles, `tools` when the request sends `tools`. A model's capabilities are in `catalogue.toml` (`capabilities`, and the offer's picture and audio flags); a model with none listed is not chosen for a request that needs one.
+- The rest of the group is kept with the job. A failure that means no capacity moves the job to the next model: a rate limit or 429, a 503 or 529 overload, a quota or usage limit, a budget refusal (`spend.OverBudget`), or a model that is not served or has no key (`groups.is_capacity`). The failure is kept in the job's params under `tried`.
+- Any other failure fails the job at once, with its error: a 4xx other than 429 (a bad request, an auth failure), malformed input or an unreadable answer. Another model would fail the same way, and the fallback would hide the mistake.
+- A large-class model (group `large`) takes a request only with `allowLarge="<reason>"` in the request (a job's params, or the chat endpoint's field). A request without a non-empty reason is refused at submit, and the reason is stored with the job for later validation.
+- A group name that a registered model already has (a model called `small` in `models.toml`) means that model, as it always did. A group cannot take load options.
+- The group's choice is made when the job is queued, from the models that are served now. The allowances are not read: a model that has run out is found by its failure, not by a look at its quota.
+
 ## Not yet
 
 - The CLI calls are not in the spend ledger, so `per_task` has no measured quota per call for them yet: the catalogue's `quota.per_call` is still the estimate.
-- Jobs are not dispatched by it: `route` recommends. Next: a job with `model = "auto"` (or an app preference) resolved through `plan()` in the scheduler.
+- Jobs are not dispatched by `route`, which recommends. Model groups above are the first dispatch: a group name is resolved when the job is queued. `auto` and app preferences still go through the registry.
 - Quotas per call are measured for Gemini Flash, Argon and Sonnet on agy and pictures on both; the rest (Opus on agy, every codex text model) are guesses marked in the catalogue.
 - The local options ignore how long the GPU queue is.
