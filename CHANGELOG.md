@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-07
 
+**Music recognition: ShazamIO is the default, with time to sit out rate limits**
+Asked for by Jonathan after the first real run, on a home recording with one released song and the 30-query budget, on both the separated music stem and the full mix. ShazamIO named the song from 6 queries (the first was its 7th) with no wrong names; AudD named nothing, and matched only when a clip was slowed to cancel the 1.5% by which the song on the recording runs fast. AudD accepted the WAV the runtime sends. ShazamIO is slow: Shazam answers 429 and the library retries inside the call, so 13 of 58 clips took over the old 60 s timeout, which would have failed the whole job.
+- `src/stratamodels/models.toml`: role `music-recognise` uses `shazamio` (was `audd`); its `timeout_s` is 600 (was 60); `used_by` follows the default.
+- `docs/progress.md`: the figures.
+
 **Music recognition follow-up: bounded memory, the worker fallback, and no network in the unit suite (after #260)**
 The review findings CodeRabbit raised after #260 merged, which Jonathan asked to be fixed in a follow-up.
 - `src/stratamodels/runtimes/musicrecognise.py`: `music_blocks` works 60 s at a time (`CHUNK_BLOCKS`), so a two-hour track no longer holds its spectra at once (about 1.5 GB by estimate). The ShazamIO venv falls back to `worker` as `runtimes/worker.python_of` does, then to `recognise`; an explicit `venv` still wins. `listen` takes an optional `recognise` stand-in for the service, so the planner is tested in the unit suite without a network.
