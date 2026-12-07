@@ -4,7 +4,7 @@
 // exactly what was sent and what came back, read only when opened.
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Alert, AsyncButton, Button, DataTable, DataView, EmptyState, Field, Input, LineChart, Meter, NativeSelect, PageHeader, Skeleton, Status, TableSkeleton, format, useAsyncAction, useExpanded, useInfiniteLoad, useLoad, type Column } from 'strata-react'
+import { Alert, AsyncButton, Button, DataTable, DataView, EmptyState, Field, GroupTable, Input, LineChart, Meter, NativeSelect, PageHeader, Skeleton, Status, TableSkeleton, format, useAsyncAction, useExpanded, useInfiniteLoad, useLoad, type Column, type GroupBy, type GroupMeasure } from 'strata-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, type ApiCall, type ApiCallPage, type BudgetChange, type CallFilters, type ProviderState, type SpendRow, type SpendSeries } from '../api'
 import { bucketSeries, seconds, spendFinding, ticksOf, usd } from '../logic'
@@ -101,6 +101,55 @@ function Charts({ s }: { s: SpendSeries }) {
   )
 }
 
+// The groupings: the same calls counted by source app, request size, model, day... over a period of the person's own (from and to, kept in the
+// URL). The server counts them (GET /api/spend/groups, spend.groups); GroupTable draws the choice and the table.
+const GROUP_BY = [
+  { key: 'app', label: 'App' }, { key: 'model', label: 'Model' }, { key: 'size', label: 'Request size' }, { key: 'provider', label: 'Key' },
+  { key: 'sent', label: 'Sent' }, { key: 'outcome', label: 'Outcome' }, { key: 'day', label: 'Day' },
+]
+const GROUP_MEASURES: GroupMeasure[] = [
+  { key: 'calls', header: 'Calls', format: v => format.integer(v) },
+  { key: 'failed', header: 'Failed', format: v => format.integer(v) },
+  { key: 'tokens_in', header: 'Tokens in', format: v => format.compact(v) },
+  { key: 'tokens_out', header: 'Tokens out', format: v => format.compact(v) },
+  { key: 'cost_usd', header: 'Cost', format: v => usd(v) },
+  { key: 'batch_cost_usd', header: 'Of it in batches', format: v => usd(v) },
+]
+const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+function Grouped({ filters, from, to, by, onBy }: { filters: CallFilters; from: string; to: string; by: GroupBy; onBy: (by: GroupBy) => void }) {
+  const since = Date.parse(`${from}T00:00:00Z`) / 1000
+  const until = Date.parse(`${to}T00:00:00Z`) / 1000 + 86400 // the end day counts whole
+  const load = useLoad({ queryKey: ['spend-groups', filters, by.join(), since, until], queryFn: () => api.spendGroups(filters, by, since, until) })
+  return (
+    <DataView state={load} isEmpty={g => g.groups.length === 0} skeleton={<TableSkeleton rows={5} columns={7} />} empty={<EmptyState title="No calls in this period">Pick a longer period, or other filters above.</EmptyState>}>
+      {g => <GroupTable caption={`Cloud calls from ${from} to ${to}, by ${by.join(' then ')}`} dimensions={GROUP_BY} by={by} onByChange={onBy} groups={g.groups} measures={GROUP_MEASURES} />}
+    </DataView>
+  )
+}
+
+function Groups({ filters }: { filters: CallFilters }) {
+  const [params, setParams] = useSearchParams()
+  const now = Date.now()
+  const from = params.get('from') || dayOf(now - 29 * 86400_000)
+  const to = params.get('to') || dayOf(now)
+  // An unknown key in the URL is dropped; if none is left, fall back to the default so the picker (which lives inside this section) stays drawn
+  const known = (params.get('by') || '').split(',').filter(k => GROUP_BY.some(g => g.key === k)).slice(0, 2)
+  const by: GroupBy = known.length === 2 ? [known[0], known[1]] : known.length === 1 ? [known[0]] : ['app', 'model']
+  const set = (k: string, v: string) => setParams(p => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); n.delete('open'); return n })
+  const valid = from <= to && !Number.isNaN(Date.parse(`${from}T00:00:00Z`)) && !Number.isNaN(Date.parse(`${to}T00:00:00Z`))
+  return (
+    <section className="grid gap-4">
+      <h2 className="type-heading-sm">Groups</h2>
+      <div className="flex flex-wrap gap-4">
+        <Field label="From"><Input type="date" value={from} onChange={e => set('from', e.target.value)} /></Field>
+        <Field label="To"><Input type="date" value={to} onChange={e => set('to', e.target.value)} /></Field>
+      </div>
+      {valid && by.length > 0 ? <Grouped filters={filters} from={from} to={to} by={by} onBy={next => setParams(p => { const n = new URLSearchParams(p); n.set('by', next.join(',')); return n })} /> : <Alert tone="danger" announce>Choose a start date on or before the end date, and at least one grouping.</Alert>}
+    </section>
+  )
+}
+
 function CallDetail({ id }: { id: number }) {
   const load = useLoad({ queryKey: ['call', id], queryFn: () => api.call(id) })
   return (
@@ -193,6 +242,7 @@ export default function CloudPage() {
           </div>
         )}
       </DataView>
+      <Groups filters={filters} />
       <section className="grid gap-3">
         <h2 className="type-heading-sm">Request log</h2>
         <Log filters={filters} />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import App from '../../src/App'
 import { mock, server, http, HttpResponse, spendFixtures } from '../utils/server'
-import { screen, setup, waitFor, within } from '../utils/render'
+import { screen, setup, userEvent, waitFor, within } from '../utils/render'
 
 describe('Cloud APIs', () => {
   it('says which paid key is nearest its budget and shows every key', async () => {
@@ -12,6 +12,16 @@ describe('Cloud APIs', () => {
     expect(screen.getByText('Free, rate-limited: 5 calls so far.')).toBeInTheDocument()
     expect(screen.getByText('No key on this machine yet.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Cloud' })).toBeInTheDocument()
+  })
+
+  it('groups the calls by the chosen attributes, with a missing app as a dash, and keeps the choice in the URL', async () => {
+    setup(<App />, { route: '/cloud?by=app,model' })
+    const table = await screen.findByRole('grid', { name: /Cloud calls from .* by app then model/ })
+    expect(table).toHaveTextContent('scan')
+    expect(table).toHaveTextContent('–') // the group with no app
+    const user = userEvent.setup()
+    await user.selectOptions(screen.getByLabelText('Group by'), 'size')
+    expect(await screen.findByRole('grid', { name: /by size/ })).toBeInTheDocument()
   })
 
   it('says when no paid key has a budget, and a held reservation and one-pot budget', async () => {
