@@ -13,6 +13,17 @@ Asked for by Jonathan after the first real run, on a home recording with one rel
 - `tests/unit/test_music_recognise.py`: the pause falls between clips only.
 - `docs/progress.md`: the figures.
 
+**`gemini-4-argon-api` is tagged large, so it needs an `allowLarge` reason**
+The allowLarge gate (#256) fires only for models the catalogue gives group `large`, and the paid Argon API model had no catalogue offer, so it had no group and a request for it went through unchecked (a review dry run used it). Corrects the claim that every large-class model needs a reason: only tagged ones did.
+- `src/stratamodels/catalogue.toml`: **new** offer `gemini-api-4-argon` (tier 5, group `large`).
+- `tests/unit/test_groups.py`: Argon API and Opus API are both group `large` in the real catalogue.
+
+**A model with no size group is refused; every untagged model is now tagged**
+Jonathan: reject untagged models so each has to be classified. 123 models had no group (specialists, embedders, whisper, the vectorise and video-enhance variants, `qwen3.5-9b-chat`, `gemini-3.5-flash-lite-api`...).
+- `src/stratamodels/scheduler.py` (`_allow_large`): a request for a model with no group raises a `QueueError` that says to tag it.
+- `src/stratamodels/catalogue.toml` (`[local]`): **new** entries, every one `small` except `pagebuild-opus-layout` (large: it drives Opus) and `doctr-sonnet-fix` (medium: a Sonnet call). Recorded eval outputs serve nothing and need none.
+- `tests/unit/test_groups.py`: every registry model but a recording has a group, so a model added to `models.toml` fails here until it is tagged.
+
 **vtracer 1.0 API in the vectorise runtime (PR #241)**
 vtracer 1.0.0 removed `convert_raw_image_to_svg`, which failed the vectorise integration test. `vtracer_svg` now builds a `vtracer.Config(clustering=...)` and calls `convert_bytes`; same options as before.
 - `src/stratamodels/runtimes/vectorise.py`: the call.
