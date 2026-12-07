@@ -18,6 +18,11 @@ Each cloud and local model is tagged with a power group, by its catalogue tier: 
 - **Gemini tool calling**: the `gemini-api` runtime sends a chat job's `tools` as `functionDeclarations` (the schema as `parametersJsonSchema`), `tool_choice` as `functionCallingConfig`, and returns the answer's function calls as the Claude runtime does (`tool_calls`, `stop_reason`, `resolved_model`). A tool result is sent back under the function's name, with Gemini 3's thought signature kept. The Gemini 3.8 Flash offers are tagged `tools`. `runtimes/gemini.py`, `catalogue.toml`, `tests/unit/test_gemini_tools.py` (**new**).
 - **GLM 5.3 (OpenCode Go) is medium**, not large: Jonathan, 2026-12-07, Sonnet class.
 - `routing.py`: the cost of an API offer reads the price table that applies now (`spend.price_now`); a price with `from` dates crashed the routing and groups reads.
+**Function calling and multi-turn chat for NVIDIA NIM models (`nim-nemotron-3.5-super-vl`, `nim-mistral-large-4` get the `chat` role)**
+So the PR reviewer can run on a free model while the Claude budget is spent. NIM speaks the OpenAI dialect, so messages and tools pass through unchanged and the reply's tool calls come back in the result shape `claude.py` uses.
+- `src/stratamodels/runtimes/nim.py`: `messages`/`tools`/`tool_choice` params; `tool_calls` (arguments parsed, bad JSON becomes `{}`), `stop_reason`, `resolved_model` in the result.
+- `src/stratamodels/models.toml`: the `chat` role on the two models. Not yet checked against the live API: run a review on each before relying on them.
+- `tests/unit/test_cloud_runtimes.py`: tools sent as given, calls parsed.
 
 ## 2026-12-06
 

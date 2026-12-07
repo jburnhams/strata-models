@@ -1488,7 +1488,7 @@ options = { model = "gemini-4-argon", keys = ["gemini"], price = [{ input = 2.00
 [models."nim-nemotron-3.5-super-vl"]
 runtime = "nvidia-nim"
 name = "Nemotron 3.5 Super VL 120B-A12B (NVIDIA NIM)"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes); chat: OpenAI function calling through nim.py
 vram_gb = 0.0
 licence = "NVIDIA Open Model License (hosted, free tier)"
 source = "https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -1498,7 +1498,7 @@ options = { model = "nvidia/nemotron-3.5-super-vl-120b-a12b" }
 [models.nim-mistral-large-4]
 runtime = "nvidia-nim"
 name = "Mistral Large 4 1T-A52B (NVIDIA NIM)"
-roles = ["text", "summarise", "judge-text"]
+roles = ["chat", "text", "summarise", "judge-text"]   # chat: OpenAI function calling through nim.py
 vram_gb = 0.0
 licence = "Mistral licence (hosted, free tier)"
 source = "https://build.nvidia.com/mistralai/mistral-large-4-1t-a52b"
