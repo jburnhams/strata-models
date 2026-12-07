@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-07
 
+**`gemini-3.8-flash-api` and `gemini-4-argon-api` get the `chat` role**
+`gemini.py` already turns tools into function declarations and reads function calls back; the models lacked the role, so `/v1/chat/completions` refused them (since #254), and the PR reviewer could not use Gemini. Asked for by Jonathan.
+- `src/stratamodels/models.toml`: the `chat` role on the two models.
+- `src/stratamodels/runtimes/gemini.py`: a chat answer says `stop`/`length` (not `STOP`/`MAX_TOKENS`) and returns `cache_read` at the top level, where the chat endpoint reads it (CodeRabbit on #266).
+
 **Qwen4-35B-A3B added as an eval candidate (`qwen4-35b-a3b-vl`); no role moves**
 Released 2026-12-04. On the 12 GB card the UD-Q4_K_M quant loads in 11-28 s, holds 10.6 GB of VRAM with about 1 GB of private RAM (the rest is memory-mapped), and writes about 30 tokens/s (Qwen3.5-9B: 55), reading a 5.7k-token prompt at about 530 tokens/s (9B: 1900). Its built-in speculative head made no useful difference here, so it is off.
 - `src/stratamodels/runtimes/llama.py`: a model may name its own llama.cpp `build` (`<models>/bin/llama/<build>/`), so an architecture newer than the common build does not move the other models; a split GGUF is fetched with all its parts.
