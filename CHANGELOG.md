@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-07
 
+**vtracer 1.0 API in the vectorise runtime (PR #241)**
+vtracer 1.0.0 removed `convert_raw_image_to_svg`, which failed the vectorise integration test. `vtracer_svg` now builds a `vtracer.Config(clustering=...)` and calls `convert_bytes`; same options as before.
+- `src/stratamodels/runtimes/vectorise.py`: the call.
+- `pyproject.toml`, `uv.lock`: vtracer 1.0.0 (dependabot).
+
 **`gemini-3.8-flash-api` and `gemini-4-argon-api` get the `chat` role**
 `gemini.py` already turns tools into function declarations and reads function calls back; the models lacked the role, so `/v1/chat/completions` refused them (since #254), and the PR reviewer could not use Gemini. Asked for by Jonathan.
 - `src/stratamodels/models.toml`: the `chat` role on the two models.
