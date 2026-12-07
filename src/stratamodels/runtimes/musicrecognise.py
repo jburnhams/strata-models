@@ -47,6 +47,7 @@ import urllib.error
 import urllib.request
 import uuid
 import wave
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -61,6 +62,7 @@ MUSIC_DB = -40.0  # rms of a block (dBFS) under which there is nothing to name
 MUSIC_FLATNESS = 0.25  # spectral flatness of 100-4000 Hz under which a block is tonal enough to be music
 BAND_HZ = (100.0, 4000.0)
 FFT = 2048
+CHUNK_BLOCKS = 600  # 60 s of audio at a time: bounded memory whatever the track's length
 DECODE_TIMEOUT_S = 4 * 3600
 DEFAULT_WINDOW_S = 12.0
 DEFAULT_HOP_S = 6.0
@@ -104,11 +106,15 @@ def load(model: Any, models_dir: str) -> dict[str, Any]:
     if backend == "shazamio":
         # the audd key is read when a job runs instead: a missing key fails that job by name, and the model still loads
         # the recognise venv is the default, as scripts/setup_worker_venv.sh says; an explicit venv option overrides it
-        root = os.path.join(models_dir, "venvs", str(opts.get("venv") or "recognise"))
+        # the same rule as runtimes/worker.python_of: venv, else worker, else the default folder
+        name = str(opts.get("venv") or opts.get("worker") or "recognise")
+        root = name if os.path.isabs(name) else os.path.join(models_dir, "venvs", name)
         python = oslib.venv_python(root)
         if not os.path.isfile(python):
+            # setup_worker_venv.sh builds only its listed names: `recognise` is one; a worker or venv folder with another name is not
             raise RunError(
-                f"the shazamio venv is not set up at {root}: scripts/setup_worker_venv.sh {opts.get('venv', 'recognise')}"
+                f"the shazamio venv is not set up at {root} (the folder load checked). scripts/setup_worker_venv.sh builds only its "
+                "listed names, so create this one by hand with uv (or name `recognise` to use the default)"
             )
         handle["python"] = python
     return handle
@@ -148,19 +154,24 @@ def decode(exe: str, path: str) -> np.ndarray:
 
 def music_blocks(samples: np.ndarray) -> np.ndarray:
     """One bool per BLOCK_S block: music-like (loud enough and tonal). A block's flatness is taken over its 100-4000 Hz power spectrum,
-    zero-padded to FFT points and Hann-windowed, so blocks of 1600 samples share one resolution."""
+    zero-padded to FFT points and Hann-windowed, so blocks of 1600 samples share one resolution. Done CHUNK_BLOCKS at a time: a two-hour
+    track at once held its spectra as a 1.5 GB matrix (CodeRabbit, PR #260)."""
     per = int(round(BLOCK_S * SAMPLE_RATE))
     n = len(samples) // per
-    if n == 0:
-        return np.zeros(0, dtype=bool)
-    blocks = samples[: n * per].reshape(n, per).astype(np.float64)
-    rms = np.sqrt(np.mean(blocks**2, axis=1))
-    loud = 20 * np.log10(rms + 1e-12) > MUSIC_DB
-    spec = np.abs(np.fft.rfft(blocks * np.hanning(per), n=FFT, axis=1)) ** 2
+    out = np.zeros(n, dtype=bool)
     freqs = np.fft.rfftfreq(FFT, d=1.0 / SAMPLE_RATE)
-    band = spec[:, (freqs >= BAND_HZ[0]) & (freqs <= BAND_HZ[1])] + 1e-12
-    flatness = np.exp(np.mean(np.log(band), axis=1)) / np.mean(band, axis=1)
-    return loud & (flatness < MUSIC_FLATNESS)
+    band_bins = (freqs >= BAND_HZ[0]) & (freqs <= BAND_HZ[1])
+    window = np.hanning(per)
+    for start in range(0, n, CHUNK_BLOCKS):
+        stop = min(n, start + CHUNK_BLOCKS)
+        blocks = samples[start * per : stop * per].reshape(stop - start, per).astype(np.float64)
+        rms = np.sqrt(np.mean(blocks**2, axis=1))
+        loud = 20 * np.log10(rms + 1e-12) > MUSIC_DB
+        spec = np.abs(np.fft.rfft(blocks * window, n=FFT, axis=1)) ** 2
+        band = spec[:, band_bins] + 1e-12
+        flatness = np.exp(np.mean(np.log(band), axis=1)) / np.mean(band, axis=1)
+        out[start:stop] = loud & (flatness < MUSIC_FLATNESS)
+    return out
 
 
 def windows(duration: float, window_s: float, hop_s: float) -> list[tuple[float, float]]:
@@ -297,7 +308,12 @@ def settings(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, float]
     )
 
 
-def listen(samples: np.ndarray, handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+def listen(
+    samples: np.ndarray,
+    handle: dict[str, Any],
+    params: dict[str, Any],
+    recognise: Callable[[bytes, dict[str, Any], str], dict[str, Any] | None] | None = None,
+) -> dict[str, Any]:
     """The planner over decoded samples: which windows are asked, in what order, and what they name. The part of the job that is not
     ffmpeg, so the unit suite runs it on synthetic audio."""
     cfg = settings(handle, params)
@@ -327,7 +343,9 @@ def listen(samples: np.ndarray, handle: dict[str, Any], params: dict[str, Any]) 
             a, b = int(span[0] * SAMPLE_RATE), int(span[1] * SAMPLE_RATE)
             clip = wav_bytes(samples[a:b])
             queried += 1
-            found = identify(clip, handle, tmp)
+            found = (identify if recognise is None else recognise)(
+                clip, handle, tmp
+            )  # a test passes a stand-in for the service
             if found:
                 named.append(span)
                 hits.append(dict(start=round(span[0], 3), end=round(span[1], 3), backend=handle["backend"], **found))

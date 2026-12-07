@@ -2,10 +2,7 @@
 backend's answer means, and the AudD call over real HTTP to a local server that speaks AudD's answer shape. The ffmpeg path and the
 whole job on a real track are in tests/integration/test_music_recognise_runtime.py."""
 
-import json
 import os
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import numpy as np
 import pytest
@@ -82,35 +79,9 @@ def test_audd_answers_are_read_as_match_no_match_or_refusal():
         mr.parse_audd(dict(status="error", error=dict(error_code=901, error_message="quota exceeded")))
 
 
-class _AuddStub(BaseHTTPRequestHandler):
-    """A local server speaking AudD's shape: the form's api_token is recorded, the answer is the next one in `answers`."""
-
-    answers: list = []
-    seen: list = []
-
-    def do_POST(self):
-        body = self.rfile.read(int(self.headers["Content-Length"]))
-        _AuddStub.seen.append((self.headers["Content-Type"], body))
-        status, answer = _AuddStub.answers.pop(0)
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.end_headers()
-        self.wfile.write(json.dumps(answer).encode())
-
-    def log_message(self, *args):
-        pass
-
-
-@pytest.fixture
-def audd_server(monkeypatch):
-    _AuddStub.answers, _AuddStub.seen = [], []
-    server = HTTPServer(("127.0.0.1", 0), _AuddStub)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    monkeypatch.setenv("AUDD_API_TOKEN", "test-token-0123456789")
-    yield f"http://127.0.0.1:{server.server_port}/"
-    server.shutdown()
-    server.server_close()
+# The unit suite makes no network calls: no test here sends a clip. The endpoint is never reached, and the HTTP cases
+# (AudD's answers, a refusal, a down service, the planner over real HTTP) are in tests/integration/test_music_recognise_runtime.py.
+NO_SERVER = "http://127.0.0.1:9/"
 
 
 def handle(endpoint: str, **over) -> dict:
@@ -130,25 +101,11 @@ def handle(endpoint: str, **over) -> dict:
     return h
 
 
-def test_identify_audd_sends_the_clip_with_the_token_over_http(audd_server):
-    _AuddStub.answers = [(200, dict(status="success", result=dict(artist="A", title="T", song_link=None)))]
-    found = mr.identify_audd(mr.wav_bytes(tone(1.0)), handle(audd_server))
-    assert found == dict(title="T", artist="A", url=None)
-    ctype, body = _AuddStub.seen[0]
-    assert ctype.startswith("multipart/form-data") and b"test-token-0123456789" in body and b"RIFF" in body
-
-
-def test_identify_audd_says_when_the_service_is_down_or_refuses(audd_server):
-    _AuddStub.answers = [(500, dict(status="error"))]
-    with pytest.raises(RunError, match="HTTP 500"):
-        mr.identify_audd(mr.wav_bytes(tone(1.0)), handle(audd_server))
-
-
-def test_identify_audd_without_a_key_names_where_to_put_it(audd_server, monkeypatch, tmp_path):
+def test_identify_audd_without_a_key_names_where_to_put_it(monkeypatch, tmp_path):
     monkeypatch.delenv("AUDD_API_TOKEN", raising=False)
     monkeypatch.setenv("STRATAMODELS_SECRETS", str(tmp_path / "none.env"))
     with pytest.raises(keys.MissingKey, match="AUDD_API_TOKEN"):
-        mr.identify_audd(mr.wav_bytes(tone(1.0)), handle(audd_server))
+        mr.identify_audd(mr.wav_bytes(tone(1.0)), handle(NO_SERVER))
 
 
 def model(**options) -> Model:
@@ -159,7 +116,7 @@ def test_load_refuses_an_unknown_backend_and_a_missing_shazamio_venv(tmp_path, m
     monkeypatch.setattr(mr, "binary", lambda option=None: "/usr/bin/ffmpeg")
     with pytest.raises(RunError, match="backend must be one of"):
         mr.load(model(backend="dejavu"), str(tmp_path))
-    with pytest.raises(RunError, match="setup_worker_venv.sh recognise"):
+    with pytest.raises(RunError, match="not set up at .*recognise"):
         mr.load(model(backend="shazamio", venv="recognise"), str(tmp_path))
     ok = mr.load(model(backend="audd"), str(tmp_path))  # no key needed to load: a job names the missing key itself
     assert ok["backend"] == "audd" and ok["python"] is None
@@ -171,13 +128,13 @@ def test_load_without_ffmpeg_says_how_to_install_it(tmp_path, monkeypatch):
         mr.load(model(backend="audd"), str(tmp_path))
 
 
-def test_run_refuses_a_missing_track_and_a_bad_bound(audd_server):
+def test_run_refuses_a_missing_track_and_a_bad_bound():
     with pytest.raises(RunError, match="no such track"):
-        mr.run(handle(audd_server), dict(path="/no/such/track.mp3"))
+        mr.run(handle(NO_SERVER), dict(path="/no/such/track.mp3"))
     with pytest.raises(RunError, match="window_s must be from"):
-        mr.run(handle(audd_server), dict(path=__file__, window_s=30))
+        mr.run(handle(NO_SERVER), dict(path=__file__, window_s=30))
     with pytest.raises(RunError, match="must be a number"):
-        mr.run(handle(audd_server), dict(path=__file__, max_queries="many"))
+        mr.run(handle(NO_SERVER), dict(path=__file__, max_queries="many"))
 
 
 def test_the_shazam_probe_reads_a_match_and_no_match():
@@ -193,47 +150,31 @@ def test_the_shazam_probe_reads_a_match_and_no_match():
     )
 
 
-def test_listen_asks_the_music_first_and_names_each_song_once(audd_server):
-    # 40 s: 10 s of noise, 20 s of a chord the stub knows, 10 s of noise. Real HTTP to the stub; the samples are synthetic.
-    samples = np.concatenate([noise(10.0), tone(20.0), noise(10.0, seed=2)])
-    _AuddStub.answers = [(200, dict(status="success", result=dict(artist="A", title="T", song_link=None)))] * 10
-    out = mr.listen(samples, handle(audd_server), dict(path="x"))
-    assert out["duration"] == pytest.approx(40.0, abs=0.01)
-    assert [h["start"] for h in out["hits"]] == [
-        12.0,
-        24.0,
-    ]  # the chord's windows, the most music first, earliest on ties
-    assert out["queried"] == len(_AuddStub.seen) == 2 and out["skipped"] > 0
-    assert out["music_s"] == pytest.approx(20.0, abs=0.2) and out["named_music_s"] == pytest.approx(18.0, abs=0.2)
-    assert all(h["title"] == "T" and h["backend"] == "audd" for h in out["hits"])
-
-
-def test_listen_stops_at_the_query_budget(audd_server):
-    samples = tone(30.0)
-    _AuddStub.answers = [(200, dict(status="success", result=None))] * 3
-    out = mr.listen(samples, handle(audd_server), dict(path="x", max_queries=3))
-    assert out["queried"] == 3 and out["hits"] == []
-
-
-def test_listen_checks_its_bounds_before_asking(audd_server):
+def test_listen_checks_its_bounds_before_asking():
     with pytest.raises(RunError, match="max_queries must be from"):
-        mr.listen(tone(5.0), handle(audd_server), dict(max_queries=0))
+        mr.listen(tone(5.0), handle(NO_SERVER), dict(max_queries=0))
     with pytest.raises(RunError, match="min_coverage must be from"):
-        mr.settings(handle(audd_server), dict(min_coverage=1.5))
+        mr.settings(handle(NO_SERVER), dict(min_coverage=1.5))
 
 
-def test_a_track_with_no_music_asks_nothing(audd_server):
-    out = mr.listen(noise(30.0), handle(audd_server), dict())
+def test_a_track_with_no_music_asks_nothing():
+    out = mr.listen(noise(30.0), handle(NO_SERVER), dict())
     assert out["queried"] == 0 and out["music_s"] == 0.0 and out["hits"] == []
 
 
 def test_load_finds_the_shazamio_venv_python(tmp_path, monkeypatch):
     monkeypatch.setattr(mr, "binary", lambda option=None: "/usr/bin/ffmpeg")
-    python = oslib.venv_python(str(tmp_path / "venvs" / "recognise"))
-    os.makedirs(os.path.dirname(python))
-    open(python, "w").close()
-    ok = mr.load(model(backend="shazamio", venv="recognise"), str(tmp_path))
-    assert ok["python"] == python
+
+    def venv(name: str) -> str:
+        python = oslib.venv_python(str(tmp_path / "venvs" / name))
+        os.makedirs(os.path.dirname(python), exist_ok=True)
+        open(python, "w").close()
+        return python
+
+    recognise, other, explicit = venv("recognise"), venv("other"), venv("explicit")
+    assert mr.load(model(backend="shazamio"), str(tmp_path))["python"] == recognise  # no venv named: the default
+    assert mr.load(model(backend="shazamio", worker="other"), str(tmp_path))["python"] == other  # a worker folder
+    assert mr.load(model(backend="shazamio", venv="explicit"), str(tmp_path))["python"] == explicit  # venv wins
 
 
 def test_binary_takes_the_option_path_else_the_ffmpeg_on_the_path(tmp_path, monkeypatch):
@@ -245,20 +186,20 @@ def test_binary_takes_the_option_path_else_the_ffmpeg_on_the_path(tmp_path, monk
     assert mr.binary() == "/opt/ffmpeg"
 
 
-def test_run_names_a_missing_music_stem_before_decoding(audd_server):
+def test_run_names_a_missing_music_stem_before_decoding():
     with pytest.raises(RunError, match="no such music stem"):
-        mr.run(handle(audd_server), dict(path=__file__, music="/no/such/stem.flac"))
+        mr.run(handle(NO_SERVER), dict(path=__file__, music="/no/such/stem.flac"))
 
 
 def test_an_empty_track_has_no_music_blocks():
     assert mr.music_blocks(np.zeros(10)).size == 0
 
 
-def test_the_query_budget_is_capped_at_thirty_and_unload_has_nothing_to_free(audd_server):
+def test_the_query_budget_is_capped_at_thirty_and_unload_has_nothing_to_free():
     with pytest.raises(RunError, match="max_queries must be from"):
-        mr.settings(handle(audd_server), dict(max_queries=31))
-    assert mr.settings(handle(audd_server), dict(max_queries=30))["max_queries"] == 30
-    assert mr.unload(handle(audd_server)) is None
+        mr.settings(handle(NO_SERVER), dict(max_queries=31))
+    assert mr.settings(handle(NO_SERVER), dict(max_queries=30))["max_queries"] == 30
+    assert mr.unload(handle(NO_SERVER)) is None
 
 
 def test_the_recognition_services_are_catalogued_as_leaving_the_machine():
@@ -268,3 +209,51 @@ def test_the_recognition_services_are_catalogued_as_leaving_the_machine():
     for name in ("audd", "shazamio"):
         backend = cat.backends[name]
         assert backend.kind == "api" and backend.leaves, name  # a private job never goes to them
+
+
+def knows_the_chord(clip: bytes, handle: dict, tmp: str) -> dict | None:
+    """A stand-in for the recognition service (an external, so a fake here): it names only a clip that is the chord."""
+    import io
+    import wave
+
+    with wave.open(io.BytesIO(clip), "rb") as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float64)
+    spectrum = np.abs(np.fft.rfft(x))
+    freqs = np.fft.rfftfreq(x.size, d=1.0 / RATE)
+    tone_bins = sum(spectrum[np.argmin(np.abs(freqs - f))] for f in (440.0, 660.0, 880.0))
+    return dict(title="The Chord", artist="Made Up Band", url=None) if tone_bins > 0.5 * spectrum.sum() else None
+
+
+def test_listen_asks_the_music_first_and_names_each_song_once():
+    # 40 s: 10 s of noise, 20 s of the chord, 10 s of noise
+    samples = np.concatenate([noise(10.0), tone(20.0), noise(10.0, seed=2)])
+    out = mr.listen(samples, handle(NO_SERVER), dict(path="x"), recognise=knows_the_chord)
+    assert out["duration"] == pytest.approx(40.0, abs=0.01)
+    # the chord runs 10-30 s; only the window 12-24 s is all chord, so it is the one the stand-in names
+    assert [h["start"] for h in out["hits"]] == [12.0]
+    assert out["queried"] < out["windows"] and out["skipped"] > 0
+    assert out["music_s"] == pytest.approx(20.0, abs=0.2) and out["named_music_s"] == pytest.approx(12.0, abs=0.2)
+    assert all(h["title"] == "The Chord" and h["backend"] == "audd" for h in out["hits"])
+
+
+def test_listen_stops_at_the_query_budget():
+    calls: list[int] = []
+
+    def never_matches(clip, handle, tmp):
+        calls.append(1)
+        return None
+
+    out = mr.listen(tone(30.0), handle(NO_SERVER), dict(path="x", max_queries=3), recognise=never_matches)
+    assert out["queried"] == 3 and len(calls) == 3 and out["hits"] == []
+
+
+def test_a_supplied_recogniser_is_used_even_when_it_is_falsy():
+    class FalsyRecogniser:
+        def __bool__(self) -> bool:
+            return False
+
+        def __call__(self, clip, handle, tmp):
+            return dict(title="Stand-in", artist="", url=None)
+
+    out = mr.listen(tone(20.0), handle(NO_SERVER), dict(path="x"), recognise=FalsyRecogniser())
+    assert out["hits"] and all(h["title"] == "Stand-in" for h in out["hits"])
