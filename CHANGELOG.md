@@ -15,6 +15,11 @@ Jonathan: reject untagged models so each has to be classified. 123 models had no
 - `src/stratamodels/catalogue.toml` (`[local]`): **new** entries, every one `small` except `pagebuild-opus-layout` (large: it drives Opus) and `doctr-sonnet-fix` (medium: a Sonnet call). Recorded eval outputs serve nothing and need none.
 - `tests/unit/test_groups.py`: every registry model but a recording has a group, so a model added to `models.toml` fails here until it is tagged.
 
+**vtracer 1.0 API in the vectorise runtime (PR #241)**
+vtracer 1.0.0 removed `convert_raw_image_to_svg`, which failed the vectorise integration test. `vtracer_svg` now builds a `vtracer.Config(clustering=...)` and calls `convert_bytes`; same options as before.
+- `src/stratamodels/runtimes/vectorise.py`: the call.
+- `pyproject.toml`, `uv.lock`: vtracer 1.0.0 (dependabot).
+
 **`gemini-3.8-flash-api` and `gemini-4-argon-api` get the `chat` role**
 `gemini.py` already turns tools into function declarations and reads function calls back; the models lacked the role, so `/v1/chat/completions` refused them (since #254), and the PR reviewer could not use Gemini. Asked for by Jonathan.
 - `src/stratamodels/models.toml`: the `chat` role on the two models.
