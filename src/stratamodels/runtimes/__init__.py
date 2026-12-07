@@ -76,6 +76,27 @@ def get(name):
     return importlib.import_module(RUNTIMES[name])
 
 
+LLAMA_BINARY = "the llama-server binary (llama.cpp)"
+
+
+def missing_for(model, missing):
+    """What `model` lacks of `missing` (available()'s answer): its runtime's, except that a llama.cpp model with its own `build` needs that
+    binary and not the common one."""
+    got = list(missing.get(model.runtime) or [])
+    build = (model.options or {}).get("build")
+    if not build or not model.runtime.startswith("llama"):
+        return got
+    import os
+
+    from stratamodels import settings
+    from stratamodels.runtimes import llama
+
+    got = [x for x in got if x != LLAMA_BINARY]
+    if not os.path.isfile(llama.binary(settings.models_dir(), build)):
+        got.append(f"llama.cpp build {build}")
+    return got
+
+
 def available():
     """{runtime: list of missing Python modules} (an empty list means it can run here)."""
     out = {}
@@ -97,7 +118,7 @@ def available():
     from stratamodels.runtimes import llama
 
     if not os.path.isfile(llama.binary(settings.models_dir())):
-        out["llama-server"] = out["llama-server"] + ["the llama-server binary (llama.cpp)"]
+        out["llama-server"] = out["llama-server"] + [LLAMA_BINARY]
     from stratamodels import keys
     from stratamodels.runtimes import tesseract
 
