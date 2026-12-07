@@ -100,7 +100,7 @@ export const api = {
   saveSettings: (s: Partial<Settings>) => send<Settings>('PUT', '/api/settings', s),
   spend: () => get<Spend>('/api/spend'),
   spendSeries: (f: CallFilters) => get<SpendSeries>(spendUrl('/api/spend/series', { provider: f.provider, model: f.model, app: f.app }, { days: f.days ?? 30, bucket: (f.days ?? 30) <= 2 ? 'hour' : 'day' })),
-  spendGroups: (f: CallFilters, by: string[], since: number, until: number) => get<SpendGroups>(spendUrl('/api/spend/groups', f, { by: by.join(','), since, until })),
+  spendGroups: (f: CallFilters, by: readonly string[], since: number, until: number) => get<SpendGroups>(spendUrl('/api/spend/groups', f, { by: by.join(','), since, until })),
   calls: (f: CallFilters, before?: number) => get<ApiCallPage>(spendUrl('/api/spend/calls', f, { before, limit: 50 })),
   call: (id: number) => get<ApiCall>(`/api/spend/calls/${id}`),
   saveBudgets: (b: BudgetChange) => send<Settings>('PUT', '/api/settings', b),

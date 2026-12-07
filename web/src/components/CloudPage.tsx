@@ -4,7 +4,7 @@
 // exactly what was sent and what came back, read only when opened.
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Alert, AsyncButton, Button, DataTable, DataView, EmptyState, Field, GroupTable, Input, LineChart, Meter, NativeSelect, PageHeader, Skeleton, Status, TableSkeleton, format, useAsyncAction, useExpanded, useInfiniteLoad, useLoad, type Column, type GroupMeasure } from 'strata-react'
+import { Alert, AsyncButton, Button, DataTable, DataView, EmptyState, Field, GroupTable, Input, LineChart, Meter, NativeSelect, PageHeader, Skeleton, Status, TableSkeleton, format, useAsyncAction, useExpanded, useInfiniteLoad, useLoad, type Column, type GroupBy, type GroupMeasure } from 'strata-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, type ApiCall, type ApiCallPage, type BudgetChange, type CallFilters, type ProviderState, type SpendRow, type SpendSeries } from '../api'
 import { bucketSeries, seconds, spendFinding, ticksOf, usd } from '../logic'
@@ -117,7 +117,7 @@ const GROUP_MEASURES: GroupMeasure[] = [
 ]
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
-function Grouped({ filters, from, to, by, onBy }: { filters: CallFilters; from: string; to: string; by: string[]; onBy: (by: string[]) => void }) {
+function Grouped({ filters, from, to, by, onBy }: { filters: CallFilters; from: string; to: string; by: GroupBy; onBy: (by: GroupBy) => void }) {
   const since = Date.parse(`${from}T00:00:00Z`) / 1000
   const until = Date.parse(`${to}T00:00:00Z`) / 1000 + 86400 // the end day counts whole
   const load = useLoad({ queryKey: ['spend-groups', filters, by.join(), since, until], queryFn: () => api.spendGroups(filters, by, since, until) })
@@ -133,7 +133,9 @@ function Groups({ filters }: { filters: CallFilters }) {
   const now = Date.now()
   const from = params.get('from') || dayOf(now - 29 * 86400_000)
   const to = params.get('to') || dayOf(now)
-  const by = (params.get('by') || 'app,model').split(',').filter(k => GROUP_BY.some(g => g.key === k)).slice(0, 2)
+  // An unknown key in the URL is dropped; if none is left, fall back to the default so the picker (which lives inside this section) stays drawn
+  const known = (params.get('by') || '').split(',').filter(k => GROUP_BY.some(g => g.key === k)).slice(0, 2)
+  const by: GroupBy = known.length === 2 ? [known[0], known[1]] : known.length === 1 ? [known[0]] : ['app', 'model']
   const set = (k: string, v: string) => setParams(p => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); n.delete('open'); return n })
   const valid = from <= to && !Number.isNaN(Date.parse(`${from}T00:00:00Z`)) && !Number.isNaN(Date.parse(`${to}T00:00:00Z`))
   return (
