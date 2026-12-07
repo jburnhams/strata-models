@@ -31,19 +31,19 @@ function ModelEditor({ m, sizes, capabilities }: { m: ModelConfigRow; sizes: str
           <span className="type-caption text-muted-foreground">{m.runtime} · {m.roles.join(', ')}{m.served ? '' : ' · not served here'}</span>
         </span>
         <span className="type-caption text-muted-foreground">
-          Catalogue: {SIZE_LABEL[m.catalogue.size] ?? m.catalogue.size}{m.edited ? ' · edited here' : ''}
+          Catalogue: {SIZE_LABEL[m.catalogue.size]}{m.edited ? ' · edited here' : ''}
         </span>
       </div>
       <div className="flex flex-wrap items-end gap-4">
         <NativeSelect aria-label={`Size group of ${m.key}`} value={size} onChange={e => setSize(e.target.value)}>
-          {sizes.map(s => <option key={s} value={s}>{SIZE_LABEL[s] ?? s}</option>)}
+          {sizes.map(s => <option key={s} value={s}>{SIZE_LABEL[s]}</option>)}
         </NativeSelect>
         <fieldset className="flex flex-wrap gap-4">
           <legend className="type-caption text-muted-foreground">Takes</legend>
           {capabilities.map(c => (
             <Checkbox
               key={c}
-              label={CAP_LABEL[c] ?? c}
+              label={CAP_LABEL[c]}
               checked={caps.includes(c)}
               onCheckedChange={on => setCaps(on ? [...caps, c] : caps.filter(x => x !== c))}
             />
