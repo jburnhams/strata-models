@@ -118,7 +118,7 @@ def test_claude_multi_turn_messages_vision_tools_and_batch(ledger):  # noqa: F81
     # Only runtimes that return tool calls hold the chat role in models.toml (claude-api, and NIM through its OpenAI-style tools).
     reg_default = Registry.load()
     chat_models = [m for m in reg_default.models.values() if "chat" in m.roles]
-    assert chat_models and all(m.runtime in ("claude-api", "nvidia-nim", "llama-server") for m in chat_models)
+    assert chat_models and all(m.runtime in ("claude-api", "gemini-api", "nvidia-nim", "llama-server") for m in chat_models)
 
     with pytest.raises(RunError, match="non-empty list"):
         cloud.parse({"messages": []})

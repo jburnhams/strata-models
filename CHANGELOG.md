@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-07
 
+**`gemini-3.8-flash-api` and `gemini-4-argon-api` get the `chat` role**
+`gemini.py` already turns tools into function declarations and reads function calls back; the models lacked the role, so `/v1/chat/completions` refused them (since #254), and the PR reviewer could not use Gemini. Asked for by Jonathan.
+- `src/stratamodels/models.toml`: the `chat` role on the two models.
+
 **Music recognition follow-up: bounded memory, the worker fallback, and no network in the unit suite (after #260)**
 The review findings CodeRabbit raised after #260 merged, which Jonathan asked to be fixed in a follow-up.
 - `src/stratamodels/runtimes/musicrecognise.py`: `music_blocks` works 60 s at a time (`CHUNK_BLOCKS`), so a two-hour track no longer holds its spectra at once (about 1.5 GB by estimate). The ShazamIO venv falls back to `worker` as `runtimes/worker.python_of` does, then to `recognise`; an explicit `venv` still wins. `listen` takes an optional `recognise` stand-in for the service, so the planner is tested in the unit suite without a network.
