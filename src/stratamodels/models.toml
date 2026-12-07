@@ -1189,6 +1189,16 @@ source = "src/stratamodels/workers/video.py (refine_step)"
 used_by = []
 options = { worker = "video", venv = "video", engine = "refine", timeout_s = 3600 }
 
+[models.video-grain]
+runtime = "venv-worker"
+name = "grain: film grain on another candidate's finished output (numpy)"
+roles = ["video-enhance"]
+vram_gb = 0.0                                # CPU: works on one other candidate's finished output (an eval candidate's `from`)
+licence = "this repository's"
+source = "src/stratamodels/workers/film_grain.py (gauss, shaped, boolean after Newson et al. 2017)"
+used_by = []
+options = { worker = "video", venv = "video", engine = "grain", timeout_s = 7200 }
+
 [models.video-realesrgan-x4plus]
 runtime = "venv-worker"
 name = "RealESRGAN_x4plus.pth"

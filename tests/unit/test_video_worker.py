@@ -1239,3 +1239,105 @@ def test_engine_cmd_keep_merges_the_models_args_over_the_defaults(monkeypatch):
     flat = list(cmd)
     assert flat[flat.index("--max_length") + 1] == "12"
     assert flat[flat.index("--upscale") + 1] == "2"  # the untouched defaults stay
+
+
+def test_grain_engine_gives_each_source_frame_its_own_seeded_grain_and_finishes_it(
+    monkeypatch, tmp_path, clip, ffmpeg_on_path
+):
+    import numpy as np
+
+    a = tmp_path / "a.mp4"
+    a.write_bytes(b"x")
+    V.load(dict(key="video-grain", vram_gb=0, options=dict(engine="grain")), str(tmp_path))
+    procs = []
+    hr = np.full((1080, 1440, 3), 200, np.uint8).tobytes()
+
+    def popen(cmd, stdout=None, stdin=None, **kw):
+        p = types.SimpleNamespace(cmd=cmd, stdout=Pipe(hr * 3), stdin=Pipe(), wait=lambda: 0, kill=lambda: None, pid=1)
+        procs.append(p)
+        return p
+
+    seen = []
+    monkeypatch.setattr(
+        V.film_grain, "grain_step", lambda method, rgb, seed, g: seen.append((method, rgb.shape, seed, dict(g))) or rgb
+    )
+    res = V.run(
+        dict(
+            path=clip,
+            crop=[14, 0, 692, 568],
+            out_dir=str(tmp_path / "out"),
+            sources=[str(a)],
+            grain=dict(method="shaped", strength=5, size=0.7, seed=2),
+        ),
+        run_=FakeRun(),
+        popen=popen,
+    )
+    g = dict(strength=5, size=0.7)
+    assert seen == [
+        ("shaped", (1080, 1440, 3), 2_000_006 + n, g) for n in range(3)
+    ]  # a seed per frame, nothing carried over
+    dec, enc = procs
+    assert dec.cmd[dec.cmd.index("-i") + 1] == str(a) and enc.stdin.written == [1440 * 1080 * 3] * 3
+    assert res["engine"] == "grain" and res["peak_vram_mb"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("extra", "match"),
+    [
+        (dict(grain=dict(method="noise")), "grain method is"),
+        (dict(grain=dict(method="gauss", sharp=1)), "no setting sharp"),
+        (dict(grain=dict(method="gauss"), sources=[]), "one source output"),
+        (dict(grain=dict(method="gauss"), sources=["/nowhere/a.mp4", "/nowhere/b.mp4"]), "one source output"),
+    ],
+)
+def test_grain_engine_refuses_bad_params(tmp_path, clip, ffmpeg_on_path, extra, match):
+    a = tmp_path / "a.mp4"
+    a.write_bytes(b"x")
+    V.load(dict(key="video-grain", vram_gb=0, options=dict(engine="grain")), str(tmp_path))
+    params = dict(path=clip, out_dir=str(tmp_path / "out"), **{"sources": [str(a)], **extra})
+    with pytest.raises(protocol.ParamError, match=match):
+        V.run(params, run_=FakeRun(), popen=lambda *a, **k: None)
+
+
+def test_grain_engine_kills_ffmpeg_and_says_so_when_a_frame_fails_or_ffmpeg_does(
+    monkeypatch, tmp_path, clip, ffmpeg_on_path
+):
+    import numpy as np
+
+    a = tmp_path / "a.mp4"
+    a.write_bytes(b"x")
+    V.load(dict(key="video-grain", vram_gb=0, options=dict(engine="grain")), str(tmp_path))
+    hr = np.full((1080, 1440, 3), 200, np.uint8).tobytes()
+
+    def run(grain_step, data, code):
+        killed = []
+
+        def popen(cmd, stdout=None, stdin=None, **kw):
+            return types.SimpleNamespace(
+                cmd=cmd,
+                stdout=Pipe(data),
+                stdin=Pipe(),
+                wait=lambda: code,
+                kill=lambda: killed.append(cmd[0]),
+                pid=1,
+            )
+
+        monkeypatch.setattr(V.film_grain, "grain_step", grain_step)
+        params = dict(
+            path=clip, out_dir=str(tmp_path / "out"), sources=[str(a)], grain=dict(method="gauss", strength=4)
+        )
+        try:
+            V.run(params, run_=FakeRun(), popen=popen)
+        finally:
+            run.killed = killed
+
+    def boom(*a, **k):
+        raise ArithmeticError("boom")
+
+    with pytest.raises(ArithmeticError):
+        run(boom, hr, 0)
+    assert run.killed == ["ffmpeg", "ffmpeg"]  # the decoder and the encoder are both stopped, not left running
+    with pytest.raises(RuntimeError, match="decode exit 1, encode exit 1, 1 frames"):
+        run(lambda method, rgb, seed, g: rgb, hr, 1)
+    with pytest.raises(RuntimeError, match="0 frames"):
+        run(lambda method, rgb, seed, g: rgb, b"", 0)

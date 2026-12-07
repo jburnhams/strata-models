@@ -1,3 +1,11 @@
+## 2026-12-07: film grain eval — built, not yet judged
+
+Question from Jonathan: where should a subtle film grain, added after enhance and resample, live, and which grain looks best? Decision: strata-models for the comparison (its evals framework: judged pairs, readings, write-up), strata-python's `render` for the shipped effect (so a reel's render sets it like crf), reels only passes the setting. Grain is not a model, so no role: `video-grain` is a CPU engine of the `video-enhance` worker working on another candidate's output.
+
+Built: `film-grain-look` (candidates: no grain, white noise, shaped noise fine/coarse/stronger, the Boolean model fine/coarse). On a synthetic gradient the three renderers differ visibly and all three hide the gradient's banding, which a plain upscale shows; this is the only look so far, no real tape. Timing: gauss and shaped 0.03 s a 640x480 frame, boolean 0.8 s at 640x480 with a 2x grid (about 4 s at 1440x1080: 27 min an 8 s clip at 50 fps, so give it `items` if the full set is too slow).
+
+Not measured: any judgment by a person, and anything on restored SeedVR2 output (needs the card and the clips). Not tried: Lesne et al.'s neural renderer (code licensed for academic research only; the repo is outside this session's GitHub scope), colour grain, grain matched to a reference stock.
+
 ## 2026-12-07: music recognition — built, not yet measured
 
 Jonathan asked for a way to name the songs in strata-reels' music tracks, with AudD and ShazamIO as the first backends to compare. Built as `music-recognise` (see the CHANGELOG entry): the track's music is found from the signal first (loud and tonal blocks), the 12 s windows that hold the most of it are asked first, and a song named by a hit is not asked about again through its windows, so a long song costs about one query a window. Budget 30 queries a job.
