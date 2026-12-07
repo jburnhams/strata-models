@@ -258,7 +258,14 @@ class Scheduler:
     def _allow_large(self, key, reason):
         """Refuses a request for a large-class model (group `large`) that names no reason. Jonathan, 2026-12-07: a large model is sent a
         request only with allowLarge="<why>", whichever way the request came in (a job, a bulk call, the chat endpoint, MCP, an eval)."""
-        if self.group_of is None or self.group_of(key) != "large":
+        if self.group_of is None:
+            return
+        group = self.group_of(key)
+        if not group:  # Jonathan, 2026-12-07: an untagged model is refused, so a new one cannot slip past the large gate (catalogue.toml)
+            raise QueueError(
+                f"{key} has no size group: tag it small, medium or large in catalogue.toml before it takes a request"
+            )
+        if group != "large":
             return
         if not isinstance(reason, str) or not reason.strip():
             raise QueueError(f'{key} is a large model: send allowLarge="<the reason>" with the request to use it')
