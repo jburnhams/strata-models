@@ -455,6 +455,8 @@ def test_nim_chat_passes_tools_and_returns_parsed_calls(ledger, tmp_path, monkey
         {"id": "c2", "name": "read", "arguments": {}},
     ]
     assert out["stop_reason"] == "tool_calls" and out["text"] == ""
+    b = nim.body(h, cloud.parse(dict(messages=[{"role": "user", "content": "go"}], schema={"type": "object"})))
+    assert b["response_format"]["json_schema"]["schema"] == {"type": "object"}
 
 
 def test_nim_run_retries_429_and_records(ledger, tmp_path, monkeypatch):  # noqa: F811

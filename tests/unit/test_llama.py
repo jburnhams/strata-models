@@ -277,6 +277,28 @@ def test_chat_messages_and_tools_go_through_and_calls_come_back(setup):
     assert r["stop_reason"] == "tool_calls" and r["text"] == ""
     with pytest.raises(RunError, match="non-empty list"):
         llama.request(dict(messages=[]))
+    with pytest.raises(RunError, match="need messages"):
+        llama.request(dict(prompt="x", tools=[tool]))
+    with pytest.raises(RunError, match="schema or offer tools"):
+        llama.request(dict(messages=msgs, schema={"type": "object"}, tools=[tool]))
+    body, _ = llama.request(dict(messages=msgs, schema={"type": "object"}, system_preset="image-prompt-bfl"))
+    assert (
+        body["response_format"]["json_schema"]["schema"] == {"type": "object"}
+        and body["messages"][0]["role"] == "system"
+    )
+    with pytest.raises(RunError, match="not both"):
+        llama.request(dict(messages=msgs, system="s", system_preset="image-prompt-bfl"))
+    # a tool-only reply is not parsed as the final JSON answer, even when a schema was asked for
+    call = {"id": "c", "function": {"name": "read", "arguments": "{}"}}
+    only = lambda url, b: dict(
+        choices=[dict(message=dict(content="", tool_calls=[call]), finish_reason="tool_calls")], usage={}
+    )
+    assert (
+        llama.run(h, dict(messages=msgs, schema={"type": "object"}), probe=lambda: None, post=only)["tool_calls"][0][
+            "name"
+        ]
+        == "read"
+    )
 
 
 def test_recordings_go_as_input_audio_after_the_pictures(setup):

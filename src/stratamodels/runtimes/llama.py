@@ -252,6 +252,10 @@ def _chat_request(params):
     if not isinstance(msgs, list) or not msgs or not all(isinstance(m, dict) for m in msgs):
         raise RunError("messages must be a non-empty list of message dicts")
     system = params.get("system")
+    if params.get("system_preset"):
+        if system:
+            raise RunError("give a system or a system_preset, not both")
+        system = preset(params["system_preset"])[0].strip()
     body = dict(
         messages=([{"role": "system", "content": str(system)}] if system else []) + list(msgs),
         max_tokens=int(params.get("max_tokens") or 2048),
@@ -259,6 +263,14 @@ def _chat_request(params):
         seed=int(params.get("seed", 0)),
         chat_template_kwargs=dict(enable_thinking=bool(params.get("think", False))),
     )
+    if params.get("schema"):
+        # llama-server turns a response_format into a grammar for the whole reply, which would stop the model from emitting a tool call.
+        if params.get("tools"):
+            raise RunError("a chat can ask for a schema or offer tools, not both")
+        body["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "answer", "schema": params["schema"], "strict": True},
+        }
     if params.get("tools"):
         body["tools"] = [
             t if t.get("type") == "function" else {"type": "function", "function": t} for t in params["tools"]
@@ -297,6 +309,8 @@ def request(params):
     schema = params.get("schema")
     if params.get("messages") is not None:
         return _chat_request(params), schema
+    if params.get("tools") or params.get("tool_choice") is not None:
+        raise RunError("tools and tool_choice need messages")
     if params.get("preset"):
         if params.get("prompt"):
             raise RunError("give a prompt or a preset, not both")
@@ -379,7 +393,11 @@ def run(handle, params, probe=gpu.query, post=None):
         model=handle["key"],
         finish=r["choices"][0].get("finish_reason"),
     )
-    if schema:  # an answer that is not the JSON asked for fails the job, so no caller (or eval) takes it for an answer
+    if params.get("messages") is not None:
+        out.update(tool_calls=_tool_calls(msg), stop_reason=out["finish"], resolved_model=handle["key"])
+    if schema and not out.get(
+        "tool_calls"
+    ):  # an answer that is not the JSON asked for fails the job, so no caller (or eval) takes it for an answer
         try:
             out["json"] = json.loads(text)
         except ValueError:
@@ -387,8 +405,6 @@ def run(handle, params, probe=gpu.query, post=None):
             raise RunError(
                 f"no JSON answer: {why} (finish {out['finish']}, {out['tokens_out']} tokens out, {len(text)} characters of text)"
             )
-    if params.get("messages") is not None:
-        out.update(tool_calls=_tool_calls(msg), stop_reason=out["finish"], resolved_model=handle["key"])
     if not schema and not text.strip() and not out.get("tool_calls"):
         why = ": it ran out of tokens" if out["finish"] == "length" else ""
         raise RunError(f"empty response{why} (finish {out['finish']}, {out['tokens_out']} tokens out)")

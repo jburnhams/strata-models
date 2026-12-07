@@ -125,6 +125,13 @@ export const handlers = [
   http.get('/api/evals/:name', ({ params }) => params.name === 'nope' ? HttpResponse.json({ detail: 'no experiment' }, { status: 404 }) : HttpResponse.json(mock.analysis)),
   http.get('/api/spend', () => HttpResponse.json(mock.spend)),
   http.get('/api/spend/series', ({ request }) => HttpResponse.json(spendFixtures.series(Number(new URL(request.url).searchParams.get('days'))))),
+  http.get('/api/spend/groups', ({ request }) => {
+    // the calls counted per group of the keys asked for: the figures are fixed, the keys follow the request (as the server does)
+    const q = new URL(request.url).searchParams
+    const by = (q.get('by') ?? '').split(',')
+    const counted = [{ app: 'scan', model: 'claude-haiku-5-5', size: 'under 1k tokens', provider: 'claude', sent: 'at once', outcome: 'answered', day: '2026-12-06', calls: 12, failed: 1, tokens_in: 52000, tokens_out: 900, cost_usd: 0.31, batch_calls: 0, batch_cost_usd: 0 }, { app: null, model: 'claude-fable-5-2', size: '1k to 10k tokens', provider: 'claude', sent: 'in a batch', outcome: 'answered', day: '2026-12-05', calls: 3, failed: 0, tokens_in: 4000, tokens_out: 300, cost_usd: 0.05, batch_calls: 3, batch_cost_usd: 0.05 }]
+    return HttpResponse.json({ by, since: Number(q.get('since')), until: Number(q.get('until')), groups: counted.map(g => Object.fromEntries([...by.map(k => [k, g[k as keyof typeof g]]), ...Object.entries(g).filter(([k]) => !['app', 'model', 'size', 'provider', 'sent', 'outcome', 'day'].includes(k))])), options: { models: ['claude-haiku-5-5', 'claude-sonnet-5-5'], apps: ['scan'] } })
+  }),
   http.get('/api/spend/calls', ({ request }) => {
     const q = new URL(request.url).searchParams
     if (q.get('before')) return HttpResponse.json({ calls: [{ ...spendFixtures.calls()[0], id: 1, model: 'claude-sonnet-5-5' }], next: null })
