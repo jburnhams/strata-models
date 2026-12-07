@@ -14,7 +14,7 @@ API (JSON), for apps (through the client in client/) and for the web app:
   PUT/DELETE /api/preferences/{app}/{role}   {model?, params?, note?} the model and default params an app's jobs for a role get
   GET  /api/files?path=|job=             which jobs read or wrote a file, or the files a job touched (paths only)
   POST /api/models/{key}/load|unload     ask the worker to load or free a model
-  POST /api/jobs                         {role, params, app, model?, options?} queue one high priority job (someone is waiting on it): the only
+  POST /api/jobs                         {role, params, app, model?, options?} (model: a name, or small|medium|large, see docs/routing.md) queue one high priority job (someone is waiting on it): the only
                                          call a Claude model answers at once
   POST /api/jobs/bulk                    {role, items: [params, ...], app, priority?, model?, options?} queue work, one job per item: {ids}. On a
                                          Claude model every job goes through its batch API (half price, usually minutes), except one job at high
@@ -53,7 +53,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from strata_python import web
 
-from stratamodels import __version__, gpu, keys, memory, runtimes, settings, spend
+from stratamodels import __version__, gpu, keys, memory, modelconfig, routing, runtimes, settings, spend
 from stratamodels.registry import Registry, RegistryError
 from stratamodels.scheduler import QueueError, Scheduler
 
@@ -96,6 +96,7 @@ class ChatCompletionIn(BaseModel):
     tool_choice: str | dict | None = None
     max_tokens: int | None = None
     timeout: float = 300.0
+    allowLarge: str | None = None  # the reason a large-class model is sent this request (scheduler._allow_large)
 
 
 class LeaseIn(BaseModel):
@@ -105,6 +106,11 @@ class LeaseIn(BaseModel):
     ttl_s: float = 120.0
     priority: str = "normal"
     note: str | None = None
+
+
+class ModelConfigIn(BaseModel):
+    size: str = ""  # "", small, medium or large
+    capabilities: list[str] = Field(default_factory=list)  # tools, images, audio
 
 
 class RoleIn(BaseModel):
@@ -182,7 +188,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         d = s.registry.to_json()
         for m in d["models"]:
             m["stats"] = stats.get(m["key"])
-            m["missing"] = missing.get(m["runtime"], []) if m["served"] else []
+            m["missing"] = runtimes.missing_for(s.registry.models[m["key"]], missing) if m["served"] else []
             m["resident"] = m["key"] in s.resident
         return d
 
@@ -194,12 +200,56 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         s.reload_registry()
         return get_registry()
 
+    @app.get("/api/model-config")
+    def get_model_config():
+        """Every registry model with its size group and capabilities as the table holds them, and as the catalogue tags them (a row
+        `edited` on the page is kept over the catalogue)."""
+        rows = modelconfig.rows(s.store.engine)
+        tags = routing.model_tags(app.state.catalogue, s.registry)
+        models = []
+        for m in s.registry.models.values():
+            if "~" in m.key:
+                continue
+            r = rows.get(m.key, {"size": "", "capabilities": [], "edited": False})
+            t = tags.get(m.key, {"size": "", "capabilities": []})
+            models.append(
+                dict(
+                    key=m.key,
+                    name=m.name,
+                    runtime=m.runtime,
+                    served=m.served,
+                    vram_gb=m.vram_gb,
+                    roles=list(m.roles),
+                    size=r["size"],
+                    capabilities=r["capabilities"],
+                    edited=r["edited"],
+                    catalogue=t,
+                )
+            )
+        return dict(
+            sizes=list(modelconfig.SIZES),
+            capabilities=list(modelconfig.CAPABILITIES),
+            models=sorted(models, key=lambda x: x["key"]),
+        )
+
+    @app.put("/api/model-config/{key}")
+    def put_model_config(key: str, b: ModelConfigIn):
+        try:
+            return modelconfig.save(s.store.engine, key, b.size, b.capabilities)
+        except modelconfig.ConfigError as e:
+            raise HTTPException(400, str(e))
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+
     @app.put("/api/models/{key}")
     def put_model(key: str, b: ModelIn):
         d = b.model_dump(exclude_none=True)
         roles = d.pop("roles", None)
         reg.save_model(s.store.engine, key, roles=roles, **d)
         s.reload_registry()
+        modelconfig.seed(
+            s.store.engine, app.state.catalogue, s.registry
+        )  # a new key gets its size row, so allowLarge applies to it
         return get_registry()
 
     @app.post("/api/registry/seed")
@@ -211,6 +261,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             reg.follow_seed(s.store.engine, kind, key)
         out = reg.seed(s.store.engine)
         s.reload_registry()
+        modelconfig.seed(
+            s.store.engine, app.state.catalogue, s.registry
+        )  # new keys from models.toml get their size rows
         return out
 
     @app.get("/api/preferences")
@@ -287,6 +340,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             params["tool_choice"] = b.tool_choice
         if b.max_tokens is not None:
             params["max_tokens"] = b.max_tokens
+        if b.allowLarge is not None:
+            params["allowLarge"] = b.allowLarge
         # A model the caller names must be a registry model with the chat role: answering a request for one model with
         # another is how an eval of Gemini ended up scoring Claude Haiku without anyone being told (2026-12-06). No model
         # at all lets the role pick its default.
@@ -309,14 +364,18 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                 break
         if j["status"] == "done":
             res = j.get("result") or {}
-            tool_calls = [
-                {
+            tool_calls = []
+            for tc in res.get("tool_calls") or []:
+                out_tc = {
                     "id": tc["id"],
                     "type": "function",
                     "function": {"name": tc["name"], "arguments": json.dumps(tc.get("arguments") or {})},
                 }
-                for tc in (res.get("tool_calls") or [])
-            ]
+                if tc.get(
+                    "thought_signature"
+                ):  # Gemini 3 wants it sent back with the call's result (runtimes/gemini._contents)
+                    out_tc["thought_signature"] = tc["thought_signature"]
+                tool_calls.append(out_tc)
             msg = {"role": "assistant", "content": res.get("text") or ""}
             if tool_calls:
                 msg["tool_calls"] = tool_calls
@@ -467,8 +526,6 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         if c is None:
             raise HTTPException(404, f"no call {call_id}")
         return c
-
-    from stratamodels import routing
 
     app.state.catalogue = routing.Catalogue.load()
     app.state.allowances = routing.Allowances(app.state.catalogue)
@@ -687,9 +744,14 @@ def build(demo=False, sample_every_s=5.0):
         print(f"registry seed refused, serving the database as it is: {e}")
     history = gpu.History(gpu.query, every_s=sample_every_s)
     history.sample()
+    registry = Registry.from_db(store.engine)
+    catalogue = routing.Catalogue.load()
+    modelconfig.seed(
+        store.engine, catalogue, registry
+    )  # the sizes and capabilities table: catalogue rows not yet edited follow the catalogue
     sch = Scheduler(
         store,
-        Registry.from_db(store.engine),
+        registry,
         settings.models_dir(),
         probe=gpu.query,
         reserve_gb=settings.vram_reserve_gb(),
@@ -697,6 +759,15 @@ def build(demo=False, sample_every_s=5.0):
         cpu_jobs=settings.jobs("cpu_jobs"),
         whole_card_gb=settings.whole_card_gb(),
         idle_unload_min=settings.idle_unload_min(),
+        group_of=lambda key: modelconfig.size_of(store.engine, key),
+        groups=group_resolver(
+            catalogue,
+            lambda: sch.registry,  # the registry reloads when a model or role is edited
+            lambda: gpu_card_gb(
+                settings.vram_reserve_gb()
+            ),  # what the card gives a model now; not the whole-card threshold
+            store.engine,
+        ),
     )
     sch.start()
     history.start()
@@ -707,6 +778,33 @@ def build(demo=False, sample_every_s=5.0):
         app.state.eval_summaries.process = Runner()  # minutes of CPU each: not in the process that serves the API
         app.state.eval_summaries.warm()  # every experiment's analysis up to date in the background, before the page asks
     return app
+
+
+def gpu_card_gb(reserve_gb):
+    """What the GPU gives a model now: its memory less the reserve, or None without an NVIDIA card (the size filter is then off). Read per
+    call, so a card change needs no restart. Not settings.whole_card_gb(), which decides exclusive execution."""
+    state = gpu.query()
+    return None if state is None else max(state["total_mb"] / 1024 - reserve_gb, 0.0)
+
+
+def group_resolver(catalogue, get_registry, card_gb, engine=None):
+    """The scheduler's view of the size groups: the group's served models for a role and the capabilities a job needs, cheapest first
+    (routing.group_members). `card_gb` is what the GPU gives a model; a local model that cannot fit is left out, as the routing page does.
+    The sizes and capabilities are read from the Model config table on every call, so an edit on the page applies to the next job."""
+
+    def keys(role, group, need):
+        return routing.group_members(
+            catalogue,
+            get_registry(),
+            role,
+            group,
+            need,
+            card_gb=card_gb() if callable(card_gb) else card_gb,
+            missing=runtimes.available(),
+            config=modelconfig.load(engine) if engine is not None else None,
+        )
+
+    return keys
 
 
 def main(argv=None):

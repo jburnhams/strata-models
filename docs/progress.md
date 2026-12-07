@@ -1,3 +1,13 @@
+## 2026-12-07: music recognition — built, not yet measured
+
+Jonathan asked for a way to name the songs in strata-reels' music tracks, with AudD and ShazamIO as the first backends to compare. Built as `music-recognise` (see the CHANGELOG entry): the track's music is found from the signal first (loud and tonal blocks), the 12 s windows that hold the most of it are asked first, and a song named by a hit is not asked about again through its windows, so a long song costs about one query a window. Budget 30 queries a job.
+
+What is measured: the planner on a synthetic 60 s track (noise, a 30 s chord, noise) with a local server standing in for AudD: 2 of 9 windows asked and the 24 s of the chord named. What is not measured: any real recognition. The build machine had no AudD key and no route to api.audd.io or shazam.com (both refused at the proxy), so there is no hit rate, latency, rate-limit or cost figure for either backend. The 0.25 flatness threshold is a guess, and speech is tonal too, so speech costs queries that find nothing.
+
+Known limit: the windows before the first named one are skipped when they overlap it, so up to one window of a song's lead-in is not named.
+
+Needed to finish the comparison: an AudD API token (`AUDD_API_TOKEN` in the environment or `~/.config/strata-models/secrets.env`, chmod 600); a set of real clips with their known songs, cut from the family tapes' music stems, kept out of the repo; then a run of both backends over them measuring hits, false names, queries per clip and seconds. Until then `music-recognise`'s model is `audd` only as a default.
+
 # Progress
 
 ## 2026-12-04: KEEP fits where SVFR does not — the local face arm
