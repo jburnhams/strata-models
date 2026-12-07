@@ -23,7 +23,7 @@ import threading
 import time
 import tomllib
 
-from stratamodels import settings
+from stratamodels import runtimes, settings
 
 BUILTIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalogue.toml")
 GOALS = ("cheapest", "best")
@@ -398,12 +398,13 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
         )
         if offer:
             matched.add(offer.key)
+        lacks = runtimes.missing_for(m, missing)
         why_not = (
             None
-            if m.served and not missing.get(m.runtime)
+            if m.served and not lacks
             else f"runtime {m.runtime} is not served here"
             if not m.served
-            else f"runtime {m.runtime} needs {', '.join(missing[m.runtime])}"
+            else f"runtime {m.runtime} needs {', '.join(lacks)}"
         )
         if why_not is None and b.kind == "local" and card_gb is not None and m.vram_gb > card_gb:
             why_not = f"needs {m.vram_gb:g} GB, the card gives {card_gb:.1f}"
