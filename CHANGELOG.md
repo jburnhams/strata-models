@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-07
 
+**Multi-turn chat and function calling on `llama-server`, and a `qwen3.5-9b-chat` model for the PR reviewer**
+So a local model can be tried as the reviewer. `llama.py` passes `messages`, `tools` and `tool_choice` to llama-server and returns `tool_calls` as the cloud runtimes do. `qwen3.5-9b-chat` is the existing 9B weights with a 64k context and `--jinja` (the model's tool template). Not run on a GPU here: it needs the review back-test before anyone relies on it.
+- `src/stratamodels/runtimes/llama.py`: the chat branch of `request`, `_tool_calls`, an answer with only tool calls is not "empty".
+- `src/stratamodels/models.toml`: `qwen3.5-9b-chat` (role `chat`).
+- `tests/unit/test_llama.py`, `tests/unit/test_chat_endpoint.py`: tools sent as given, calls parsed; the chat-model runtimes list.
+
 **Cloud APIs page: groupings of the calls by app, request size, model and day over a chosen period**
 Asked for by Jonathan: see what the requests went out as, over a custom period, grouped by source, request size, model and similar. The ledger already held every call's app, model, tokens, cost, outcome and batch; the page only had the charts and the log. The counting is generic and went to strata-python (`groups`, PR #148) and the table to strata-react (`GroupTable`, PR #486); this repo keeps the model-specific parts (the size bands, which keys exist).
 - `src/stratamodels/spend.py`: `GROUP_BY` (app, model, size, provider, sent, outcome, day), `SIZE` (request size in input tokens with cache: under 1k, 1k to 10k, 10k to 100k, 100k and over), `groups(rows, by)` counting calls, failures, tokens, cost and batch share per group. Sizes come out smallest first.

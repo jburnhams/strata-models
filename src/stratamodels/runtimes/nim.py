@@ -66,6 +66,11 @@ def _chat_body(handle, job):
         b["tools"] = [t if t.get("type") == "function" else {"type": "function", "function": t} for t in job["tools"]]
         if job.get("tool_choice") is not None:
             b["tool_choice"] = job["tool_choice"]
+    if job["schema"]:
+        b["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "answer", "schema": cloud.portable(job["schema"]), "strict": True},
+        }
     return b
 
 
