@@ -30,8 +30,10 @@ RUNTIMES = {
     "image-kind": "stratamodels.runtimes.imagekind",
     "nsfw": "stratamodels.runtimes.nsfw",
     "vectorise": "stratamodels.runtimes.vectorise",
+    "music-recognise": "stratamodels.runtimes.musicrecognise",
     "agy-cli": "stratamodels.runtimes.subscription",
     "codex-cli": "stratamodels.runtimes.subscription",
+    "opencode-cli": "stratamodels.runtimes.subscription",
 }
 NEEDS = {
     "fake": (),
@@ -55,8 +57,12 @@ NEEDS = {
     "nsfw": ("timm", "torch"),
     "image-kind": (),  # engine clip loads open_clip and torch (the gpu group) when a model asks for it
     "vectorise": ("vtracer", "resvg_py"),
+    "music-recognise": (
+        "numpy",
+    ),  # ffmpeg is checked in available(); the audd key and the shazamio venv when a job loads
     "agy-cli": (),
     "codex-cli": (),
+    "opencode-cli": (),
 }  # venv-worker: its libraries are in the model's own venv (checked when it loads)
 
 
@@ -68,6 +74,27 @@ def get(name):
     if name not in RUNTIMES:
         raise KeyError(f"no runtime {name!r}")
     return importlib.import_module(RUNTIMES[name])
+
+
+LLAMA_BINARY = "the llama-server binary (llama.cpp)"
+
+
+def missing_for(model, missing):
+    """What `model` lacks of `missing` (available()'s answer): its runtime's, except that a llama.cpp model with its own `build` needs that
+    binary and not the common one."""
+    got = list(missing.get(model.runtime) or [])
+    build = (model.options or {}).get("build")
+    if not build or not model.runtime.startswith("llama"):
+        return got
+    import os
+
+    from stratamodels import settings
+    from stratamodels.runtimes import llama
+
+    got = [x for x in got if x != LLAMA_BINARY]
+    if not os.path.isfile(llama.binary(settings.models_dir(), build)):
+        got.append(f"llama.cpp build {build}")
+    return got
 
 
 def available():
@@ -91,7 +118,7 @@ def available():
     from stratamodels.runtimes import llama
 
     if not os.path.isfile(llama.binary(settings.models_dir())):
-        out["llama-server"] = out["llama-server"] + ["the llama-server binary (llama.cpp)"]
+        out["llama-server"] = out["llama-server"] + [LLAMA_BINARY]
     from stratamodels import keys
     from stratamodels.runtimes import tesseract
 
@@ -116,6 +143,10 @@ def available():
     ):  # signed in is not checked here: it would run the CLI (the call says so when it is not)
         if not subscription.binary(cli):
             out[rt] = out[rt] + [f"the {cli} command, signed in to the plan"]
+    from stratamodels.runtimes import musicrecognise
+
+    if not musicrecognise.binary():
+        out["music-recognise"] = out["music-recognise"] + ["the ffmpeg command"]
     from stratamodels.runtimes import scenes
 
     if not scenes.binary():

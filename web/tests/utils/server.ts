@@ -86,8 +86,16 @@ export const evalFixtures = {
 
 const defaultSettings: Settings = { data_dir: '/srv/sm', models_dir: '/home/j/models', vram_reserve_gb: 1, gpu_jobs: 2, cpu_jobs: 4, whole_card_gb: 10, idle_unload_min: 30, faces_min_score: 0.7, faces_min_px: 40 }
 
-export const mock = { spend: spendFixtures.spend(), callPages: 1, settings: { ...defaultSettings }, calls: [] as string[], status: fixtures.status(), pageSize: 100, run: { state: 'idle', log: [] } as RunStatus, analysis: evalFixtures.analysis(), disagreements: [{ item_id: 'u1', input: { prompt: 'a cat', image: '/d/cat.jpg' }, has_media: false, reference: null, a: 'large-v3', b: 'turbo', outputs: { 'large-v3': { segments: [{ text: ' plain cat' }] }, turbo: { segments: [{ text: ' rich cat' }] } }, person: 'large-v3', judge: 'turbo', reason: 'more detail', consistent: false, judgment_id: 7, borderline: false }, { item_id: 'u2', input: { text: 'a dog', context: 'Them: lunch?' }, has_media: true, reference: { text: 'a dog barks' }, a: 'large-v3', b: 'small', outputs: { 'large-v3': { segments: [{ text: ' dog' }] }, small: null }, person: 'tie', judge: 'small', reason: '', consistent: true, judgment_id: 8, borderline: true }] as Disagreement[], images: [] as unknown[], progress: { candidates: [{ name: 'large-v3', total: 400, done: 400, failed: 0, steps: [] }], jobs: [], run: null, analysis: null, now: 100 } as Progress }
-export const resetMock = () => { mock.spend = spendFixtures.spend(); mock.callPages = 1; mock.settings = { ...defaultSettings }; mock.calls = []; mock.status = fixtures.status(); mock.pageSize = 100; mock.run = { state: 'idle', log: [] }; mock.analysis = evalFixtures.analysis(); mock.disagreements = [{ item_id: 'u1', input: { prompt: 'a cat', image: '/d/cat.jpg' }, has_media: false, reference: null, a: 'large-v3', b: 'turbo', outputs: { 'large-v3': { segments: [{ text: ' plain cat' }] }, turbo: { segments: [{ text: ' rich cat' }] } }, person: 'large-v3', judge: 'turbo', reason: 'more detail', consistent: false, judgment_id: 7, borderline: false }, { item_id: 'u2', input: { text: 'a dog', context: 'Them: lunch?' }, has_media: true, reference: { text: 'a dog barks' }, a: 'large-v3', b: 'small', outputs: { 'large-v3': { segments: [{ text: ' dog' }] }, small: null }, person: 'tie', judge: 'small', reason: '', consistent: true, judgment_id: 8, borderline: true }] as Disagreement[]; mock.images = []; mock.progress = { candidates: [{ name: 'large-v3', total: 400, done: 400, failed: 0, steps: [] }], jobs: [], run: null, analysis: null, now: 100 } as Progress }
+export const modelConfigFixture = () => ({
+  sizes: ['', 'small', 'medium', 'large'],
+  capabilities: ['tools', 'images', 'audio'],
+  models: [
+    { key: 'haiku', name: 'haiku', runtime: 'claude-api', served: true, vram_gb: 0, roles: ['text'], size: 'small', capabilities: ['images', 'tools'], edited: false, catalogue: { size: 'small', capabilities: ['images', 'tools'] } },
+    { key: 'qwen', name: 'qwen', runtime: 'llama', served: false, vram_gb: 7.5, roles: ['text'], size: '', capabilities: [], edited: false, catalogue: { size: '', capabilities: [] } },
+  ],
+})
+export const mock = { modelConfig: modelConfigFixture(), spend: spendFixtures.spend(), callPages: 1, settings: { ...defaultSettings }, calls: [] as string[], status: fixtures.status(), pageSize: 100, run: { state: 'idle', log: [] } as RunStatus, analysis: evalFixtures.analysis(), disagreements: [{ item_id: 'u1', input: { prompt: 'a cat', image: '/d/cat.jpg' }, has_media: false, reference: null, a: 'large-v3', b: 'turbo', outputs: { 'large-v3': { segments: [{ text: ' plain cat' }] }, turbo: { segments: [{ text: ' rich cat' }] } }, person: 'large-v3', judge: 'turbo', reason: 'more detail', consistent: false, judgment_id: 7, borderline: false }, { item_id: 'u2', input: { text: 'a dog', context: 'Them: lunch?' }, has_media: true, reference: { text: 'a dog barks' }, a: 'large-v3', b: 'small', outputs: { 'large-v3': { segments: [{ text: ' dog' }] }, small: null }, person: 'tie', judge: 'small', reason: '', consistent: true, judgment_id: 8, borderline: true }] as Disagreement[], images: [] as unknown[], progress: { candidates: [{ name: 'large-v3', total: 400, done: 400, failed: 0, steps: [] }], jobs: [], run: null, analysis: null, now: 100 } as Progress }
+export const resetMock = () => { mock.modelConfig = modelConfigFixture(); mock.spend = spendFixtures.spend(); mock.callPages = 1; mock.settings = { ...defaultSettings }; mock.calls = []; mock.status = fixtures.status(); mock.pageSize = 100; mock.run = { state: 'idle', log: [] }; mock.analysis = evalFixtures.analysis(); mock.disagreements = [{ item_id: 'u1', input: { prompt: 'a cat', image: '/d/cat.jpg' }, has_media: false, reference: null, a: 'large-v3', b: 'turbo', outputs: { 'large-v3': { segments: [{ text: ' plain cat' }] }, turbo: { segments: [{ text: ' rich cat' }] } }, person: 'large-v3', judge: 'turbo', reason: 'more detail', consistent: false, judgment_id: 7, borderline: false }, { item_id: 'u2', input: { text: 'a dog', context: 'Them: lunch?' }, has_media: true, reference: { text: 'a dog barks' }, a: 'large-v3', b: 'small', outputs: { 'large-v3': { segments: [{ text: ' dog' }] }, small: null }, person: 'tie', judge: 'small', reason: '', consistent: true, judgment_id: 8, borderline: true }] as Disagreement[]; mock.images = []; mock.progress = { candidates: [{ name: 'large-v3', total: 400, done: 400, failed: 0, steps: [] }], jobs: [], run: null, analysis: null, now: 100 } as Progress }
 
 export const handlers = [
   ...faceHandlers,
@@ -95,6 +103,13 @@ export const handlers = [
   http.get('/api/status', () => HttpResponse.json(mock.status)),
   http.get('/api/gpu/history', () => HttpResponse.json({ every_s: 5, samples: [0, 1, 2, 3].map(i => ({ at: NOW - 300 + i * 100, util_pct: i * 20, used_mb: 5000, own_mb: 4000 })) })),
   http.get('/api/registry', () => HttpResponse.json(fixtures.registry())),
+  http.get('/api/model-config', () => HttpResponse.json(mock.modelConfig)),
+  http.put('/api/model-config/:key', async ({ params, request }) => {
+    const body = (await request.json()) as { size: string; capabilities: string[] }
+    const row = mock.modelConfig.models.find(m => m.key === params.key)!
+    Object.assign(row, { size: body.size, capabilities: body.capabilities, edited: true })
+    return HttpResponse.json(row)
+  }),
   http.post('/api/models/:key/:action', ({ params }) => { mock.calls.push(`${params.action} ${params.key}`); return HttpResponse.json({ ok: true }, { status: 202 }) }),
   http.get('/api/jobs', ({ request }) => {
     const u = new URL(request.url); const before = Number(u.searchParams.get('before') || Infinity)
@@ -125,6 +140,13 @@ export const handlers = [
   http.get('/api/evals/:name', ({ params }) => params.name === 'nope' ? HttpResponse.json({ detail: 'no experiment' }, { status: 404 }) : HttpResponse.json(mock.analysis)),
   http.get('/api/spend', () => HttpResponse.json(mock.spend)),
   http.get('/api/spend/series', ({ request }) => HttpResponse.json(spendFixtures.series(Number(new URL(request.url).searchParams.get('days'))))),
+  http.get('/api/spend/groups', ({ request }) => {
+    // the calls counted per group of the keys asked for: the figures are fixed, the keys follow the request (as the server does)
+    const q = new URL(request.url).searchParams
+    const by = (q.get('by') ?? '').split(',')
+    const counted = [{ app: 'scan', model: 'claude-haiku-5-5', size: 'under 1k tokens', provider: 'claude', sent: 'at once', outcome: 'answered', day: '2026-12-06', calls: 12, failed: 1, tokens_in: 52000, tokens_out: 900, cost_usd: 0.31, batch_calls: 0, batch_cost_usd: 0 }, { app: null, model: 'claude-fable-5-2', size: '1k to 10k tokens', provider: 'claude', sent: 'in a batch', outcome: 'answered', day: '2026-12-05', calls: 3, failed: 0, tokens_in: 4000, tokens_out: 300, cost_usd: 0.05, batch_calls: 3, batch_cost_usd: 0.05 }]
+    return HttpResponse.json({ by, since: Number(q.get('since')), until: Number(q.get('until')), groups: counted.map(g => Object.fromEntries([...by.map(k => [k, g[k as keyof typeof g]]), ...Object.entries(g).filter(([k]) => !['app', 'model', 'size', 'provider', 'sent', 'outcome', 'day'].includes(k))])), options: { models: ['claude-haiku-5-5', 'claude-sonnet-5-5'], apps: ['scan'] } })
+  }),
   http.get('/api/spend/calls', ({ request }) => {
     const q = new URL(request.url).searchParams
     if (q.get('before')) return HttpResponse.json({ calls: [{ ...spendFixtures.calls()[0], id: 1, model: 'claude-sonnet-5-5' }], next: null })

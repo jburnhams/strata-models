@@ -23,6 +23,11 @@ Engines (models.toml options.engine):
   flashvsr   FlashVSR+ (OpenImagingLab, Apache-2.0), streaming one-step video diffusion SR, through `python -m inference.run_stream`:
              options.repo (default <models>/src/flashvsr-plus), options.args ({mode = "turbo"} ...). Its output size must be a multiple of
              128 on each side (`engine_size`, default 1536 x 1152 for 4:3).
+  keep       KEEP (NTU S-Lab, ECCV 2024; NTU S-Lab License 1.0: non-commercial), Kalman feature propagation for video faces, through
+             `inference_keep.py`: options.repo (default <models>/src/keep), options.args ({upscale = 2, bg_upsampler = "realesrgan",
+             face_upsample = true, max_length = 20} ...). Restores the one face it tracks (the Kalman propagation is single-track, so a
+             clip with several faces gets its main face), realesrgan-upscales the rest of the frame, writes the field rate through
+             `save_video_fps`; its result lands in <out>/<clip name>/<clip name>.mp4, which the engine's output search finds one folder deep.
 
 params:
   path           the clip (anything ffmpeg reads; an interlaced source stays interlaced until prepare)
@@ -48,6 +53,7 @@ peak_vram_mb (the engine's processes on the card, at their highest), quality {ss
 sharpness, luma_noise, chroma_noise}}."""
 
 import contextlib
+import glob
 import json
 import os
 import shutil
@@ -61,6 +67,7 @@ import uuid
 E = {}
 
 
+import tiling  # noqa: E402  (overlapping windows joined by crossfade, workers/tiling.py)
 from protocol import ParamError, serve  # noqa: E402  (the shared JSON-lines loop, workers/protocol.py)
 
 DEFAULTS = dict(
@@ -761,15 +768,14 @@ def load(model, models_dir):
         eng == "refine"
     ):  # CPU (numpy, Pillow): works on other engines' finished outputs (params `sources`), nothing on the card
         return dict(engine=eng)
-    if eng in ("seedvr2", "flashvsr"):
-        repo = o.get("repo") or os.path.join(models_dir, "src", "seedvr2" if eng == "seedvr2" else "flashvsr-plus")
+    if eng in ("seedvr2", "flashvsr", "keep"):
+        folders = {"seedvr2": "seedvr2", "flashvsr": "flashvsr-plus", "keep": "keep"}
+        repo = o.get("repo") or os.path.join(models_dir, "src", folders[eng])
         if not os.path.isdir(repo):
-            raise RuntimeError(
-                f"no {repo}: run scripts/setup_worker_venv.sh {'seedvr2' if eng == 'seedvr2' else 'flashvsr-plus'}"
-            )
+            raise RuntimeError(f"no {repo}: run scripts/setup_worker_venv.sh {folders[eng]}")
         E["repo"] = repo
         return dict(engine=eng, repo=repo)
-    raise RuntimeError(f"unknown engine {eng!r} (ffmpeg, spandrel, seedvr2, flashvsr, refine)")
+    raise RuntimeError(f"unknown engine {eng!r} (ffmpeg, spandrel, seedvr2, flashvsr, keep, refine)")
 
 
 def load_spandrel(f, models_dir, half=True, cpu=False):
@@ -806,12 +812,8 @@ def cleanup_model(p):
 
 
 def _tiles(n, tile, overlap):
-    """Start offsets that cover 0..n in tiles of `tile` with at least `overlap` between them."""
-    if tile <= 0 or n <= tile:
-        return [0]
-    step = tile - overlap
-    starts = list(range(0, n - tile, step)) + [n - tile]
-    return sorted(set(starts))
+    """Start offsets that cover 0..n in tiles of `tile` with at least `overlap` between them (tiling.spans)."""
+    return [s for s, _ in tiling.spans(n, tile, overlap)] if tile > 0 else [0]
 
 
 def upscale_frame(frame, tile=0, overlap=16, mm=None):
@@ -827,14 +829,22 @@ def upscale_frame(frame, tile=0, overlap=16, mm=None):
         if tile <= 0 or (h <= tile and w <= tile):
             y = m(x)
         else:
+            # Tiles share `overlap` pixels with their neighbours and are joined by a linear crossfade (tiling.weights, per axis,
+            # outer product), normalised by the weight each output pixel received: no seam where two tiles meet.
             y = torch.zeros((1, 3, h * s, w * s), dtype=dt, device=x.device)
             wt = torch.zeros((1, 1, h * s, w * s), dtype=dt, device=x.device)
-            for t in _tiles(h, tile, overlap):
-                for l in _tiles(w, tile, overlap):
-                    th, tw = min(tile, h - t), min(tile, w - l)
-                    y[:, :, t * s : (t + th) * s, l * s : (l + tw) * s] += m(x[:, :, t : t + th, l : l + tw])
-                    wt[:, :, t * s : (t + th) * s, l * s : (l + tw) * s] += 1
-            y = y / wt
+            ov = min(int(overlap), tile // 4)
+            rows, cols = tiling.spans(h, tile, ov), tiling.spans(w, tile, ov)
+            for i, (t, te) in enumerate(rows):
+                wh = tiling.weights(te - t, ov, fade_in=i > 0, fade_out=i < len(rows) - 1)
+                for j, (l, le) in enumerate(cols):
+                    ww = tiling.weights(le - l, ov, fade_in=j > 0, fade_out=j < len(cols) - 1)
+                    w2 = torch.from_numpy(tiling.scaled_outer(wh, ww, s)).to(device=x.device, dtype=dt)[
+                        None, None
+                    ]  # output resolution
+                    y[:, :, t * s : te * s, l * s : le * s] += m(x[:, :, t:te, l:le]) * w2
+                    wt[:, :, t * s : te * s, l * s : le * s] += w2
+            y = y / wt.clamp_min(1e-6)
         return (y.clamp(0, 1) * 255).round().to(torch.uint8)[0].permute(1, 2, 0).cpu().numpy()
 
 
@@ -1112,7 +1122,7 @@ def prepare_file(p, src, work, run=subprocess.run, cleanup=None, popen=subproces
     return path, 0.0
 
 
-def engine_cmd(p, prep, up):
+def engine_cmd(p, prep, up, fps):
     """The command line of a CLI engine, and the folder to run it in."""
     o, eng = E["options"], E["engine"]
     args = dict(o.get("args") or {})
@@ -1131,6 +1141,21 @@ def engine_cmd(p, prep, up):
             prep,
             "--output",
             up,
+            *cli_flags({**base, **args}),
+        ], E["repo"]
+    if eng == "keep":
+        # KEEP's whole-frame mode: detect the face, restore it, paste it back over a realesrgan-upscaled background.
+        # -o is a folder root (the result lands one folder deeper, which _run's search picks up); the prepared clip's
+        # own rate must be passed or the writer's 15 fps default slows the result by half.
+        base = dict(upscale=2, bg_upsampler="realesrgan", face_upsample=True, save_video_fps=fps, max_length=20)
+        return [
+            sys.executable,
+            os.path.join(E["repo"], "inference_keep.py"),
+            "-i",
+            prep,
+            "-o",
+            os.path.dirname(up),
+            "--save_video",
             *cli_flags({**base, **args}),
         ], E["repo"]
     W, H = _pair(p.get("engine_size") or [1536, 1152], "engine_size")
@@ -1206,7 +1231,7 @@ def _run(p, src, crop, tape, tape_src, stem, out, fps, audio, t0, vs_work, run_,
         try:
             prep, prep_peak = prepare_file(p, src, work, run=run_, cleanup=cm, popen=popen)
             up = os.path.join(work, "up.mp4")
-            cmd, cwd = engine_cmd(p, prep, up)
+            cmd, cwd = engine_cmd(p, prep, up, fps)
             log = open(os.path.join(work, "engine.log"), "w")
             try:
                 peak = max(run_cli(cmd, cwd, log, popen=popen), prep_peak)
@@ -1218,10 +1243,13 @@ def _run(p, src, crop, tape, tape_src, stem, out, fps, audio, t0, vs_work, run_,
                 up
                 if os.path.isfile(up)
                 else next(
-                    (
-                        os.path.join(work, f)
-                        for f in sorted(os.listdir(work))
-                        if f.endswith(".mp4") and f not in ("prep.mp4",)
+                    iter(
+                        [
+                            os.path.join(work, f)
+                            for f in sorted(os.listdir(work))
+                            if f.endswith(".mp4") and f != "prep.mp4"
+                        ]
+                        + sorted(glob.glob(os.path.join(work, "*", "*.mp4")))  # KEEP nests its result one folder deep
                     ),
                     None,
                 )

@@ -1,4 +1,92 @@
+## 2026-12-07: music recognition — built, not yet measured
+
+Jonathan asked for a way to name the songs in strata-reels' music tracks, with AudD and ShazamIO as the first backends to compare. Built as `music-recognise` (see the CHANGELOG entry): the track's music is found from the signal first (loud and tonal blocks), the 12 s windows that hold the most of it are asked first, and a song named by a hit is not asked about again through its windows, so a long song costs about one query a window. Budget 30 queries a job.
+
+What is measured: the planner on a synthetic 60 s track (noise, a 30 s chord, noise) with a local server standing in for AudD: 2 of 9 windows asked and the 24 s of the chord named. What is not measured: any real recognition. The build machine had no AudD key and no route to api.audd.io or shazam.com (both refused at the proxy), so there is no hit rate, latency, rate-limit or cost figure for either backend. The 0.25 flatness threshold is a guess, and speech is tonal too, so speech costs queries that find nothing.
+
+Known limit: the windows before the first named one are skipped when they overlap it, so up to one window of a song's lead-in is not named.
+
+Needed to finish the comparison: an AudD API token (`AUDD_API_TOKEN` in the environment or `~/.config/strata-models/secrets.env`, chmod 600); a set of real clips with their known songs, cut from the family tapes' music stems, kept out of the repo; then a run of both backends over them measuring hits, false names, queries per clip and seconds. Until then `music-recognise`'s model is `audd` only as a default.
+
 # Progress
+
+## 2026-12-04: KEEP fits where SVFR does not — the local face arm
+SVFR's 12 GB verdict is closed: a 16-frame single window (the model's own minimum) OOMs exactly like the 100- and
+200-frame clips (9.6 GiB held, 2.0 GiB wanted in the conditioned unet forward), so its peak is window-shaped, not
+clip-shaped — neither shorter clips nor #246's tiling pattern (which fixes accumulation OOMs like BandIt's) can
+bring it to this card. The local face arm instead: KEEP (NTU S-Lab, ECCV 2024) — Kalman feature propagation over
+one face track, VQGAN-based, 0.63 GB of weights. Probed on the 3060 through the service's lease, with the engine's
+own flags (2x, realesrgan background, face upsampling): 10.86 GB peak / 172 s on a 2 s clip AND 10.04 GB peak /
+663 s on an 8 s clip (both fit with ~1.5-2 GB spare; not monotonic at these sizes; KEEP stacks every face on the
+GPU in one tensor and holds outputs till the end — `max_length` bounds model calls, not those, so lengths beyond
+the eval's 8 s would need external chunking, `workers/tiling.py`'s pattern; face-only is 9.1 GB, the background
+upsampler costs the difference; whole-frame mode, its own detector + paste-back). Its design limits, recorded in
+the spec: blind (no identity references — what it can add
+over SeedVR2-3B is temporal face stability, not reference truth) and single-track (`only_keep_largest` hardcoded:
+a clip with several faces gets its main face). The engine wiring: `inference_keep.py` takes a folder as -o and
+writes one level deeper (the worker's output search now looks there); its writer's 15 fps default must be
+overridden with the prepared clip's own rate; basicsr pins `huggingface_hub==0.25.1` (HfFolder, gone in newer
+releases) and is not pip-installed at all (its setup.py imports torch at build time; running from the repo folder
+finds the vendored basicsr/). The candidate runs alone (`eval run video-enhance-vhs-refs --candidate keep`), so
+the recorded LTX arms stay untouched until their Colab outputs are home.
+
+## 2026-12-03: Phase 3 specialist candidates benchmarked on the dev splits
+
+Implemented the programme's §12.5 step ("hatch/width/topology candidate tools and a strong deterministic selection baseline; only then test whether the agent adds value") as `evals/engraving_specialists.py` + `scripts/evals/engraving_specialists.py`, porting strata-agent's proven fitters (Zhang-Suen thinning, junction splitting with collinear-arm merging, least-squares centreline cubics) and upgrading where the programme asks for more: families cluster globally across components (a floating family with no border is found; `cross_hatch_graduated` yields two families), every recovered line keeps its curvature as a cubic (not a straight `<line>`), and a junction's cut-region ink is reassigned to the bar whose axis it lies nearest, so crossings keep whole bars where the geometry allows and fitted arms where it does not, never losing ink. Every backend is isolated with graceful fallback: unclaimed ink keeps its potrace contour, and `hybrid_svg` is the measured deterministic controller (fidelity within tolerance, then fewest nodes).
+
+The dev benchmark (58 items: 6 synthetic dev items (3 archetypes × clean+degraded), 52 engraving-dev native crops; the P2 tuned tracers beside the three specialists, `evals.engraving_metrics` at native resolution):
+
+| config | mean F1 | gt4x F1 | gz KB | nodes | missing/excess residuals per item | s/item |
+|---|---:|---:|---:|---:|---:|---:|
+| potrace-tuned-fidelity | 1.000 | 0.983 | 22.5 | 1766 | 0.0/0.2 | 0.11 |
+| potrace-default | 1.000 | 0.978 | 16.7 | 1626 | 0.0/0.9 | 0.06 |
+| **hybrid-select** | **0.999** | 0.957 | **9.6** | 1419 | **0.0/0.0** | 2.94 |
+| hatch-field | 0.997 | 0.945 | 10.0 | 1374 | 1.0/0.1 | 2.74 |
+| potrace-tuned-compact | 0.995 | 0.957 | 8.4 | 1193 | 9.8/0.0 | 0.03 |
+| width-strokes | 0.989 | 0.926 | 10.8 | 1278 | 12.1/1.5 | 2.78 |
+
+What it says, honestly:
+
+- **Selection, not specialism, is the win so far.** `hybrid-select` holds the default tracer's fidelity (0.999 against its 1.000; per group, 1.00 P/R on clean synthetic, 1.00/0.99 on degraded, 1.00 on real crops) at 43% fewer gzipped bytes and zero unexplained residuals — while `potrace-tuned-compact` only reaches 8.4 KB by deleting real ink (9.8 `missing_structure` residuals an item). The §13.1 residual classes earn their place exactly here: two candidates within 0.004 F1 are not the same reconstruction.
+- **Where structure exists it collapses complexity.** On `parallel-hatch-curved` the hatch backend recovers the family in 68 nodes (gt F1 0.997) where the tracer needs 122 — and on real dense crops families are rare, so the hybrid mostly traces and the win shrinks to bytes (9.6 against 16.7 gz). `cross-hatch-graduated` resists the fitters more (the medallion rim makes one 30k-pixel junction soup), which the local junction pairing now survives but does not yet beat the trace on nodes.
+- **Trade-offs to carry into P4.** Enlargement clarity (gt4x) costs: the tracer's exact outlines score 0.978-0.983 at 4x, the centreline strokes 0.926-0.957 — a stroke's anti-aliased edge against the mask's hard edge. Width-strokes alone leaves 12 `missing_structure` residuals an item (gate-rejected fits traced honestly, but the fitted-ink bookkeeping and the §13.1 tolerance need tightening together). Runtime is 2.7-2.9 s an item against 0.03-0.11: the routing question (does the agent spend that where it pays?) is now measurable, and the harness arms should call these backends over MCP (`docs/compact-vectorisation-models.md`'s architectural note) rather than reimplementing them.
+
+Also fixed on the way: the coverage gate is failing on main itself (94.56%, with faces/api at 90% and the atlas exporter at 93% — recent merges dropped it below the 95% ratchet; nothing to do with this branch, which lifts it to 94.64% with the new module at 99% statements covered), and `call_opencode` in `evals/cloud.py` now extracts a fenced JSON answer for schema calls so it matches codex (`--output-schema`) and agy (`structured_output`) — the OpenCode commit carried on this branch.
+
+## 2026-12-03: the Colab arms of video-enhance-vhs-refs, and SVFR measured off the local card
+Question: with `video-enhance-vhs` answered (SeedVR2-3B adopted over plain lanczos), does a purpose-built archive
+restorer beat SeedVR2-3B on the same 8 clips, judged blind — and can the family archive's restore pass use a model
+too big for the 12 GB card? Decisions with Jonathan 2026-12-03: a sibling spec (`video-enhance-vhs-refs`) rather
+than re-baselining the first experiment; family clips and face references may go to Google Colab (Jonathan's Google
+AI Pro already pays for the units), Drive copies deleted afterwards; a Colab-only winner is adoptable as the
+archive's restore workflow, not as a role switch on the card.
+- SVFR (wangzhiyaoo/SVFR, CVPR 2025, SVD-xt based, 16-frame 512 px windows) was probed on the 3060 first: the first
+  pass (16 frames, 50 steps, 3-way guidance) runs in ~30 s wall and ~9.3 GB; the identity-conditioned pass OOMs
+  wanting ~2 GB more (10.27-11.19 GB peaks over three tries, the unused CLIP vision encoder moved to the CPU and
+  `expandable_segments` on). Upstream's "16 GB or more" recommendation is accurate: ~12-13 GB with margin, the card
+  gives 11.67. Degraded settings (8-frame windows, guidance off) would bias the comparison, so SVFR runs as the
+  notebook's face-crop arm instead: its outputs (512 px face videos + the crop box it chose, patch saves the box)
+  come home for the composite candidate later.
+- LTX-2.5 Restore: Lightricks publishes its LTX-2.5 tiled-fusion ComfyUI workflows only in the UI format, and the
+  frontend (not the server) expands subgraphs — so `scripts/evals/comfy_workflow_api.py` converts, reading widget
+  orders from the node classes' own INPUT_TYPES. The Restore settings per its model card: LoRA swapped to
+  `ltx-2.5-22b-ic-lora-restore-1.0`, canvas 1440x1088 (the workflow's ladder would pick 1920x1440 for 4:3), sampler
+  tile 960x544 (the trained tile; the ladder would pick 1280x960), clips decimated to 25 p (the LoRA's cadence is
+  ~24; the eval's finish normalises to 25 anyway). The converted prompt validates against a local CPU ComfyUI with
+  only missing-weight errors — every wiring issue the validator caught was fixed (boundary widget values, dynamic
+  combos like TextGenerate's sampling_mode, grouped input names like `values.a` -> `a`).
+- The pack (735 MB: 8 prepared clips FFV1 + h264 twins, 27 reference crops, manifest): who is in each clip comes
+  from face-tracks through the service + group-tracks' suggestions (02: Hannah, Adam, Katie, Jonathan; 03: David;
+  05: Jonathan; 06/07: Hannah), and each identity's references are the C4 selector's (d17, the tape's date,
+  ±1 year): every era-matched reference in this archive is itself a VHS frame, so the reference arm is identity
+  material, not extra sharpness — the manifest says what each one is. Clips with no clean era photos within ±10 y
+  keep the tape's own frames in the selector's quality order.
+- Local artifacts left behind: `~/models/venvs/svfr` (probe venv, torch 2.8 cu128 + diffusers 0.33.1),
+  `~/models/svfr/` (SVD-xt fp16 + the SVFR checkpoints from the authors' Drive, `~/models/src/svfr` at
+  3a4539054281b1d3765e427c2294dd1776f0a57e), and a CPU ComfyUI + ComfyUI-LTXVideo under
+  `/tmp/opencode/comfy` used to validate the prompt. The pack waits at `data/evals/colab/video-restore/` for the
+  Drive upload; the notebook is `scripts/evals/colab/ltx25-restore-colab.ipynb`.
+
 
 ## 2026-11-28: nsfw role, chosen on real photos
 Question: filecat wants a `sensitive` 0-1 score for every image, and possibly gore and violence too. The role existed (NudeNet 320n) but nothing served it. Compared on 341 photos from a personal library (250 that NudeNet had scored 0.3 or more, 91 under it; ordinary family and travel pictures plus some real nudity): NudeNet's stored score, Falconsai/nsfw_image_detection (ViT), Marqo/nsfw-image-detection-384 (ViT-tiny, timm) and zero-shot CLIP ViT-L/14 with prompts per category. No labels existed, so the groups where they disagreed were looked at as contact sheets.
@@ -176,3 +264,9 @@ onnxruntime 1.24+ is built for CUDA 13 and CTranslate2 (4.8.5, the newest) for C
   soft for its edges to locate. vhs-chroma-shift therefore tries both directions. ffmpeg's nlmeans has no plane choice (it denoises colour
   too); atadenoise's `p` selects planes.
 
+
+## 2026-12-03: OpenCode as another provider (`opencode-cli`)
+- OpenCode's own CLI is now a live runtime beside agy and codex (`runtimes/subscription.py`): `opencode run --archived --format json --agent plan -m <provider/model>` in a temporary folder, the prompt on stdin and pictures attached with `--file`. Its JSON event stream gives the answer (the last message's text parts) and the token usage; `--agent plan` denies edits, and the prompt says not to run commands or edit files (text-only calls too).
+- Free models are served only inside OpenCode (another client with an API key gets 403), and the CLI's stored sign-in works without an API key, so the free models are the first ones registered: `deepseek-v4.1-flash-free-opencode` (text) and `nemotron-3.5-super-vl-free-opencode` (text and pictures, NVIDIA's trial endpoint: no personal material). A Go model uses the same runtime with its `opencode-go/<model>` slug.
+- Go's rolling (5 h), weekly and monthly windows are readable through the CLI's own server: `opencode api GET /api/experimental/usage/limits` (no model call, no API key; `opencode stats` is local token history, not the plan) gives each window's used percent and reset. `usage_opencode` parses that; the free models are outside Go and cost nothing, so the backend keeps `min_left = 0` and a Go model sets its own reserve (e.g. `min_left = 0.10`). A quota answer from the CLI still fails the call.
+- `catalogue.toml` has the `opencode` backend at order 2 (with codex: after the free-but-limited agy/NIM/Gemini free tier, before the paid keys), and offers for the two free models plus `glm-5.3-opencode-go` (Go's flagship, text only: the model itself declines image input, probed 2026-12-03), which sets `min_left = 0.10` so the queue keeps a tenth of every Go window. `evals.cloud.call_opencode` also lets `record_cloud.py --cli opencode` record their outputs for evals.

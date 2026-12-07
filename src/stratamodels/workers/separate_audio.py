@@ -229,19 +229,41 @@ def run_tiger(mix):
     )
 
 
-def run_bandit(mix):
+# BandIt's chunked handler keeps every chunk's output on the GPU for the whole input, so VRAM grew with the file's length: a
+# 21-minute tape asked for 10 GiB on a 12 GB card (2026-12-04). Run it in windows instead (tiling.py), one on the device at a time.
+BANDIT_WINDOW_S = 120.0
+BANDIT_OVERLAP_S = 4.0
+
+
+def _bandit_once(mix):
+    import numpy as np
     import torch
 
     dev = M["device"]
     n = len(mix)
-    t = torch.from_numpy(mix)[None, None, :].to(dev)
+    t = torch.from_numpy(np.ascontiguousarray(mix, np.float32))[None, None, :].to(dev)
     with torch.inference_mode():
         out = M["handler"](t, M["net"])
     est = out["estimates"]
-    return dict(
-        speech=resample_to(est["speech"]["audio"][0, 0].cpu().numpy(), OUT_RATE, OUT_RATE, n),
-        music=resample_to(est["music"]["audio"][0, 0].cpu().numpy(), OUT_RATE, OUT_RATE, n),
-        sfx=resample_to(est["sfx"]["audio"][0, 0].cpu().numpy(), OUT_RATE, OUT_RATE, n),
+    return {k: est[k]["audio"][0, 0].cpu().numpy()[:n] for k in ("speech", "music", "sfx")}
+
+
+def _free_cached_vram():
+    import torch
+
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+def run_bandit(mix):
+    import tiling
+
+    return tiling.run_1d(
+        mix,
+        _bandit_once,
+        size=int(BANDIT_WINDOW_S * OUT_RATE),
+        overlap=int(BANDIT_OVERLAP_S * OUT_RATE),
+        after=_free_cached_vram,
     )
 
 

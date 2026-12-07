@@ -7,7 +7,8 @@ machine can read is refused, not used. Nothing here prints a key; `redact` takes
   ANTHROPIC_API_KEY   claude-api
   NVIDIA_API_KEY      nvidia-nim
   GEMINI_FREE_API_KEY gemini-api, the free tier (tried first)
-  GEMINI_API_KEY      gemini-api, the paid key (after the free tier)"""
+  GEMINI_API_KEY      gemini-api, the paid key (after the free tier)
+  AUDD_API_TOKEN      music-recognise, backend audd (AudD's api_token)"""
 
 import os
 import stat
@@ -17,6 +18,7 @@ NAMES = {
     "nim": "NVIDIA_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "gemini-free": "GEMINI_FREE_API_KEY",
+    "audd": "AUDD_API_TOKEN",
 }
 
 

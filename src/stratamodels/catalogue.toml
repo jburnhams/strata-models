@@ -92,6 +92,16 @@ leaves = true
 plan_usd_month = 20.0
 note = "Limited (Jonathan, 2026-11-14: fairly sparingly for now): a larger reserve than agy. Windows: 5 h and weekly."
 
+[backends.opencode]
+kind = "subscription"
+name = "OpenCode (free models and Go) through the OpenCode CLI (opencode run)"
+order = 1
+use = "freely"
+allowance = "opencode"  # the CLI's own server: rolling (5 h), weekly and monthly, at no model call
+min_left = 0.0          # the free models are outside Go and cost nothing; a Go model sets its own reserve in options
+leaves = true
+note = "Free models are served only inside OpenCode (an API key from another client gets 403). Go's windows are read through the CLI (`opencode api GET /api/experimental/usage/limits`), not `opencode stats`, which is local token history. The CLI is signed in as the user the service runs as."
+
 [backends.gemini-api]
 kind = "api"
 name = "Google AI Studio key, paid ($10 a month, rolls over on the 1st)"
@@ -100,6 +110,24 @@ use = "fallback"
 allowance = "spend:gemini"
 leaves = true
 fallback_for = "agy"
+
+[backends.audd]
+kind = "api"
+name = "AudD music recognition (api.audd.io, token in AUDD_API_TOKEN)"
+order = 4
+use = "budget"
+allowance = "none"
+leaves = true                                # the clip (up to 12 s of a track) is sent to AudD: a private job never goes there
+note = "Metered per call by AudD; the job's query budget (30) bounds it. Not tracked here: no credit figure is read."
+
+[backends.shazamio]
+kind = "api"
+name = "ShazamIO (unofficial client of Shazam's endpoints, no key)"
+order = 5
+use = "sparingly"
+allowance = "none"
+leaves = true                                # the clip is sent to Shazam: a private job never goes there
+note = "Unofficial: Shazam can change or block it. Its terms, not this repo's, apply."
 
 [backends.claude-api]
 kind = "api"
@@ -112,13 +140,14 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
-"qwen3.5-9b-vl" = { tier = 2 }
-"gemma-4-12b-vl" = { tier = 2 }
-"gemma-4-26b-a4b-vl" = { tier = 2 }
-"qwen3.8-27b-vl" = { tier = 2, note = "the largest that fits (IQ3_XXS, 11 GB): the whole card" }
-"flux3-klein-pup" = { tier = 1 }
-"gemma-4-e4b" = { tier = 1 }
-"qwen3-omni-30b-a3b" = { tier = 2 }
+"qwen3.5-9b-vl" = { tier = 2, group = "small", capabilities = ["images"] }
+"gemma-4-12b-vl" = { tier = 2, group = "small", capabilities = ["images"] }
+"gemma-4-26b-a4b-vl" = { tier = 2, group = "small", capabilities = ["images"] }
+"qwen3.8-27b-vl" = { tier = 2, group = "small", capabilities = ["images"], note = "the largest that fits (IQ3_XXS, 11 GB): the whole card" }
+"qwen4-35b-a3b-vl" = { tier = 2, group = "small", capabilities = ["images"], note = "eval candidate: 35B MoE, whole card plus RAM" }
+"flux3-klein-pup" = { tier = 1, group = "small" }
+"gemma-4-e4b" = { tier = 1, group = "small" }
+"qwen3-omni-30b-a3b" = { tier = 2, group = "small", capabilities = ["images", "audio"] }
 
 # ---- agy (Google AI Pro) ------------------------------------------------------------------------------------------------------------------
 # Measured 2026-11-12 (record_cloud.py, the describe-photos and media evals): quota is the share of the bucket's weekly window one call takes.
@@ -128,6 +157,7 @@ model = "gemini-3.8-flash-low"
 family = "gemini-3.8-flash"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr", "transcribe"]
 tier = 4
+group = "medium"
 images = true
 audio = true
 quota = { bucket = "Gemini Models", per_call = 0.002 }
@@ -140,6 +170,7 @@ model = "gemini-4-argon-medium"
 family = "gemini-4-argon"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 5
+group = "large"
 images = true
 quota = { bucket = "Gemini 4 Argon", per_call = 0.003 }
 evals = ["gemini-4-argon-photos-v1"]
@@ -150,6 +181,7 @@ model = "claude-sonnet-5-5-low"
 family = "claude-sonnet-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 4
+group = "medium"
 images = true
 quota = { bucket = "Claude and GPT models", per_call = 0.014 }
 evals = ["claude-sonnet-5.5-agy-photos-v1"]
@@ -161,6 +193,7 @@ model = "claude-opus-5-5-low"
 family = "claude-opus-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 5
+group = "large"
 images = true
 quota = { bucket = "Claude and GPT models", per_call = 0.05 }
 evals = ["claude-opus-5.5-agy-photos-v1"]
@@ -172,6 +205,7 @@ model = "gpt-oss-120b"
 family = "gpt-oss-120b"
 roles = ["text", "judge-text"]
 tier = 3
+group = "small"
 quota = { bucket = "Claude and GPT models", per_call = 0.005 }
 note = "Cannot see pictures. per_call unmeasured."
 
@@ -181,6 +215,7 @@ model = "gemini-3.1-flash-image"
 family = "gemini-3.1-flash-image"
 roles = ["image-generate"]
 tier = 4
+group = "medium"
 quota = { bucket = "image (hidden)", per_call = 0.07, window = "5h" }
 evals = ["gemini-3.8-flash-image-v1"]
 note = "~14 pictures per 5 h, not shown by /usage: routing cannot see what is left."
@@ -192,6 +227,7 @@ model = "gpt-6.1-sol"
 family = "gpt-6.1-sol"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 5
+group = "large"
 images = true
 quota = { bucket = "codex", per_call = 0.02 }
 evals = ["gpt-6.1-sol-photos-v1"]
@@ -203,6 +239,7 @@ model = "gpt-6.1-terra"
 family = "gpt-6.1-terra"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 4
+group = "medium"
 images = true
 quota = { bucket = "codex", per_call = 0.01 }
 evals = ["gpt-6.1-terra-photos-v1"]
@@ -213,6 +250,7 @@ model = "gpt-6-astra"
 family = "gpt-6-astra"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 4
+group = "medium"
 images = true
 quota = { bucket = "codex", per_call = 0.01 }
 evals = ["gpt-6-astra-photos-v1"]
@@ -223,6 +261,7 @@ model = "gpt-6-luna"
 family = "gpt-6-luna"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 3
+group = "small"
 images = true
 quota = { bucket = "codex", per_call = 0.005 }
 evals = ["gpt-6-luna-photos-v1"]
@@ -233,8 +272,44 @@ model = "gpt-image-2"
 family = "gpt-image-2"
 roles = ["image-generate"]
 tier = 4
+group = "medium"
 quota = { bucket = "codex", per_call = 0.007, window = "5h" }
 evals = ["gpt-image-codex-image-v1"]
+
+# ---- OpenCode (free models; Go models use the same CLI) ------------------------------------------------------------------------------------
+# Free for a limited time, and free-tier chat models are served only inside OpenCode (other clients get 403). Prices are 0; a Go model added
+# here would be covered by the plan instead. Tiers and roles are the same model's on NVIDIA NIM where it has one.
+[offers."opencode-deepseek-v4.1-flash-free"]
+backend = "opencode"
+model = "opencode/deepseek-v4.1-flash-free"
+family = "deepseek-v4.1-flash"
+roles = ["text", "summarise", "write", "judge-text"]
+tier = 4
+group = "medium"
+price = { in = 0.0, out = 0.0 }
+note = "Free for a limited time, zero retention; text only."
+
+[offers."opencode-nemotron-3.5-super-vl-free"]
+backend = "opencode"
+model = "opencode/nemotron-3.5-super-vl-free"
+family = "nemotron-3.5-super-vl"
+roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 3
+group = "small"
+images = true
+price = { in = 0.0, out = 0.0 }
+note = "NVIDIA's free trial endpoint: do not send personal or confidential material."
+
+[offers."opencode-glm-5.3"]
+backend = "opencode"
+model = "opencode-go/glm-5.3"
+family = "glm-5.3"
+roles = ["text", "summarise", "write", "judge-text"]
+tier = 5
+group = "medium"
+price = { in = 0.0, out = 0.0 }
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
 
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.
@@ -244,6 +319,8 @@ model = "claude-haiku-5-5"
 family = "claude-haiku-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 3
+group = "small"
+capabilities = ["tools"]
 images = true
 price = { in = 0.10, out = 0.50 }
 note = "Prompts over 100K tokens cost $0.50 / $2.50."
@@ -254,6 +331,8 @@ model = "claude-sonnet-5-5"
 family = "claude-sonnet-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
+group = "medium"
+capabilities = ["tools"]
 images = true
 price = { in = 2.00, out = 10.00 }
 
@@ -263,6 +342,8 @@ model = "claude-opus-5-5"
 family = "claude-opus-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 5
+group = "large"
+capabilities = ["tools"]
 images = true
 price = { in = 4.00, out = 20.00 }
 
@@ -275,6 +356,7 @@ model = "moonshotai/kimi-k2.6"
 family = "kimi-k2.6"
 roles = ["text", "judge-text"]
 tier = 4
+group = "medium"
 price = { in = 0.0, out = 0.0 }
 
 [offers."nim-deepseek-v4.1-flash"]
@@ -283,6 +365,7 @@ model = "deepseek-ai/deepseek-v4.1-flash"
 family = "deepseek-v4.1-flash"
 roles = ["text", "judge-text"]
 tier = 4
+group = "medium"
 price = { in = 0.0, out = 0.0 }
 
 [offers."nim-nemotron-3-ultra"]
@@ -291,6 +374,7 @@ model = "nvidia/nemotron-3-ultra-550b-a55b"
 family = "nemotron-3-ultra"
 roles = ["text", "judge-text"]
 tier = 4
+group = "medium"
 price = { in = 0.0, out = 0.0 }
 
 [offers."nim-mistral-large-4"]
@@ -299,6 +383,7 @@ model = "mistralai/mistral-large-4-1t-a52b"
 family = "mistral-large-4"
 roles = ["text", "judge-text"]
 tier = 4
+group = "medium"
 price = { in = 0.0, out = 0.0 }
 
 [offers."nim-nemotron-3.5-super-vl"]
@@ -307,6 +392,7 @@ model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 family = "nemotron-3.5-super-vl"
 roles = ["text", "vision-language", "judge-vision", "ocr"]
 tier = 3
+group = "small"
 images = true
 price = { in = 0.0, out = 0.0 }
 
@@ -316,6 +402,7 @@ model = "google/gemma-4-31b-it"
 family = "gemma-4-31b"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 3
+group = "small"
 images = true
 price = { in = 0.0, out = 0.0 }
 note = "A Gemma 4 bigger than fits here (gemma-4-26b-a4b is the local one)."
@@ -336,6 +423,8 @@ model = "gemini-3.8-flash"
 family = "gemini-3.8-flash"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr", "transcribe"]
 tier = 4
+group = "medium"
+capabilities = ["tools"]
 images = true
 audio = true
 price = { in = 0.0, out = 0.0 }
@@ -346,6 +435,8 @@ model = "gemini-3.8-flash"
 family = "gemini-3.8-flash"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr", "transcribe"]
 tier = 4
+group = "medium"
+capabilities = ["tools"]
 images = true
 audio = true
 note = "A gemini-api model with keys [gemini-free, gemini] is routed as the free offer: it falls to this paid key itself on 429/503 (the result's provider says which paid). This offer stands for a model with keys = [gemini] only."

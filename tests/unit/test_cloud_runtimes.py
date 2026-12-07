@@ -423,6 +423,42 @@ def test_nim_load_and_body(tmp_path, monkeypatch):
     assert h == {}
 
 
+def test_nim_chat_passes_tools_and_returns_parsed_calls(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, NVIDIA_API_KEY="nv-0123456789")
+    h = nim.load(model("nem", model="nvidia/x"), "/m")
+    tool = {"type": "function", "function": {"name": "read", "description": "d", "parameters": {"type": "object"}}}
+    reply = {
+        "model": "nvidia/x",
+        "choices": [
+            {
+                "message": {
+                    "content": None,
+                    "tool_calls": [
+                        {"id": "c1", "type": "function", "function": {"name": "read", "arguments": '{"path": "a.py"}'}},
+                        {"id": "c2", "type": "function", "function": {"name": "read", "arguments": "not json"}},
+                    ],
+                },
+                "finish_reason": "tool_calls",
+            }
+        ],
+        "usage": {"prompt_tokens": 9, "completion_tokens": 3},
+    }
+    post = Post(reply)
+    out = nim.run(
+        h, dict(system="s", messages=[{"role": "user", "content": "go"}], tools=[tool], tool_choice="auto"), post=post
+    )
+    sent = post.calls[0][1]
+    assert sent["tools"] == [tool] and sent["tool_choice"] == "auto"
+    assert sent["messages"] == [{"role": "system", "content": "s"}, {"role": "user", "content": "go"}]
+    assert out["tool_calls"] == [
+        {"id": "c1", "name": "read", "arguments": {"path": "a.py"}},
+        {"id": "c2", "name": "read", "arguments": {}},
+    ]
+    assert out["stop_reason"] == "tool_calls" and out["text"] == ""
+    b = nim.body(h, cloud.parse(dict(messages=[{"role": "user", "content": "go"}], schema={"type": "object"})))
+    assert b["response_format"]["json_schema"]["schema"] == {"type": "object"}
+
+
 def test_nim_run_retries_429_and_records(ledger, tmp_path, monkeypatch):  # noqa: F811
     key_file(tmp_path, monkeypatch, NVIDIA_API_KEY="nv-0123456789")
     h = nim.load(model("nem", model="nvidia/x"), "/m")
