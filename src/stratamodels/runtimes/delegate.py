@@ -13,6 +13,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from stratamodels import groups
 from stratamodels.runtimes import RunError
 
 
@@ -52,6 +53,11 @@ def caller(
 
         def via_service(p: dict[str, Any]) -> Any:
             q = dict(p)
+            reason = (
+                groups.LARGE_REASON.get()
+            )  # the job that asked for this call was sent with its reason; the child is covered by it
+            if reason and "allowLarge" not in q:
+                q["allowLarge"] = reason
             if "preset" in q:
                 text, schema = llama.preset(str(q.pop("preset")))
                 q["prompt"] = llama.fill_context(text, q.pop("context", None))
