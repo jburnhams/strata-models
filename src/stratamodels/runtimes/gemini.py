@@ -343,9 +343,16 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
             finish=finish,
         )
         if job.get("messages"):  # a chat answer: what the Claude runtime returns, so the chat endpoint reads both alike
+            # The chat endpoint answers in OpenAI's words: Gemini's STOP and MAX_TOKENS become stop and length (any other reason, lower-cased,
+            # is still told apart), and the cached-token count is where the endpoint reads it, as for Claude.
+            chat_finish = {"STOP": "stop", "MAX_TOKENS": "length"}.get(
+                str(finish), str(finish).lower() if finish else None
+            )
             out.update(
+                finish=chat_finish,
+                cache_read=u["cache_read"],
                 tool_calls=calls,
-                stop_reason=finish,
+                stop_reason=chat_finish,
                 resolved_model=r.get("modelVersion") or handle["model"],
                 usage=dict(tokens_in=u["tokens_in"], tokens_out=u["tokens_out"], cache_read=u["cache_read"]),
             )

@@ -302,6 +302,18 @@ def test_gemini_free_first_then_paid(ledger, tmp_path, monkeypatch):  # noqa: F8
     ]
 
 
+def test_gemini_chat_answers_in_openai_words(ledger, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(gemini, "_day_spent_until", {})
+    key_file(tmp_path, monkeypatch, GEMINI_API_KEY="paid-0123456789")
+    settings.save(dict(gemini_budget_usd=1.0))
+    h = gemini.load(model("flash", model="gemini-3.8-flash", price=G, keys=["gemini"]), "/m")
+    msgs = [{"role": "user", "content": "hi"}]
+    out = gemini.run(h, dict(messages=msgs), post=Post({"totalTokens": 1}, reply("a", cached=40)))
+    assert (out["finish"], out["stop_reason"], out["cache_read"]) == ("stop", "stop", 40)
+    out = gemini.run(h, dict(messages=msgs), post=Post({"totalTokens": 1}, reply("a", finish="MAX_TOKENS")))
+    assert (out["finish"], out["stop_reason"]) == ("length", "length")
+
+
 def test_gemini_budget_errors_and_blocks(ledger, tmp_path, monkeypatch):  # noqa: F811
     key_file(tmp_path, monkeypatch, GEMINI_API_KEY="paid-0123456789")
     settings.save(dict(gemini_budget_usd=0.001))

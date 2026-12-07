@@ -1484,7 +1484,7 @@ options = { model = "claude-opus-5-5", price = { input = 4.00, output = 20.00, c
 [models."gemini-3.8-flash-api"]
 runtime = "gemini-api"
 name = "Gemini 3.8 Flash (AI Studio API)"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1506,7 +1506,7 @@ options = { model = "gemini-3.5-flash-lite", price = { input = 0.30, output = 2.
 [models.gemini-4-argon-api]
 runtime = "gemini-api"
 name = "Gemini 4 Argon (AI Studio API, paid key only: no free tier)"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Google AI Studio terms (paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
