@@ -347,3 +347,9 @@ def test_a_chat_with_a_picture_or_clip_needs_a_model_that_takes_it():
     assert groups.needs("chat", chat) == {"images"}
     assert groups.needs("chat", audio) == {"audio"}
     assert groups.needs("chat", {"messages": [{"role": "user", "content": "plain"}]}) == set()
+
+
+def test_a_model_name_with_a_status_like_number_is_not_a_status():
+    # "llama-405b" names a model: a queued member that is no longer served moves on to the next one
+    assert groups.is_capacity(RunError("model 'llama-405b' is no longer served"))
+    assert not groups.is_capacity(RunError("HTTP 405: method not allowed"))

@@ -24,9 +24,12 @@ CAPACITY = re.compile(
     re.IGNORECASE,
 )
 # Checked first: a message that names a 4xx other than 429 is the request's fault, whatever else it says ("quota" in a 400 body).
+# Every 4xx but 429 (a rate limit), where the runtimes put a status: "HTTP 400", "Claude API 402: ...", "503:"; a number in a model
+# name ("llama-405b") is not a status.
 BAD_REQUEST = re.compile(
-    r"(?<!\d)4(?!29)\d{2}(?!\d)|invalid|malformed|validation", re.IGNORECASE
-)  # every 4xx but 429 (a rate limit)
+    r"(?:HTTP|API|status|error|code)\s*:?\s*4(?!29)\d{2}(?!\d)|(?<![\w-])4(?!29)\d{2}:|invalid|malformed|validation",
+    re.IGNORECASE,
+)
 UNAVAILABLE = re.compile(
     r"no key|missing key|no \S*key\b|no longer served|not served", re.IGNORECASE
 )  # keys.get: "no ANTHROPIC_API_KEY: set it ..."
