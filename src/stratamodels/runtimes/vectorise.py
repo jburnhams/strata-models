@@ -520,10 +520,9 @@ def vtracer_svg(rgb: np.ndarray, o: Mapping[str, Any], *, colour: bool | None = 
     im.save(buf, "PNG")
     # color_precision: bits kept per channel (6 ~ 64 levels); layer_difference: how far apart two stacked colours must be
     prec = 6 if not isinstance(mode, int) or mode >= 16 else max(2, min(6, int(np.log2(max(mode, 2))) + 1))
-    svg = vtracer.convert_raw_image_to_svg(
-        buf.getvalue(),
-        img_format="png",
-        colormode="color" if colour else "binary",
+    # vtracer 1.0 replaced convert_raw_image_to_svg(img_format=, colormode=) with Config(clustering=).convert_bytes(data, format)
+    cfg = vtracer.Config(
+        clustering="color" if colour else "binary",
         hierarchical="stacked",
         mode="spline",
         filter_speckle=int(o.get("speckle", 8)),
@@ -535,6 +534,7 @@ def vtracer_svg(rgb: np.ndarray, o: Mapping[str, Any], *, colour: bool | None = 
         splice_threshold=45,
         path_precision=2,
     )
+    svg = cfg.convert_bytes(buf.getvalue(), "png")
     return _root(w, h, _body(svg))
 
 
