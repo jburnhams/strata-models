@@ -11,7 +11,13 @@ Asked for by Jonathan: see what the requests went out as, over a custom period, 
 - `src/stratamodels/server/app.py`: `GET /api/spend/groups?by=app,model&since=&until=` (one or two keys; `days` back when no `since`; 400 for an unknown key or until before since).
 - `web/src/components/CloudPage.tsx`: a Groups section with From and To dates and `GroupTable`; the choice is kept in the URL (`by`, `from`, `to`). `web/src/api.ts`: `spendGroups`, `SpendGroup`. `web/tests/utils/server.ts`: the handler. `web/tests/integration/Cloud.test.tsx`: the grouping and the dash for a call with no app.
 - `tests/unit/test_spend.py`, `tests/unit/test_server.py`: the groupings over the ledger, the endpoint and its refusals.
-- Needs strata-python with `groups` (pin to be raised after its release) and strata-react with `GroupTable` (`web/package.json` to be raised after its release).
+- Pins: strata-python 0.5.6 (`groups`) in `pyproject.toml`, strata-react 2.3.6 (`GroupTable`) in `web/package.json`.
+
+**Function calling and multi-turn chat for NVIDIA NIM models (`nim-nemotron-3.5-super-vl`, `nim-mistral-large-4` get the `chat` role)**
+So the PR reviewer can run on a free model while the Claude budget is spent. NIM speaks the OpenAI dialect, so messages and tools pass through unchanged and the reply's tool calls come back in the result shape `claude.py` uses.
+- `src/stratamodels/runtimes/nim.py`: `messages`/`tools`/`tool_choice` params; `tool_calls` (arguments parsed, bad JSON becomes `{}`), `stop_reason`, `resolved_model` in the result.
+- `src/stratamodels/models.toml`: the `chat` role on the two models. Not yet checked against the live API: run a review on each before relying on them.
+- `tests/unit/test_cloud_runtimes.py`: tools sent as given, calls parsed.
 
 ## 2026-12-06
 
