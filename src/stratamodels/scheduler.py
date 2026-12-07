@@ -215,7 +215,12 @@ class Scheduler:
         base = {k: v for k, v in ((pref.params or {}) if pref else {}).items() if k not in (batches.BATCH, GROUP)}
         items = [{k: v for k, v in p.items() if k not in (batches.BATCH, GROUP)} for p in items]
         # the app's preference params count too: its tools reach the job, so they decide the model
-        m, left = self._resolve(role, model, app, {"tools": any({**base, **p}.get("tools") for p in items)}, options)
+        eff = [{**base, **p} for p in items]  # what each job will be sent, its app preferences included
+        need = {
+            "tools": any(p.get("tools") for p in eff),
+            "messages": [m for p in eff for m in p.get("messages") or []],
+        }
+        m, left = self._resolve(role, model, app, need, options)
         grouped = self._grouped(model, m)
         for p in items:  # a large model takes every job in the call only with that job's own reason
             self._allow_large(m.key, p.get(ALLOW_LARGE))

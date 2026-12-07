@@ -41,9 +41,10 @@ def needs(role, params=None):
         caps.add("audio")
     if (params or {}).get("tools"):
         caps.add("tools")
-    for m in (params or {}).get(
-        "messages"
-    ) or []:  # a chat picture or clip needs a model that takes it, whatever the role
+    messages = (params or {}).get("messages")
+    for m in (
+        messages if isinstance(messages, list) else []
+    ):  # a chat picture or clip needs a model that takes it, whatever the role
         content = m.get("content") if isinstance(m, dict) else None
         for part in content if isinstance(content, list) else []:
             kind = part.get("type") if isinstance(part, dict) else None
