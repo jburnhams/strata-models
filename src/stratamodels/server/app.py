@@ -188,7 +188,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         d = s.registry.to_json()
         for m in d["models"]:
             m["stats"] = stats.get(m["key"])
-            m["missing"] = missing.get(m["runtime"], []) if m["served"] else []
+            m["missing"] = runtimes.missing_for(s.registry.models[m["key"]], missing) if m["served"] else []
             m["resident"] = m["key"] in s.resident
         return d
 
