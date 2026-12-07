@@ -2,6 +2,17 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-07
+
+**Cloud APIs page: groupings of the calls by app, request size, model and day over a chosen period**
+Asked for by Jonathan: see what the requests went out as, over a custom period, grouped by source, request size, model and similar. The ledger already held every call's app, model, tokens, cost, outcome and batch; the page only had the charts and the log. The counting is generic and went to strata-python (`groups`, PR #148) and the table to strata-react (`GroupTable`, PR #486); this repo keeps the model-specific parts (the size bands, which keys exist).
+- `src/stratamodels/spend.py`: `GROUP_BY` (app, model, size, provider, sent, outcome, day), `SIZE` (request size in input tokens with cache: under 1k, 1k to 10k, 10k to 100k, 100k and over), `groups(rows, by)` counting calls, failures, tokens, cost and batch share per group. Sizes come out smallest first.
+- `src/stratamodels/store.py`: `api_rows(since, until, ...)`, the ledger's columns for those groupings, filtered like `api_log`.
+- `src/stratamodels/server/app.py`: `GET /api/spend/groups?by=app,model&since=&until=` (one or two keys; `days` back when no `since`; 400 for an unknown key or until before since).
+- `web/src/components/CloudPage.tsx`: a Groups section with From and To dates and `GroupTable`; the choice is kept in the URL (`by`, `from`, `to`). `web/src/api.ts`: `spendGroups`, `SpendGroup`. `web/tests/utils/server.ts`: the handler. `web/tests/integration/Cloud.test.tsx`: the grouping and the dash for a call with no app.
+- `tests/unit/test_spend.py`, `tests/unit/test_server.py`: the groupings over the ledger, the endpoint and its refusals.
+- Needs strata-python with `groups` (pin to be raised after its release) and strata-react with `GroupTable` (`web/package.json` to be raised after its release).
+
 ## 2026-12-06
 
 **`/v1/chat/completions` refuses a model it cannot serve instead of answering with another**

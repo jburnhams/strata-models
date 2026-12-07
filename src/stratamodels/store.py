@@ -410,6 +410,33 @@ class Store:
             return [tuple(r) for r in s.execute(q)]
 
     @locked
+    def api_rows(self, since, until=None, provider=None, model=None, app=None, ok=None, batch=None):
+        """The ledger's columns the spend groupings count (spend.groups), for the calls since `since` (and before `until`), filtered as
+        api_log filters them. `batch` is True/False: sent in a batch or not (the batch id itself is not needed)."""
+        q = sa.select(
+            ApiCall.at,
+            ApiCall.provider,
+            ApiCall.model,
+            ApiCall.app,
+            ApiCall.tokens_in,
+            ApiCall.cache_read,
+            ApiCall.cache_write,
+            ApiCall.tokens_out,
+            ApiCall.cost_usd,
+            ApiCall.ok,
+            ApiCall.batch.is_not(None).label("batch"),
+        ).where(ApiCall.at >= since)
+        if until is not None:
+            q = q.where(ApiCall.at < until)
+        for col, v in ((ApiCall.provider, provider), (ApiCall.model, model), (ApiCall.app, app), (ApiCall.ok, ok)):
+            if v is not None:
+                q = q.where(col == v)
+        if batch is not None:
+            q = q.where(ApiCall.batch.is_not(None) if batch else ApiCall.batch.is_(None))
+        with Session(self.engine) as s:
+            return [dict(r._mapping) for r in s.execute(q.order_by(ApiCall.at))]
+
+    @locked
     def model_stats(self):
         """Per model: jobs run, mean run seconds, last finished time."""
         q = (

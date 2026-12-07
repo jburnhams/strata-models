@@ -328,6 +328,16 @@ def test_spend_budgets_series_and_request_log(client, scheduler, monkeypatch):
     assert [r["provider"] for r in filtered["breakdown"]] == ["claude"] and filtered["options"] == dict(
         models=["claude-haiku-5-5", "nvidia/x"], apps=["evals"]
     )
+    grouped = client.get("/api/spend/groups", params=dict(by="provider,model", days=7)).json()
+    assert grouped["by"] == ["provider", "model"] and [
+        (g["provider"], g["model"], g["calls"]) for g in grouped["groups"]
+    ] == [
+        ("claude", "claude-haiku-5-5", 1),
+        ("nim", "nvidia/x", 1),
+    ]
+    assert client.get("/api/spend/groups", params=dict(by="cost")).status_code == 400
+    assert client.get("/api/spend/groups", params=dict(by="app,app,model")).status_code == 400
+    assert client.get("/api/spend/groups", params=dict(by="app", since=5, until=4)).status_code == 400
     page = client.get("/api/spend/calls", params=dict(limit=1)).json()
     assert len(page["calls"]) == 1 and page["next"] == page["calls"][0]["id"]
     assert client.get("/api/spend/calls", params=dict(before=page["next"])).json()["next"] is None

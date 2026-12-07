@@ -30,6 +30,7 @@ API (JSON), for apps (through the client in client/) and for the web app:
   GET  /api/usage?hours=24               jobs and GPU seconds per app and role
   GET  /api/spend                        each cloud API key's budget, spent, left, period and warning level (spend.summary)
   GET  /api/spend/series?days=30&bucket=day   cost, calls and tokens per bucket and provider, the breakdown by provider, model and app (filtered), and the filter options
+  GET  /api/spend/groups?by=app,model&since=&until=   calls grouped by up to two of app, model, provider, size, sent, outcome, day (spend.groups)
   GET  /api/spend/calls?provider=&model=&app=&ok=&batch=&days=&before=&limit=   the ledger, newest first (without bodies; batch: the vendor's batch id, or null)
   GET  /api/spend/calls/{id}             one call with what was sent and what came back
   GET  /api/catalogue                    every backend (local lanes, subscriptions, API keys) and cloud model, with roles, tier and cost (routing.py)
@@ -413,6 +414,35 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             points=spend.series(since, size, provider, model, app_name),
             # the table shows what the filters pick; the filter menus are filled from every row
             breakdown=[r for r in rows if all(v is None or r[k] == v for k, v in wanted.items())],
+            options=dict(models=sorted({r["model"] for r in rows}), apps=sorted({r["app"] for r in rows if r["app"]})),
+        )
+
+    @app.get("/api/spend/groups")
+    def get_spend_groups(
+        by: str = "app,model",
+        since: float | None = None,
+        until: float | None = None,
+        days: float = 30.0,
+        provider: str | None = None,
+        model: str | None = None,
+        app_name: str | None = Query(None, alias="app"),
+        ok: bool | None = None,
+        batch: bool | None = None,
+    ):
+        """Calls grouped by up to two of spend.GROUP_BY over a period: `since`/`until` (epoch seconds; `days` back from now when no
+        `since`). The filters narrow the calls before they are grouped."""
+        keys = [k.strip() for k in by.split(",") if k.strip()]
+        if not 1 <= len(keys) <= 2 or any(k not in spend.GROUP_BY for k in keys):
+            raise HTTPException(400, f"by is one or two of {', '.join(spend.GROUP_BY)}, comma separated")
+        start = since if since is not None else s.clock() - max(min(days, 400.0), 0.0) * 86400.0
+        if until is not None and until <= start:
+            raise HTTPException(400, "until must be after since")
+        rows = s.store.api_rows(start, until, provider, model, app_name, ok, batch)
+        return dict(
+            by=keys,
+            since=start,
+            until=until,
+            groups=spend.groups(rows, keys),
             options=dict(models=sorted({r["model"] for r in rows}), apps=sorted({r["app"] for r in rows if r["app"]})),
         )
 
