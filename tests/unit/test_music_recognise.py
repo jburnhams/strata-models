@@ -116,7 +116,7 @@ def test_load_refuses_an_unknown_backend_and_a_missing_shazamio_venv(tmp_path, m
     monkeypatch.setattr(mr, "binary", lambda option=None: "/usr/bin/ffmpeg")
     with pytest.raises(RunError, match="backend must be one of"):
         mr.load(model(backend="dejavu"), str(tmp_path))
-    with pytest.raises(RunError, match="setup_worker_venv.sh recognise"):
+    with pytest.raises(RunError, match="not set up at .*recognise"):
         mr.load(model(backend="shazamio", venv="recognise"), str(tmp_path))
     ok = mr.load(model(backend="audd"), str(tmp_path))  # no key needed to load: a job names the missing key itself
     assert ok["backend"] == "audd" and ok["python"] is None
@@ -245,3 +245,15 @@ def test_listen_stops_at_the_query_budget():
 
     out = mr.listen(tone(30.0), handle(NO_SERVER), dict(path="x", max_queries=3), recognise=never_matches)
     assert out["queried"] == 3 and len(calls) == 3 and out["hits"] == []
+
+
+def test_a_supplied_recogniser_is_used_even_when_it_is_falsy():
+    class FalsyRecogniser:
+        def __bool__(self) -> bool:
+            return False
+
+        def __call__(self, clip, handle, tmp):
+            return dict(title="Stand-in", artist="", url=None)
+
+    out = mr.listen(tone(20.0), handle(NO_SERVER), dict(path="x"), recognise=FalsyRecogniser())
+    assert out["hits"] and all(h["title"] == "Stand-in" for h in out["hits"])

@@ -111,8 +111,10 @@ def load(model: Any, models_dir: str) -> dict[str, Any]:
         root = name if os.path.isabs(name) else os.path.join(models_dir, "venvs", name)
         python = oslib.venv_python(root)
         if not os.path.isfile(python):
+            # setup_worker_venv.sh builds only its listed names: `recognise` is one; a worker or venv folder with another name is not
             raise RunError(
-                f"the shazamio venv is not set up at {root}: scripts/setup_worker_venv.sh {opts.get('venv', 'recognise')}"
+                f"the shazamio venv is not set up at {root} (the folder load checked). scripts/setup_worker_venv.sh builds only its "
+                "listed names, so create this one by hand with uv (or name `recognise` to use the default)"
             )
         handle["python"] = python
     return handle
@@ -341,7 +343,9 @@ def listen(
             a, b = int(span[0] * SAMPLE_RATE), int(span[1] * SAMPLE_RATE)
             clip = wav_bytes(samples[a:b])
             queried += 1
-            found = (recognise or identify)(clip, handle, tmp)  # a test passes a stand-in for the service
+            found = (identify if recognise is None else recognise)(
+                clip, handle, tmp
+            )  # a test passes a stand-in for the service
             if found:
                 named.append(span)
                 hits.append(dict(start=round(span[0], 3), end=round(span[1], 3), backend=handle["backend"], **found))

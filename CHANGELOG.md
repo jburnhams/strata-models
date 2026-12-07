@@ -7,6 +7,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 **Music recognition follow-up: bounded memory, the worker fallback, and no network in the unit suite (after #260)**
 The review findings CodeRabbit raised after #260 merged, which Jonathan asked to be fixed in a follow-up.
 - `src/stratamodels/runtimes/musicrecognise.py`: `music_blocks` works 60 s at a time (`CHUNK_BLOCKS`), so a two-hour track no longer holds its spectra at once (about 1.5 GB by estimate). The ShazamIO venv falls back to `worker` as `runtimes/worker.python_of` does, then to `recognise`; an explicit `venv` still wins. `listen` takes an optional `recognise` stand-in for the service, so the planner is tested in the unit suite without a network.
+- Review on this PR (CodeRabbit, two Minor findings, both fixed): the missing-venv error names the folder `load` checked and says the setup script builds only its listed names; `listen` uses the supplied recogniser whenever it is not `None`, so a falsy callable is still called.
 - `tests/unit/test_music_recognise.py`: no loopback server and no subprocess. The venv choice is tested for the default, a `worker` folder and an explicit `venv`.
 - `tests/integration/test_music_recognise_runtime.py`: the HTTP cases moved here: AudD sends the token and the clip, a refusal (HTTP 500) is named, the query budget stops the planner over real HTTP. The ShazamIO failure uses a stand-in probe that exits 1, so it no longer depends on whether `shazamio` is installed.
 
