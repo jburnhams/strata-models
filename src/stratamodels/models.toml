@@ -123,6 +123,10 @@ model = "bandit-v2-multi"                    # 2026-12-02: BandIt v2 (DnR v3) wo
 description = "Separate overlapping speakers in a speech clip into individual 16 kHz mono tracks (Stage 2 after separate-audio, for strata-reels)"
 model = "tiger-speech"                       # 2026-12-02: TIGER-speech won eval separate-speech-mix (+11.95 dB PIT SI-SDR, 10.09 dB min-speaker, 16 kHz, 0.10x RTF, 0.28 GB VRAM); mossformer2-ss-16k is runner-up with -43.5 dB crosstalk
 
+[roles.music-recognise]
+description = "Which song is playing in a track: music found first (the windows that cover the most music), each asked of a recognition service in that order, until the budget is spent (strata-reels, the music stem of a tape)"
+model = "audd"                               # 2026-12-07: a provisional default until eval music-recognise runs (not run yet: the build machine had no AudD key and no route to Shazam); shazamio is the rival
+
 [roles.face-tracks]
 description = "Faces in a video followed from frame to frame: one track per person per shot, with its span, boxes, embedding and best stills"
 model = "buffalo_l-tracks"                   # for strata-360 and strata-reels; fps and tracker chosen by eval face-tracks-home (2026-11-27: 10 fps, byte); still quality not yet
@@ -205,6 +209,19 @@ source = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF"
 used_by = ["strata-360", "strata-reels"]
 options = { model = "unsloth/Qwen3.5-9B-GGUF:Qwen3.5-9B-Q4_K_M.gguf", mmproj = "unsloth/Qwen3.5-9B-GGUF:mmproj-F16.gguf", ctx = 16384 }
 
+# The PR reviewer's local candidate (Jonathan, 2026-12-07: "what about local models"): the same weights as qwen3.5-9b-vl with a context big enough
+# for a diff plus files and `--jinja` so llama-server applies the model's tool template. Not measured yet: run the review back-test on it
+# (strata-agent docs/review-eval.md) before trusting it; a 9B model may not follow the loop.
+[models."qwen3.5-9b-chat"]
+runtime = "llama-server"
+name = "Qwen3.5-9B Q4_K_M, 64k context, tool calling"
+roles = ["chat"]
+vram_gb = 9.0
+licence = "Apache-2.0"
+source = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF"
+used_by = []
+options = { model = "unsloth/Qwen3.5-9B-GGUF:Qwen3.5-9B-Q4_K_M.gguf", ctx = 65536, args = ["--jinja"] }
+
 [models."gemma-4-12b-vl"]
 runtime = "llama-server"
 name = "Gemma 4 12B QAT UD-Q4_K_XL"
@@ -235,6 +252,19 @@ licence = "Apache-2.0"
 source = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF"
 used_by = []
 options = { model = "unsloth/Qwen3.8-27B-GGUF:Qwen3.8-27B-UD-IQ3_XXS.gguf", mmproj = "unsloth/Qwen3.8-27B-GGUF:mmproj-F16.gguf", ctx = 16384, args = ["--fit", "on"] }
+
+# Released 2026-12-04, an eval candidate only: no role is served by it. 35B total, 3B active; the 23.7 GB of weights are split between the card
+# and RAM by --fit, and the second file's 11.5 GB n-gram table ("engram") stays on disk and is read as needed (--lazy-mode). Needs llama.cpp
+# after PR 33626 (2026-12-03), so it has its own build and the other models keep the one they were measured on.
+[models."qwen4-35b-a3b-vl"]
+runtime = "llama-server"
+name = "Qwen4-35B-A3B UD-Q4_K_M (MoE, experts partly on the CPU)"
+roles = ["vision-language", "photo-fields", "scene-describe", "chapter-name", "text", "summarise", "judge-text", "judge-vision"]   # not `chat`: it would be the only local `small` chat model and take those jobs unmeasured
+vram_gb = 11.0
+licence = "Apache-2.0"
+source = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF"
+used_by = []
+options = { model = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", mmproj = "unsloth/Qwen4-35B-A3B-GGUF:mmproj-F16.gguf", ctx = 32768, build = "b13046", args = ["--jinja", "--fit", "on", "--load-mode", "mmap", "--lazy-mode", "on"] }
 
 [models.flux3-klein-pup]
 runtime = "llama-server"
@@ -1488,7 +1518,7 @@ options = { model = "gemini-4-argon", keys = ["gemini"], price = [{ input = 2.00
 [models."nim-nemotron-3.5-super-vl"]
 runtime = "nvidia-nim"
 name = "Nemotron 3.5 Super VL 120B-A12B (NVIDIA NIM)"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes); chat: OpenAI function calling through nim.py
 vram_gb = 0.0
 licence = "NVIDIA Open Model License (hosted, free tier)"
 source = "https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -1498,7 +1528,7 @@ options = { model = "nvidia/nemotron-3.5-super-vl-120b-a12b" }
 [models.nim-mistral-large-4]
 runtime = "nvidia-nim"
 name = "Mistral Large 4 1T-A52B (NVIDIA NIM)"
-roles = ["text", "summarise", "judge-text"]
+roles = ["chat", "text", "summarise", "judge-text"]   # chat: OpenAI function calling through nim.py
 vram_gb = 0.0
 licence = "Mistral licence (hosted, free tier)"
 source = "https://build.nvidia.com/mistralai/mistral-large-4-1t-a52b"
@@ -1751,3 +1781,23 @@ licence = "Apache-2.0 code, research-only checkpoints (private family archive us
 source = "https://huggingface.co/InstantX/InstantID"
 used_by = []
 options = { worker = "face_generate", venv = "face-generate", engine = "instantid", base_model = "SG161222/RealVisXL_V4.0", controlnet_repo = "InstantX/InstantID", controlnet_subfolder = "ControlNetModel", ip_ckpt = "face-generate/instantid-ip-adapter.bin", repo = "src/instantid" }
+
+[models.audd]
+runtime = "music-recognise"
+name = "AudD standard endpoint"
+roles = ["music-recognise"]
+vram_gb = 0.0
+licence = "Proprietary hosted API (terms at audd.io)"
+source = "https://docs.audd.io/"
+used_by = ["strata-reels"]
+options = { backend = "audd", endpoint = "https://api.audd.io/", window_s = 12.0, hop_s = 6.0, min_coverage = 0.5, max_queries = 30, timeout_s = 60.0 }
+
+[models.shazamio]
+runtime = "music-recognise"
+name = "ShazamIO (unofficial Shazam client)"
+roles = ["music-recognise"]
+vram_gb = 0.0
+licence = "MIT (ShazamIO); Shazam's own endpoints are unofficial and their terms apply"
+source = "https://github.com/shazamio/ShazamIO"
+used_by = []
+options = { backend = "shazamio", venv = "recognise", window_s = 12.0, hop_s = 6.0, min_coverage = 0.5, max_queries = 30, timeout_s = 60.0 }

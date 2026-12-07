@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Make the venv a venv-worker model runs in: <models>/venvs/NAME (models dir: STRATAMODELS_MODELS, default ~/models). Needs uv (and git, curl).
-#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|music-beat-this|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs
+#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|music-beat-this|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs|recognise
 # Each pins what its model needs; they are kept apart from the service's venv on purpose (Chatterbox wants torch 2.6, for one).
 set -euo pipefail
-name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, music-beat-this, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit or separate-demucs}
+name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, music-beat-this, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit, separate-demucs or recognise}
 models=${STRATAMODELS_MODELS:-$HOME/models}; venv=$models/venvs/$name
 TORCH_INDEX=https://download.pytorch.org/whl/cu128   # CUDA 12.8 wheels: they bring their own CUDA libraries, any recent driver runs them
 py=3.12
@@ -27,6 +27,7 @@ case $name in
   dfn) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* numpy scipy soundfile deepfilterlib==0.5.6 loguru appdirs packaging requests" ;;
   clearvoice) pkgs="clearvoice scipy soundfile" ;;       # pins numpy<2 and an old opencv: the reason it has a venv of its own
   resemble) pkgs="resemble-enhance scipy soundfile"; py=3.11 ;;   # pins torch 2.1.1, so Python 3.11
+  recognise) pkgs="shazamio" ;;                           # workers/shazam_probe.py (role music-recognise, backend shazamio): one clip a process, unofficial client
   audio) pkgs="numpy scipy soundfile noisereduce" ;;     # the CPU engines: none, afftdn (ffmpeg), noisereduce
   ocr) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch torchvision python-doctr" ;;   # workers/ocr.py (docTR); weights into <models>/doctr on first load
   # workers/shots.py: TransNet V2 (its weights ship in the transnetv2-pytorch wheel, 30 MB) and PySceneDetect on frames ffmpeg decodes;

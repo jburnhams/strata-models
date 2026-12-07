@@ -23,10 +23,15 @@ import threading
 import time
 import tomllib
 
-from stratamodels import settings
+from stratamodels import runtimes, settings
 
 BUILTIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalogue.toml")
 GOALS = ("cheapest", "best")
+SIZES = (
+    "small",
+    "medium",
+    "large",
+)  # a model's power group (catalogue.toml `group`); groups.py takes a job's name for one
 IMAGES = {"vision-language", "judge-vision", "ocr"}  # roles whose input is a picture: a cloud model must take one
 AUDIO = {"transcribe", "transcribe-fast", "judge-audio"}
 EVAL_RANK = {"better": 1, "same": 0, "baseline": 0, "worse": -1}
@@ -70,10 +75,12 @@ class Offer:
     quota: dict | None = None  # {bucket, per_call, window?}
     evals: tuple = ()
     note: str = ""
+    group: str = ""  # small | medium | large: the model's power, tagged by hand (catalogue.toml)
+    capabilities: tuple = ()  # what the model takes beyond text: tools (images and audio come from the flags above)
 
     def to_json(self):
         d = dataclasses.asdict(self)
-        d["roles"], d["evals"] = list(self.roles), list(self.evals)
+        d["roles"], d["evals"], d["capabilities"] = list(self.roles), list(self.evals), list(self.capabilities)
         return d
 
 
@@ -154,6 +161,8 @@ class Catalogue:
                     quota=dict(o["quota"]) if o.get("quota") is not None else None,
                     evals=tuple(o.get("evals") or ()),
                     note=str(o.get("note", "")),
+                    group=str(o.get("group", "")),
+                    capabilities=tuple(str(c) for c in o.get("capabilities") or ()),
                 )
             except (KeyError, TypeError, ValueError) as e:
                 raise CatalogueError(f"offer {k!r}: {e!r}")
@@ -358,15 +367,21 @@ def _backend_of(cat, m):
 
 
 def _usd(price, tokens):
+    from stratamodels import (
+        spend,
+    )  # a price may be a list with `from` dates: the table that applies now (spend.price_now)
+
+    price = spend.price_now(price)
     if not price or price.get("in") is None or price.get("out") is None:
         return None
     return (float(price["in"]) * tokens["in"] + float(price["out"]) * tokens["out"]) / 1e6
 
 
-def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, measured=None):
+def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, measured=None, config=None):
     """Every way to serve `role`, unranked: dicts with key, backend, kind, model, tier, family, callable (and why not), evals, cost.
     `card_gb`: what the GPU can give a model (the card less the reserve); a local model that needs more cannot be called.
-    `measured`: {(role, model key): {n, usd, ...}} (stratamodels.spend.per_task): what a job really cost, over the catalogue's estimate."""
+    `measured`: {(role, model key): {n, usd, ...}} (stratamodels.spend.per_task): what a job really cost, over the catalogue's estimate.
+    `config`: {model key: {"size", "capabilities"}} from the Model config table: it overrides the catalogue's tags for those models."""
     stats, found, missing, measured = stats or {}, found or {}, missing or {}, measured or {}
     out = []
     matched = set()
@@ -383,12 +398,13 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
         )
         if offer:
             matched.add(offer.key)
+        lacks = runtimes.missing_for(m, missing)
         why_not = (
             None
-            if m.served and not missing.get(m.runtime)
+            if m.served and not lacks
             else f"runtime {m.runtime} is not served here"
             if not m.served
-            else f"runtime {m.runtime} needs {', '.join(missing[m.runtime])}"
+            else f"runtime {m.runtime} needs {', '.join(lacks)}"
         )
         if why_not is None and b.kind == "local" and card_gb is not None and m.vram_gb > card_gb:
             why_not = f"needs {m.vram_gb:g} GB, the card gives {card_gb:.1f}"
@@ -413,7 +429,11 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
             audio=True if b.kind == "local" else bool(offer and offer.audio),
             evals=dict(verdict=verdict(ev), found=ev),
             note=(offer.note if offer else (cat.local.get(m.key) or {}).get("note", "")),
+            group=_group(offer, cat, m.key),
+            capabilities=sorted(_capabilities(offer, cat, m.key)),
         )
+        if m.key in (config or {}):
+            o["group"], o["capabilities"] = config[m.key]["size"], sorted(config[m.key]["capabilities"])
         price = (m.options or {}).get("price") or (offer.price if offer else None)
         o["cost"] = _cost(cat, b, role, price, offer.quota if offer else None, st, m.vram_gb)
         got = measured.get((role, m.key)) or {}
@@ -448,6 +468,8 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
                 audio=offer.audio,
                 evals=dict(verdict=verdict(ev), found=ev),
                 note=offer.note,
+                group=offer.group,
+                capabilities=sorted(_capabilities(offer, cat, None)),
                 cost=_cost(cat, b, role, offer.price, offer.quota, {}, 0.0),
             )
         )
@@ -458,6 +480,62 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
         if not o["evals"]["found"] and by_family.get(o["family"]):
             o["evals"] = dict(verdict=verdict(by_family[o["family"]]), found=by_family[o["family"]], via="family")
     return out
+
+
+def _group(offer, cat, key):
+    """A model's size group: its offer's tag, or its local entry's."""
+    return offer.group if offer else str((cat.local.get(key) or {}).get("group", ""))
+
+
+def _capabilities(offer, cat, key):
+    """What a model takes beyond text. An offer's picture and audio flags and the capabilities its entry names. A local model's come from its
+    entry only: the local lanes are not all vision models, so no picture flag is assumed for them (options() still says `images` for a local
+    model, as it always has, for the picture roles' own check)."""
+    if offer is not None:
+        return set(offer.capabilities) | ({"images"} if offer.images else set()) | ({"audio"} if offer.audio else set())
+    return set((cat.local.get(key) or {}).get("capabilities") or ())
+
+
+def model_tags(cat, reg):
+    """{registry model key: {"size": its group ("" when none), "capabilities": sorted list}} from the catalogue, over every role the model
+    serves. The Model config page seeds its table from this (stratamodels.modelconfig)."""
+    out = {}
+    for m in reg.models.values():
+        if "~" in m.key:
+            continue
+        for role in m.roles:
+            for o in options(cat, reg, role):
+                if o["key"] == m.key:
+                    out[m.key] = {"size": o["group"], "capabilities": list(o["capabilities"])}
+    return out
+
+
+def model_groups(cat, reg):
+    """{registry model key: its size group}, from the catalogue alone."""
+    return {k: t["size"] for k, t in model_tags(cat, reg).items() if t["size"]}
+
+
+def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None):
+    """The served models in size `group` that can serve `role` and take every capability in `needs`, cheapest first: the backend's `order`
+    (the GPU, then the free but limited ones, codex, the paid keys), then the price of a call. A subscription's call costs nothing until its
+    allowance runs out, so it sorts first in its order; a paid API call with no known price sorts last. Nothing is read from an allowance
+    here: a model that has run out fails with a capacity error, and the job moves on to the next one (groups.is_capacity)."""
+    if group not in SIZES:
+        raise ValueError(f"a model group is one of {', '.join(SIZES)}, not {group!r}")
+    need = set(needs)
+    picks = []
+    for o in options(cat, reg, role, missing=missing, card_gb=card_gb, config=config):
+        m = reg.models.get(o["key"])
+        if o["group"] != group or not o["registered"] or not o["callable"] or m is None or not m.served:
+            continue
+        if not need <= set(o["capabilities"]):
+            continue
+        cost = o["cost"]
+        price = cost.get("usd_per_call")
+        if price is None:
+            price = math.inf if o["kind"] == "api" else 0.0
+        picks.append(((cost["order"], price, o["key"]), o["key"]))
+    return [k for _, k in sorted(picks)]
 
 
 def _cost(cat, b, role, price, quota, st, vram_gb):
