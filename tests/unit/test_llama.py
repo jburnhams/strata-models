@@ -9,6 +9,7 @@ import types
 
 import pytest
 
+from stratamodels import runtimes
 from stratamodels.registry import Model
 from stratamodels.runtimes import RunError, llama, recorded
 
@@ -480,3 +481,14 @@ def test_a_missing_build_is_named(setup):
     tmp, _ = setup
     with pytest.raises(RunError, match="b9"):
         llama.load(model(build="b9"), str(tmp))
+
+
+def test_a_model_with_its_own_build_is_missing_only_what_it_needs(setup, monkeypatch):
+    tmp, _ = setup
+    monkeypatch.setenv("STRATAMODELS_MODELS", str(tmp))
+    missing = {"llama-server": [runtimes.LLAMA_BINARY]}
+    assert runtimes.missing_for(model(), missing) == [runtimes.LLAMA_BINARY]
+    assert runtimes.missing_for(model(build="b2"), missing) == ["llama.cpp build b2"]
+    (tmp / "bin" / "llama" / "b2").mkdir()
+    (tmp / "bin" / "llama" / "b2" / "llama-server").write_text("")
+    assert runtimes.missing_for(model(build="b2"), missing) == []

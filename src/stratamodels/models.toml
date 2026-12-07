@@ -259,7 +259,7 @@ options = { model = "unsloth/Qwen3.8-27B-GGUF:Qwen3.8-27B-UD-IQ3_XXS.gguf", mmpr
 [models."qwen4-35b-a3b-vl"]
 runtime = "llama-server"
 name = "Qwen4-35B-A3B UD-Q4_K_M (MoE, experts partly on the CPU)"
-roles = ["vision-language", "photo-fields", "scene-describe", "chapter-name", "text", "summarise", "judge-text", "judge-vision", "chat"]
+roles = ["vision-language", "photo-fields", "scene-describe", "chapter-name", "text", "summarise", "judge-text", "judge-vision"]   # not `chat`: it would be the only local `small` chat model and take those jobs unmeasured
 vram_gb = 11.0
 licence = "Apache-2.0"
 source = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF"

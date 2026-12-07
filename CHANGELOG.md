@@ -7,7 +7,8 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 **Qwen4-35B-A3B added as an eval candidate (`qwen4-35b-a3b-vl`); no role moves**
 Released 2026-12-04. On the 12 GB card the UD-Q4_K_M quant loads in 11-28 s, holds 10.6 GB of VRAM with about 1 GB of private RAM (the rest is memory-mapped), and writes about 30 tokens/s (Qwen3.5-9B: 55), reading a 5.7k-token prompt at about 530 tokens/s (9B: 1900). Its built-in speculative head made no useful difference here, so it is off.
 - `src/stratamodels/runtimes/llama.py`: a model may name its own llama.cpp `build` (`<models>/bin/llama/<build>/`), so an architecture newer than the common build does not move the other models; a split GGUF is fetched with all its parts.
-- `src/stratamodels/models.toml`, `catalogue.toml`: the model, group `small`, capabilities `images` and `tools`.
+- `src/stratamodels/models.toml`, `catalogue.toml`: the model, group `small`, capability `images`. Not on `chat`, so no job reaches it unasked.
+- `runtimes/__init__.py`, `routing.py`: a model with its own build is callable only when that build is installed.
 - Install: unpack llama.cpp b13046 (`ubuntu-cuda-12.8-x64`) into `<models>/bin/llama/b13046/`; the weights (36 GB) are fetched on first load.
 - `tests/unit/test_llama.py`: the own build and the split files.
 
