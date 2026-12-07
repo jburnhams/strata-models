@@ -91,6 +91,9 @@ def load(model, models_dir):
 def body(job):
     """The generateContent request. A chat job (`messages`, OpenAI-style, as the Claude runtime reads them) becomes Gemini's contents, with
     its `tools` as functionDeclarations and its `tool_choice` as functionCallingConfig; any other job is one user turn, as before."""
+    if job.get("tools") and not job.get("messages"):
+        # a prompt job's answer is text only; a call it made would be dropped and the job would finish with nothing to run
+        raise RunError("tools need a chat (messages) job: a prompt job has nowhere to return a tool call")
     gc = dict(maxOutputTokens=job["max_tokens"])
     if job["effort"]:
         gc["thinkingConfig"] = {"thinkingLevel": job["effort"]}
@@ -142,6 +145,8 @@ def _contents(messages, system):
     matches by name, the OpenAI form gives only the call's id), and a tool call keeps the thought signature Gemini 3 asks back."""
     sys_parts = [system] if system else []
     names = {}  # tool call id -> function name, from the assistant turns before the result
+    order: dict[str, int] = {}  # tool call id -> its place in the last assistant turn's calls
+    round_pos: list[int] = []  # the place of each result in the open round of results
     out = []
     for m in messages:
         role = m.get("role")
@@ -152,13 +157,22 @@ def _contents(messages, system):
         if role == "tool":
             name = names.get(str(m.get("tool_call_id") or ""), "")
             part = {"functionResponse": {"name": name, "response": {"content": str(m.get("content") or "")}}}
+            pos = order.get(str(m.get("tool_call_id") or ""), len(order))  # an unknown id goes last, in arrival order
             if out and out[-1]["role"] == "user" and out[-1]["parts"] and "functionResponse" in out[-1]["parts"][0]:
                 out[-1]["parts"].append(part)  # one turn for the results of one round of calls
+                round_pos.append(pos)
+                paired = sorted(
+                    zip(round_pos, out[-1]["parts"]), key=lambda x: x[0]
+                )  # Gemini pairs same-name calls by position
+                round_pos[:] = [p for p, _ in paired]
+                out[-1]["parts"][:] = [x for _, x in paired]
             else:
                 out.append({"role": "user", "parts": [part]})
+                round_pos[:] = [pos]
             continue
         if role == "assistant":
             parts = _message_parts(m.get("content"))
+            order = {str(tc.get("id") or ""): i for i, tc in enumerate(m.get("tool_calls") or [])}
             for tc in m.get("tool_calls") or []:
                 fn = tc.get("function") or {}
                 raw = fn.get("arguments", "{}")

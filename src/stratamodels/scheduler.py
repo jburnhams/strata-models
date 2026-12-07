@@ -176,12 +176,16 @@ class Scheduler:
             **(params or {}),
         }  # the app's default params (preferences), its job's own over them
         params.pop(batches.BATCH, None)
+        params.pop(GROUP, None)  # the service's own fallback state: a client cannot set it
         m, left = self._resolve(role, model, app, params, options)
+        grouped = self._grouped(model, m)
         self._allow_large(m.key, params.get(ALLOW_LARGE))  # kept with the job, as sent, for later validation
         if left:
             params[GROUP] = {"next": left, "tried": [], "group": model}
         if _batch is None:
-            _batch = self.batcher.decide(m, 1, self._priority(priority))
+            _batch = (
+                False if grouped else self.batcher.decide(m, 1, self._priority(priority))
+            )  # a group job must be able to move on
         if _batch:
             params[batches.BATCH] = True
         if options:
@@ -207,17 +211,19 @@ class Scheduler:
             raise QueueError(f"at most {MAX_BULK} jobs in one call")
         priority = self._priority(priority)
         app = str(app or "unknown")[:64]
-        m, left = self._resolve(role, model, app, {"tools": any(p.get("tools") for p in items)}, options)
-        reasons = [p.get(ALLOW_LARGE) for p in items]  # a large model takes each job only with its own reason
-        self._allow_large(m.key, reasons[0] if reasons and all(reasons) else None)
-        mark = self.batcher.decide(m, len(items), priority)
-        items = [{k: v for k, v in p.items() if k != batches.BATCH} for p in items]
+        pref = self.registry.preference(app, role)
+        base = {k: v for k, v in ((pref.params or {}) if pref else {}).items() if k not in (batches.BATCH, GROUP)}
+        items = [{k: v for k, v in p.items() if k not in (batches.BATCH, GROUP)} for p in items]
+        # the app's preference params count too: its tools reach the job, so they decide the model
+        m, left = self._resolve(role, model, app, {"tools": any({**base, **p}.get("tools") for p in items)}, options)
+        grouped = self._grouped(model, m)
+        for p in items:  # a large model takes every job in the call only with that job's own reason
+            self._allow_large(m.key, p.get(ALLOW_LARGE))
+        mark = False if grouped else self.batcher.decide(m, len(items), priority)
         extra = {batches.BATCH: True} if mark else {}
         if isinstance(m.options.get("upsample"), dict):  # each job may need its own upsampling step: one at a time
             ids = [self.submit(role, p, app, priority, model, options, _batch=mark)["id"] for p in items]
         else:  # one transaction for the lot: tens of thousands of rows in seconds
-            pref = self.registry.preference(app, role)
-            base = {k: v for k, v in ((pref.params or {}) if pref else {}).items() if k != batches.BATCH}
             if options:
                 m = self.registry.variant(m.key, options)
                 base[OPTIONS] = dict(options)
@@ -237,6 +243,11 @@ class Scheduler:
             ids = self.store.add_many(rows)
             self._notify()
         return ids
+
+    def _grouped(self, model, m):
+        """True when a request named a size group (small, medium, large) and was resolved to one of its models: such a job runs on the
+        queue, where a capacity failure can move it to the group's next model. The batch API cannot move a job, so it is not used."""
+        return model in groups.SIZES and m.key != model
 
     def _allow_large(self, key, reason):
         """Refuses a request for a large-class model (group `large`) that names no reason. Jonathan, 2026-12-07: a large model is sent a
@@ -973,7 +984,9 @@ class Scheduler:
         params = dict(j["params"] or {})
         params.pop(OPTIONS, None)
         params.pop(GROUP, None)
-        params.pop(ALLOW_LARGE, None)  # stored for validation, not a runtime param
+        reason = params.pop(
+            ALLOW_LARGE, None
+        )  # stored for validation, not a runtime param; a delegated call carries it on
         params.pop(batches.BATCH, None)  # asked for a batch on a model without a batch API: it runs at once
         upsampled = self._from_step(params)
         load_s = 0.0
@@ -983,8 +996,12 @@ class Scheduler:
             r, load_s = self._ensure(model)
             t0 = time.perf_counter()
             try:
-                with spend.job(j.get("app"), j["id"]):  # a cloud API call's ledger row names the app and the job
-                    result = self.get_runtime(model.runtime).run(r.handle, params)
+                token = groups.LARGE_REASON.set(reason)
+                try:
+                    with spend.job(j.get("app"), j["id"]):  # a cloud API call's ledger row names the app and the job
+                        result = self.get_runtime(model.runtime).run(r.handle, params)
+                finally:
+                    groups.LARGE_REASON.reset(token)
                 if upsampled is not None and isinstance(result, dict):
                     result = {**result, "upsampled": upsampled}  # what was typed, what the picture was made from
             except runtimes.RunError:

@@ -3,7 +3,9 @@ functionCallingConfig; a function call in the answer comes back as the Claude ru
 
 import json
 
-from stratamodels.runtimes import cloud, gemini
+import pytest
+
+from stratamodels.runtimes import RunError, cloud, gemini
 
 TOOL = {
     "type": "function",
@@ -101,3 +103,28 @@ def test_a_picture_in_a_chat_message_is_inline_data():
     msgs = [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,QUJD"}}]}]
     part = gemini.body(_job(messages=msgs))["contents"][0]["parts"][0]
     assert part == {"inline_data": {"mime_type": "image/png", "data": "QUJD"}}
+
+
+def test_same_name_results_follow_the_order_of_the_calls_not_their_arrival():
+    # Gemini pairs same-name calls with results by position, so a result that arrives first must still go second
+    msgs = [
+        {"role": "user", "content": "Weather in Leeds and Paris?"},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": "w", "arguments": '{"city": "Leeds"}'}},
+                {"id": "c2", "type": "function", "function": {"name": "w", "arguments": '{"city": "Paris"}'}},
+            ],
+        },
+        {"role": "tool", "tool_call_id": "c2", "content": "Paris: sun"},
+        {"role": "tool", "tool_call_id": "c1", "content": "Leeds: rain"},
+    ]
+    result = gemini._contents(msgs, None)[0][2]
+    got = [p["functionResponse"]["response"]["content"] for p in result["parts"]]
+    assert got == ["Leeds: rain", "Paris: sun"]
+
+
+def test_a_prompt_job_with_tools_is_refused_before_the_provider_is_called():
+    with pytest.raises(RunError, match="chat"):
+        gemini.body(_job(prompt="hi", tools=[TOOL]))

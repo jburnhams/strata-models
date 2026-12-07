@@ -24,6 +24,7 @@ from stratamodels.store import memory_store
         "You have hit your usage limit. Try again in 5 hours.",
         "quota exceeded for this key",
         "model 'b' is no longer served",
+        "codex: codex 5h has 0% left (resets in 3h), try again after the reset or use another model",
     ],
 )
 def test_capacity_and_availability_failures_move_on(msg):
@@ -322,3 +323,9 @@ def test_the_catalogue_names_the_group_of_every_registry_model_and_a_variant_tak
     groups_of = routing.model_groups(cat, reg)
     assert groups_of == {"haiku": "small", "opus": "large"}
     assert groups_of.get("opus", "") == "large"  # the scheduler strips a variant key to its base before this lookup
+
+
+def test_a_client_cannot_set_the_group_state_of_a_job(grouped):
+    # the fallback state belongs to the service: a client naming it gets a plain job, not a fallback it chose
+    j = grouped.submit("text", {"x": 1, GROUP: {"next": ["z"], "tried": [], "group": "small"}}, "app", model="a")
+    assert GROUP not in grouped.store.get(j["id"])["params"]

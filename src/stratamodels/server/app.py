@@ -246,6 +246,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         roles = d.pop("roles", None)
         reg.save_model(s.store.engine, key, roles=roles, **d)
         s.reload_registry()
+        modelconfig.seed(
+            s.store.engine, app.state.catalogue, s.registry
+        )  # a new key gets its size row, so allowLarge applies to it
         return get_registry()
 
     @app.post("/api/registry/seed")
@@ -257,6 +260,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             reg.follow_seed(s.store.engine, kind, key)
         out = reg.seed(s.store.engine)
         s.reload_registry()
+        modelconfig.seed(
+            s.store.engine, app.state.catalogue, s.registry
+        )  # new keys from models.toml get their size rows
         return out
 
     @app.get("/api/preferences")
@@ -357,14 +363,18 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                 break
         if j["status"] == "done":
             res = j.get("result") or {}
-            tool_calls = [
-                {
+            tool_calls = []
+            for tc in res.get("tool_calls") or []:
+                out_tc = {
                     "id": tc["id"],
                     "type": "function",
                     "function": {"name": tc["name"], "arguments": json.dumps(tc.get("arguments") or {})},
                 }
-                for tc in (res.get("tool_calls") or [])
-            ]
+                if tc.get(
+                    "thought_signature"
+                ):  # Gemini 3 wants it sent back with the call's result (runtimes/gemini._contents)
+                    out_tc["thought_signature"] = tc["thought_signature"]
+                tool_calls.append(out_tc)
             msg = {"role": "assistant", "content": res.get("text") or ""}
             if tool_calls:
                 msg["tool_calls"] = tool_calls

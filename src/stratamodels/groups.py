@@ -9,13 +9,18 @@ is not served). A bad request (a 4xx validation error, malformed input, an auth 
 the same way and hide the mistake."""
 
 import re
+from contextvars import ContextVar
 
 from stratamodels import routing, spend
+
+# The allowLarge reason of the job a runtime is running for. A runtime that delegates a call to a large model (vectorise's Opus step)
+# sends it on with the child job: the parent's reason covers its own delegated work, and the service still checks it.
+LARGE_REASON: ContextVar[str | None] = ContextVar("large_reason", default=None)
 
 SIZES = routing.SIZES
 CAPACITY = re.compile(
     r"rate.?limit|usage limit|quota|resource[_ ]exhausted|too many requests|overloaded|out of capacity|budget"
-    r"|try again (?:later|in)|(?<!\d)(?:429|503|529)(?!\d)",
+    r"|try again (?:later|in)|try again after the reset|0% left|(?<!\d)(?:429|503|529)(?!\d)",
     re.IGNORECASE,
 )
 # Checked first: a message that names a 4xx other than 429 is the request's fault, whatever else it says ("quota" in a 400 body).
