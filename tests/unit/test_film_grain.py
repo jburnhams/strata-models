@@ -1,14 +1,16 @@
 """workers/film_grain.py: the three grain renderers on small synthetic frames (numpy only, no ffmpeg)."""
 
+import importlib.util
 import os
-import sys
 
 import numpy as np
 import pytest
 
-WORKERS = os.path.join(os.path.dirname(__file__), "..", "..", "src", "stratamodels", "workers")
-sys.path.insert(0, os.path.abspath(WORKERS))
-import film_grain as F  # noqa: E402
+# loaded by its file, like the other worker modules: a worker's own directory is not a package, and nothing is put on sys.path
+_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "src", "stratamodels", "workers", "film_grain.py")
+_SPEC = importlib.util.spec_from_file_location("film_grain_under_test", os.path.abspath(_PATH))
+F = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(F)
 
 FAST = dict(samples=8, scale=2)  # the Boolean model, cheap enough for a unit test
 

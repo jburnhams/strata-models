@@ -1104,33 +1104,45 @@ def grain(p, out, audio, run=subprocess.run, popen=subprocess.Popen):
     bad = sorted(set(g) - {"strength", "size", "blur", "samples", "scale"})
     if bad:
         raise ParamError(f"grain has no setting {', '.join(bad)}")
+    for k in (
+        "samples",
+        "scale",
+    ):  # counts: a 0 would fail on the first frame, after both ffmpegs started and the model was dropped
+        if k in g and not (isinstance(g[k], int) and not isinstance(g[k], bool) and g[k] >= 1):
+            raise ParamError(f"grain {k} is a whole number of 1 or more, not {g[k]!r}")
+    for k, floor in (("strength", 0), ("size", 0.01), ("blur", 0)):
+        if k in g and not (isinstance(g[k], (int, float)) and not isinstance(g[k], bool) and g[k] >= floor):
+            raise ParamError(f"grain {k} is a number of {floor} or more, not {g[k]!r}")
     W, H = _pair(p["size"], "size")
     fps = probe(srcs[0], run=run)["fps"]
-    dec = popen(
-        [
-            "ffmpeg",
-            "-nostdin",
-            "-v",
-            "error",
-            "-i",
-            srcs[0],
-            "-an",
-            "-vf",
-            f"scale={W}:{H}:flags=lanczos",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgb24",
-            "-",
-        ],
-        stdout=subprocess.PIPE,
-    )
-    enc = popen(
-        ["ffmpeg", "-nostdin", "-v", "error", "-y", *finish_args(raw_input(W, H, fps), p, out, fps, audio)],
-        stdin=subprocess.PIPE,
-    )
+    procs = []
     n, size = 0, W * H * 3
-    try:
+    try:  # one scope owns both children from the moment each starts: whatever fails, both are stopped and waited for
+        dec = popen(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-i",
+                srcs[0],
+                "-an",
+                "-vf",
+                f"scale={W}:{H}:flags=lanczos",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ],
+            stdout=subprocess.PIPE,
+        )
+        procs.append(dec)
+        enc = popen(
+            ["ffmpeg", "-nostdin", "-v", "error", "-y", *finish_args(raw_input(W, H, fps), p, out, fps, audio)],
+            stdin=subprocess.PIPE,
+        )
+        procs.append(enc)
         while True:
             buf = dec.stdout.read(size)
             if len(buf) < size:
@@ -1139,15 +1151,17 @@ def grain(p, out, audio, run=subprocess.run, popen=subprocess.Popen):
             y = film_grain.grain_step(method, frame, int(seed) * 1_000_003 + n, g)
             enc.stdin.write(np.round(y * 255).astype(np.uint8).tobytes())
             n += 1
-    except BaseException:
-        for proc in (dec, enc):
-            with contextlib.suppress(OSError):
-                proc.kill()
-        raise
-    finally:
         with contextlib.suppress(OSError):
             enc.stdin.close()
-    codes = [dec.wait(), enc.wait()]
+        codes = [dec.wait(), enc.wait()]
+    except BaseException:
+        for proc in procs:
+            with contextlib.suppress(OSError):
+                proc.kill()
+        for proc in procs:
+            with contextlib.suppress(Exception):
+                proc.wait()
+        raise
     if any(codes) or n == 0:
         raise RuntimeError(f"ffmpeg failed (decode exit {codes[0]}, encode exit {codes[1]}, {n} frames)")
     return 0.0
@@ -1262,7 +1276,8 @@ def run(params, run_=subprocess.run, popen=subprocess.Popen):
     fps = src["fps"] * (2 if p["deinterlace"] != "none" else 1)
     audio = p["path"] if src["audio"] else None
     t0 = time.time()
-    vs_work = tempfile.mkdtemp(prefix="video-vs-", dir=out_dir) if needs_vs(p) else None
+    # the grain engine reads its source's finished frames, never the tape, so the tape's VapourSynth stage would be work thrown away
+    vs_work = tempfile.mkdtemp(prefix="video-vs-", dir=out_dir) if needs_vs(p) and E["engine"] != "grain" else None
     try:
         return _run(p, src, crop, tape, tape_src, stem, out, fps, audio, t0, vs_work, run_, popen)
     finally:

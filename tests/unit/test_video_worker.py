@@ -1286,6 +1286,10 @@ def test_grain_engine_gives_each_source_frame_its_own_seeded_grain_and_finishes_
     [
         (dict(grain=dict(method="noise")), "grain method is"),
         (dict(grain=dict(method="gauss", sharp=1)), "no setting sharp"),
+        (dict(grain=dict(method="boolean", scale=0)), "scale is a whole number of 1 or more"),
+        (dict(grain=dict(method="boolean", samples=2.5)), "samples is a whole number of 1 or more"),
+        (dict(grain=dict(method="shaped", size=0)), "size is a number of 0.01 or more"),
+        (dict(grain=dict(method="gauss", strength=-1)), "strength is a number of 0 or more"),
         (dict(grain=dict(method="gauss"), sources=[]), "one source output"),
         (dict(grain=dict(method="gauss"), sources=["/nowhere/a.mp4", "/nowhere/b.mp4"]), "one source output"),
     ],
@@ -1341,3 +1345,28 @@ def test_grain_engine_kills_ffmpeg_and_says_so_when_a_frame_fails_or_ffmpeg_does
         run(lambda method, rgb, seed, g: rgb, hr, 1)
     with pytest.raises(RuntimeError, match="0 frames"):
         run(lambda method, rgb, seed, g: rgb, b"", 0)
+
+
+def test_grain_engine_stops_the_decoder_when_the_encoder_cannot_start_and_skips_the_tapes_vapoursynth_stage(
+    monkeypatch, tmp_path, clip, ffmpeg_on_path
+):
+    a = tmp_path / "a.mp4"
+    a.write_bytes(b"x")
+    V.load(dict(key="video-grain", vram_gb=0, options=dict(engine="grain")), str(tmp_path))
+    killed, started = [], []
+
+    def popen(cmd, stdout=None, stdin=None, **kw):
+        if stdin is not None:  # the encoder
+            raise OSError("no such file: ffmpeg")
+        started.append(cmd)
+        return types.SimpleNamespace(
+            cmd=cmd, stdout=Pipe(b""), wait=lambda: 0, kill=lambda: killed.append(cmd[0]), pid=1
+        )
+
+    monkeypatch.setattr(V, "run_vs", lambda *a, **k: pytest.fail("the tape's VapourSynth stage ran for a grain job"))
+    params = dict(
+        path=clip, out_dir=str(tmp_path / "out"), sources=[str(a)], deinterlace="qtgmc", grain=dict(method="gauss")
+    )
+    with pytest.raises(OSError, match="no such file"):
+        V.run(params, run_=FakeRun(), popen=popen)
+    assert len(started) == 1 and killed == ["ffmpeg"]  # the decoder that did start is not left running
