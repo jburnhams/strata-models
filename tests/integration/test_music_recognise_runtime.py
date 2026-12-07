@@ -52,6 +52,7 @@ class Recogniser(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
+        Recogniser.bodies.append(body)
         start = body.index(b"RIFF")
         clip = body[start : body.rindex(b"\r\n--")]
         Recogniser.asked += 1
@@ -87,6 +88,7 @@ def audd_handle(endpoint: str) -> dict:
 @pytest.fixture
 def recogniser(monkeypatch):
     Recogniser.asked = 0
+    Recogniser.bodies = []
     server = HTTPServer(("127.0.0.1", 0), Recogniser)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -138,13 +140,16 @@ def test_a_file_the_decoder_cannot_read_fails_with_its_reason(recogniser, tmp_pa
         mr.run(h, dict(path=str(not_audio)))
 
 
-def test_shazamio_failures_are_said_not_taken_for_silence(tmp_path):
+def test_shazamio_failures_are_said_not_taken_for_silence(tmp_path, monkeypatch):
+    # a stand-in probe that fails, so the result does not depend on whether the shazamio package is installed
     import sys
 
-    # the probe imports shazamio, which the suites do not install: its failure is a real subprocess failure, named
+    failing = tmp_path / "failing_probe.py"
+    failing.write_text("import sys\nprint('boom', file=sys.stderr)\nsys.exit(1)\n")
+    monkeypatch.setattr(mr, "PROBE", str(failing))
     h = audd_handle("")
     h.update(backend="shazamio", python=sys.executable)
-    with pytest.raises(mr.RunError, match="shazamio failed"):
+    with pytest.raises(mr.RunError, match="shazamio failed: boom"):
         mr.identify_shazamio(mr.wav_bytes(np.zeros(RATE)), h, str(tmp_path))
 
 
@@ -165,3 +170,46 @@ def test_an_audd_endpoint_that_is_down_is_said_not_taken_for_silence(monkeypatch
     closed.server_close()
     with pytest.raises(mr.RunError, match="could not be reached"):
         mr.identify_audd(mr.wav_bytes(np.zeros(RATE)), audd_handle(f"http://127.0.0.1:{port}/") | dict(timeout_s=2.0))
+
+
+class Refuser(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(500)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(b'{"status": "error"}')
+
+    def log_message(self, *args):
+        pass
+
+
+def serve(handler, monkeypatch):
+    server = HTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("AUDD_API_TOKEN", "test-token-0123456789")
+    return server
+
+
+def test_identify_audd_sends_the_token_and_the_clip_and_reads_the_match(recogniser):
+    chord_clip = track_samples()[25 * RATE : 26 * RATE]  # a second inside the chord
+    found = mr.identify_audd(mr.wav_bytes(chord_clip), audd_handle(recogniser))
+    assert found == dict(title="The Chord", artist="Made Up Band", url=None)
+    assert b"test-token-0123456789" in Recogniser.bodies[-1] and b"RIFF" in Recogniser.bodies[-1]
+
+
+def test_identify_audd_says_when_the_service_refuses(monkeypatch):
+    server = serve(Refuser, monkeypatch)
+    try:
+        with pytest.raises(mr.RunError, match="HTTP 500"):
+            mr.identify_audd(mr.wav_bytes(np.zeros(RATE)), audd_handle(f"http://127.0.0.1:{server.server_port}/"))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_query_budget_stops_the_planner_over_real_http(track, recogniser):
+    out = mr.run(audd_handle(recogniser) | dict(max_queries=1), dict(path=track))
+    assert (
+        out["queried"] == 1 and Recogniser.asked == 1 and len(out["hits"]) == 1
+    )  # the first, most-music window names the chord
