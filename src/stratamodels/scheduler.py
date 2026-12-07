@@ -218,7 +218,8 @@ class Scheduler:
         eff = [{**base, **p} for p in items]  # what each job will be sent, its app preferences included
         need = {
             "tools": any(p.get("tools") for p in eff),
-            "messages": [m for p in eff for m in p.get("messages") or []],
+            # a malformed value (not a list) is left for the runtime's own validation, not raised here
+            "messages": [m for p in eff if isinstance(p.get("messages"), list) for m in p["messages"]],
         }
         m, left = self._resolve(role, model, app, need, options)
         grouped = self._grouped(model, m)
