@@ -14,7 +14,7 @@ API (JSON), for apps (through the client in client/) and for the web app:
   PUT/DELETE /api/preferences/{app}/{role}   {model?, params?, note?} the model and default params an app's jobs for a role get
   GET  /api/files?path=|job=             which jobs read or wrote a file, or the files a job touched (paths only)
   POST /api/models/{key}/load|unload     ask the worker to load or free a model
-  POST /api/jobs                         {role, params, app, model?, options?} queue one high priority job (someone is waiting on it): the only
+  POST /api/jobs                         {role, params, app, model?, options?} (model: a name, or small|medium|large, see docs/routing.md) queue one high priority job (someone is waiting on it): the only
                                          call a Claude model answers at once
   POST /api/jobs/bulk                    {role, items: [params, ...], app, priority?, model?, options?} queue work, one job per item: {ids}. On a
                                          Claude model every job goes through its batch API (half price, usually minutes), except one job at high
@@ -52,7 +52,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from strata_python import web
 
-from stratamodels import __version__, gpu, keys, memory, runtimes, settings, spend
+from stratamodels import __version__, gpu, keys, memory, routing, runtimes, settings, spend
 from stratamodels.registry import Registry, RegistryError
 from stratamodels.scheduler import QueueError, Scheduler
 
@@ -438,8 +438,6 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             raise HTTPException(404, f"no call {call_id}")
         return c
 
-    from stratamodels import routing
-
     app.state.catalogue = routing.Catalogue.load()
     app.state.allowances = routing.Allowances(app.state.catalogue)
 
@@ -657,9 +655,10 @@ def build(demo=False, sample_every_s=5.0):
         print(f"registry seed refused, serving the database as it is: {e}")
     history = gpu.History(gpu.query, every_s=sample_every_s)
     history.sample()
+    registry = Registry.from_db(store.engine)
     sch = Scheduler(
         store,
-        Registry.from_db(store.engine),
+        registry,
         settings.models_dir(),
         probe=gpu.query,
         reserve_gb=settings.vram_reserve_gb(),
@@ -667,6 +666,9 @@ def build(demo=False, sample_every_s=5.0):
         cpu_jobs=settings.jobs("cpu_jobs"),
         whole_card_gb=settings.whole_card_gb(),
         idle_unload_min=settings.idle_unload_min(),
+        groups=group_resolver(
+            routing.Catalogue.load(), registry, settings.whole_card_gb() - settings.vram_reserve_gb()
+        ),
     )
     sch.start()
     history.start()
@@ -677,6 +679,18 @@ def build(demo=False, sample_every_s=5.0):
         app.state.eval_summaries.process = Runner()  # minutes of CPU each: not in the process that serves the API
         app.state.eval_summaries.warm()  # every experiment's analysis up to date in the background, before the page asks
     return app
+
+
+def group_resolver(catalogue, registry, card_gb):
+    """The scheduler's view of the size groups: the group's served models for a role and the capabilities a job needs, cheapest first
+    (routing.group_members). `card_gb` is what the GPU gives a model; a local model that cannot fit is left out, as the routing page does."""
+
+    def keys(role, group, need):
+        return routing.group_members(
+            catalogue, registry, role, group, need, card_gb=card_gb, missing=runtimes.available()
+        )
+
+    return keys
 
 
 def main(argv=None):

@@ -1,0 +1,45 @@
+"""Model groups: a job asks for `small`, `medium` or `large` instead of a model, and the service runs it on the group's cheapest model that
+takes what the job needs, then the rest of the group in order when a model runs out of capacity.
+
+Jonathan, 2026-12-07: the groups are tagged by power, with Haiku, Sonnet and Opus as the guide (small = Haiku class, medium = Sonnet class,
+large = Opus class; local models by comparable quality). The tags are data in catalogue.toml (`group`, `capabilities`), read by
+routing.group_members; this module holds the rules that do not change with the catalogue: what a request needs, and which failures are
+worth another model. Only capacity and availability failures move on (a rate limit, a quota, a budget, an overloaded server, a model that
+is not served). A bad request (a 4xx validation error, malformed input, an auth failure) fails the job, because another model would fail
+the same way and hide the mistake."""
+
+import re
+
+from stratamodels import routing, spend
+
+SIZES = routing.SIZES
+CAPACITY = re.compile(
+    r"rate.?limit|usage limit|quota|resource[_ ]exhausted|too many requests|overloaded|out of capacity|budget"
+    r"|try again (?:later|in)|(?<!\d)(?:429|503|529)(?!\d)",
+    re.IGNORECASE,
+)
+# Checked first: a message that names a 4xx other than 429 is the request's fault, whatever else it says ("quota" in a 400 body).
+BAD_REQUEST = re.compile(r"(?<!\d)(?:400|401|403|404|413|422)(?!\d)|invalid|malformed|validation", re.IGNORECASE)
+UNAVAILABLE = re.compile(r"no key|missing key|no longer served|not served", re.IGNORECASE)
+
+
+def needs(role, params=None):
+    """The capabilities a job needs from its model: pictures and audio for the roles that take them, tools when the job sends any."""
+    caps = set()
+    if role in routing.IMAGES:
+        caps.add("images")
+    if role in routing.AUDIO:
+        caps.add("audio")
+    if (params or {}).get("tools"):
+        caps.add("tools")
+    return caps
+
+
+def is_capacity(exc):
+    """True when `exc` means this model cannot take the job now, so the group's next model may. A budget refusal (spend.OverBudget) is one."""
+    if isinstance(exc, spend.OverBudget):
+        return True
+    msg = str(exc)
+    if BAD_REQUEST.search(msg):
+        return False
+    return bool(CAPACITY.search(msg) or UNAVAILABLE.search(msg))

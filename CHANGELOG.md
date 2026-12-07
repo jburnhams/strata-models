@@ -2,6 +2,17 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-07
+
+**Model groups: ask for `small`, `medium` or `large`, and the service picks a model and falls back down the group**
+Each cloud and local model is tagged with a power group, by its catalogue tier: small is Haiku class (tier 3 and under), medium is Sonnet class (tier 4), large is Opus class (tier 5). A job that names a group runs on the group's cheapest served model that takes what the job needs (pictures for the picture roles, audio for the audio roles, tools when the request sends any). If that model is out of capacity (a rate limit, a quota, a budget, an overloaded server, a model that is not served), the job goes back on the queue for the group's next model, and the failure is kept in its params as `tried`. A bad request (4xx other than 429, malformed input, an auth failure) fails the job at once, as before.
+- `src/stratamodels/groups.py` (**new**): what a request needs, and which failures move on. Tested in `tests/unit/test_groups.py`.
+- `src/stratamodels/catalogue.toml`: `group` on every tiered offer and local model, `capabilities` (tools on the Claude API offers; images and audio on the local vision models). `nim-nemotron-parse` has no tier and is left untagged.
+- `src/stratamodels/routing.py`: `group_members` (served models of a group for a role, cheapest first: backend order, then price per call); `Offer.group` and `Offer.capabilities`, also in `options()`.
+- `src/stratamodels/scheduler.py`: a group name is resolved at submit (`submit`, `submit_many`); `_next_in_group` requeues on a capacity error. A name that a registered model already has keeps meaning that model.
+- `src/stratamodels/server/app.py`: `group_resolver` hands the scheduler the groups, with the GPU's card size and the runtimes that are available.
+- `docs/routing.md`: the groups section.
+
 ## 2026-12-06
 
 **`/v1/chat/completions` refuses a model it cannot serve instead of answering with another**
