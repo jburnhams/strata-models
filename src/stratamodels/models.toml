@@ -253,6 +253,19 @@ source = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF"
 used_by = []
 options = { model = "unsloth/Qwen3.8-27B-GGUF:Qwen3.8-27B-UD-IQ3_XXS.gguf", mmproj = "unsloth/Qwen3.8-27B-GGUF:mmproj-F16.gguf", ctx = 16384, args = ["--fit", "on"] }
 
+# Released 2026-12-04, an eval candidate only: no role is served by it. 35B total, 3B active; the 23.7 GB of weights are split between the card
+# and RAM by --fit, and the second file's 11.5 GB n-gram table ("engram") stays on disk and is read as needed (--lazy-mode). Needs llama.cpp
+# after PR 33626 (2026-12-03), so it has its own build and the other models keep the one they were measured on.
+[models."qwen4-35b-a3b-vl"]
+runtime = "llama-server"
+name = "Qwen4-35B-A3B UD-Q4_K_M (MoE, experts partly on the CPU)"
+roles = ["vision-language", "photo-fields", "scene-describe", "chapter-name", "text", "summarise", "judge-text", "judge-vision", "chat"]
+vram_gb = 11.0
+licence = "Apache-2.0"
+source = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF"
+used_by = []
+options = { model = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", mmproj = "unsloth/Qwen4-35B-A3B-GGUF:mmproj-F16.gguf", ctx = 32768, build = "b13046", args = ["--jinja", "--fit", "on", "--load-mode", "mmap", "--lazy-mode", "on"] }
+
 [models.flux3-klein-pup]
 runtime = "llama-server"
 name = "FLUX.3 [klein] prompt upsampler (Qwen3.5-9B fine-tune) Q4_K_M"

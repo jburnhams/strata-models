@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-07
 
+**Qwen4-35B-A3B added as an eval candidate (`qwen4-35b-a3b-vl`); no role moves**
+Released 2026-12-04. On the 12 GB card the UD-Q4_K_M quant loads in 11-28 s, holds 10.6 GB of VRAM with about 1 GB of private RAM (the rest is memory-mapped), and writes about 30 tokens/s (Qwen3.5-9B: 55), reading a 5.7k-token prompt at about 530 tokens/s (9B: 1900). Its built-in speculative head made no useful difference here, so it is off.
+- `src/stratamodels/runtimes/llama.py`: a model may name its own llama.cpp `build` (`<models>/bin/llama/<build>/`), so an architecture newer than the common build does not move the other models; a split GGUF is fetched with all its parts.
+- `src/stratamodels/models.toml`, `catalogue.toml`: the model, group `small`, capabilities `images` and `tools`.
+- Install: unpack llama.cpp b13046 (`ubuntu-cuda-12.8-x64`) into `<models>/bin/llama/b13046/`; the weights (36 GB) are fetched on first load.
+- `tests/unit/test_llama.py`: the own build and the split files.
+
 **Music recognition: which song plays in a track, found by asking about the windows that hold the most music first**
 Asked for by Jonathan for strata-reels: a whole track with music in it goes in, and the songs it names come out, without asking a service about every window of a two-hour tape. The track is cut into 0.1 s blocks, a block counts as music when it is loud and tonal, and 12 s windows every 6 s are queried in order of their music coverage, skipping any that overlaps a song already named, up to a budget of 30 queries. Two backends behind one role, so the eval can compare them: AudD (its standard endpoint, the key in `AUDD_API_TOKEN`) and ShazamIO (unofficial, in its own venv). Nothing is measured yet: this build machine has no AudD key and no route to either service, so the role's model is a provisional default (see `docs/progress.md`).
 - `src/stratamodels/runtimes/musicrecognise.py`: **new**. Each service call gets one 12 s clip (the window cap is 12 s: ShazamIO signs 12 s and finds nothing from 15 s; AudD's standard endpoint is documented for short clips, its long-file mode is the enterprise endpoint, not used here). The runtime `music-recognise`: decoding (ffmpeg, mono 16 kHz), the music blocks (rms above -40 dBFS and spectral flatness of 100-4000 Hz under 0.25), windows, coverage, the priority order and the skip rule, the AudD call (standard library only, a multipart POST) and the ShazamIO call (one clip per process in the venv); a backend failure raises rather than answering "no music".

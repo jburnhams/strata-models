@@ -144,6 +144,7 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "gemma-4-12b-vl" = { tier = 2, group = "small", capabilities = ["images"] }
 "gemma-4-26b-a4b-vl" = { tier = 2, group = "small", capabilities = ["images"] }
 "qwen3.8-27b-vl" = { tier = 2, group = "small", capabilities = ["images"], note = "the largest that fits (IQ3_XXS, 11 GB): the whole card" }
+"qwen4-35b-a3b-vl" = { tier = 2, group = "small", capabilities = ["images", "tools"], note = "eval candidate: 35B MoE, whole card plus RAM" }
 "flux3-klein-pup" = { tier = 1, group = "small" }
 "gemma-4-e4b" = { tier = 1, group = "small" }
 "qwen3-omni-30b-a3b" = { tier = 2, group = "small", capabilities = ["images", "audio"] }

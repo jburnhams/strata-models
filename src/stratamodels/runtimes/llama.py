@@ -6,8 +6,10 @@ A model's files are named in models.toml as Hugging Face references, "repo:path/
   mmproj      the vision projector (required for pictures)
   ctx         context size in tokens (default 8192)
   args        extra llama-server arguments, e.g. ["--n-cpu-moe", "20"] or ["-ngl", "40"] for a model larger than the card
-Files are fetched once into <models>/llama/<repo>/. The binary is STRATAMODELS_LLAMA_BIN, else the newest
-<models>/bin/llama/llama-*/llama-server; the CUDA runtime libraries in <models>/bin/llama/cudart-*/ go on its library path.
+  build       a llama.cpp build of this model's own, <models>/bin/llama/<build>/llama-server (e.g. "b13046"), for an architecture newer than
+              the build the other models were measured on. Not named llama-*, so no other model picks it up.
+Files are fetched once into <models>/llama/<repo>/ (a split GGUF, "...-00001-of-0000N.gguf", with all its parts). The binary is the model's
+`build`, else STRATAMODELS_LLAMA_BIN, else the newest <models>/bin/llama/llama-*/llama-server; the CUDA runtime libraries in <models>/bin/llama/cudart-*/ go on its library path.
 
 Loading starts one llama-server on a free local port and waits for it to answer; unloading stops it. While loaded, the card holds the model.
 
@@ -29,6 +31,7 @@ import glob
 import json
 import mimetypes
 import os
+import re
 import socket
 import subprocess
 import threading
@@ -65,7 +68,9 @@ PARAMS = {
 }
 
 
-def binary(models_dir):
+def binary(models_dir, build=None):
+    if build:
+        return os.path.join(models_dir, "bin", "llama", build, "llama-server")
     if os.environ.get("STRATAMODELS_LLAMA_BIN"):
         return os.environ["STRATAMODELS_LLAMA_BIN"]
     found = sorted(glob.glob(os.path.join(models_dir, "bin", "llama", "llama-*", "llama-server")))
@@ -76,6 +81,24 @@ def library_path(exe):
     """The binary's own folder and any cudart-* folder beside it (llama.cpp's CUDA builds ship the CUDA runtime apart)."""
     here = os.path.dirname(exe)
     return [here] + sorted(glob.glob(os.path.join(os.path.dirname(here), "cudart-*")))
+
+
+SPLIT = re.compile(r"-00001-of-(\d{5})\.gguf$")
+
+
+def parts(ref):
+    """Every file of a split GGUF from the ref of its first part (llama-server is given the first and finds the rest beside it)."""
+    m = SPLIT.search(ref)
+    if not m:
+        return [ref]
+    n = int(m[1])
+    return [f"{ref[: m.start()]}-{i:05d}-of-{n:05d}.gguf" for i in range(1, n + 1)]
+
+
+def fetch_model(ref, models_dir):
+    """fetch(), with every part of a split GGUF; the first part's local path."""
+    paths = [fetch(p, models_dir) for p in parts(ref)]
+    return paths[0]
 
 
 def fetch(ref, models_dir):
@@ -140,12 +163,12 @@ def _get(url, timeout=5):
 
 def load(model, models_dir, popen=subprocess.Popen, wait_s=600):
     o = model.options
-    exe = binary(models_dir)
+    exe = binary(models_dir, o.get("build"))
     if not os.path.isfile(exe):
         raise RunError(f"llama.cpp is not installed: no {exe} (set STRATAMODELS_LLAMA_BIN)")
     if not o.get("model"):
         raise RunError(f"model {model.key} names no model file in models.toml")
-    files = {k: fetch(o[k], models_dir) for k in ("model", "mmproj") if o.get(k)}
+    files = {k: fetch_model(o[k], models_dir) for k in ("model", "mmproj") if o.get(k)}
     port = _free_port()
     cmd = command(exe, files, port, int(o.get("ctx", 8192)), o.get("args") or [])
     env = dict(os.environ, LD_LIBRARY_PATH=os.pathsep.join(library_path(exe) + [os.environ.get("LD_LIBRARY_PATH", "")]))

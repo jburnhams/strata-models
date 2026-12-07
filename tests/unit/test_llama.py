@@ -457,3 +457,26 @@ def test_the_chapter_preset_is_text_only_and_keeps_guesses_apart():
     assert schema["required"] == ["title", "summary", "inferred", "tags", "mixed"]
     assert schema["properties"]["inferred"]["items"]["required"] == ["guess", "because"]
     assert body["response_format"]["json_schema"]["schema"] is schema
+
+
+def test_a_model_with_its_own_build_runs_that_binary_and_fetches_every_part(setup, monkeypatch):
+    tmp, _ = setup
+    own = tmp / "bin" / "llama" / "b2"
+    own.mkdir()
+    (own / "llama-server").write_text("#!/bin/sh\n")
+    got = []
+    monkeypatch.setattr(llama, "fetch", lambda ref, d: got.append(ref) or "/w/" + ref.partition(":")[2])
+    m = model(build="b2")
+    m.options["model"] = "org/m-GGUF:q/m-00001-of-00002.gguf"
+    procs = []
+    llama.unload(llama.load(m, str(tmp), popen=lambda cmd, **kw: procs.append(FakeProc(cmd, **kw)) or procs[-1]))
+    cmd = procs[0].cmd
+    assert cmd[0] == str(own / "llama-server") and cmd[cmd.index("-m") + 1] == "/w/q/m-00001-of-00002.gguf"
+    assert got[:2] == ["org/m-GGUF:q/m-00001-of-00002.gguf", "org/m-GGUF:q/m-00002-of-00002.gguf"]
+    assert llama.binary(str(tmp)).endswith(os.path.join("llama-b1", "llama-server"))  # the others do not move
+
+
+def test_a_missing_build_is_named(setup):
+    tmp, _ = setup
+    with pytest.raises(RunError, match="b9"):
+        llama.load(model(build="b9"), str(tmp))
