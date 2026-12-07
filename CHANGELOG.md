@@ -4,6 +4,17 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-07
 
+**`gemini-4-argon-api` is tagged large, so it needs an `allowLarge` reason**
+The allowLarge gate (#256) fires only for models the catalogue gives group `large`, and the paid Argon API model had no catalogue offer, so it had no group and a request for it went through unchecked (a review dry run used it). Corrects the claim that every large-class model needs a reason: only tagged ones did.
+- `src/stratamodels/catalogue.toml`: **new** offer `gemini-api-4-argon` (tier 5, group `large`).
+- `tests/unit/test_groups.py`: Argon API and Opus API are both group `large` in the real catalogue.
+
+**A model with no size group is refused; every untagged model is now tagged**
+Jonathan: reject untagged models so each has to be classified. 123 models had no group (specialists, embedders, whisper, the vectorise and video-enhance variants, `qwen3.5-9b-chat`, `gemini-3.5-flash-lite-api`...).
+- `src/stratamodels/scheduler.py` (`_allow_large`): a request for a model with no group raises a `QueueError` that says to tag it.
+- `src/stratamodels/catalogue.toml` (`[local]`): **new** entries, every one `small` except `pagebuild-opus-layout` (large: it drives Opus) and `doctr-sonnet-fix` (medium: a Sonnet call). Recorded eval outputs serve nothing and need none.
+- `tests/unit/test_groups.py`: every registry model but a recording has a group, so a model added to `models.toml` fails here until it is tagged.
+
 **`gemini-3.8-flash-api` and `gemini-4-argon-api` get the `chat` role**
 `gemini.py` already turns tools into function declarations and reads function calls back; the models lacked the role, so `/v1/chat/completions` refused them (since #254), and the PR reviewer could not use Gemini. Asked for by Jonathan.
 - `src/stratamodels/models.toml`: the `chat` role on the two models.

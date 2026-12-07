@@ -353,3 +353,20 @@ def test_a_model_name_with_a_status_like_number_is_not_a_status():
     # "llama-405b" names a model: a queued member that is no longer served moves on to the next one
     assert groups.is_capacity(RunError("model 'llama-405b' is no longer served"))
     assert not groups.is_capacity(RunError("HTTP 405: method not allowed"))
+
+
+def test_the_paid_argon_api_model_is_large_so_it_needs_a_reason():
+    # it once had no catalogue offer, hence no group, and the allowLarge gate never fired for it (2026-12-07)
+    groups_of = routing.model_groups(routing.Catalogue.load(), Registry.load())
+    assert groups_of["gemini-4-argon-api"] == "large"
+    assert groups_of["claude-opus-5-5-api"] == "large"
+
+
+def test_every_registry_model_has_a_size_group():
+    # an untagged model is refused at submit, so a model added to models.toml without a catalogue.toml tag fails here first
+    reg = Registry.load()
+    groups_of = routing.model_groups(routing.Catalogue.load(), reg)
+    assert (
+        sorted(k for k in reg.models if "~" not in k and reg.models[k].runtime != "recorded" and k not in groups_of)
+        == []
+    )  # a recording serves nothing
