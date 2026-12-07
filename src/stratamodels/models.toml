@@ -125,7 +125,7 @@ model = "tiger-speech"                       # 2026-12-02: TIGER-speech won eval
 
 [roles.music-recognise]
 description = "Which song is playing in a track: music found first (the windows that cover the most music), each asked of a recognition service in that order, until the budget is spent (strata-reels, the music stem of a tape)"
-model = "audd"                               # 2026-12-07: a provisional default until eval music-recognise runs (not run yet: the build machine had no AudD key and no route to Shazam); shazamio is the rival
+model = "shazamio"                           # 2026-12-07: a trial on one home recording with one released song (docs/progress.md): shazamio named it from 6 of 30 queries, audd from none; not yet a full eval. audd is the rival
 
 [roles.face-tracks]
 description = "Faces in a video followed from frame to frame: one track per person per shot, with its span, boxes, embedding and best stills"
@@ -1789,7 +1789,7 @@ roles = ["music-recognise"]
 vram_gb = 0.0
 licence = "Proprietary hosted API (terms at audd.io)"
 source = "https://docs.audd.io/"
-used_by = ["strata-reels"]
+used_by = []
 options = { backend = "audd", endpoint = "https://api.audd.io/", window_s = 12.0, hop_s = 6.0, min_coverage = 0.5, max_queries = 30, timeout_s = 60.0 }
 
 [models.shazamio]
@@ -1799,5 +1799,6 @@ roles = ["music-recognise"]
 vram_gb = 0.0
 licence = "MIT (ShazamIO); Shazam's own endpoints are unofficial and their terms apply"
 source = "https://github.com/shazamio/ShazamIO"
-used_by = []
-options = { backend = "shazamio", venv = "recognise", window_s = 12.0, hop_s = 6.0, min_coverage = 0.5, max_queries = 30, timeout_s = 60.0 }
+used_by = ["strata-reels"]
+# timeout_s, pause_s: Shazam rate limits (HTTP 429) and ShazamIO retries inside the one call. With 15 s between clips 13 of 58 still took over 60 s (longest 443 s); with no pause a clip passed 600 s
+options = { backend = "shazamio", venv = "recognise", window_s = 12.0, hop_s = 6.0, min_coverage = 0.5, max_queries = 30, timeout_s = 600.0, pause_s = 15.0 }
