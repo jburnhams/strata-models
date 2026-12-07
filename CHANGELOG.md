@@ -4,6 +4,19 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-07
 
+**Music recognition: which song plays in a track, found by asking about the windows that hold the most music first**
+Asked for by Jonathan for strata-reels: a whole track with music in it goes in, and the songs it names come out, without asking a service about every window of a two-hour tape. The track is cut into 0.1 s blocks, a block counts as music when it is loud and tonal, and 12 s windows every 6 s are queried in order of their music coverage, skipping any that overlaps a song already named, up to a budget of 30 queries. Two backends behind one role, so the eval can compare them: AudD (its standard endpoint, the key in `AUDD_API_TOKEN`) and ShazamIO (unofficial, in its own venv). Nothing is measured yet: this build machine has no AudD key and no route to either service, so the role's model is a provisional default (see `docs/progress.md`).
+- `src/stratamodels/runtimes/musicrecognise.py`: **new**. The runtime `music-recognise`: decoding (ffmpeg, mono 16 kHz), the music blocks (rms above -40 dBFS and spectral flatness of 100-4000 Hz under 0.25), windows, coverage, the priority order and the skip rule, the AudD call (standard library only, a multipart POST) and the ShazamIO call (one clip per process in the venv); a backend failure raises rather than answering "no music".
+- `src/stratamodels/workers/shazam_probe.py`: **new**. One clip through ShazamIO, printing the song as JSON; a one-shot process so an unofficial client's failure costs one clip.
+- `src/stratamodels/runtimes/__init__.py`: the runtime registered; `available()` reports a missing ffmpeg.
+- `src/stratamodels/keys.py`: `audd` is `AUDD_API_TOKEN` (read from the environment or `secrets.env`, never printed).
+- `src/stratamodels/models.toml`: role `music-recognise` (provisional model `audd`); models `audd` and `shazamio` (both `music-recognise`, options `backend`, `window_s`, `hop_s`, `min_coverage`, `max_queries`).
+- `scripts/setup_worker_venv.sh`: the `recognise` venv (`shazamio`).
+- `tests/unit/test_music_recognise.py`: **new**. Block flatness on tones, noise and silence; windows and coverage; priority order; the skip rule; the multipart body; AudD's answers (match, no match, refusal); AudD over real HTTP to a local server (token sent, HTTP 500 named); a missing key named at the job; load refusals.
+- `tests/integration/test_music_recognise_runtime.py`: **new**. Real ffmpeg decode of a 60 s WAV (noise, then a 30 s chord, then noise), a local server that recognises only the chord: the chord is named with at most 30 queries and fewer than the 9 windows; a silent music stem names nothing.
+- `README.md`: the roles table row for `music-recognise`.
+- `docs/progress.md`: what is and is not measured, and what the eval needs.
+
 **Multi-turn chat and function calling on `llama-server`, and a `qwen3.5-9b-chat` model for the PR reviewer**
 So a local model can be tried as the reviewer. `llama.py` passes `messages`, `tools` and `tool_choice` to llama-server and returns `tool_calls` as the cloud runtimes do. `qwen3.5-9b-chat` is the existing 9B weights with a 64k context and `--jinja` (the model's tool template). Not run on a GPU here: it needs the review back-test before anyone relies on it.
 - `src/stratamodels/runtimes/llama.py`: the chat branch of `request`, `_tool_calls`, an answer with only tool calls is not "empty".
