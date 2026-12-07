@@ -4,6 +4,35 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-07
 
+**Qwen4-35B-A3B added as an eval candidate (`qwen4-35b-a3b-vl`); no role moves**
+Released 2026-12-04. On the 12 GB card the UD-Q4_K_M quant loads in 11-28 s, holds 10.6 GB of VRAM with about 1 GB of private RAM (the rest is memory-mapped), and writes about 30 tokens/s (Qwen3.5-9B: 55), reading a 5.7k-token prompt at about 530 tokens/s (9B: 1900). Its built-in speculative head made no useful difference here, so it is off.
+- `src/stratamodels/runtimes/llama.py`: a model may name its own llama.cpp `build` (`<models>/bin/llama/<build>/`), so an architecture newer than the common build does not move the other models; a split GGUF is fetched with all its parts.
+- `src/stratamodels/models.toml`, `catalogue.toml`: the model, group `small`, capability `images`. Not on `chat`, so no job reaches it unasked.
+- `runtimes/__init__.py`, `routing.py`: a model with its own build is callable only when that build is installed.
+- Install: unpack llama.cpp b13046 (`ubuntu-cuda-12.8-x64`) into `<models>/bin/llama/b13046/`; the weights (36 GB) are fetched on first load.
+- `tests/unit/test_llama.py`: the own build and the split files.
+
+**Music recognition follow-up: bounded memory, the worker fallback, and no network in the unit suite (after #260)**
+The review findings CodeRabbit raised after #260 merged, which Jonathan asked to be fixed in a follow-up.
+- `src/stratamodels/runtimes/musicrecognise.py`: `music_blocks` works 60 s at a time (`CHUNK_BLOCKS`), so a two-hour track no longer holds its spectra at once (about 1.5 GB by estimate). The ShazamIO venv falls back to `worker` as `runtimes/worker.python_of` does, then to `recognise`; an explicit `venv` still wins. `listen` takes an optional `recognise` stand-in for the service, so the planner is tested in the unit suite without a network.
+- Review on this PR (CodeRabbit, two Minor findings, both fixed): the missing-venv error names the folder `load` checked and says the setup script builds only its listed names; `listen` uses the supplied recogniser whenever it is not `None`, so a falsy callable is still called.
+- `tests/unit/test_music_recognise.py`: no loopback server and no subprocess. The venv choice is tested for the default, a `worker` folder and an explicit `venv`.
+- `tests/integration/test_music_recognise_runtime.py`: the HTTP cases moved here: AudD sends the token and the clip, a refusal (HTTP 500) is named, the query budget stops the planner over real HTTP. The ShazamIO failure uses a stand-in probe that exits 1, so it no longer depends on whether `shazamio` is installed.
+
+**Music recognition: which song plays in a track, found by asking about the windows that hold the most music first**
+Asked for by Jonathan for strata-reels: a whole track with music in it goes in, and the songs it names come out, without asking a service about every window of a two-hour tape. The track is cut into 0.1 s blocks, a block counts as music when it is loud and tonal, and 12 s windows every 6 s are queried in order of their music coverage, skipping any that overlaps a song already named, up to a budget of 30 queries. Two backends behind one role, so the eval can compare them: AudD (its standard endpoint, the key in `AUDD_API_TOKEN`) and ShazamIO (unofficial, in its own venv). Nothing is measured yet: this build machine has no AudD key and no route to either service, so the role's model is a provisional default (see `docs/progress.md`).
+- `src/stratamodels/runtimes/musicrecognise.py`: **new**. Each service call gets one 12 s clip (the window cap is 12 s: ShazamIO signs 12 s and finds nothing from 15 s; AudD's standard endpoint is documented for short clips, its long-file mode is the enterprise endpoint, not used here). The runtime `music-recognise`: decoding (ffmpeg, mono 16 kHz), the music blocks (rms above -40 dBFS and spectral flatness of 100-4000 Hz under 0.25), windows, coverage, the priority order and the skip rule, the AudD call (standard library only, a multipart POST) and the ShazamIO call (one clip per process in the venv); a backend failure raises rather than answering "no music".
+- `src/stratamodels/workers/shazam_probe.py`: **new**. One clip through ShazamIO, printing the song as JSON; a one-shot process so an unofficial client's failure costs one clip.
+- `src/stratamodels/runtimes/__init__.py`: the runtime registered; `available()` reports a missing ffmpeg.
+- `src/stratamodels/catalogue.toml`: backends `audd` and `shazamio`, kind `api`, `leaves = true`: a private track's clips are sent to these services, so routing never picks them for a private job (CodeRabbit, PR #260).
+- `src/stratamodels/keys.py`: `audd` is `AUDD_API_TOKEN` (read from the environment or `secrets.env`, never printed).
+- `src/stratamodels/models.toml`: role `music-recognise` (provisional model `audd`); models `audd` and `shazamio` (both `music-recognise`, options `backend`, `window_s`, `hop_s`, `min_coverage`, `max_queries`).
+- `scripts/setup_worker_venv.sh`: the `recognise` venv (`shazamio`).
+- `tests/unit/test_music_recognise.py`: **new**. Block flatness on tones, noise and silence; windows and coverage; priority order; the skip rule; the multipart body; AudD's answers (match, no match, refusal); AudD over real HTTP to a local server (token sent, HTTP 500 named); a missing key named at the job; load refusals.
+- `tests/integration/test_music_recognise_runtime.py`: **new**. Real ffmpeg decode of a 60 s WAV (noise, then a 30 s chord, then noise), a local server that recognises only the chord: the chord is named with at most 30 queries and fewer than the 9 windows; a silent music stem names nothing.
+- `README.md`: the roles table row for `music-recognise`.
+- `docs/progress.md`: what is and is not measured, and what the eval needs.
+
 **Model groups: ask for `small`, `medium` or `large`, and the service picks a model and falls back down the group**
 Each cloud and local model is tagged with a power group, by its catalogue tier: small is Haiku class (tier 3 and under), medium is Sonnet class (tier 4), large is Opus class (tier 5). A job that names a group runs on the group's cheapest served model that takes what the job needs (pictures for the picture roles, audio for the audio roles, tools when the request sends any). If that model is out of capacity (a rate limit, a quota, a budget, an overloaded server, a model that is not served), the job goes back on the queue for the group's next model, and the failure is kept in its params as `tried`. A bad request (4xx other than 429, malformed input, an auth failure) fails the job at once, as before.
 - `src/stratamodels/groups.py` (**new**): what a request needs, and which failures move on. Tested in `tests/unit/test_groups.py`.
