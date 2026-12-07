@@ -122,6 +122,13 @@ def test_load_refuses_an_unknown_backend_and_a_missing_shazamio_venv(tmp_path, m
     assert ok["backend"] == "audd" and ok["python"] is None
 
 
+@pytest.mark.parametrize("bad", [-1, float("inf"), float("nan")])
+def test_load_refuses_a_negative_or_non_finite_pause(tmp_path, monkeypatch, bad):
+    monkeypatch.setattr(mr, "binary", lambda option=None: "/usr/bin/ffmpeg")
+    with pytest.raises(RunError, match="pause_s must be"):
+        mr.load(model(backend="audd", pause_s=bad), str(tmp_path))
+
+
 def test_load_without_ffmpeg_says_how_to_install_it(tmp_path, monkeypatch):
     monkeypatch.setattr(mr, "binary", lambda option=None: None)
     with pytest.raises(RunError, match="ffmpeg is not installed"):
