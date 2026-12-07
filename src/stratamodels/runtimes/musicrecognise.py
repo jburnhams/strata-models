@@ -50,10 +50,10 @@ import wave
 from typing import Any
 
 import numpy as np
+from strata_python import oslib
 
 from stratamodels import keys
 from stratamodels.runtimes import RunError
-from stratamodels.runtimes import worker as venv_worker
 
 SAMPLE_RATE = 16000
 BLOCK_S = 0.1
@@ -66,9 +66,10 @@ DEFAULT_WINDOW_S = 12.0
 DEFAULT_HOP_S = 6.0
 DEFAULT_MIN_COVERAGE = 0.5
 DEFAULT_MAX_QUERIES = 30
+MAX_QUERIES = 30  # the most a job may ask for: AudD bills each query and the plan is 30 a job
 DEFAULT_TIMEOUT_S = 60.0
 AUDD_ENDPOINT = "https://api.audd.io/"
-PROBE = os.path.join(venv_worker.WORKERS, "shazam_probe.py")
+PROBE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workers", "shazam_probe.py")
 BACKENDS = ("audd", "shazamio")
 
 
@@ -102,7 +103,9 @@ def load(model: Any, models_dir: str) -> dict[str, Any]:
     )
     if backend == "shazamio":
         # the audd key is read when a job runs instead: a missing key fails that job by name, and the model still loads
-        root, python = venv_worker.python_of(model, models_dir)
+        # the recognise venv is the default, as scripts/setup_worker_venv.sh says; an explicit venv option overrides it
+        root = os.path.join(models_dir, "venvs", str(opts.get("venv") or "recognise"))
+        python = oslib.venv_python(root)
         if not os.path.isfile(python):
             raise RunError(
                 f"the shazamio venv is not set up at {root}: scripts/setup_worker_venv.sh {opts.get('venv', 'recognise')}"
@@ -290,7 +293,7 @@ def settings(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, float]
         ),  # ShazamIO signs 12 s (15 s and over finds nothing); AudD's standard endpoint is for short clips
         hop_s=_number(params, "hop_s", handle["hop_s"], 0.1, 3600.0),
         min_coverage=_number(params, "min_coverage", handle["min_coverage"], 0.0, 1.0),
-        max_queries=_number(params, "max_queries", handle["max_queries"], 1, 100000),
+        max_queries=_number(params, "max_queries", handle["max_queries"], 1, MAX_QUERIES),
     )
 
 
@@ -328,10 +331,11 @@ def listen(samples: np.ndarray, handle: dict[str, Any], params: dict[str, Any]) 
             if found:
                 named.append(span)
                 hits.append(dict(start=round(span[0], 3), end=round(span[1], 3), backend=handle["backend"], **found))
-    named_s = 0.0
+    named_blocks = np.zeros(len(flags), dtype=bool)  # a block shared by two named spans counts once
     for a, b in named:
         i, j = int(a / BLOCK_S), int(round(b / BLOCK_S))
-        named_s += float(np.sum(flags[i : min(j, len(flags))])) * BLOCK_S
+        named_blocks[i : min(j, len(flags))] = True
+    named_s = float(np.sum(flags & named_blocks)) * BLOCK_S
     return dict(
         duration=round(duration, 3),
         backend=handle["backend"],
@@ -346,6 +350,10 @@ def listen(samples: np.ndarray, handle: dict[str, Any], params: dict[str, Any]) 
         seconds=round(time.monotonic() - t0, 2),
         model=handle["key"],
     )
+
+
+def unload(handle: dict[str, Any]) -> None:
+    """Nothing to free: the handle holds no GPU memory and no open backend (each clip's process ends with it)."""
 
 
 def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:

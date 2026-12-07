@@ -111,6 +111,24 @@ allowance = "spend:gemini"
 leaves = true
 fallback_for = "agy"
 
+[backends.audd]
+kind = "api"
+name = "AudD music recognition (api.audd.io, token in AUDD_API_TOKEN)"
+order = 4
+use = "budget"
+allowance = "none"
+leaves = true                                # the clip (up to 12 s of a track) is sent to AudD: a private job never goes there
+note = "Metered per call by AudD; the job's query budget (30) bounds it. Not tracked here: no credit figure is read."
+
+[backends.shazamio]
+kind = "api"
+name = "ShazamIO (unofficial client of Shazam's endpoints, no key)"
+order = 5
+use = "sparingly"
+allowance = "none"
+leaves = true                                # the clip is sent to Shazam: a private job never goes there
+note = "Unofficial: Shazam can change or block it. Its terms, not this repo's, apply."
+
 [backends.claude-api]
 kind = "api"
 name = "Claude API key ($100 until 2026-12-08, then monthly)"

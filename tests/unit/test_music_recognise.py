@@ -4,8 +4,6 @@ whole job on a real track are in tests/integration/test_music_recognise_runtime.
 
 import json
 import os
-import subprocess
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -229,13 +227,6 @@ def test_a_track_with_no_music_asks_nothing(audd_server):
     assert out["queried"] == 0 and out["music_s"] == 0.0 and out["hits"] == []
 
 
-def test_shazamio_failures_are_said_not_taken_for_silence(tmp_path):
-    # the probe imports shazamio, which the unit suite does not install: its failure is a real subprocess failure, named
-    h = handle("", backend="shazamio", python=sys.executable, timeout_s=60.0)
-    with pytest.raises(RunError, match="shazamio failed"):
-        mr.identify_shazamio(mr.wav_bytes(tone(1.0)), h, str(tmp_path))
-
-
 def test_load_finds_the_shazamio_venv_python(tmp_path, monkeypatch):
     monkeypatch.setattr(mr, "binary", lambda option=None: "/usr/bin/ffmpeg")
     python = oslib.venv_python(str(tmp_path / "venvs" / "recognise"))
@@ -243,11 +234,6 @@ def test_load_finds_the_shazamio_venv_python(tmp_path, monkeypatch):
     open(python, "w").close()
     ok = mr.load(model(backend="shazamio", venv="recognise"), str(tmp_path))
     assert ok["python"] == python
-
-
-def test_the_probe_script_says_how_it_is_run(tmp_path):
-    out = subprocess.run([sys.executable, mr.PROBE], capture_output=True, text=True, check=False)
-    assert out.returncode == 2 and "usage: shazam_probe.py CLIP.wav" in out.stderr
 
 
 def test_binary_takes_the_option_path_else_the_ffmpeg_on_the_path(tmp_path, monkeypatch):
@@ -264,23 +250,21 @@ def test_run_names_a_missing_music_stem_before_decoding(audd_server):
         mr.run(handle(audd_server), dict(path=__file__, music="/no/such/stem.flac"))
 
 
-def test_a_file_the_decoder_cannot_read_fails_with_its_reason(audd_server, tmp_path):
-    # a real subprocess that exits non-zero, standing in for an ffmpeg that cannot read the file
-    not_audio = tmp_path / "not-audio.txt"
-    not_audio.write_text("this is not sound")
-    h = handle(audd_server, exe=sys.executable)
-    with pytest.raises(RunError, match="could not read the sound"):
-        mr.run(h, dict(path=str(not_audio)))
-
-
 def test_an_empty_track_has_no_music_blocks():
     assert mr.music_blocks(np.zeros(10)).size == 0
 
 
-def test_an_audd_endpoint_that_is_down_is_said_not_taken_for_silence(monkeypatch):
-    monkeypatch.setenv("AUDD_API_TOKEN", "test-token-0123456789")
-    closed = HTTPServer(("127.0.0.1", 0), _AuddStub)
-    port = closed.server_port
-    closed.server_close()
-    with pytest.raises(RunError, match="could not be reached"):
-        mr.identify_audd(mr.wav_bytes(tone(1.0)), handle(f"http://127.0.0.1:{port}/", timeout_s=2.0))
+def test_the_query_budget_is_capped_at_thirty_and_unload_has_nothing_to_free(audd_server):
+    with pytest.raises(RunError, match="max_queries must be from"):
+        mr.settings(handle(audd_server), dict(max_queries=31))
+    assert mr.settings(handle(audd_server), dict(max_queries=30))["max_queries"] == 30
+    assert mr.unload(handle(audd_server)) is None
+
+
+def test_the_recognition_services_are_catalogued_as_leaving_the_machine():
+    from stratamodels import routing
+
+    cat = routing.Catalogue.load()
+    for name in ("audd", "shazamio"):
+        backend = cat.backends[name]
+        assert backend.kind == "api" and backend.leaves, name  # a private job never goes to them

@@ -121,3 +121,47 @@ def test_a_separate_music_stem_is_what_is_listened_to(track, recogniser, tmp_pat
     handle = audd_handle(recogniser)
     out = mr.run(handle, dict(path=track, music=str(music)))
     assert out["hits"] == [] and out["music_s"] == 0.0 and out["queried"] == 0
+
+
+# Subprocess and loopback-network cases live here, not in the unit suite (its rule: no external processes or network).
+
+
+def test_a_file_the_decoder_cannot_read_fails_with_its_reason(recogniser, tmp_path):
+    # a real subprocess that exits non-zero, standing in for an ffmpeg that cannot read the file
+    import sys
+
+    not_audio = tmp_path / "not-audio.txt"
+    not_audio.write_text("this is not sound")
+    h = audd_handle(recogniser)
+    h["exe"] = sys.executable
+    with pytest.raises(mr.RunError, match="could not read the sound"):
+        mr.run(h, dict(path=str(not_audio)))
+
+
+def test_shazamio_failures_are_said_not_taken_for_silence(tmp_path):
+    import sys
+
+    # the probe imports shazamio, which the suites do not install: its failure is a real subprocess failure, named
+    h = audd_handle("")
+    h.update(backend="shazamio", python=sys.executable)
+    with pytest.raises(mr.RunError, match="shazamio failed"):
+        mr.identify_shazamio(mr.wav_bytes(np.zeros(RATE)), h, str(tmp_path))
+
+
+def test_the_probe_script_says_how_it_is_run():
+    import subprocess
+    import sys
+
+    out = subprocess.run([sys.executable, mr.PROBE], capture_output=True, text=True, check=False)
+    assert out.returncode == 2 and "usage: shazam_probe.py CLIP.wav" in out.stderr
+
+
+def test_an_audd_endpoint_that_is_down_is_said_not_taken_for_silence(monkeypatch):
+    from http.server import HTTPServer
+
+    monkeypatch.setenv("AUDD_API_TOKEN", "test-token-0123456789")
+    closed = HTTPServer(("127.0.0.1", 0), Recogniser)
+    port = closed.server_port
+    closed.server_close()
+    with pytest.raises(mr.RunError, match="could not be reached"):
+        mr.identify_audd(mr.wav_bytes(np.zeros(RATE)), audd_handle(f"http://127.0.0.1:{port}/") | dict(timeout_s=2.0))
