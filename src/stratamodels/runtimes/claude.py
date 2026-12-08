@@ -260,7 +260,7 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
 def run(handle, params):
     import anthropic
 
-    job = cloud.parse(params)
+    job = cloud.parse(params, cloud.CHAT_MAX_TOKENS)
     client = handle["client"]
     req, oc, log = _request(handle, job)
     try:
@@ -323,7 +323,7 @@ def _bound(job, body):
 def batch_request(handle, params):
     """(the entry's params, its worst case in USD at the batch price, the request as the ledger logs it: what batch_answer reads the answer
     by, kept with the batch) for one job. RunError for params that could not be sent."""
-    job = cloud.parse(params)
+    job = cloud.parse(params, cloud.CHAT_MAX_TOKENS)
     req, oc, log = _request(handle, job)
     body = dict(max_tokens=job["max_tokens"], **req, **({"output_config": oc} if oc else {}))
     bound = _bound(job, body)

@@ -45,12 +45,14 @@ API (JSON), for apps (through the client in client/) and for the web app:
   /api/faces..., /api/identities...      the face store: index, search, cluster, people, decisions, crops: see faces/api.py
 Every other path serves `server/static/index.html` when built (`cd web && npm run build`), else `landing.html` (strata_python.web.add_web)."""
 
+import asyncio
 import json
 import os
 import time
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from strata_python import web
 
@@ -102,6 +104,63 @@ FINISH_REASONS = {
 }
 
 
+# OpenAI's effort words onto the three the runtimes take.
+REASONING_EFFORTS = {"minimal": "low", "low": "low", "medium": "medium", "high": "high", "xhigh": "high"}
+KEEPALIVE_S = 5.0
+BATCHED_WAIT_S = 86400.0  # a vendor's batch may take up to a day
+
+
+def _completion(j: dict, model: str | None) -> dict:
+    """A finished job as an OpenAI chat completion."""
+    res = j.get("result") or {}
+    tool_calls = []
+    for tc in res.get("tool_calls") or []:
+        out_tc = {
+            "id": tc["id"],
+            "type": "function",
+            "function": {"name": tc["name"], "arguments": json.dumps(tc.get("arguments") or {})},
+        }
+        if tc.get(
+            "thought_signature"
+        ):  # Gemini 3 wants it sent back with the call's result (runtimes/gemini._contents)
+            out_tc["thought_signature"] = tc["thought_signature"]
+        tool_calls.append(out_tc)
+    msg = {"role": "assistant", "content": res.get("text") or ""}
+    if tool_calls:
+        msg["tool_calls"] = tool_calls
+    reason = res.get("finish") or "stop"
+    tokens_in, tokens_out = int(res.get("tokens_in") or 0), int(res.get("tokens_out") or 0)
+    return {
+        "id": f"chatcmpl-{j['id']}",
+        "object": "chat.completion",
+        "model": res.get("resolved_model") or res.get("model") or model or "",
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": "tool_calls" if tool_calls else FINISH_REASONS.get(reason, reason),
+                "message": msg,
+            }
+        ],
+        "usage": {
+            "prompt_tokens": tokens_in,
+            "completion_tokens": tokens_out,
+            "total_tokens": tokens_in + tokens_out,
+            "cache_read_input_tokens": int(res.get("cache_read") or 0),
+            "cache_creation_input_tokens": int(res.get("cache_write") or 0),
+            "cost_usd": float(res.get("cost_usd") or 0.0),
+        },
+    }
+
+
+def _failure(j: dict) -> tuple[int, str]:
+    """(status, message) for a job that did not answer."""
+    if j["status"] == "failed":
+        err = str(j.get("error") or "chat job failed")
+        low = err.lower()
+        return (400 if ("context" in low or "too long" in low or "maximum context length" in low) else 422), err
+    return 504, f"job {j['id']} is still {j['status']}; poll GET /api/jobs/{j['id']}"
+
+
 def _sse(completion: dict, include_usage: bool) -> str:
     """A finished completion as OpenAI's stream of chunks. The answer is whole before the first byte (the queue runs jobs,
     not token streams), so a failure keeps its HTTP status instead of breaking off inside a 200."""
@@ -128,6 +187,7 @@ class ChatCompletionIn(BaseModel):
     max_completion_tokens: int | None = None  # OpenAI's newer name for it; SDKs send this one
     stream: bool = False
     stream_options: dict | None = None
+    reasoning_effort: str | None = None
     timeout: float = 300.0
     allowLarge: str | None = None  # the reason a large-class model is sent this request (scheduler._allow_large)
 
@@ -364,6 +424,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
     @app.post("/v1/chat/completions")
     def post_chat_completions(b: ChatCompletionIn, request: Request):
         app_name = request.headers.get("X-Strata-App") or "openai-client"
+        priority = (request.headers.get("X-Strata-Priority") or "high").lower()
+        if priority not in ("high", "normal", "low"):
+            raise HTTPException(400, "X-Strata-Priority is high, normal or low")
         params = dict(messages=b.messages)
         if b.tools is not None:
             params["tools"] = b.tools
@@ -374,6 +437,11 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             params["max_tokens"] = max_tokens
         if b.allowLarge is not None:
             params["allowLarge"] = b.allowLarge
+        if b.reasoning_effort is not None:
+            effort = REASONING_EFFORTS.get(b.reasoning_effort)
+            if effort is None:
+                raise HTTPException(400, f"reasoning_effort is one of {', '.join(REASONING_EFFORTS)}")
+            params["effort"] = effort
         # A model the caller names must be a registry model with the chat role: answering a request for one model with
         # another is how an eval of Gemini ended up scoring Claude Haiku without anyone being told (2026-12-06). No model
         # at all lets the role pick its default.
@@ -388,59 +456,45 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                     f"chat models: {', '.join(chat_models)}",
                 )
             chosen_model = b.model
-        j = s.submit("chat", params, app_name, "high", chosen_model)
+        include_usage = bool((b.stream_options or {}).get("include_usage"))
+        if priority == "high":  # someone waiting: sent at once
+            j = s.submit("chat", params, app_name, "high", chosen_model)
+        else:  # bulk work, so a Claude model takes it through its half-price batch API
+            j = s.store.get(s.submit_many("chat", [params], app_name, priority, chosen_model)[0])
+
+        if priority != "high" and b.stream:
+            # Minutes or hours: answer at once and send comments, which SSE clients skip, so that no read timeout cuts the
+            # wait and sets off a retry that would pay for the same call twice. A failure arrives as an `error` event.
+            wait_s = b.timeout if "timeout" in b.model_fields_set else BATCHED_WAIT_S
+
+            async def held(job_id: int):
+                end = time.monotonic() + max(wait_s, 0.0)
+                while True:
+                    job = await run_in_threadpool(s.wait, job_id, 0.0)
+                    if job["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
+                        break
+                    yield f": job {job_id} {job['status']}\n\n"
+                    await asyncio.sleep(KEEPALIVE_S)
+                if job["status"] == "done":
+                    yield _sse(_completion(job, b.model), include_usage)
+                else:
+                    code, message = _failure(job)
+                    yield f"data: {json.dumps(dict(error=dict(code=code, message=message)))}\n\n"
+
+            return StreamingResponse(held(j["id"]), media_type="text/event-stream")
+
         end = time.monotonic() + max(b.timeout, 0.0)
         while True:
             j = s.wait(j["id"], min(MAX_WAIT_S, max(end - time.monotonic(), 0.0)))
             if j["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
                 break
-        if j["status"] == "done":
-            res = j.get("result") or {}
-            tool_calls = []
-            for tc in res.get("tool_calls") or []:
-                out_tc = {
-                    "id": tc["id"],
-                    "type": "function",
-                    "function": {"name": tc["name"], "arguments": json.dumps(tc.get("arguments") or {})},
-                }
-                if tc.get(
-                    "thought_signature"
-                ):  # Gemini 3 wants it sent back with the call's result (runtimes/gemini._contents)
-                    out_tc["thought_signature"] = tc["thought_signature"]
-                tool_calls.append(out_tc)
-            msg = {"role": "assistant", "content": res.get("text") or ""}
-            if tool_calls:
-                msg["tool_calls"] = tool_calls
-            reason = res.get("finish") or "stop"
-            finish = "tool_calls" if tool_calls else FINISH_REASONS.get(reason, reason)
-            completion = {
-                "id": f"chatcmpl-{j['id']}",
-                "object": "chat.completion",
-                "model": res.get("resolved_model") or res.get("model") or b.model or "",
-                "choices": [{"index": 0, "finish_reason": finish, "message": msg}],
-                "usage": {
-                    "prompt_tokens": int(res.get("tokens_in") or 0),
-                    "completion_tokens": int(res.get("tokens_out") or 0),
-                    "cache_read_input_tokens": int(res.get("cache_read") or 0),
-                    "cache_creation_input_tokens": int(res.get("cache_write") or 0),
-                    "cost_usd": float(res.get("cost_usd") or 0.0),
-                },
-            }
-            usage = completion["usage"]
-            usage["total_tokens"] = usage["prompt_tokens"] + usage["completion_tokens"]
-            if b.stream:
-                include_usage = bool((b.stream_options or {}).get("include_usage"))
-                return Response(_sse(completion, include_usage), media_type="text/event-stream")
-            return completion
-        if j["status"] == "failed":
-            err = str(j.get("error") or "chat job failed")
-            low = err.lower()
-            code = 400 if ("context" in low or "too long" in low or "maximum context length" in low) else 422
-            return JSONResponse(status_code=code, content=dict(detail=err, job=j))
-        return JSONResponse(
-            status_code=504,
-            content=dict(detail=f"job {j['id']} is still {j['status']}; poll GET /api/jobs/{j['id']}", job=j),
-        )
+        if j["status"] != "done":
+            code, message = _failure(j)
+            return JSONResponse(status_code=code, content=dict(detail=message, job=j))
+        completion = _completion(j, b.model)
+        if b.stream:
+            return Response(_sse(completion, include_usage), media_type="text/event-stream")
+        return completion
 
     @app.get("/api/jobs")
     def get_jobs(

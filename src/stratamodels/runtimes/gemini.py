@@ -244,7 +244,7 @@ def _usage(r):
 
 
 def run(handle, params, post=cloud.post, sleep=time.sleep):
-    job = cloud.parse(params)
+    job = cloud.parse(params, cloud.CHAT_MAX_TOKENS)
     b = body(job)
     log = cloud.logged(job)
     url = BASE + handle["model"]

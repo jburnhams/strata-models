@@ -41,6 +41,8 @@ PARAMS = {
     "model",
 }
 EFFORTS = ("low", "medium", "high")
+# A chat answer's limit when the caller sets none (claude, gemini). Under the 21k above which the Anthropic SDK insists on streaming.
+CHAT_MAX_TOKENS = 16000
 
 
 MAX_B64 = (
@@ -138,7 +140,7 @@ def portable(schema):
     return out
 
 
-def parse(params):
+def parse(params, chat_max_tokens=2048):
     """{text, system, images: [(path, mime, base64)], schema, max_tokens, effort} from a job's params."""
     from stratamodels.runtimes import llama
 
@@ -178,7 +180,8 @@ def parse(params):
     if effort is not None and effort not in EFFORTS:
         raise RunError(f"effort is one of {', '.join(EFFORTS)}")
     try:
-        max_tokens = int(params.get("max_tokens") or 2048)
+        # a chat turn with no limit of its own gets the runtime's chat default: thinking counts against it
+        max_tokens = int(params.get("max_tokens") or (chat_max_tokens if messages else 2048))
     except (TypeError, ValueError):
         raise RunError("max_tokens is a whole number")
     if not 1 <= max_tokens <= 128000:

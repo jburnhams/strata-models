@@ -139,7 +139,7 @@ def test_claude_multi_turn_messages_vision_tools_and_batch(ledger):  # noqa: F81
         )
 
 
-def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa: F811
+def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path, monkeypatch):  # noqa: F811
     class FakeChatRuntime:
         def load(self, model, models_dir):
             return {"model": model.key}
@@ -181,6 +181,7 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
             "fake-text": Model(key="fake-text", runtime="fake", name="Fake Text", vram_gb=0.0, roles=["text"]),
         },
     )
+    monkeypatch.setattr("stratamodels.server.app.KEEPALIVE_S", 0.01)
     fake_rt = FakeChatRuntime()
     sched = Scheduler(ledger, reg, str(tmp_path), get_runtime=lambda _name: fake_rt)
     client = TestClient(create_app(sched))
@@ -198,8 +199,40 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
         t.start()
         return t
 
-    t = step_worker(10)
+    t = step_worker(14)
     try:
+        # reasoning_effort reaches the job as the runtime's effort word
+        client.post(
+            "/v1/chat/completions",
+            json={"messages": [{"role": "user", "content": "end_turn"}], "reasoning_effort": "xhigh"},
+        )
+        assert fake_rt.params["effort"] == "high"
+        for bad_body, bad_headers in (({"reasoning_effort": "lots"}, {}), ({}, {"X-Strata-Priority": "soon"})):
+            refused = client.post(
+                "/v1/chat/completions",
+                json={"messages": [{"role": "user", "content": "hi"}], **bad_body},
+                headers=bad_headers,
+            )
+            assert refused.status_code == 400
+
+        # Low priority streams: queued in bulk, then the same chunks; a failure is an `error` event inside the stream.
+        for content, last in (("end_turn", "hello"), ("boom", "provider exploded")):
+            held = client.post(
+                "/v1/chat/completions",
+                headers={"X-Strata-Priority": "low"},
+                json={"messages": [{"role": "user", "content": content}], "stream": True},
+            )
+            assert held.status_code == 200
+            events = [line for line in held.text.split("\n\n") if line.startswith("data: {")]
+            assert last in events[0]
+            assert ('"error"' in events[0]) == (content == "boom")
+        low = client.post(
+            "/v1/chat/completions",
+            headers={"X-Strata-Priority": "low"},
+            json={"messages": [{"role": "user", "content": "end_turn"}]},
+        )
+        assert low.json()["choices"][0]["message"]["content"] == "hello"
+
         # The vendor's reason becomes OpenAI's word; one with no equivalent passes through.
         for reason, word in (
             ("end_turn", "stop"),
@@ -275,3 +308,10 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
             assert "chat models:" in bad.json()["detail"]
     finally:
         t.join(timeout=5)
+
+
+def test_a_chat_turn_with_no_limit_gets_the_larger_default():
+    chat = {"messages": [{"role": "user", "content": "hi"}]}
+    assert cloud.parse(chat, cloud.CHAT_MAX_TOKENS)["max_tokens"] == cloud.CHAT_MAX_TOKENS
+    assert cloud.parse({**chat, "max_tokens": 50}, cloud.CHAT_MAX_TOKENS)["max_tokens"] == 50
+    assert cloud.parse({"prompt": "hi"}, cloud.CHAT_MAX_TOKENS)["max_tokens"] == 2048

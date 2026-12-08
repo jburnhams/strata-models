@@ -8,6 +8,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 Jonathan: a local proxy in front of ReviewBench's judge was a hack, so fix the endpoint. Its SDK always asks for a stream and failed with `Stream ended without finish_reason`; Claude's `end_turn` it took as an error.
 - `src/stratamodels/server/app.py`: `stream: true` answers as server-sent events (`stream_options.include_usage` adds the usage chunk). The answer is complete before the first chunk, so errors keep their HTTP status. `finish_reason` is now `stop`, `length`, `tool_calls` or `content_filter` for vendor reasons that mean those (a change: Claude's used to pass through). `max_completion_tokens` is accepted; `usage.total_tokens` added.
 - `tests/unit/test_chat_endpoint.py`: finish reasons, the new token field and the stream.
+- Then, for the same judge: `reasoning_effort` sets the runtime's effort (Claude, Gemini); header `X-Strata-Priority: normal|low` queues the call in bulk, so Claude batches it (a stream holds open with SSE comments; default high is unchanged); and a `claude-api` or Gemini chat turn with no `max_tokens` now gets 16,000, not 2,048 (`runtimes/cloud.py`, `claude.py`, `gemini.py`).
 
 **Transcribe comes in sizes: `small` Parakeet, `medium` Cohere 2.0**
 Jonathan: offer the models as size options of the capability, not per app. A request with no size still gets the role's default, Whisper turbo.
