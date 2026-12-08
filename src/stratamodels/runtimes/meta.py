@@ -118,7 +118,9 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
     try:
         return _call(handle, job, b, log, ticket, post, sleep)
     finally:
-        spend.release(ticket)  # a reply that cannot be read must not keep its hold on the budget; recorded calls hold none
+        spend.release(
+            ticket
+        )  # a reply that cannot be read must not keep its hold on the budget; recorded calls hold none
 
 
 def _call(handle, job, b, log, ticket, post, sleep):
