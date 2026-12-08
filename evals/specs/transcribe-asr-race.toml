@@ -25,7 +25,7 @@ params = { language = "en", transcript_mode = "verbatim" }
 [[candidates]]
 name = "cohere-2"
 model = "cohere-transcribe-2"
-params = { language = "en", transcript_mode = "verbatim", allowLarge = "ASR eval" }
+params = { language = "en", transcript_mode = "verbatim" }
 
 # The references mostly leave fillers and restarts out; Cohere's default (verbatim) keeps them, and each counts as an error.
 [[candidates]]
@@ -36,7 +36,7 @@ params = { language = "en", transcript_mode = "clean" }
 [[candidates]]
 name = "cohere-2-clean"
 model = "cohere-transcribe-2"
-params = { language = "en", transcript_mode = "clean", allowLarge = "ASR eval" }
+params = { language = "en", transcript_mode = "clean" }
 
 [[candidates]]
 name = "parakeet-v3"

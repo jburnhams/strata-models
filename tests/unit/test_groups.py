@@ -388,7 +388,7 @@ def test_every_registry_model_has_a_size_group():
 
 @pytest.mark.parametrize(
     ("size", "model"),
-    [("small", "whisper-large-v3-turbo"), ("medium", "parakeet-tdt-0-6b-v3"), ("large", "cohere-transcribe-2")],
+    [("small", "parakeet-tdt-0-6b-v3"), ("medium", "cohere-transcribe-2")],
 )
 def test_transcribe_offers_one_local_model_a_size(size, model):
     """Audio stays on this machine: no cloud model is in a transcribe group to fall back to."""

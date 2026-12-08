@@ -1,6 +1,7 @@
 """Speech recognition models that are not Whisper (role `transcribe`), run as a venv-worker (see stratamodels/runtimes/worker.py) in a venv of
 their own (`scripts/setup_worker_venv.sh asr-cohere`). Takes the requests workers/whisper.py takes and answers in the same shape, so an app
-changes size group without changing its request: `model = "large"` is Cohere Transcribe 2.0, `"medium"` Parakeet, `"small"` Whisper turbo.
+moves between them without changing its request: `model = "medium"` is Cohere Transcribe 2.0, `"small"` Parakeet; no size is the role's
+default, Whisper turbo.
 
 Engines (the model's `options.engine`):
   cohere   Cohere Transcribe (03-2026, 2.0 and 2.0 Nano; Apache-2.0) through transformers' CohereAsr models (needs transformers from main until the
@@ -186,7 +187,7 @@ def run(params):
     if not isinstance(path, str) or not os.path.isfile(path):
         raise ParamError(f"no such audio file: {path!r}")
     if params.get("detect_language_only"):
-        raise ParamError("detect_language_only is Whisper's: ask the small group or name a Whisper model")
+        raise ParamError("detect_language_only is Whisper's: leave the size out or name a Whisper model")
     unknown = set(params) - KEYS - IGNORED - {"path", "clip", "detect_language_only"}
     if unknown:
         raise ParamError(f"unknown params {sorted(unknown)}")
