@@ -4,6 +4,15 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**One-shot code-review eval: which model and prompt finds the bugs in a diff (branch `claude/review-oneshot-eval`)**
+Jonathan: rather than the agentic reviewer, first give a model the diff once and see whether it finds the bug, so many models and prompt variants compare cheaply, in strata-models' evals framework. The agentic back-test found 0 of 16 CodeRabbit Majors.
+- `scripts/evals/review_oneshot.py`: **new**. Builds datasets `review-oneshot-full` and `review-oneshot-file` from CodeRabbit's Critical and Major comments on merged PRs (the diff at the commit it reviewed, numbered new-file lines).
+- `src/stratamodels/evals/metrics.py`: **new** metrics `bug_recall`, `bug_file_recall` (ratio, higher) and `findings_n` (mean, lower); `review_findings` reads the answer tolerantly (fenced, bare list, malformed means no findings).
+- `src/stratamodels/runtimes/presets/review-oneshot-v1..v4.md` and `.schema.json`: **new** prompts (plain, checklist, analysis first, high recall) and the findings schema.
+- `evals/specs/review-oneshot.toml`, `review-oneshot-file.toml`: **new**. Role `text`; baseline Gemini 3.8 Flash with the plain prompt; prompts on Flash, the checklist prompt on Flash-Lite, Haiku and Sonnet (40 items) and three local models; guard `findings_n` at 3x.
+- `tests/unit/test_eval_metrics.py`, `tests/unit/test_shipped_specs.py`: scoring (near, far, wrong file, failed, empty, unparseable), tolerant parsing, and that every preset a spec names exists and carries `{context}`.
+- `docs/evals.md`: a section on it. Not run yet: the datasets are built on the machine that has the data folder.
+
 **Correct the grain cap's comment (branch `claude/grain-cap-comment`, follow-up to #269)**
 CodeRabbit's review of #269 had one finding in its body that I missed before merging: the comment on `_MAX_GRAINS` said a mean of 1.5 grains a cell at u = 0.9999 and 99 % of cells at four or fewer. The mean is 1.5 at u = 0.99; at 0.9999 it is 2.9, and 66 % of cells are at three or fewer. The cap's effect is small (about 0.001 to 0.003 in linear light in the highlights), so the cap stays and the comment now gives the right figures and the size of the bias.
 - `src/stratamodels/workers/film_grain.py`: the comment only.

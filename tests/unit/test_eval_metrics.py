@@ -592,3 +592,30 @@ def test_face_identity_metrics_from_judge_embeddings():
     assert M.METRICS["face_id_input"].score(item, out, None) == pytest.approx(0.6)
     assert M.METRICS["face_id_truth"].score(item, None, "boom") is None
     assert M.METRICS["face_id_truth"].score({}, out, None) is None
+
+
+def test_review_metrics_score_findings_against_known_bugs():
+    bugs = [dict(path="a.py", line=40, end_line=44), dict(path="b.py", line=7)]
+    it = dict(id="1", reference=dict(bugs=bugs))
+    ans = lambda *f: dict(text=json.dumps(dict(findings=list(f))))
+    near = dict(path="a.py", line=51, title="t", body="b")  # 7 lines past the bug's last line: still on it
+    far = dict(path="a.py", line=60, title="t", body="b")
+    other = dict(path="b.py", line=300, title="t", body="b")
+    assert M.METRICS["bug_recall"].score(it, ans(near, other), None) == (1, 2)
+    assert M.METRICS["bug_recall"].score(it, ans(far, other), None) == (0, 2)
+    assert M.METRICS["bug_file_recall"].score(it, ans(far, other), None) == (2, 2)  # the right files, wrong lines
+    assert M.METRICS["findings_n"].score(it, ans(near, far, other), None) == 3
+    # a failed job, a refusal to answer in JSON and an empty list are all misses, never skipped; an item with no known bug is not scored
+    assert M.METRICS["bug_recall"].score(it, None, "boom") == (0, 2)
+    assert M.METRICS["bug_recall"].score(it, dict(text="I found nothing."), None) == (0, 2)
+    assert M.METRICS["bug_recall"].score(it, ans(), None) == (0, 2)
+    assert M.METRICS["bug_recall"].score(dict(id="2"), ans(near), None) is None
+    assert M.METRICS["findings_n"].score(it, None, "boom") is None
+
+
+def test_review_findings_reads_fenced_bare_and_malformed_answers():
+    f = dict(path="a.py", line=3, title="t", body="b")
+    assert M.review_findings(dict(text="```json\n" + json.dumps(dict(findings=[f])) + "\n```")) == [f]
+    assert M.review_findings(dict(text="Here: " + json.dumps([f]))) == [f]
+    assert M.review_findings(dict(text=json.dumps(dict(analysis="x", findings=[f, dict(path="a.py"), "no"])))) == [f]
+    assert M.review_findings(dict(text="{not json")) == [] and M.review_findings(None) == []

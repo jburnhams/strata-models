@@ -1,0 +1,77 @@
+name = "review-oneshot"
+question = "Given only the diff and the description of a pull request, in one call, which model and prompt finds the bugs a strong reviewer (CodeRabbit) flagged as Major on it?"
+role = "text"
+dataset = "review-oneshot-full"
+metrics = ["bug_recall", "bug_file_recall", "findings_n", "parsed", "cost_usd", "latency_s", "failed"]
+
+# Jonathan, 2026-12-08: the agentic review (strata-agent) found 0 of 16 of these Majors and costs minutes a PR; a one-shot read is cheap enough to compare many
+# models and prompts first. Build the datasets with scripts/evals/review_oneshot.py (needs gh). A finding counts when it names the bug's file within 10 lines.
+# No gemini-4-argon-api: a large paid model needs a specific reason, and none is stated here. The baseline is what the PR reviewer runs on today.
+
+[decision]
+primary = "bug_recall"
+baseline = "flash-v1"
+min_effect = 0.1
+guards = { failed = 1.0, findings_n = 3.0 }   # a prompt may raise recall, but not by listing three times as many findings
+
+[[candidates]]
+name = "flash-v1"
+model = "gemini-3.8-flash-api"
+params = { preset = "review-oneshot-v1", max_tokens = 8000 }
+note = "Baseline: the plain prompt on the model the PR reviewer runs on today"
+
+[[candidates]]
+name = "flash-v2"
+model = "gemini-3.8-flash-api"
+params = { preset = "review-oneshot-v2", max_tokens = 8000 }
+note = "Prompt: a checklist (bad input, concurrency and retries, failure half-way, contracts, security)"
+
+[[candidates]]
+name = "flash-v3"
+model = "gemini-3.8-flash-api"
+params = { preset = "review-oneshot-v3", max_tokens = 8000 }
+note = "Prompt: analysis first, then findings"
+
+[[candidates]]
+name = "flash-v4"
+model = "gemini-3.8-flash-api"
+params = { preset = "review-oneshot-v4", max_tokens = 8000 }
+note = "Prompt: analysis first, then every plausible defect, up to 15 (recall over precision)"
+
+[[candidates]]
+name = "flash-lite-v2"
+model = "gemini-3.5-flash-lite-api"
+params = { preset = "review-oneshot-v2", max_tokens = 8000 }
+note = "Model: the cheapest Gemini, checklist prompt"
+
+[[candidates]]
+name = "haiku-v2"
+model = "claude-haiku-5-5-api"
+params = { preset = "review-oneshot-v2", max_tokens = 8000, effort = "low" }
+items = 40
+note = "Model: Claude Haiku 5.5 (Message Batches, half price), checklist prompt, on a sample"
+
+[[candidates]]
+name = "sonnet-v2"
+model = "claude-sonnet-5-5-api"
+params = { preset = "review-oneshot-v2", max_tokens = 8000, effort = "low" }
+items = 40
+note = "Model: Claude Sonnet 5.5, checklist prompt, on a sample (dear: the same 40 items as Haiku)"
+
+[[candidates]]
+name = "qwen27-v2"
+model = "qwen3.8-27b-vl"
+params = { preset = "review-oneshot-v2", max_tokens = 8000 }
+note = "Model: local Qwen 3.8 27B (free, on the card), checklist prompt"
+
+[[candidates]]
+name = "gemma26-v2"
+model = "gemma-4-26b-a4b-vl"
+params = { preset = "review-oneshot-v2", max_tokens = 8000 }
+note = "Model: local Gemma 4 26B-A4B (free, on the card), checklist prompt"
+
+[[candidates]]
+name = "qwen9-v2"
+model = "qwen3.5-9b-vl"
+params = { preset = "review-oneshot-v2", max_tokens = 8000 }
+note = "Model: local Qwen 3.5 9B, checklist prompt"
