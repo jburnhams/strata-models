@@ -8,7 +8,9 @@ params:
   schema                        a JSON schema the answer must follow (a preset brings its own; schema=false turns it off)
   max_tokens                    the most the answer may be (default 2048): the budget reserves this much output before the call
   effort                        low | medium | high (how hard a model thinks; the model's own default when not given)
-  temperature, seed, think      accepted so a job written for llama-server runs unchanged; the cloud models ignore them
+  temperature, seed, think      accepted so a job written for llama-server runs unchanged; the cloud models ignore them, except that
+                                a chat job (`messages`) passes `temperature` on (Gemini; Claude too unless `effort` is set, as thinking
+                                needs the default temperature)
 Result: {text, json (when a schema was used and the answer parses), tokens_in, tokens_out, cost_usd, seconds, model, provider, finish}."""
 
 import base64
@@ -183,7 +185,16 @@ def parse(params):
         raise RunError("max_tokens is a whole number")
     if not 1 <= max_tokens <= 128000:
         raise RunError("max_tokens must be between 1 and 128000")
+    temperature = params.get("temperature") if messages is not None else None
+    if temperature is not None:
+        try:
+            temperature = float(temperature)
+        except (TypeError, ValueError):
+            raise RunError("temperature is a number")
+        if not 0 <= temperature <= 2:
+            raise RunError("temperature must be between 0 and 2")
     return dict(
+        temperature=temperature,
         text=text,
         system=str(system) if system else None,
         images=images,
