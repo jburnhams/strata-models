@@ -134,4 +134,23 @@ def test_load_puts_the_model_on_the_gpu_in_bf16_and_refuses_an_unknown_engine(mo
     info = A.load(dict(name="x/y", options=dict(engine="cohere")), str(tmp_path))
     assert info == dict(device="cuda", params_m=2) and seen["device"] == "cuda" and seen["kw"][0]["dtype"] == "bf16"
     with pytest.raises(protocol.ParamError):
-        A.load(dict(name="x/y", options=dict(engine="parakeet")), str(tmp_path))
+        A.load(dict(name="x/y", options=dict(engine="nemo")), str(tmp_path))
+
+
+def test_tokens_become_words_with_their_leading_space():
+    toks = [
+        dict(token=t, start=a, end=b)
+        for t, a, b in [(" Ste", 0.0, 0.2), ("phen", 0.2, 0.4), (",", 0.4, 0.4), (" sat", 0.6, 0.9)]
+    ]
+    assert A.words_of(toks) == [dict(word=" Stephen,", start=0.0, end=0.4), dict(word=" sat", start=0.6, end=0.9)]
+
+
+def test_sentences_cut_at_full_stops_and_pauses():
+    w = [dict(word=t, start=a, end=a + 0.2) for t, a in [(" a.", 0.0), (" b", 0.3), (" c", 2.0)]]
+    assert [[x["word"] for x in g] for g in A.sentences(w)] == [[" a."], [" b"], [" c"]]
+
+
+def test_windows_cover_the_audio_once():
+    got = A.windows(250, 100, 20)
+    assert [(a, b) for a, b, _, _ in got] == [(0, 100), (80, 180), (160, 250)]
+    assert [(lo, hi) for _, _, lo, hi in got] == [(0, 90), (90, 170), (170, 250)]

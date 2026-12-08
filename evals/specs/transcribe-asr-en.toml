@@ -26,3 +26,8 @@ params = { language = "en" }
 name = "cohere-2"
 model = "cohere-transcribe-2"
 params = { language = "en" }
+
+[[candidates]]
+name = "parakeet-v3"
+model = "parakeet-tdt-0-6b-v3"
+params = {}

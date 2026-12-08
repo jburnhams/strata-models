@@ -223,6 +223,7 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "whisper-small" = { group = "small" }
 "cohere-transcribe-2-nano" = { group = "small" }
 "cohere-transcribe-2" = { group = "small" }
+"parakeet-tdt-0-6b-v3" = { group = "small" }
 "ecapa-voxceleb" = { group = "small" }
 "titanet-large" = { group = "small" }
 "wespeaker-resnet34-lm" = { group = "small" }
