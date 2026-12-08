@@ -19,6 +19,13 @@ Jonathan (2026-12-08): his second colour goal is footage from other sources grad
 - `src/stratamodels/runtimes/__init__.py`, `models.toml`, `catalogue.toml`: the role and its model `colour-transfer-classic`.
 - `tests/unit/test_colour_transfer.py` (**new**): each method closes a known yellow gap, luma keep leaves lightness, the cap binds, identity when footage equals reference, `fix` is honoured, bad params refused.
 
+**colour-estimate: white balance only by default, measured (branch `claude/colour-neutralise-eval`)**
+Jonathan: the fix is a flat base for a LUT, so pick by measurement on the clips, not by eye.
+- `src/stratamodels/runtimes/colourestimate.py`: levels stretch, saturation lift and dominant-hue halving are now options (`levels`, `max_lift`, `halve_dominant`), off by default; VERSION 2.
+- `src/stratamodels/models.toml`: the options written on `colour-classic`, so the settings hash changes and strata-reels grades a tape again.
+- `scripts/evals/colour_neutralise.py`: **new**; the measured comparison and its rule.
+- `docs/evals.md`, `docs/progress.md`, `README.md`, tests: to match.
+
 **Colour neutralise eval, built (branch `claude/project-thread-f8rzs2`)**
 Jonathan (2026-12-08): auto neutralise is the main colour job, so the estimator's guessed constants need measuring. The research document he supplied suggested scoring neutralisers on spoiled copies of clean footage, where the right answer is known, before spending anyone's time on blind pairs; this is that automatic half. The judged half on real VHS shots is still owed.
 - `src/stratamodels/evals/colour.py` (**new**): applies a `colour-estimate` grade the way strata-python's `grade.fix_filters` does (levels, channel gains, saturation), spoils a clean picture by a known cast, fade or loss of colour, converts to Lab, CIEDE2000 (checked against published pairs), a fixed stand-in look, clipped share.
@@ -63,6 +70,13 @@ CodeRabbit's review of #269 had one finding in its body that I missed before mer
 - `src/stratamodels/workers/film_grain.py`: the comment only.
 
 ## 2026-12-07
+
+**Four more Gemini API models: 3.6 Flash, 4 Hydrogen, 4 Neon, 4 Carbon**
+Jonathan: "we should have access to far more gemini models". The AI Studio key lists them; only 3.8 Flash, 3.5 Flash-Lite and 4 Argon were registered. 3.6 Flash and Hydrogen try the free key first and then the paid one, like 3.8 Flash; Neon and Carbon have no free tier. Google may use free-tier prompts, so private pictures want a paid-only model. Neon and Carbon are group `large` (they need `allowLarge`). Argon is deprecated and Google routes it to Carbon from 2026-12-15.
+- `src/stratamodels/models.toml`: the four models, with prices read 2026-12-07.
+- `src/stratamodels/catalogue.toml`: an offer for each, with tier and size group.
+- `tests/unit/test_groups.py`: their size groups.
+- Deploy: they were first added on omarchy through `PUT /api/models/{key}`, so run `POST /api/registry/seed?follow=model:KEY` for each to make the rows follow `models.toml` again.
 
 **`film-grain-look` eval: grain on the finished enhancement, three renderers (branch `claude/project-thread-ai6tzw`)**
 Jonathan wants a subtle film grain as the last step of a reel, so a restored VHS tape reads as higher-definition film, and wants candidates compared before one is built into the render. Grain is not a model, so it gets no role: it is a CPU engine of the existing `video-enhance` worker that works on another candidate's finished output (`from`, as `video-refine` does), which lets the eval's blind judging, similarity ordering and readings apply unchanged. The winner is then ported into `strata_python.render` as a typed option; nothing in strata-python or reels changes yet.
