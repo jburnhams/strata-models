@@ -15,9 +15,9 @@ case $name in
   chatterbox) pkgs="chatterbox-tts soundfile setuptools<81" ;;   # its watermarker (resemble-perth) imports pkg_resources, gone from setuptools 81
   qwen3-tts) pkgs="qwen-tts soundfile" ;;
   whisper) pkgs="faster-whisper numpy nvidia-cublas-cu12 nvidia-cudnn-cu12" ;;   # CTranslate2 is built for CUDA 12; its libraries live here, apart from the service's CUDA 13
-  # workers/asr.py engine cohere (Cohere Transcribe 2.0 and Nano, Apache-2.0). Their model class is on transformers' main, not yet in a release (2026-12-08):
-  # move to the release that carries cohere_asr_v2 when there is one. torchaudio is for the word timestamps.
-  asr-cohere) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch torchaudio git+https://github.com/huggingface/transformers numpy" ;;
+  # workers/asr.py engines cohere (Cohere Transcribe 2.0 and Nano, Apache-2.0) and parakeet (TDT 0.6B v3, CC-BY-4.0). Their model class is on transformers' main, not yet in a release (2026-12-08):
+  # move to the release that carries cohere_asr_v2 when there is one. torchaudio is for the word timestamps, silero-vad for vad_filter.
+  asr-cohere) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch torchaudio git+https://github.com/huggingface/transformers numpy silero-vad" ;;
   video) pkgs="torch spandrel numpy" ;;                  # workers/video.py, engines ffmpeg and spandrel; weights below, into <models>/spandrel/
   seedvr2) pkgs="" ;;                                    # SeedVR2 through numz/ComfyUI-SeedVR2_VideoUpscaler's CLI (Apache-2.0), cloned into <models>/src/seedvr2
   flashvsr-plus) pkgs=""; py=3.10 ;;                     # FlashVSR+ (OpenImagingLab, Apache-2.0), cloned into <models>/src/flashvsr-plus; wants Python 3.10 and torch <2.8
