@@ -639,10 +639,34 @@ def test_colour_estimate_grades_synthetic_shots_through_the_registered_role(tmp_
     again = rt.run(h, dict(shots=[[files[0]], [files[1]]]))
     rt.unload(h)
     warm_g, neutral_g = (s["grade"] for s in out["shots"])
-    assert warm_g["black"] > neutral_g["black"]  # the faded one is stretched
+    assert (warm_g["black"], warm_g["white"], warm_g["saturation"]) == (0.0, 1.0, 1.0)  # white balance only (#275)
     assert warm_g["gain"][2] > warm_g["gain"][0]  # and its warm cast pulled back
     assert neutral_g["gain"] == pytest.approx([1.0, 1.0, 1.0], abs=0.03)
     assert out == again
+
+
+def test_colour_transfer_writes_a_readable_cube_through_the_registered_role(tmp_path):
+    # CPU lane (vram_gb 0): the registered role end to end, load, run, unload. A warm reference pulls a neutral ramp towards yellow.
+    from PIL import Image
+
+    from stratamodels.colourmath import apply_lut, read_cube
+
+    model = Registry.load().resolve("colour-transfer")
+    assert model.vram_gb == 0
+    rt = runtimes.get(model.runtime)
+    h = rt.load(model, MODELS)
+    ramp = np.tile(np.linspace(0.05, 0.95, 96, dtype=np.float32), (72, 1))
+    neutral = np.stack([ramp, ramp, ramp], axis=-1)
+    warm = np.clip(np.stack([ramp * 1.1, ramp, ramp * 0.8], axis=-1), 0, 1)
+    files = []
+    for name, a in (("neutral", neutral), ("warm", warm)):
+        p = str(tmp_path / f"{name}.png")
+        Image.fromarray((a * 255).round().astype(np.uint8)).save(p)
+        files.append(p)
+    out = rt.run(h, dict(source=[files[0]], reference=[files[1]], out_dir=str(tmp_path / "o")))
+    rt.unload(h)
+    got = apply_lut(read_cube(out["cube"]), neutral)
+    assert got[..., 0].mean() > got[..., 2].mean()  # the neutral ramp now leans warm
 
 
 def test_font_match_fits_the_real_catalogue(tmp_path):

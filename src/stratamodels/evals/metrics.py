@@ -1948,6 +1948,19 @@ def _colour_de(item, output, error):
     return float(np.mean([K.delta_e(K.apply_grade(b, grade), c) for b, c in zip(bad, clean)]))
 
 
+def _colour_transfer_de(item, output, error):
+    """CIEDE2000 between the footage with the candidate's cube put on and the same footage with the reference's look put on directly (the answer
+    known, because the builder made the reference by grading another shot with that look). Read per tags.kind (the look)."""
+    from stratamodels.colourmath import apply_lut
+    from stratamodels.evals import colour as K
+
+    p = None if error else K.load_transfer(item, output)
+    if p is None:
+        return None
+    src, truth, table = p
+    return float(np.mean([K.delta_e(apply_lut(table, s).astype(np.float32), t) for s, t in zip(src, truth)]))
+
+
 def _colour_look_de(item, output, error):
     """The same after one fixed look has been put on both: does neutralising make a look land where it does on the clean picture?"""
     from stratamodels.evals import colour as K
@@ -2012,6 +2025,14 @@ COLOUR_METRICS = [
         "How far the graded frames are from the clean ones they were spoiled from: CIEDE2000 averaged over the shot's frames (evals/colour.py applies the grade as strata-python's render does)",
         "dE",
         _colour_de,
+    ),
+    Metric(
+        "colour_transfer_de",
+        "mean",
+        "lower",
+        "How far the footage graded by the candidate's cube is from the footage graded directly with the look the reference has: CIEDE2000, averaged over the shot's frames",
+        "dE",
+        _colour_transfer_de,
     ),
     Metric(
         "colour_look_de",

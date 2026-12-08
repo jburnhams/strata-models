@@ -21,6 +21,8 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from stratamodels.colourmath import srgb_to_lab
+
 Frame = NDArray[np.float32]
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)  # Rec.601, the weights of the tape and of eq's saturation
 SIZE = (
@@ -68,16 +70,7 @@ def degrade(
     return np.clip(lift + out * (1.0 - lift - drop), 0.0, 1.0).astype(np.float32)
 
 
-def _lab(a: Frame) -> NDArray[np.float64]:
-    """sRGB (0..1, encoded) to CIE Lab, D65."""
-    c = a.astype(np.float64)
-    lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-    m = np.array(
-        [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]]
-    )
-    xyz = (lin @ m.T) / np.array([0.95047, 1.0, 1.08883])
-    f = np.where(xyz > 216 / 24389, np.cbrt(xyz), (24389 / 27 * xyz + 16) / 116)
-    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], axis=-1)
+_lab = srgb_to_lab  # the eval's old name for it
 
 
 def delta_e(a: Frame, b: Frame) -> float:
@@ -186,3 +179,38 @@ def load_pair(item: dict[str, Any], output: dict[str, Any]) -> tuple[list[Frame]
         return None
     reference = _readable(list(clean))
     return None if reference is None else (graded[0], reference, graded[1])
+
+
+# ---- colour-transfer ---------------------------------------------------------------------------------------------------------------------------
+
+LOOKS: dict[str, dict[str, Any]] = {
+    "warm": dict(gain=(1.12, 1.0, 0.88)),
+    "teal": dict(gain=(0.90, 1.02, 1.10), saturation=1.2),
+    "faded-film": dict(gain=(1.04, 1.0, 0.94), lift=0.06, drop=0.08, saturation=0.8),
+    "stand-in": dict(),  # stand_in_look: a non-linear S curve with a warm and a cool end, which no affine map reproduces
+}
+
+
+def apply_look(a: Frame, name: str) -> Frame:
+    """A named look of LOOKS put on a clean picture: the thing a reference still has that the footage should be given."""
+    if name == "stand-in":
+        return stand_in_look(a)
+    return degrade(a, **LOOKS[name])
+
+
+def load_transfer(item: dict[str, Any], output: dict[str, Any]) -> tuple[list[Frame], list[Frame], Any] | None:
+    """(source frames, the same frames with the look put on, the table of the cube the candidate wrote), or None when anything cannot be read."""
+    from stratamodels.colourmath import read_cube
+
+    ref = item.get("reference")
+    paths = (item.get("input") or {}).get("source")
+    cube = output.get("cube") if isinstance(output, dict) else None
+    if not isinstance(ref, dict) or not isinstance(paths, list) or not isinstance(cube, str):
+        return None
+    src, truth = _readable(paths), _readable(ref.get("truth") or [])
+    if src is None or truth is None or len(src) != len(truth):
+        return None
+    try:
+        return src, truth, read_cube(cube)
+    except (OSError, ValueError):
+        return None

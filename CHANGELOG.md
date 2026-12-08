@@ -4,6 +4,23 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**Colour transfer eval, built (branch `claude/project-thread-f8rzs2`)**
+The eval that chooses the `colour-transfer` method. Each item is footage, a reference made by putting a known look on ANOTHER source's frames, and the answer: the footage with that look put on directly. Scored automatically, no one marks anything. Not yet run: it needs the clean VHS stills and clips on omarchy.
+- `scripts/evals/colour_looks.py` (**new**): dataset `colour-looks` from the same folder as `colour_shots.py`; `--tape` spoils the footage too.
+- `src/stratamodels/evals/colour.py`: `LOOKS` (warm, teal, faded-film, and the non-linear `stand-in`), `apply_look`, `load_transfer`.
+- `src/stratamodels/evals/metrics.py`: metric `colour_transfer_de` (CIEDE2000 from the footage graded by the candidate's cube to the footage graded directly with the look).
+- `evals/specs/colour-transfer.toml` (**new**): eight candidates (a cube that moves nothing; Reinhard, MKL and quantile each with luma kept and matched; MKL with the earlier 25-unit cap).
+- `tests/unit/test_colour_transfer_eval.py` (**new**): builder pairing, one source refused, a real run beats the identity cube and keeping luma beats matching it on a colour-only look, unreadable cubes score none.
+
+**Colour transfer role: a look from a reference still (branch `claude/project-thread-f8rzs2`)**
+Jonathan (2026-12-08): his second colour goal is footage from other sources graded to match a reference. A new CPU role `colour-transfer` takes frames of the footage and of the reference and returns a 33-point `.cube` that strata-reels applies as the project's look. Not yet measured: the eval `colour-transfer` is next.
+- `src/stratamodels/runtimes/colourtransfer.py` (**new**): methods `reinhard`, `mkl` (Monge-Kantorovitch covariance map) and `quantile`, in Lab; luma `keep` (default) or `match`; a per-colour cap on the move (`max_shift`, 25); an optional `fix` grade applied to the footage first, as the render does.
+- Default `max_shift` is 12, not 25: the first omarchy measurement (footage clean, a look from another scene's frame) scored dE 7.94 at 25 against 5.57 with no look, and 5.05 with a tighter cap, eight reference scenes and half strength. Several reference frames fit better than one still.
+- `src/stratamodels/colourmath.py` (**new**): sRGB to Lab and back, a trilinear 3D table lookup and a `.cube` reader, moved out of `evals/colour.py` (which imports them).
+- `src/stratamodels/runtimes/__init__.py`, `models.toml`, `catalogue.toml`: the role and its model `colour-transfer-classic`.
+- Review fixes: an entry whose moved colour left sRGB is shortened until the clipped entry keeps its lightness (under luma `keep`) and stays within `max_shift`, instead of being clipped; `shift` reports the capped move; `.cube` with no size is a `ValueError`; `store.PATH_KEYS` learns `source`, `reference`, `cube` so a transfer job's files are recorded; `colour_looks.py --tape` writes its own frame files; a registered-role smoke test in `tests/gpu`.
+- `tests/unit/test_colour_transfer.py` (**new**): each method closes a known yellow gap, luma keep leaves lightness, the cap binds, identity when footage equals reference, `fix` is honoured, bad params refused.
+
 **A bulk-priority chat stream is held open while it waits (branch `claude/chat-keepalive`)**
 Found on omarchy checking #284 for ReviewBench's judge: nothing was sent until the job finished, and the judge's SDK (Node) gives up after 300 s of silence and sends the call again, which a batch would bill again (5 requests in 25 minutes against a slow server).
 - `src/stratamodels/server/app.py`: with `stream: true` and priority `normal` or `low`, headers go at once and an SSE comment every 5 s until the answer; a failure is then an `error` event in a 200. High priority and non-streaming requests are unchanged.
