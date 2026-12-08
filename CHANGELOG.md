@@ -17,6 +17,7 @@ Jonathan (2026-12-08): his second colour goal is footage from other sources grad
 - `src/stratamodels/runtimes/colourtransfer.py` (**new**): methods `reinhard`, `mkl` (Monge-Kantorovitch covariance map) and `quantile`, in Lab; luma `keep` (default) or `match`; a per-colour cap on the move (`max_shift`, 25); an optional `fix` grade applied to the footage first, as the render does.
 - `src/stratamodels/colourmath.py` (**new**): sRGB to Lab and back, a trilinear 3D table lookup and a `.cube` reader, moved out of `evals/colour.py` (which imports them).
 - `src/stratamodels/runtimes/__init__.py`, `models.toml`, `catalogue.toml`: the role and its model `colour-transfer-classic`.
+- Review fixes: under luma `keep` an entry whose moved colour left sRGB is shortened to stay inside instead of clipped (clipping changed its lightness); `shift` reports the capped move; `.cube` with no size is a `ValueError`; `store.PATH_KEYS` learns `source`, `reference`, `cube` so a transfer job's files are recorded; `colour_looks.py --tape` writes its own frame files; a registered-role smoke test in `tests/gpu`.
 - `tests/unit/test_colour_transfer.py` (**new**): each method closes a known yellow gap, luma keep leaves lightness, the cap binds, identity when footage equals reference, `fix` is honoured, bad params refused.
 
 **colour-estimate: white balance only by default, measured (branch `claude/colour-neutralise-eval`)**

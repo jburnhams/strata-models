@@ -60,7 +60,10 @@ def read_cube(path: str) -> NDArray[np.float64]:
         for raw in f:
             line = raw.split("#", 1)[0].strip()
             if line.upper().startswith("LUT_3D_SIZE"):
-                size = int(line.split()[1])
+                parts = line.split()
+                if len(parts) < 2:
+                    raise ValueError(f"{path}: LUT_3D_SIZE has no size")
+                size = int(parts[1])
             elif line and line[0] in "-.0123456789":
                 rows.append([float(x) for x in line.split()])
     if size < 2 or len(rows) != size**3:

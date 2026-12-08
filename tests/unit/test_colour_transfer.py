@@ -142,3 +142,36 @@ def test_a_cube_of_the_wrong_length_is_refused(tmp_path):
     p.write_text("LUT_3D_SIZE 2\n0 0 0\n1 1 1\n")
     with pytest.raises(ValueError, match="not a 3D"):
         read_cube(str(p))
+
+
+def test_luma_keep_holds_lightness_at_the_gamut_edge(tmp_path):
+    from stratamodels.colourmath import read_cube, srgb_to_lab
+
+    src = save(tmp_path, "s.png", scene(1))
+    ref = save(tmp_path, "r.png", scene(2, cast=(1.0, 0.4, 0.1)))  # a strong cast: many entries would leave sRGB
+    out = T.run(
+        handle(),
+        dict(source=[src], reference=[ref], method="reinhard", luma="keep", max_shift=80, out_dir=str(tmp_path / "o")),
+    )
+    table = read_cube(out["cube"])
+    t = np.linspace(0, 1, 33)
+    b, g, r = np.meshgrid(t, t, t, indexing="ij")
+    rgb = np.stack([r, g, b], -1)
+    assert np.abs(srgb_to_lab(table)[..., 0] - srgb_to_lab(rgb)[..., 0]).max() < 1.5
+
+
+def test_shift_reports_the_capped_move(tmp_path):
+    src = save(tmp_path, "s.png", scene(1))
+    ref = save(tmp_path, "r.png", scene(2, cast=(1.0, 0.5, 0.2)))
+    free = T.run(handle(), dict(source=[src], reference=[ref], max_shift=200, out_dir=str(tmp_path / "f")))
+    capped = T.run(handle(), dict(source=[src], reference=[ref], max_shift=5, out_dir=str(tmp_path / "c")))
+    assert (
+        np.hypot(capped["shift"]["a"], capped["shift"]["b"]) <= 5.01 < np.hypot(free["shift"]["a"], free["shift"]["b"])
+    )
+
+
+def test_a_cube_with_no_size_is_refused(tmp_path):
+    p = tmp_path / "bad.cube"
+    p.write_text("LUT_3D_SIZE\n")
+    with pytest.raises(ValueError, match="no size"):
+        read_cube(str(p))

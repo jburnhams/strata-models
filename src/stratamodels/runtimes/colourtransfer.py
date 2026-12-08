@@ -30,7 +30,7 @@ params:
   max_shift  cap on a colour's move in Lab units (default 25)
   fix        a grade applied to the source frames first (default none)
   out_dir    where to write the cube (default <data>/generated/<date>/colour-transfer-<n>)
-Answer: {cube (path), size, method, luma, shift: {a, b, L} the mean move of the source's mean, mean_source, mean_reference ([L, a, b]), scale (the factor
+Answer: {cube (path), size, method, luma, shift: {a, b, L} the move the cube makes to the source's mean colour, cap included, mean_source, mean_reference ([L, a, b]), scale (the factor
 the shift cap applied to the largest move, 1 when it did not bite), version, model}."""
 
 from __future__ import annotations
@@ -60,6 +60,7 @@ REGULARISE = (
     4.0  # mkl: added to the covariances' diagonal (Lab units squared), so a flat source is not stretched without end
 )
 CLIPPED = 0.97
+LUMA_TOLERANCE = 0.5  # Lab L units: how far an entry's lightness may differ from its input's under luma keep
 
 
 def load(model: Any, models_dir: str) -> dict[str, Any]:
@@ -157,8 +158,10 @@ def fit(src: NDArray[np.float64], ref: NDArray[np.float64], method: str, luma: s
     return fn
 
 
-def build_table(fn, max_shift: float, size: int = GRID) -> tuple[NDArray[np.float64], float]:
-    """The cube's table (size, size, size, 3) indexed [b, g, r], and the factor the shift cap applied (1 when it did not bite)."""
+def build_table(fn, max_shift: float, size: int = GRID, keep_luma: bool = False) -> tuple[NDArray[np.float64], float]:
+    """The cube's table (size, size, size, 3) indexed [b, g, r], and the factor the shift cap applied (1 when it did not bite). With `keep_luma` a
+    colour whose moved a and b fall outside sRGB is not clipped (which would change its lightness) but moved only as far as stays inside: the
+    move is shortened until the entry's L is the input's again."""
     t = np.linspace(0.0, 1.0, size)
     b, g, r = np.meshgrid(t, t, t, indexing="ij")
     rgb = np.stack([r, g, b], axis=-1).reshape(-1, 3)
@@ -168,7 +171,20 @@ def build_table(fn, max_shift: float, size: int = GRID) -> tuple[NDArray[np.floa
     scale = np.minimum(
         1.0, max_shift / np.maximum(mag, 1e-9)
     )  # per colour, so the direction of a move is kept and only its length is capped
-    out = lab_to_srgb(lab + delta * scale[:, None])
+    delta = delta * scale[:, None]
+    out = lab_to_srgb(lab + delta)
+    if keep_luma:
+        bad = np.abs(srgb_to_lab(out)[:, 0] - lab[:, 0]) > LUMA_TOLERANCE
+        if bad.any():
+            lo, hi = np.zeros(int(bad.sum())), np.ones(int(bad.sum()))
+            d, l0 = delta[bad], lab[bad]
+            for _ in range(
+                10
+            ):  # the largest share of the move that keeps L (the input colour itself, share 0, is inside by construction)
+                mid = (lo + hi) / 2
+                ok = np.abs(srgb_to_lab(lab_to_srgb(l0 + d * mid[:, None]))[:, 0] - l0[:, 0]) <= LUMA_TOLERANCE
+                lo, hi = np.where(ok, mid, lo), np.where(ok, hi, mid)
+            out[bad] = lab_to_srgb(l0 + d * lo[:, None])
     return out.reshape(size, size, size, 3), float(scale.min())
 
 
@@ -217,10 +233,14 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
     src = pixels([apply_fix(f, fix) for f in _frames(params.get("source"), "source", size)])
     ref = pixels(_frames(params.get("reference"), "reference", size))
     fn = fit(src, ref, method, luma)
-    table, scale = build_table(fn, max_shift)
+    table, scale = build_table(fn, max_shift, keep_luma=luma == "keep")
     out = os.path.join(_out_dir(params), f"{method}-{luma}.cube")
     write(out, table, f"reference {method} {luma}")
-    moved = fn(src.mean(axis=0, keepdims=True))[0] - src.mean(axis=0)
+    mean = src.mean(axis=0)
+    moved = fn(mean[None])[0] - mean
+    moved = moved * min(
+        1.0, max_shift / max(float(np.linalg.norm(moved)), 1e-9)
+    )  # what the cube does at the mean: the capped move
     return dict(
         cube=out,
         size=GRID,

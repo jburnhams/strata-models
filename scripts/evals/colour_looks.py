@@ -41,7 +41,9 @@ def build(folder: str, name: str, count: int = 3, size: int = 480, tape: bool = 
         footage = clean[sid]
         if tape:
             footage = [K.degrade(f, **S.KINDS["tape"]) for f in footage]
-        src_paths = [S.save(os.path.join(media, f"{sid}-src-{k}.png"), f) for k, f in enumerate(footage)]
+        src_paths = [
+            S.save(os.path.join(media, f"{sid}-src{'-tape' if tape else ''}-{k}.png"), f) for k, f in enumerate(footage)
+        ]
         for look in K.LOOKS:
             ref = [
                 S.save(os.path.join(media, f"{other}-ref-{look}-{k}.png"), K.apply_look(f, look))

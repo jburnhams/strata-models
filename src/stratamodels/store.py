@@ -22,7 +22,10 @@ PATH_KEYS = (
     "audio",
     "files",
     "shots",
-)  # shots: colour-estimate's frames, a list of lists
+    "source",
+    "reference",
+    "cube",
+)  # shots: colour-estimate's frames, a list of lists; source, reference (frames) and cube (the answer): colour-transfer
 
 
 def row(j, result=True, output=None):
