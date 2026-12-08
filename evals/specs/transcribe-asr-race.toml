@@ -20,12 +20,12 @@ note = "what serves transcribe today"
 [[candidates]]
 name = "cohere-2-nano"
 model = "cohere-transcribe-2-nano"
-params = { language = "en" }
+params = { language = "en", transcript_mode = "verbatim" }
 
 [[candidates]]
 name = "cohere-2"
 model = "cohere-transcribe-2"
-params = { language = "en" }
+params = { language = "en", transcript_mode = "verbatim" }
 
 # The references mostly leave fillers and restarts out; Cohere's default (verbatim) keeps them, and each counts as an error.
 [[candidates]]
@@ -37,3 +37,8 @@ params = { language = "en", transcript_mode = "clean" }
 name = "cohere-2-clean"
 model = "cohere-transcribe-2"
 params = { language = "en", transcript_mode = "clean" }
+
+[[candidates]]
+name = "parakeet-v3"
+model = "parakeet-tdt-0-6b-v3"
+params = {}
