@@ -925,3 +925,26 @@ def test_music_analysis_on_the_gpu_machine():
     assert out["duration"] > 0 and out["end_s"] > out["start_s"] >= 0 and -60 < out["lufs"] < 0
     assert 0 <= out["energy"] <= 1 and out["bpm"] == again["bpm"]
     print(f"music-analysis: {out['bpm']} BPM, key {out['key']}, {len(out['downbeats'])} bars")
+
+
+def test_boolean_grain_on_the_card_matches_numpy_statistics():
+    """film_grain_torch.boolean_grid on the card is the numpy model's statistics (not its pattern): same mean and spread on flat grey."""
+    import sys
+
+    import torch
+
+    workers = os.path.join(os.path.dirname(gpu.__file__), "workers")
+    sys.path.insert(0, workers)
+    try:
+        import film_grain
+        import film_grain_torch
+    finally:
+        sys.path.remove(workers)
+    assert torch.cuda.is_available()
+    for v in (0.2, 0.5, 0.8):
+        y = np.full((96, 96), v, np.float32)
+        a = film_grain._boolean_grid(y, 7, 0.5, 0.5, 16, 1)
+        b = film_grain_torch.boolean_grid(y, 7, 0.5, 0.5, 16, 1, device="cuda")
+        assert b.shape == a.shape
+        assert abs(float(b.mean()) - float(a.mean())) < 0.01
+        assert abs(float(b.std()) / float(a.std()) - 1) < 0.1

@@ -1199,6 +1199,16 @@ source = "src/stratamodels/workers/film_grain.py (gauss, shaped, boolean after N
 used_by = []
 options = { worker = "video", venv = "video", engine = "grain", timeout_s = 7200 }
 
+[models.video-grain-gpu]
+runtime = "venv-worker"
+name = "grain on the card: the same film grain, the Boolean model in torch (full resolution in seconds a frame)"
+roles = ["video-enhance"]
+vram_gb = 2.0                                # measured under 1 GB on an RTX 3060 at 768x576 full resolution; 2 leaves room for a larger frame
+licence = "this repository's"
+source = "src/stratamodels/workers/film_grain_torch.py (Boolean grain after Newson et al. 2017)"
+used_by = []
+options = { worker = "video", venv = "video", engine = "grain", device = "cuda", timeout_s = 7200 }
+
 [models.video-realesrgan-x4plus]
 runtime = "venv-worker"
 name = "RealESRGAN_x4plus.pth"

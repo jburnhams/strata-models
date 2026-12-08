@@ -4,6 +4,15 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**Boolean grain on the card (branch `claude/grain-gpu`)**
+Jonathan asked whether the Boolean grain could run on the GPU, so it can be tried at full resolution on all eight clips (the CPU version took about 17 s a frame, so the spec ran it on a coarser grid, which is not a fair test of the physical model). The same algorithm is written in torch; a test on the RTX 3060 ran full resolution at about 0.3 s a frame and under 1 GB.
+- `src/stratamodels/workers/film_grain_torch.py` (**new**): `boolean_grid` on a torch device; same cell hash and statistics as numpy, a different Monte Carlo pattern for a seed. Checked against the numpy grid on flat grey on the CPU (mean and spread agree) and in `tests/gpu` on the card.
+- `src/stratamodels/workers/film_grain.py`: the Boolean renderer takes `device` and dispatches to it.
+- `src/stratamodels/workers/video.py`: the grain engine passes the model's `options.device` (never a request's) to the renderer.
+- `src/stratamodels/models.toml`, `catalogue.toml`: **new** model `video-grain-gpu` (2 GB, `device = "cuda"`).
+- `evals/specs/film-grain-look.toml`: two full-resolution Boolean candidates (`boolean-full-fine-4`, `boolean-full-medium-4`).
+- `pyproject.toml`: `film_grain_torch.py` joins the coverage omit list (GPU stack, covered by `tests/gpu`).
+
 **Correct the grain cap's comment (branch `claude/grain-cap-comment`, follow-up to #269)**
 CodeRabbit's review of #269 had one finding in its body that I missed before merging: the comment on `_MAX_GRAINS` said a mean of 1.5 grains a cell at u = 0.9999 and 99 % of cells at four or fewer. The mean is 1.5 at u = 0.99; at 0.9999 it is 2.9, and 66 % of cells are at three or fewer. The cap's effect is small (about 0.001 to 0.003 in linear light in the highlights), so the cap stays and the comment now gives the right figures and the size of the bias.
 - `src/stratamodels/workers/film_grain.py`: the comment only.

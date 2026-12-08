@@ -75,7 +75,7 @@ markers = [
 [tool.coverage.run]
 source = ["src/stratamodels"]
 branch = true
-omit = ["*/__main__.py", "*/runtimes/faces.py", "*/runtimes/whisper.py", "*/runtimes/imagekind_clip.py"]       # the real runtimes need the GPU stack; they are covered by tests/gpu (run on omarchy: pytest tests/gpu)
+omit = ["*/__main__.py", "*/runtimes/faces.py", "*/runtimes/whisper.py", "*/runtimes/imagekind_clip.py", "*/workers/film_grain_torch.py"]       # the real runtimes need the GPU stack; they are covered by tests/gpu (run on omarchy: pytest tests/gpu)
 
 [tool.coverage.report]
 skip_empty = true

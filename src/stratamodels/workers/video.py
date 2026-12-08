@@ -1104,6 +1104,11 @@ def grain(p, out, audio, run=subprocess.run, popen=subprocess.Popen):
     bad = sorted(set(g) - {"strength", "size", "blur", "samples", "scale"})
     if bad:
         raise ParamError(f"grain has no setting {', '.join(bad)}")
+    dev = (E.get("options") or {}).get(
+        "device", "cpu"
+    )  # the model's, never a request's: "cuda" runs the Boolean model in torch (film_grain_torch.py)
+    if dev != "cpu":
+        g["device"] = dev
     for k in (
         "samples",
         "scale",

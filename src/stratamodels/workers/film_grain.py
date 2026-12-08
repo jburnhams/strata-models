@@ -139,8 +139,8 @@ def _poisson_cdf_count(mean, u):
     return count
 
 
-def _boolean_noise(y, seed, size, blur, samples, scale):
-    """The Boolean model's departure from the light it was given: (coverage - u) in linear light, per pixel, and u."""
+def _boolean_grid(y, seed, size, blur, samples, scale):
+    """The Boolean model's departure from the light it was given, on the grain grid: coverage minus u, in linear light."""
     h, w = y.shape
     gh, gw = -(-h // scale), -(-w // scale)
     # the light the grain has to reproduce, on the grain grid: the mean of the pixels it covers, in linear light
@@ -176,15 +176,26 @@ def _boolean_noise(y, seed, size, blur, samples, scale):
         cov[r0:r1] = covered.mean(
             axis=2
         )  # the share of samples a grain covers: Newson's pixel, whose mean is u by construction
-    noise = cov - u
-    up = lambda a: np.repeat(np.repeat(a, scale, axis=0), scale, axis=1)[:h, :w]
-    noise = up(noise)
+    return cov - u
+
+
+def _boolean_noise(y, seed, size, blur, samples, scale, device="cpu"):
+    """The grid's departure from the light, enlarged to the picture. `device` "cpu" is numpy; "cuda" (or any torch device) is
+    film_grain_torch, the same model on the card."""
+    h, w = y.shape
+    if device == "cpu":
+        grid = _boolean_grid(y, seed, size, blur, samples, scale)
+    else:
+        import film_grain_torch  # (needs torch: the video worker's venv has it, the unit suite's does not)
+
+        grid = film_grain_torch.boolean_grid(y, seed, size, blur, samples, scale, device=device)
+    noise = np.repeat(np.repeat(grid, scale, axis=0), scale, axis=1)[:h, :w]
     if scale > 1:
         noise = gblur(noise, 0.5 * scale)  # the enlargement's blocks softened to grain, not to squares
     return noise
 
 
-def boolean(rgb, seed, strength=4.0, size=0.5, blur=0.5, samples=16, scale=3, **_):
+def boolean(rgb, seed, strength=4.0, size=0.5, blur=0.5, samples=16, scale=3, device="cpu", **_):
     """Newson's pixel-wise Monte Carlo. `size` is the grain radius and `blur` the sigma of the sampling window, both in pixels of the
     grain grid (a grain of radius `size` that is wide beside `blur` is a clump the eye sees; a small one is fine hiss); `scale` renders
     the grain on a grid `scale` times coarser than the picture and enlarges it (grain is as big as it is, and it costs `scale` squared
@@ -192,9 +203,9 @@ def boolean(rgb, seed, strength=4.0, size=0.5, blur=0.5, samples=16, scale=3, **
     more than a restoration wants, so `strength` (std in 0..255 on mid grey, as the other two) scales the departure from the light:
     measured once on a mid-grey patch at the same settings."""
     y = luma(rgb)
-    noise = _boolean_noise(y, seed, size, blur, samples, scale)
+    noise = _boolean_noise(y, seed, size, blur, samples, scale, device)
     patch = np.full((96, 96), 0.5, np.float32)
-    ref = _boolean_noise(patch, 1234567, size, blur, samples, scale)
+    ref = _boolean_noise(patch, 1234567, size, blur, samples, scale, device)
     lin = srgb_to_linear(patch)
     unit = float((linear_to_srgb(np.clip(lin + ref, 0, 1)) - patch).std())
     amount = (strength / 255.0) / unit if unit > 0 else 0.0
@@ -206,5 +217,5 @@ def grain_step(method, rgb, seed, params):
     """One frame through `method` (see the module's description); `params` carries strength, size, blur, samples, scale."""
     if method not in METHODS:
         raise ValueError(f"grain method is {', '.join(METHODS)}, not {method!r}")
-    keep = {k: v for k, v in params.items() if k in ("strength", "size", "blur", "samples", "scale")}
+    keep = {k: v for k, v in params.items() if k in ("strength", "size", "blur", "samples", "scale", "device")}
     return {"gauss": gauss, "shaped": shaped, "boolean": boolean}[method](rgb, seed, **keep)
