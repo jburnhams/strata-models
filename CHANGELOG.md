@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**`colour-estimate`: a shot's colour fix from a few frames (branch `claude/colour-estimate`)**
+Jonathan wants each shot neutralised before the project's look is laid on, on by default (strata-reels, colour work). Strata-reels has no image libraries and the design put the classical estimator here. A new role with no model: levels, white balance and a saturation lift, bounded, as the parameters of strata-python's `Grade`.
+- `src/stratamodels/runtimes/colourestimate.py` (new): the runtime; `estimate` is pure. Constants are first guesses, marked UNMEASURED.
+- `src/stratamodels/runtimes/__init__.py`, `models.toml`, `catalogue.toml`: runtime, role and model `colour-classic` (CPU, `vram_gb = 0`).
+- `tests/unit/test_colour_estimate.py` (new): known casts, fade, dark shot, caps, `amount`, bars and borders, unreadable frames, bounds.
+- `README.md`, `docs/progress.md`: the role and what is not measured.
+
 **Correct the grain cap's comment (branch `claude/grain-cap-comment`, follow-up to #269)**
 CodeRabbit's review of #269 had one finding in its body that I missed before merging: the comment on `_MAX_GRAINS` said a mean of 1.5 grains a cell at u = 0.9999 and 99 % of cells at four or fewer. The mean is 1.5 at u = 0.99; at 0.9999 it is 2.9, and 66 % of cells are at three or fewer. The cap's effect is small (about 0.001 to 0.003 in linear light in the highlights), so the cap stays and the comment now gives the right figures and the size of the bias.
 - `src/stratamodels/workers/film_grain.py`: the comment only.

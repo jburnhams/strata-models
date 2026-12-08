@@ -1,0 +1,183 @@
+"""The fix for a shot's colour, role `colour-estimate`: a few frames of each shot in, bounded grade parameters out. Asked for by strata-reels,
+which keeps one grade per shot of a tape (levels, white balance, saturation) and applies it in the render, before the project's look.
+
+No model: plain numpy on Pillow's pictures (the CPU, vram_gb = 0). Jonathan, 2026-12-07 and 2026-12-08: neutralise per shot, on by default.
+Design: strata-reels docs/overview.md section 6b and the colour treatment note. The three corrections are small and bounded, because a
+golden sunset or a tungsten room is a light, not a fault, and a tape's fade and cast are only ever partly recoverable:
+
+  1. levels. The darkest and lightest 1 % of the lightness (over the shot's frames, the borders, the tape's head-switching noise at the bottom
+     and letterbox black left out) become black and white, but black is never raised past MAX_BLACK and white never lowered past MIN_WHITE:
+     a dark scene stays dark, a shot with nothing white in it is not stretched to find some.
+  2. white balance. Shades of grey (Minkowski mean of power 6: between grey-world, which a large coloured surface fools, and max-RGB, which one
+     highlight fools) of the levelled pixels that are neither near black nor clipped. The gains are limited to 1 +- MAX_CAST (15 %) and kept
+     luma-neutral, so the correction cannot change how light the shot is. A shot dominated by one hue (grass, sky: DOMINANT_SHARE of its
+     coloured pixels within 30 degrees of one hue) is the case grey-world gets wrong, so its correction is halved.
+  3. saturation. Only ever raised, to bring a tape that lost its chroma towards TARGET_CHROMA, by at most MAX_LIFT.
+
+Everything is computed in the picture's own encoded RGB, the space the render's filters (strata-python grade.fix_filters: colorlevels, then
+colorchannelmixer gains, then eq saturation) act in, in that order, and each step is measured after the one before it is applied. The numbers
+are UNMEASURED: the constants are the design's first guesses, and the blind judged evals `colour-neutralise` decide them (docs/progress.md).
+
+options (models.toml): size (the width a frame is looked at, default 160), amount (0 to 1, how much of every correction is kept, default 1).
+params:
+  shots    a list of shots, each a list of frame files (a shot's frames spread over its length, a few of them: one frame is a noisy sample)
+  amount   overrides the model's option for this job
+Answer: {shots: [{grade: {black, white, gain: [r, g, b], saturation}, frames, cast (the correction before the cap), dominant (the hue share),
+error (only when no frame could be read)}], version, model}. A shot whose frames cannot be read has the identity grade and an `error`; the job
+does not fail for it. A grade is exactly what strata-python's `grade.Grade` takes."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+from PIL import Image
+
+from stratamodels.runtimes import RunError
+
+VERSION = 1  # bump with any change that moves a grade: reels keys its stored grades on it
+
+SIZE = 160
+CROP = (
+    0.04,
+    0.03,
+    0.04,
+    0.08,
+)  # left, top, right, bottom: the border, and head-switching noise at the foot of a VHS frame
+BAR_LUMA = 0.02  # a pixel this dark is a letterbox bar, not the shot's black
+PERCENTILE = 1.0
+MAX_BLACK = 0.10
+MIN_WHITE = 0.88
+SHADES_POWER = 6.0
+USABLE = (0.08, 0.97)  # the lightness of a pixel that says something about the light: not near black, not clipped
+MAX_CAST = 0.15
+DOMINANT_SHARE = 0.8
+DOMINANT_DEGREES = 30.0
+TARGET_CHROMA = 0.14
+MAX_LIFT = 1.25
+LUMA = np.array([0.299, 0.587, 0.114], np.float32)  # tape's Rec.601 weights, the same family as the frames' picture
+
+Frame = NDArray[np.float32]
+
+
+def load(model: Any, models_dir: str) -> dict[str, Any]:
+    opts = dict(model.options)
+    amount = float(opts.get("amount", 1.0))
+    if not 0.0 <= amount <= 1.0:
+        raise RunError("amount is 0 to 1")
+    return dict(size=int(opts.get("size", SIZE)), amount=amount)
+
+
+def unload(handle: dict[str, Any]) -> None:
+    handle.clear()
+
+
+def read(path: str, size: int) -> Frame:
+    """One frame as float32 (H, W, 3) in 0..1, scaled to `size` wide and cropped of its borders; raises RunError if it cannot be read."""
+    if not isinstance(path, str) or not os.path.isfile(path):
+        raise RunError(f"no such image: {path!r}")
+    try:
+        with Image.open(path) as im:
+            im.draft("RGB", (size * 2, size * 2))
+            im = im.convert("RGB")
+            h = max(8, round(im.height * size / im.width))
+            a = np.asarray(im.resize((size, h), Image.Resampling.BILINEAR), np.float32) / 255.0
+    except OSError as e:
+        raise RunError(f"cannot read {path}: {e}") from e
+    left, top, right, bottom = CROP
+    y0, y1 = int(h * top), h - int(h * bottom)
+    x0, x1 = int(size * left), size - int(size * right)
+    return a[y0:y1, x0:x1]
+
+
+def _hue(px: NDArray[np.float32]) -> NDArray[np.float32]:
+    """Hue in degrees of (N, 3) pixels (0 where grey)."""
+    r, g, b = px[:, 0], px[:, 1], px[:, 2]
+    mx, mn = px.max(axis=1), px.min(axis=1)
+    d = np.where(mx - mn == 0, 1.0, mx - mn)
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60.0
+    return np.where(mx - mn == 0, 0.0, h).astype(np.float32)
+
+
+def dominant_share(px: NDArray[np.float32]) -> float:
+    """The share of the coloured pixels within DOMINANT_DEGREES of the most common hue (0 when none is coloured)."""
+    chroma = px.max(axis=1) - px.min(axis=1)
+    coloured = px[chroma > 0.08]
+    if len(coloured) < 20:
+        return 0.0
+    hue = _hue(coloured)
+    best = 0
+    for centre in np.arange(0.0, 360.0, 15.0):
+        d = np.abs((hue - centre + 180.0) % 360.0 - 180.0)
+        best = max(best, int((d <= DOMINANT_DEGREES).sum()))
+    return best / len(coloured)
+
+
+def estimate(frames: list[Frame], amount: float = 1.0) -> dict[str, Any]:
+    """The grade of one shot from its frames (every frame's pixels pooled). Pure."""
+    px = np.concatenate([f.reshape(-1, 3) for f in frames])
+    luma = px @ LUMA
+    lit = px[luma > BAR_LUMA]
+    if len(lit) < 50:  # a black shot has nothing to measure
+        return dict(grade=_grade(0.0, 1.0, (1.0, 1.0, 1.0), 1.0), cast=[1.0, 1.0, 1.0], dominant=0.0)
+    ll = lit @ LUMA
+    black = float(np.clip(np.percentile(ll, PERCENTILE), 0.0, MAX_BLACK))
+    white = float(np.clip(np.percentile(ll, 100.0 - PERCENTILE), MIN_WHITE, 1.0))
+    black, white = amount * black, 1.0 - amount * (1.0 - white)
+    levelled = np.clip((lit - black) / (white - black), 0.0, 1.0)
+
+    lum = levelled @ LUMA
+    usable = levelled[(lum > USABLE[0]) & (lum < USABLE[1]) & (levelled.max(axis=1) < 0.995)]
+    if len(usable) < 50:
+        usable = levelled
+    illum = np.power(np.mean(np.power(usable, SHADES_POWER), axis=0), 1.0 / SHADES_POWER)
+    gains = float(illum.mean()) / np.maximum(illum, 1e-3)
+    gains = gains / float(gains @ LUMA)  # luma-neutral: the correction moves colour, not light
+    cast = [float(g) for g in gains]
+    share = dominant_share(levelled)
+    keep = amount * (0.5 if share >= DOMINANT_SHARE else 1.0)
+    gains = 1.0 + keep * np.clip(gains - 1.0, -MAX_CAST, MAX_CAST)  # the cap first, then how much of it is kept
+
+    balanced = np.clip(levelled * gains, 0.0, 1.0)
+    chroma = float(np.mean(balanced.max(axis=1) - balanced.min(axis=1)))
+    lift = 1.0 + amount * min(MAX_LIFT - 1.0, max(0.0, TARGET_CHROMA / max(chroma, 1e-3) - 1.0))
+    return dict(grade=_grade(black, white, tuple(float(g) for g in gains), lift), cast=cast, dominant=round(share, 3))
+
+
+def _grade(black: float, white: float, gain: tuple[float, ...], saturation: float) -> dict[str, Any]:
+    return dict(
+        black=round(black, 4), white=round(white, 4), gain=[round(g, 4) for g in gain], saturation=round(saturation, 4)
+    )
+
+
+def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+    shots = params.get("shots")
+    if not isinstance(shots, list) or not all(isinstance(s, list) for s in shots):
+        raise RunError("shots is a list of shots, each a list of frame files")
+    amount = float(params.get("amount", handle["amount"]))
+    if not 0.0 <= amount <= 1.0:
+        raise RunError("amount is 0 to 1")
+    out: list[dict[str, Any]] = []
+    for paths in shots:
+        frames: list[Frame] = []
+        errors: list[str] = []
+        for p in paths:
+            try:
+                frames.append(read(p, handle["size"]))
+            except RunError as e:
+                errors.append(str(e))
+        if not frames:
+            out.append(
+                dict(
+                    grade=_grade(0.0, 1.0, (1.0, 1.0, 1.0), 1.0),
+                    frames=0,
+                    error=errors[0] if errors else "no frames",
+                )
+            )
+            continue
+        item = estimate(frames, amount)
+        item["frames"] = len(frames)
+        out.append(item)
+    return dict(shots=out, version=VERSION)
