@@ -1,4 +1,4 @@
-"""What the cloud API runtimes (claude-api, gemini-api, nvidia-nim) share: one job's params read the same way as llama-server's, so a cloud
+"""What the cloud API runtimes (claude-api, gemini-api, nvidia-nim, meta-api) share: one job's params read the same way as llama-server's, so a cloud
 model can stand in the same evals with the same presets; the HTTP call; the request as the ledger logs it.
 
 params:
@@ -9,7 +9,7 @@ params:
   max_tokens                    the most the answer may be (default 2048): the budget reserves this much output before the call
   effort                        low | medium | high (how hard a model thinks; the model's own default when not given)
   temperature, seed, think      accepted so a job written for llama-server runs unchanged; the cloud models ignore them, except that
-                                a chat job (`messages`) passes `temperature` on to Gemini only (the Anthropic SDK in use
+                                a chat job (`messages`) passes `temperature` on to Gemini and Meta only (the Anthropic SDK in use
                                 (2.17) has no `temperature` on `messages.create` or `count_tokens`, so Claude answers at its own)
 Result: {text, json (when a schema was used and the answer parses), tokens_in, tokens_out, cost_usd, seconds, model, provider, finish}."""
 
@@ -205,6 +205,26 @@ def parse(params):
         tools=params.get("tools") or None,
         tool_choice=params.get("tool_choice"),
     )
+
+
+def openai_tool_calls(msg):
+    """An OpenAI-compatible reply message's tool calls in the result's shape (as claude.py returns them): arguments parsed to a dict. An argument string that is not
+    JSON becomes {} rather than failing the whole turn, so the agent sees the tool's own error and can retry."""
+    out = []
+    for tc in msg.get("tool_calls") or []:
+        fn = tc.get("function") or {}
+        try:
+            args = json.loads(fn.get("arguments") or "{}")
+        except ValueError:
+            args = {}
+        out.append(
+            dict(
+                id=str(tc.get("id") or ""),
+                name=str(fn.get("name") or ""),
+                arguments=args if isinstance(args, dict) else {},
+            )
+        )
+    return out
 
 
 def _redact_messages(messages):

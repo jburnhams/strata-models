@@ -1637,6 +1637,39 @@ source = "https://aistudio.google.com/docs/pricing"
 used_by = []
 options = { model = "gemini-4-carbon", keys = ["gemini"], price = { input = 4.00, output = 20.00, cache_read = 0.20 } }
 
+# Meta Model API (runtimes/meta.py): paid per token against meta_budget_usd; eval candidates, no role's default. Ids and list prices from
+# dev.meta.ai/docs/pricing-rate-limits, 2026-12-08 (Ember 1.1 is free to 2026-12-15; the ledger counts the list price all the same).
+# `effort` low: left alone Ember and Wonder think at `max`, which spends the whole answer limit on thinking.
+[models."muse-ember-1.1-api"]
+runtime = "meta-api"
+name = "Muse Ember 1.1 (Meta Model API)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+vram_gb = 0.0
+licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
+source = "https://dev.meta.ai/docs/pricing-rate-limits"
+used_by = []
+options = { model = "muse-ember-1.1", effort = "low", price = { input = 0.07, output = 0.35, cache_read = 0.002 } }
+
+[models."muse-spark-1.3-api"]
+runtime = "meta-api"
+name = "Muse Spark 1.3 (Meta Model API)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+vram_gb = 0.0
+licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
+source = "https://dev.meta.ai/docs/pricing-rate-limits"
+used_by = []
+options = { model = "muse-spark-1.3", effort = "low", price = { input = 1.25, output = 4.25, cache_read = 0.15 } }
+
+[models."muse-wonder-1.0-api"]
+runtime = "meta-api"
+name = "Muse Wonder 1.0 preview (Meta Model API)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+vram_gb = 0.0
+licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
+source = "https://dev.meta.ai/docs/pricing-rate-limits"
+used_by = []
+options = { model = "muse-wonder-1.0", effort = "low", price = { input = 4.00, output = 20.00, cache_read = 0.20 } }
+
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
 [models."nim-nemotron-3.5-super-vl"]

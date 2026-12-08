@@ -138,6 +138,15 @@ allowance = "spend:claude"
 leaves = true
 note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, and agy's Claude buckets first."
 
+[backends.meta-api]
+kind = "api"
+name = "Meta Model API key (api.meta.ai)"
+order = 4                                    # after the other paid keys: an eval candidate, so a size group takes it only when nothing else can
+use = "budget"
+allowance = "spend:meta"
+leaves = true
+note = "Standard models only: Meta does not train on what they are sent. The cheaper *-contributor ids do train on it and are left out."
+
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
 "qwen3.5-9b-vl" = { tier = 2, group = "small", capabilities = ["images"] }
@@ -661,3 +670,33 @@ group = "large"
 capabilities = ["tools"]
 images = true
 
+# ---- Meta Model API: tiers and sizes guessed from Meta's pricing, not measured -------------------------------------------------------------
+[offers."meta-muse-ember-1.1"]
+backend = "meta-api"
+model = "muse-ember-1.1"
+family = "muse-ember-1.1"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 2
+group = "small"
+capabilities = ["tools"]
+images = true
+
+[offers."meta-muse-spark-1.3"]
+backend = "meta-api"
+model = "muse-spark-1.3"
+family = "muse-spark-1.3"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 4
+group = "medium"
+capabilities = ["tools"]
+images = true
+
+[offers."meta-muse-wonder-1.0"]
+backend = "meta-api"
+model = "muse-wonder-1.0"
+family = "muse-wonder-1.0"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 5
+group = "large"
+capabilities = ["tools"]
+images = true

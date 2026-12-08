@@ -351,7 +351,7 @@ SUBSCRIPTION_RUNTIMES = {
 
 def _backend_of(cat, m):
     """A registry model's backend: the one its options name (`backend`), else the first of its keys (`keys`: a gemini-api model uses the free key
-    alone unless its keys name the paid one, and spends as its first), else its runtime (claude-api, nvidia-nim, gemini-api; agy-cli and codex-cli are the agy and codex backends);
+    alone unless its keys name the paid one, and spends as its first), else its runtime (claude-api, nvidia-nim, gemini-api, meta-api; agy-cli and codex-cli are the agy and codex backends);
     everything else runs here, on the GPU or, with no VRAM, the CPU."""
     opts = m.options or {}
     keys = opts.get("keys") or (["gemini-free"] if m.runtime == "gemini-api" else [])

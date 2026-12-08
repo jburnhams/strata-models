@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**Meta Model API: Muse Ember 1.1, Spark 1.3 and Wonder 1.0 as eval candidates (branch `meta-model-api`)**
+Jonathan: add Meta API support. Meta's Llama API is gone; its hosted API is now the Model API (api.meta.ai/v1, OpenAI-compatible).
+- `src/stratamodels/runtimes/meta.py`: runtime `meta-api` (text, pictures, schemas, tools, effort); `cloud.py` takes the OpenAI tool-call reader from `nim.py`.
+- Key `META_MODEL_API_KEY`; provider `meta` with its own budget (`meta_budget_usd`, `meta_rollover`; $0 until set, so every call is refused).
+- `models.toml`, `catalogue.toml`: three models (small, medium, large), backend `meta-api` ordered after the other paid keys; no role's default changes. The `-contributor` ids are refused (Meta trains on them).
+- Not run against the real API (no key yet).
+
 **Colour transfer eval, built (branch `claude/project-thread-f8rzs2`)**
 The eval that chooses the `colour-transfer` method. Each item is footage, a reference made by putting a known look on ANOTHER source's frames, and the answer: the footage with that look put on directly. Scored automatically, no one marks anything. Not yet run: it needs the clean VHS stills and clips on omarchy.
 - `scripts/evals/colour_looks.py` (**new**): dataset `colour-looks` from the same folder as `colour_shots.py`; `--tape` spoils the footage too.

@@ -1,4 +1,4 @@
-"""The cloud API runtimes (claude-api, gemini-api, nvidia-nim) and what they share (runtimes/cloud.py), with the vendors faked."""
+"""The cloud API runtimes (claude-api, gemini-api, nvidia-nim, meta-api) and what they share (runtimes/cloud.py), with the vendors faked."""
 
 import io
 import json
@@ -11,7 +11,7 @@ import pytest
 from cloudfakes import FakeAnthropic, Post, claude_reply, key_file, ledger  # noqa: F401  (ledger: fixture)
 
 from stratamodels import runtimes, settings, spend
-from stratamodels.runtimes import RunError, claude, cloud, gemini, nim
+from stratamodels.runtimes import RunError, claude, cloud, gemini, meta, nim
 
 
 def model(key="m", **options):
@@ -581,3 +581,100 @@ def test_a_picture_is_sent_as_the_type_its_bytes_are_not_its_name(tmp_path):
     mime, b64 = cloud.encode(str(tif))
     assert mime == "image/png" and base64.b64decode(b64).startswith(b"\x89PNG")
     assert cloud.sniff(b"nothing") is None
+
+
+# ---- meta-api ----------------------------------------------------------------------------------------------------------------------------
+
+MUSE_PRICE = dict(input=1.0, output=4.0, cache_read=0.1)
+
+
+def muse(**extra):
+    return model("muse", model="muse-x", price=MUSE_PRICE, **extra)
+
+
+def muse_reply(content="ok", finish="stop", **msg):
+    return dict(
+        model="muse-x-1",
+        choices=[dict(message=dict(content=content, **msg), finish_reason=finish)],
+        usage=dict(prompt_tokens=100, completion_tokens=10, prompt_tokens_details=dict(cached_tokens=40)),
+    )
+
+
+def test_meta_load_refuses_what_it_cannot_serve(tmp_path, monkeypatch):
+    for options, msg in (
+        (dict(price=MUSE_PRICE), "no Meta model id"),
+        (dict(model="muse-x-contributor", price=MUSE_PRICE), "trains on"),
+        (dict(model="muse-x"), "no price"),
+        (dict(model="muse-x", price=MUSE_PRICE, effort="max"), "effort is one of"),
+        (dict(model="muse-x", price=MUSE_PRICE), "META_MODEL_API_KEY"),
+    ):
+        with pytest.raises(RunError, match=msg):
+            meta.load(model(**options), "/m")
+    key_file(tmp_path, monkeypatch, META_MODEL_API_KEY="LLM_0123456789")
+    assert meta.load(muse(base_url="http://local/v1/"), "/m")["url"] == "http://local/v1/chat/completions"
+    assert runtimes.get("meta-api") is meta and runtimes.available()["meta-api"] == []
+
+
+def test_meta_request_bodies(tmp_path):
+    h = dict(model="muse-x", effort="low")
+    img = tmp_path / "a.png"
+    img.write_bytes(b"\x89PNG")
+    b = meta.body(h, cloud.parse(dict(prompt="what", image=str(img), system="s", schema={"type": "object"})))
+    assert b["max_completion_tokens"] == 2048 and "max_tokens" not in b and b["reasoning_effort"] == "low"
+    assert [m["role"] for m in b["messages"]] == ["system", "user"]
+    assert b["messages"][1]["content"][0]["image_url"]["url"] == "data:image/png;base64,iVBORw=="
+    assert b["response_format"]["json_schema"] == {"name": "answer", "schema": {"type": "object"}}
+    # a picture counts as IMAGE_TOKENS, not as its base64
+    assert meta.IMAGE_TOKENS < meta.input_bound(b) < meta.IMAGE_TOKENS + 1000
+
+    chat = dict(messages=[{"role": "user", "content": "go"}], tools=[{"name": "f"}], effort="high", temperature=0.2)
+    b = meta.body(h, cloud.parse(dict(chat, tool_choice="auto")))
+    assert b["tools"] == [{"type": "function", "function": {"name": "f"}}] and b["tool_choice"] == "auto"
+    assert (b["reasoning_effort"], b["temperature"]) == ("high", 0.2)
+    assert "tools" not in meta.body(h, cloud.parse(dict(chat, tool_choice="none")))
+    assert "reasoning_effort" not in meta.body(dict(model="m", effort=None), cloud.parse(dict(prompt="x")))
+    with pytest.raises(RunError, match="tools need a chat"):
+        meta.body(h, cloud.parse(dict(prompt="x", tools=[{"name": "f"}])))
+
+
+def test_meta_run_prices_the_usage_and_records(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, META_MODEL_API_KEY="LLM_0123456789")
+    h = meta.load(muse(), "/m")
+    with pytest.raises(spend.OverBudget, match="no budget is set for Meta"):
+        meta.run(h, dict(prompt="hi"), post=Post())
+    settings.save(dict(meta_budget_usd=1.0))
+    waits = []
+    post = Post(cloud.HttpError(429, "slow", retry_after=2.0), muse_reply())
+    out = meta.run(h, dict(prompt="hi"), post=post, sleep=waits.append)
+    usd = (60 * 1.0 + 10 * 4.0 + 40 * 0.1) / 1e6
+    assert out == dict(
+        text="ok",
+        tokens_in=100,
+        tokens_out=10,
+        cost_usd=round(usd, 6),
+        seconds=out["seconds"],
+        model="muse",
+        provider="meta",
+        finish="stop",
+    )
+    assert waits == [2.0] and post.calls[0][2] == {"authorization": "Bearer LLM_0123456789"}
+    assert spend.state("meta")["spent"] == pytest.approx(usd, abs=1e-6)
+
+    call = dict(id="c1", function=dict(name="f", arguments='{"a": 1}'))
+    out = meta.run(
+        h,
+        dict(messages=[{"role": "user", "content": "go"}], tools=[{"name": "f"}]),
+        post=Post(muse_reply("", "tool_calls", tool_calls=[call])),
+    )
+    assert out["tool_calls"] == [dict(id="c1", name="f", arguments={"a": 1})]
+    assert (out["stop_reason"], out["resolved_model"], out["cache_read"]) == ("tool_calls", "muse-x-1", 40)
+
+    with pytest.raises(RunError, match="Meta Model API 400"):
+        meta.run(h, dict(prompt="hi"), post=Post(cloud.HttpError(400, "bad")))
+    with pytest.raises(RunError, match="could not reach"):
+        meta.run(h, dict(prompt="hi"), post=Post(RunError("could not reach x")))
+    assert [c["ok"] for c in ledger.api_log()].count(False) == 2 and spend.state("meta")["reserved"] == 0
+
+    settings.save(dict(meta_budget_usd=0.001))
+    with pytest.raises(spend.OverBudget):
+        meta.run(h, dict(prompt="hi", max_tokens=1000), post=Post())

@@ -8,7 +8,6 @@ options (models.toml):
   extra     fields added to every request body (e.g. {chat_template_kwargs = {enable_thinking = false}})
 Params and result: runtimes/cloud.py. Uses no GPU here."""
 
-import json
 import time
 
 from stratamodels import keys, spend
@@ -35,26 +34,6 @@ def load(model, models_dir):
         url=(o.get("base_url") or BASE).rstrip("/") + "/chat/completions",
         extra=dict(o.get("extra") or {}),
     )
-
-
-def _tool_calls(msg):
-    """The model's tool calls in the result's shape (as claude.py returns them): arguments parsed to a dict. An argument string that is not
-    JSON becomes {} rather than failing the whole turn, so the agent sees the tool's own error and can retry."""
-    out = []
-    for tc in msg.get("tool_calls") or []:
-        fn = tc.get("function") or {}
-        try:
-            args = json.loads(fn.get("arguments") or "{}")
-        except ValueError:
-            args = {}
-        out.append(
-            dict(
-                id=str(tc.get("id") or ""),
-                name=str(fn.get("name") or ""),
-                arguments=args if isinstance(args, dict) else {},
-            )
-        )
-    return out
 
 
 def _chat_body(handle, job):
@@ -131,7 +110,7 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
     ch = (r.get("choices") or [{}])[0]
     msg = ch.get("message") or {}
     text = msg.get("content") or ""
-    tool_calls = _tool_calls(msg)
+    tool_calls = cloud.openai_tool_calls(msg)
     u = r.get("usage") or {}
     tin, tout = int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
     spend.record(

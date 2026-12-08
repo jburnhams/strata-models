@@ -217,6 +217,8 @@ class SettingsIn(BaseModel):
     claude_rollover: str | None = None  # YYYY-MM-DD; "" clears it
     gemini_budget_usd: float | None = None
     gemini_rollover: str | None = None
+    meta_budget_usd: float | None = None
+    meta_rollover: str | None = None
 
 
 def create_app(scheduler: Scheduler, history: gpu.History | None = None):
@@ -743,6 +745,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             "claude_rollover",
             "gemini_budget_usd",
             "gemini_rollover",
+            "meta_budget_usd",
+            "meta_rollover",
         ):
             if getattr(b, k) is not None:
                 changes[k] = getattr(b, k)

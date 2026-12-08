@@ -1,0 +1,184 @@
+"""Meta Model API (runtime `meta-api`): Meta's hosted Muse models through its OpenAI-compatible Chat Completions
+(https://api.meta.ai/v1; it replaced the Llama API), key META_MODEL_API_KEY (keys.py). Paid per token against `meta_budget_usd`
+(spend.py). A 429 waits and tries again, up to three times.
+
+options (models.toml):
+  model     the Meta model id (muse-spark-1.3). Not a *-contributor id: Meta trains on what those are sent.
+  price     USD per million tokens (spend.py)
+  effort    how hard it thinks when the job does not say (low | medium | high); the answer limit covers thinking too
+  base_url  another endpoint (default the one above)
+Params and result: runtimes/cloud.py. Uses no GPU here.
+
+Meta has no free token count, so the budget reserves an upper bound before the call: a token per byte of the text sent, plus
+IMAGE_TOKENS a picture."""
+
+import json
+import time
+
+from stratamodels import keys, spend
+from stratamodels.runtimes import RunError, cloud
+
+PROVIDER = "meta"
+BASE = "https://api.meta.ai/v1"
+TRIES = 3
+IMAGE_TOKENS = 8000  # well over a picture at cloud.LONG_EDGE (Meta: about 1,500 at 1280 px, growing with resolution)
+
+
+def load(model, models_dir):
+    o = model.options
+    if not o.get("model"):
+        raise RunError(f"model {model.key} names no Meta model id (options.model)")
+    if str(o["model"]).endswith("-contributor"):
+        raise RunError(f"model {model.key}: Meta trains on what a -contributor model is sent, so none is served")
+    if not o.get("price"):
+        raise RunError(f"model {model.key} has no price in models.toml: its spend could not be counted")
+    if o.get("effort") is not None and o["effort"] not in cloud.EFFORTS:
+        raise RunError(f"effort is one of {', '.join(cloud.EFFORTS)}")
+    try:
+        keys.get(PROVIDER)  # read again per call: a key put in the file later is picked up without a restart
+    except keys.MissingKey as e:
+        raise RunError(str(e))
+    return dict(
+        key=model.key,
+        model=o["model"],
+        price=o["price"],
+        effort=o.get("effort"),
+        url=(o.get("base_url") or BASE).rstrip("/") + "/chat/completions",
+    )
+
+
+def body(handle, job):
+    """The chat completion request. A chat job's messages are OpenAI-style already; any other job is one user turn."""
+    if job.get("messages"):
+        turns = list(job["messages"])
+    else:
+        if job.get("tools"):
+            raise RunError("tools need a chat (messages) job: a prompt job has nowhere to return a tool call")
+        content = [{"type": "image_url", "image_url": {"url": f"data:{m};base64,{b}"}} for _, m, b in job["images"]]
+        turns = [
+            {"role": "user", "content": content + [{"type": "text", "text": job["text"]}] if content else job["text"]}
+        ]
+    msgs = ([{"role": "system", "content": job["system"]}] if job["system"] else []) + turns
+    b = dict(model=handle["model"], messages=msgs, max_completion_tokens=job["max_tokens"])
+    effort = job["effort"] or handle["effort"]
+    if effort:
+        b["reasoning_effort"] = effort
+    if job.get("temperature") is not None:
+        b["temperature"] = job["temperature"]
+    # Meta takes only tool_choice "auto" (its default), so "none" is said by sending no tools
+    if job.get("tools") and job.get("tool_choice") != "none":
+        b["tools"] = [t if t.get("type") == "function" else {"type": "function", "function": t} for t in job["tools"]]
+        if job.get("tool_choice") is not None:
+            b["tool_choice"] = job["tool_choice"]
+    if job["schema"]:
+        # not `strict`: that wants every property required, and the answer follows the schema either way
+        b["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "answer", "schema": cloud.portable(job["schema"])},
+        }
+    return b
+
+
+def input_bound(b):
+    """The most input tokens the request can be: its bytes without the pictures' base64, plus IMAGE_TOKENS a picture."""
+    pictures = 0
+
+    def strip(x):
+        nonlocal pictures
+        if isinstance(x, list):
+            return [strip(v) for v in x]
+        if not isinstance(x, dict):
+            return x
+        if x.get("type") == "image_url":
+            pictures += 1
+            return {"type": "image_url"}
+        return {k: strip(v) for k, v in x.items()}
+
+    text = json.dumps(strip(b), ensure_ascii=False)
+    return len(text.encode()) + pictures * IMAGE_TOKENS
+
+
+def _usage(r):
+    u = r.get("usage") or {}
+    cached = int((u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
+    return dict(
+        tokens_in=max(int(u.get("prompt_tokens") or 0) - cached, 0),
+        tokens_out=int(u.get("completion_tokens") or 0),  # thinking is counted in it
+        cache_read=cached,
+    )
+
+
+def run(handle, params, post=cloud.post, sleep=time.sleep):
+    job = cloud.parse(params)
+    b = body(handle, job)
+    log = cloud.logged(job)
+    ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), job["max_tokens"]))
+    t0 = time.perf_counter()
+
+    def failed(e):
+        spend.record(
+            ticket,
+            handle["model"],
+            ok=False,
+            error=str(e)[:2000],
+            seconds=round(time.perf_counter() - t0, 2),
+            model_key=handle["key"],
+            request=log,
+        )
+
+    for attempt in range(TRIES):
+        try:
+            r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
+            break
+        except cloud.HttpError as e:
+            if e.status == 429 and attempt + 1 < TRIES:
+                sleep(min(e.retry_after or 5.0 * (attempt + 1), 60.0))
+                continue
+            failed(e)
+            raise RunError(f"Meta Model API {e.status}: {e.body[:300]}")
+        except (RunError, keys.MissingKey) as e:
+            failed(e)
+            raise RunError(str(e))
+    seconds = round(time.perf_counter() - t0, 2)
+    ch = (r.get("choices") or [{}])[0]
+    msg = ch.get("message") or {}
+    text = msg.get("content") or ""
+    tool_calls = cloud.openai_tool_calls(msg)
+    finish = ch.get("finish_reason")
+    resolved = r.get("model") or handle["model"]
+    u = _usage(r)
+    usd = spend.cost(handle["price"], **u)
+    spend.record(
+        ticket,
+        resolved,
+        usd,
+        seconds=seconds,
+        model_key=handle["key"],
+        finish=finish,
+        request=log,
+        response=text,
+        **u,
+    )
+    out = dict(
+        dict(text=text) if tool_calls else cloud.answer(job, text, finish),
+        tokens_in=u["tokens_in"] + u["cache_read"],
+        tokens_out=u["tokens_out"],
+        cost_usd=round(usd, 6),
+        seconds=seconds,
+        model=handle["key"],
+        provider=PROVIDER,
+        finish=finish,
+    )
+    if job.get("messages"):  # what the Claude and Gemini runtimes return, so the chat endpoint reads all alike
+        out.update(
+            tool_calls=tool_calls,
+            stop_reason=finish,
+            resolved_model=resolved,
+            cache_read=u["cache_read"],
+            usage=u,
+        )
+    return out
+
+
+def unload(handle):
+    handle.clear()
