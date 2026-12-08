@@ -1,4 +1,4 @@
-"""Build the colour-neutralise dataset: each clean source (a picture, or a few frames of a clip) is spoiled in known ways, so the right answer is
+"""Build the colour-neutralise-auto dataset: each clean source (a picture, or a few frames of a clip) is spoiled in known ways, so the right answer is
 known and the eval can score a `colour-estimate` candidate without anyone marking anything.
 
     .venv/bin/python scripts/evals/colour_shots.py /path/to/clean --name colour-shots [--frames 3] [--size 480]

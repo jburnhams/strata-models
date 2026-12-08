@@ -1,4 +1,4 @@
-"""Colour arithmetic for the `colour-neutralise` eval: apply a `colour-estimate` grade to a picture, degrade a clean picture in a known way, and
+"""Colour arithmetic for the `colour-neutralise-auto` eval: apply a `colour-estimate` grade to a picture, degrade a clean picture in a known way, and
 measure how far two pictures are apart in CIE Lab (delta E 2000).
 
 Why it exists: an estimator's quality is not its parameters but what is left once they are applied. The dataset builder (scripts/evals/

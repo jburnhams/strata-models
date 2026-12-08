@@ -10,9 +10,9 @@ Jonathan (2026-12-08): auto neutralise is the main colour job, so the estimator'
 - `src/stratamodels/evals/metrics.py`: metrics `colour_de` (distance left to the clean picture), `colour_look_de` (the same after one look on both: does neutralising make a look land where it does on the clean picture) and `colour_clipped` (values newly crushed or blown).
 - `src/stratamodels/runtimes/colourestimate.py`: job params `power` (Minkowski power of the white estimate: 1 grey-world, 6 shades of grey, 20 near white-patch) and `max_cast` (the cap), so the eval can vary them; defaults unchanged, `VERSION` unchanged.
 - `scripts/evals/colour_shots.py` (**new**): builds dataset `colour-shots` from a folder of clean pictures and clips (sub-folders name the content: grass, sky, faces), each spoiled seven ways and kept as is.
-- `evals/specs/colour-neutralise.toml` (**new**): seven candidates (none, grey-world, shades-6, max-RGB, half amount, 8 % and 25 % caps) against the identity grade; what it cannot say is written in the spec.
+- `evals/specs/colour-neutralise-auto.toml` (**new**): seven candidates (none, grey-world, shades-6, max-RGB, half amount, 8 % and 25 % caps) against the identity grade; what it cannot say is written in the spec.
 - `tests/unit/test_colour_eval.py` (**new**): the arithmetic, the three metrics, the builder, and the estimator's new params.
-- `docs/progress.md`: entry. Not run: no clean footage in this session; run `scripts/evals/colour_shots.py` on clean material, then `./strata-models eval run colour-neutralise`.
+- `docs/progress.md`: entry. Not run: no clean footage in this session; run `scripts/evals/colour_shots.py` on clean material, then `./strata-models eval run colour-neutralise-auto`.
 
 **Boolean grain on the card (branch `claude/grain-gpu`)**
 Jonathan asked whether the Boolean grain could run on the GPU, so it can be tried at full resolution on all eight clips (the CPU version took about 17 s a frame, so the spec ran it on a coarser grid, which is not a fair test of the physical model). The same algorithm is written in torch; a test on the RTX 3060 ran full resolution at about 0.3 s a frame and under 1 GB.

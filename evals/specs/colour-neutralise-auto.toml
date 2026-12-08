@@ -1,4 +1,4 @@
-name = "colour-neutralise"
+name = "colour-neutralise-auto"
 question = "Which estimator and settings give a shot's colour fix (colour-estimate): how much of a cast, fade and loss of colour does each take out, how often does it harm a picture that was fine, and does neutralising make a look land where it does on the clean picture?"
 role = "colour-estimate"
 dataset = "colour-shots"     # scripts/evals/colour_shots.py: clean pictures and frames of clips, each spoiled 7 ways (warm, cool, green, magenta, faded, desat, tape) and kept as is (clean); tags.kind, tags.content
@@ -11,7 +11,7 @@ metrics = ["colour_de", "colour_look_de", "colour_clipped", "latency_s", "failed
 # has no clean twin; (2) a picture that was a golden sunset to begin with is not "wrong", and only a person can say so. So read it per `tags.kind`, and on `clean`
 # a distance is harm, not error. Cast sizes sit near and past the 15 % cap, so the eval shows what the cap leaves.
 #
-# The judged half (not here yet): colour-neutralise-vhs on real VHS shots, blind pairs of the same shot ungraded and graded by each candidate that wins here, with region
+# The judged half is `colour-neutralise` (PR #275: blind pairs on real VHS stills rendered by the app of the same shot ungraded and graded by each candidate that wins here, with region
 # chips (a face for skin, a neutral object for the white), grass and sky shots in on purpose. The candidates that do not beat `none` here are not worth a person's time.
 [decision]
 primary = "colour_de"
