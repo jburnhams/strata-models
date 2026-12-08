@@ -863,8 +863,8 @@ used_by = ["strata-scan"]
 options = { group = "claude-opus-5-5-api", group_preset = "page-layout-fix-v2", group_tokens = 8192 }   # group: the vision model that regroups an ocr answer's lines (runtimes/pagebuild.py)
 
 [roles.colour-estimate]
-description = "The fix for a shot's colour from a few of its frames: black and white points, white balance gains and a saturation lift, each bounded (strata-reels, applied in the render before the project's look)"
-model = "colour-classic"                   # 2026-12-08: shades-of-grey with caps, no model; constants UNMEASURED until the blind judged eval colour-neutralise decides (docs/progress.md)
+description = "The fix for a shot's colour from a few of its frames: white balance gains, bounded; black and white points and a saturation lift are options, off (strata-reels, applied in the render before the project's look)"
+model = "colour-classic"                   # 2026-12-08: shades-of-grey white balance only, no model: measured best on a real tape as a flat base for a look (scripts/evals/colour_neutralise.py, docs/progress.md)
 
 [roles.font-match]
 description = "Which typeface a scanned block is printed in, and its size, width, spacing and weight, line by line, with each word's style (page rebuilds)"
@@ -872,13 +872,13 @@ model = "fontfit"                            # render-and-fit over the open peri
 
 [models.colour-classic]
 runtime = "colour-estimate"
-name = "Levels, shades-of-grey white balance and a saturation lift"
+name = "Shades-of-grey white balance"
 roles = ["colour-estimate"]
 vram_gb = 0.0
 licence = "none (numpy and Pillow arithmetic written here)"
 source = "Shades of grey: Finlayson and Trezzi, 2004, Color and Imaging Conference"
 used_by = ["strata-reels"]
-options = { size = 160, amount = 1.0 }
+options = { size = 160, amount = 1.0, levels = 0.0, max_lift = 1.0, halve_dominant = false }   # in the settings hash, so an app asks again when they change
 
 [models.fontfit]
 runtime = "fontfit"

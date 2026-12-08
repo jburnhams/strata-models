@@ -44,8 +44,11 @@ def handle(**options):
     )
 
 
-def grade_of(tmp_path, a, **params):
-    out = C.run(handle(), {"shots": [[save(tmp_path, "a.png", a)]], **params})
+EVERYTHING = dict(levels=1.0, max_lift=C.MAX_LIFT, halve_dominant=True)  # the corrections that are off by default
+
+
+def grade_of(tmp_path, a, options=EVERYTHING, **params):
+    out = C.run(handle(**options), {"shots": [[save(tmp_path, "a.png", a)]], **params})
     return out["shots"][0]["grade"]
 
 
@@ -99,12 +102,12 @@ def test_a_washed_out_scene_gets_a_saturation_lift_and_a_vivid_one_none(tmp_path
 
 def test_a_scene_of_one_hue_is_corrected_half_as_much(tmp_path):
     green = np.stack([scene()[..., 0] * 0.35, scene()[..., 0], scene()[..., 0] * 0.4], axis=-1)
-    item = C.run(handle(), {"shots": [[save(tmp_path, "g.png", green)]]})["shots"][0]
+    item = C.run(handle(**EVERYTHING), {"shots": [[save(tmp_path, "g.png", green)]]})["shots"][0]
     assert item["dominant"] >= C.DOMINANT_SHARE
     mixed = np.stack([scene()[..., 0], scene(seed=2)[..., 0] * 0.5, scene(seed=3)[..., 0]], axis=-1)
     assert C.run(handle(), {"shots": [[save(tmp_path, "m.png", mixed)]]})["shots"][0]["dominant"] < item["dominant"]
     # the same cast is pulled back less when the scene is all one hue
-    cast_one = C.estimate([np.clip(green * np.array([1.0, 0.9, 1.0], np.float32), 0, 1)])
+    cast_one = C.estimate([np.clip(green * np.array([1.0, 0.9, 1.0], np.float32), 0, 1)], halve_dominant=True)
     assert abs(cast_one["grade"]["gain"][1] - 1.0) <= C.MAX_CAST / 2 + 1e-3
 
 
@@ -167,3 +170,25 @@ def test_a_flat_dark_neutral_frame_has_no_nan_and_the_identity_colour(tmp_path):
     assert item["grade"]["saturation"] == 1.0
     assert item["cast"] == [1.0, 1.0, 1.0]
     assert all(np.isfinite(v) for v in [item["grade"]["black"], item["grade"]["white"]])
+
+
+def test_by_default_only_the_white_balance_is_corrected(tmp_path):
+    g = grade_of(tmp_path, scene(lo=0.2, hi=0.8, cast=(1.0, 0.9, 0.8)), options={})
+    assert (g["black"], g["white"], g["saturation"]) == (
+        0.0,
+        1.0,
+        1.0,
+    )  # no stretch and no lift: a flat base for a look
+    assert g["gain"][0] < 1.0 < g["gain"][2]
+
+
+def test_by_default_a_scene_of_one_hue_is_corrected_in_full():
+    green = np.stack([scene()[..., 0] * 0.35, scene()[..., 0], scene()[..., 0] * 0.4], axis=-1)
+    full, halved = C.estimate([green]), C.estimate([green], halve_dominant=True)
+    assert abs(full["grade"]["gain"][1] - 1.0) == pytest.approx(2 * abs(halved["grade"]["gain"][1] - 1.0), abs=1e-3)
+
+
+@pytest.mark.parametrize("options", [dict(levels=2), dict(max_lift=0.5)])
+def test_the_options_are_checked(options):
+    with pytest.raises(RunError, match=next(iter(options))):
+        handle(**options)

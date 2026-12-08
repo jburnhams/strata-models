@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**colour-estimate: white balance only by default, measured (branch `claude/colour-neutralise-eval`)**
+Jonathan: the fix is a flat base for a LUT, so pick by measurement on the clips, not by eye.
+- `src/stratamodels/runtimes/colourestimate.py`: levels stretch, saturation lift and dominant-hue halving are now options (`levels`, `max_lift`, `halve_dominant`), off by default; VERSION 2.
+- `src/stratamodels/models.toml`: the options written on `colour-classic`, so the settings hash changes and strata-reels grades a tape again.
+- `scripts/evals/colour_neutralise.py`: **new**; the measured comparison and its rule.
+- `docs/evals.md`, `docs/progress.md`, `README.md`, tests: to match.
+
 **Colour neutralise eval, built (branch `claude/project-thread-f8rzs2`)**
 Jonathan (2026-12-08): auto neutralise is the main colour job, so the estimator's guessed constants need measuring. The research document he supplied suggested scoring neutralisers on spoiled copies of clean footage, where the right answer is known, before spending anyone's time on blind pairs; this is that automatic half. The judged half on real VHS shots is still owed.
 - `src/stratamodels/evals/colour.py` (**new**): applies a `colour-estimate` grade the way strata-python's `grade.fix_filters` does (levels, channel gains, saturation), spoils a clean picture by a known cast, fade or loss of colour, converts to Lab, CIEDE2000 (checked against published pairs), a fixed stand-in look, clipped share.
