@@ -1738,6 +1738,47 @@ def _cost(item, output, error):
     return total
 
 
+REVIEW_WINDOW = 3  # lines either side of a reviewer comment's line that a finding may sit and still match it
+
+
+def _review_findings(output):
+    """The findings a one-shot review answered with (a judge job's JSON, or the object itself), or None when there are none to read."""
+    j = output.get("json") if isinstance(output, dict) and "json" in output else output
+    f = j.get("findings") if isinstance(j, dict) else None
+    return f if isinstance(f, list) else None
+
+
+def _near_wanted(finding, wanted):
+    return isinstance(finding, dict) and any(
+        finding.get("path") == w["path"] and isinstance(finding.get("line"), int)
+        and abs(finding["line"] - w["line"]) <= REVIEW_WINDOW
+        for w in wanted
+    )
+
+
+def _review_recall(item, output, error):
+    """(wanted comments raised, wanted comments): a failed job raises none."""
+    wanted = (item.get("reference") or {}).get("wanted")
+    if not wanted:
+        return None
+    if error:
+        return (0, len(wanted))
+    fs = _review_findings(output) or []
+    hit = sum(1 for w in wanted if any(_near_wanted(f, [w]) for f in fs))
+    return (hit, len(wanted))
+
+
+def _review_precision(item, output, error):
+    """(findings that match a wanted comment, findings): None when the review gave no findings or failed (recall shows the misses)."""
+    wanted = (item.get("reference") or {}).get("wanted")
+    if not wanted or error:
+        return None
+    fs = _review_findings(output) or []
+    if not fs:
+        return None
+    return (sum(1 for f in fs if _near_wanted(f, wanted)), len(fs))
+
+
 def _exact(item, output, error):
     want = (item.get("reference") or {}).get("answer")
     if want is None:
@@ -2198,6 +2239,15 @@ METRICS = {
         ),
         Metric(
             "exact_match", "binary", "higher", "The answer equals the reference answer after normalise()", "%", _exact
+        ),
+        Metric(
+            "review_recall", "ratio", "higher",
+            "Share of the reviewer comments a consensus wants that the review raised (same file, within 3 lines of the comment's line)",
+            "%", _review_recall,
+        ),
+        Metric(
+            "review_precision", "ratio", "higher",
+            "Share of the review's findings that match a wanted reviewer comment (same file, within 3 lines)", "%", _review_precision,
         ),
         Metric("parsed", "binary", "higher", "The output is valid JSON", "%", _parsed),
         Metric(

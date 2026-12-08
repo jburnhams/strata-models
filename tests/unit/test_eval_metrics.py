@@ -592,3 +592,19 @@ def test_face_identity_metrics_from_judge_embeddings():
     assert M.METRICS["face_id_input"].score(item, out, None) == pytest.approx(0.6)
     assert M.METRICS["face_id_truth"].score(item, None, "boom") is None
     assert M.METRICS["face_id_truth"].score({}, out, None) is None
+
+
+def test_review_recall_and_precision_match_a_finding_within_three_lines_of_a_wanted_comment():
+    it = dict(id="r1", reference=dict(wanted=[dict(path="a.py", line=10), dict(path="b.py", line=40)]))
+    out = dict(json=dict(findings=[dict(path="a.py", line=12), dict(path="c.py", line=5)]))
+    assert M.METRICS["review_recall"].score(it, out, None) == (1, 2)
+    assert M.METRICS["review_precision"].score(it, out, None) == (1, 2)
+    # a failed job raises nothing; there are no findings to judge
+    assert M.METRICS["review_recall"].score(it, None, "boom") == (0, 2)
+    assert M.METRICS["review_precision"].score(it, None, "boom") is None
+    assert M.METRICS["review_precision"].score(it, dict(json=dict(findings=[])), None) is None
+    # no wanted comments in the item: the metric does not apply
+    assert M.METRICS["review_recall"].score(dict(id="x"), out, None) is None
+    # a bare findings object works too, and a line outside the window does not match
+    far = dict(findings=[dict(path="b.py", line=47)])
+    assert M.METRICS["review_recall"].score(it, far, None) == (0, 2)
