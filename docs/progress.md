@@ -1,3 +1,9 @@
+## 2026-12-08: colour-estimate — built, not yet measured
+
+Jonathan (2026-12-08): neutralise each shot first, on by default. Role `colour-estimate` (runtimes/colourestimate.py, model `colour-classic`): a few frames per shot in, the parameters of strata-python's `Grade` out (black and white points from the 1st and 99th lightness percentile, capped at 0.10 and 0.88; shades-of-grey white balance limited to 15 % and luma-neutral, halved when one hue dominates the vivid pixels; a saturation lift to at most 1.25). Borders, the foot of the frame and letterbox bars are left out of every measure. Tested on synthetic scenes with known casts (tests/unit/test_colour_estimate.py).
+
+Not measured: every constant is a first guess. The judged blind evals `colour-neutralise` (graded against ungraded on real VHS shots, including grass and sky on purpose) and `colour-look` are owed, and need the VHS clips and a person. Known weakness: a scene of one vivid colour looks like a cast; the cap and the halving only limit the harm. Not built: borrowing from neighbouring shots for a very short one, chapter smoothing (weight 0 by design), a learned estimator.
+
 ## 2026-12-07: film grain eval — built, not yet judged
 
 Question from Jonathan: where should a subtle film grain, added after enhance and resample, live, and which grain looks best? Decision: strata-models for the comparison (its evals framework: judged pairs, readings, write-up), strata-python's `render` for the shipped effect (so a reel's render sets it like crf), reels only passes the setting. Grain is not a model, so no role: `video-grain` is a CPU engine of the `video-enhance` worker working on another candidate's output.
