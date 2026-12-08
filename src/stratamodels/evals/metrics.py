@@ -1969,9 +1969,7 @@ def _colour_clipped(item, output, error):
     if p is None:
         return None
     bad, _, grade = p
-    return (
-        float(np.mean([max(0.0, K.clipped_share(K.apply_grade(b, grade)) - K.clipped_share(b)) for b in bad]))
-    )
+    return float(np.mean([max(0.0, K.clipped_share(K.apply_grade(b, grade)) - K.clipped_share(b)) for b in bad]))
 
 
 COLOUR_METRICS = [
