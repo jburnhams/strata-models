@@ -4,6 +4,16 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**One-shot code-review eval: which model and prompt finds the bugs in a diff (branch `claude/review-oneshot-eval`)**
+Jonathan: rather than the agentic reviewer, first give a model the diff once and see whether it finds the bug, so many models and prompt variants compare cheaply, in strata-models' evals framework. The agentic back-test found 0 of 16 CodeRabbit Majors.
+- `scripts/evals/review_oneshot.py`: **new**. Builds datasets `review-oneshot-full` and `review-oneshot-file` from CodeRabbit's Critical and Major comments on merged PRs (the diff at the commit it reviewed, numbered new-file lines).
+- `src/stratamodels/evals/metrics.py`: **new** metrics `bug_recall`, `bug_file_recall` (ratio, higher) and `findings_n` (mean, lower); `review_findings` reads the answer tolerantly (fenced, bare list, malformed means no findings).
+- `src/stratamodels/runtimes/presets/review-oneshot-v1..v4.md` and `.schema.json`: **new** prompts (plain, checklist, analysis first, high recall) and the findings schema.
+- `evals/specs/review-oneshot.toml`, `review-oneshot-file.toml`: **new**. Role `text`; baseline Gemini 3.8 Flash with the plain prompt; prompts on Flash, the checklist prompt on Flash-Lite, Haiku and Sonnet (40 items) and three local models; guard `findings_n` at 3x.
+- `tests/unit/test_eval_metrics.py`, `tests/unit/test_shipped_specs.py`: scoring (near, far, wrong file, failed, empty, unparseable), tolerant parsing, and that every preset a spec names exists and carries `{context}`.
+- `docs/evals.md`: a section on it. Not run yet: the datasets are built on the machine that has the data folder.
+- CodeRabbit's findings on #274, all real: reference bug lines come from `original_line` (and `original_start_line` for a range), the coordinates of the commit reviewed, not the line after later pushes; comments on deleted lines (side LEFT) are left out; the file sections are named by their `+++` path (a path may contain ' b/' or be quoted); a rate limit or server error on the compare call stops the build instead of leaving a shorter dataset; the item cap is on the numbered prompt (100,000 characters), and the `-small` datasets (36,000) hold what the local candidates (16k window, answers capped at 3,000 tokens) can read, named in their `items`; the four schemas close their objects (`additionalProperties: false`, which Claude's structured output needs). `tests/unit/test_review_oneshot_builder.py`: **new**.
+
 **`colour-estimate`: a shot's colour fix from a few frames (branch `claude/colour-estimate`)**
 Jonathan wants each shot neutralised before the project's look is laid on, on by default (strata-reels, colour work). Strata-reels has no image libraries and the design put the classical estimator here. A new role with no model: levels, white balance and a saturation lift, bounded, as the parameters of strata-python's `Grade`.
 - `src/stratamodels/runtimes/colourestimate.py` (new): the runtime; `estimate` is pure. Constants are first guesses, marked UNMEASURED.

@@ -404,6 +404,23 @@ The vectorisation research programme (the uploaded proposal of 2026-12-03) runs 
 
   First dev benchmark (58 items, 2026-12-03): `hybrid-select` holds `potrace-default`'s fidelity (mean F1 0.999 against 1.000) with 43% fewer gzipped bytes (9.6 KB against 16.7) and zero unexplained residuals, while `potrace-tuned-compact` reaches 8.4 KB only by deleting real ink (9.8 missing-structure residuals per item); on `parallel-hatch-curved` the hatch backend draws the family in 68 nodes where the tracer needs 122. The specialists cost ~2.7 s an item against potrace's 0.1 s — the agent-routing question (P4) is whether that spend goes where it pays.
 
+## One-shot code review: which model and prompt finds the bugs (`review-oneshot`, `review-oneshot-file`)
+Jonathan, 2026-12-08: strata-agent's agentic PR reviewer found 0 of 16 of CodeRabbit's Major findings on the first commits of three PRs (Gemini 3.8 Flash, $0.98 and 110 tool calls)
+and takes minutes a PR, so models and prompts cannot be compared in it cheaply. This asks the narrower question first: give a model the diff once and see whether it finds the bug.
+- **Datasets** (`scripts/evals/review_oneshot.py`, needs `gh`; run it on the machine whose data folder holds the datasets): every Critical or Major inline comment CodeRabbit left on
+  a merged PR of the four strata repositories, on the commit it reviewed (`original_commit_id`), with the diff from the PR's base to that commit, new-file lines numbered, and the
+  PR title and description. `review-oneshot-full` is one item per (PR, commit): the whole diff, every such comment as a reference bug (`reference.bugs`: path, line, end_line, title, body).
+  `review-oneshot-file` is one item per (PR, commit, file): only that file's diff, the "partial diff" case where the reviewer is told where to look. Items over 100,000 characters (about 28k tokens) are left out, and comments on deleted lines (their number is in the old file). The `-small` datasets (`review-oneshot-full-small`, `review-oneshot-file-small`) keep the items of at most 36,000 characters, which the local candidates (16k-token window, 3k answer) can read, and name them in their `items`. First build (2026-12-08): 20 full items with 40 bugs (12 items and 17 bugs in the small set), 27 file items with 40 bugs. Thin evidence: read intervals before differences.
+- **Role `text`, presets `review-oneshot-v1` to `-v4`** (answer `{findings: [{path, line, title, body}]}`, grammar-constrained locally; v3 and v4 add an `analysis` field first):
+  v1 plain, v2 a checklist (bad input, concurrency and retries, failure half-way, contracts, security), v3 analysis first, v4 analysis first and every plausible defect (recall over precision).
+- **Metrics**: `bug_recall` (bugs a finding sits on: same file, within 10 lines of the bug's lines, over the known bugs; a ratio over the run, so a diff with five bugs counts five),
+  `bug_file_recall` (same file, any line: looked in the right place), `findings_n` (findings per diff: the noise; also a guard, at most 3x the baseline), `parsed`, cost and time.
+  A failed job or an answer that is not that JSON is a miss. Matching is by file and line, with no judge model, so a finding that describes the bug at another line scores a miss
+  and a finding on the right lines that describes something else scores a hit: read the Failures and worst items, and check hits by hand before a decision.
+- **Candidates**: Gemini 3.8 Flash (what the reviewer runs on today) with each prompt, then the checklist prompt on Flash-Lite, Claude Haiku and Sonnet (40 items each, batched),
+  and three local models. No `gemini-4-argon-api`: a large paid model needs a stated reason. Run: `./strata-models eval run review-oneshot`; `review-oneshot-file` is the same
+  candidates on the file datasets. The decision feeds strata-agent's `review_model` and prompt, and tells whether the agentic loop adds anything over one read.
+
 ## Rules of thumb
 - **External apps pushing evals over HTTP**: apps with multi-turn or app-local pipelines (`strata-agent`, `strata-voice`, etc.) can upsert datasets via `PUT /api/evals/datasets/{name}`, specs via `PUT /api/evals/{name}/spec`, and pre-computed candidate outputs via `PUT /api/evals/{name}/outputs/{candidate}` without touching `<data>/` or `models.toml`; analysis, reports, and blind judging work immediately.
 - Compare on the same items, always; never compare numbers from two datasets or two dataset versions.
