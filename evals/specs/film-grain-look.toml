@@ -80,3 +80,17 @@ model = "video-grain"
 from = ["source"]
 params = { grain = { method = "boolean", strength = 4, size = 0.5, blur = 0.5, scale = 3, samples = 16 } }
 note = "the Boolean model at a coarser grain (3x grid): the visible-clump end of the range"
+
+[[candidates]]
+name = "boolean-full-fine-4"
+model = "video-grain-gpu"
+from = ["source"]
+params = { grain = { method = "boolean", strength = 4, size = 0.4, blur = 0.5, scale = 1, samples = 16 } }
+note = "the Boolean model on the card at full resolution (no coarser grid): the fair test of the physical model, which the 2x and 3x grids above only approximate"
+
+[[candidates]]
+name = "boolean-full-medium-4"
+model = "video-grain-gpu"
+from = ["source"]
+params = { grain = { method = "boolean", strength = 4, size = 0.7, blur = 0.5, scale = 1, samples = 16 } }
+note = "full-resolution Boolean grain with larger cells (0.7 px radius): clumps a viewer can see without zooming"

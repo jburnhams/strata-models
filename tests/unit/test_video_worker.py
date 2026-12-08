@@ -1281,6 +1281,40 @@ def test_grain_engine_gives_each_source_frame_its_own_seeded_grain_and_finishes_
     assert res["engine"] == "grain" and res["peak_vram_mb"] == 0.0
 
 
+def test_grain_engine_on_the_card_reports_the_cards_peak_memory(monkeypatch, tmp_path, clip, ffmpeg_on_path):
+    import numpy as np
+
+    a = tmp_path / "a.mp4"
+    a.write_bytes(b"x")
+    calls = []
+    cuda = types.SimpleNamespace(
+        reset_peak_memory_stats=lambda: calls.append("reset"), max_memory_reserved=lambda: 512 * 2**20
+    )
+    monkeypatch.setitem(
+        sys.modules, "torch", types.SimpleNamespace(cuda=cuda)
+    )  # the unit suite has no torch: the one fake the card needs
+    V.load(dict(key="video-grain-gpu", vram_gb=2, options=dict(engine="grain", device="cuda")), str(tmp_path))
+    hr = np.full((1080, 1440, 3), 200, np.uint8).tobytes()
+
+    def popen(cmd, stdout=None, stdin=None, **kw):
+        return types.SimpleNamespace(stdout=Pipe(hr), stdin=Pipe(), wait=lambda: 0, kill=lambda: None, pid=1)
+
+    seen = []
+    monkeypatch.setattr(V.film_grain, "grain_step", lambda method, rgb, seed, g: seen.append(dict(g)) or rgb)
+    res = V.run(
+        dict(
+            path=clip,
+            crop=[14, 0, 692, 568],
+            out_dir=str(tmp_path / "out"),
+            sources=[str(a)],
+            grain=dict(method="boolean"),
+        ),
+        run_=FakeRun(),
+        popen=popen,
+    )
+    assert calls == ["reset"] and seen == [dict(device="cuda")] and res["peak_vram_mb"] == 512.0
+
+
 @pytest.mark.parametrize(
     ("extra", "match"),
     [
@@ -1300,6 +1334,15 @@ def test_grain_engine_refuses_bad_params(tmp_path, clip, ffmpeg_on_path, extra, 
     V.load(dict(key="video-grain", vram_gb=0, options=dict(engine="grain")), str(tmp_path))
     params = dict(path=clip, out_dir=str(tmp_path / "out"), **{"sources": [str(a)], **extra})
     with pytest.raises(protocol.ParamError, match=match):
+        V.run(params, run_=FakeRun(), popen=lambda *a, **k: None)
+
+
+def test_grain_engine_refuses_a_gpu_device_on_a_model_with_no_vram_budget(tmp_path, clip, ffmpeg_on_path):
+    a = tmp_path / "a.mp4"
+    a.write_bytes(b"x")
+    V.load(dict(key="video-grain", vram_gb=0, options=dict(engine="grain", device="cuda")), str(tmp_path))
+    params = dict(path=clip, out_dir=str(tmp_path / "out"), sources=[str(a)], grain=dict(method="boolean"))
+    with pytest.raises(protocol.ParamError, match="needs a model with a VRAM budget"):
         V.run(params, run_=FakeRun(), popen=lambda *a, **k: None)
 
 

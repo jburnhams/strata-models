@@ -4,6 +4,16 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**Boolean grain on the card (branch `claude/grain-gpu`)**
+Jonathan asked whether the Boolean grain could run on the GPU, so it can be tried at full resolution on all eight clips (the CPU version took about 17 s a frame, so the spec ran it on a coarser grid, which is not a fair test of the physical model). The same algorithm is written in torch; a test on the RTX 3060 ran full resolution at about 0.3 s a frame and under 1 GB.
+- `src/stratamodels/workers/film_grain_torch.py` (**new**): `boolean_grid` on a torch device; same cell hash and statistics as numpy, a different Monte Carlo pattern for a seed. Checked against the numpy grid on flat grey on the CPU (mean and spread agree) and in `tests/gpu` on the card.
+- `src/stratamodels/workers/film_grain.py`: the Boolean renderer takes `device` and dispatches to it.
+- `src/stratamodels/workers/video.py`: the grain engine passes the model's `options.device` (never a request's) to the renderer.
+- `src/stratamodels/models.toml`, `catalogue.toml`: **new** model `video-grain-gpu` (2 GB, `device = "cuda"`).
+- `evals/specs/film-grain-look.toml`: two full-resolution Boolean candidates (`boolean-full-fine-4`, `boolean-full-medium-4`).
+- `pyproject.toml`: `film_grain_torch.py` joins the coverage omit list (GPU stack, covered by `tests/gpu`).
+- Review (CodeRabbit): the grain engine refuses a GPU device on a model registered with no VRAM (a job's options merge over the model's, and the scheduler runs such a model in its CPU lane), and the `tests/gpu` test loads the worker files by path instead of changing `sys.path`. CodeRabbit's second round (read in full this time, the outside-diff finding was in the review body): the grain engine reports the card's peak memory when its model's device is the card, instead of 0.0.
+
 **One-shot code-review eval: which model and prompt finds the bugs in a diff (branch `claude/review-oneshot-eval`)**
 Jonathan: rather than the agentic reviewer, first give a model the diff once and see whether it finds the bug, so many models and prompt variants compare cheaply, in strata-models' evals framework. The agentic back-test found 0 of 16 CodeRabbit Majors.
 - `scripts/evals/review_oneshot.py`: **new**. Builds datasets `review-oneshot-full` and `review-oneshot-file` from CodeRabbit's Critical and Major comments on merged PRs (the diff at the commit it reviewed, numbered new-file lines).

@@ -1090,7 +1090,7 @@ def refine(p, src, out, fps, audio, popen=subprocess.Popen):
 def grain(p, out, audio, run=subprocess.run, popen=subprocess.Popen):
     """The grain engine: the one source (another candidate's finished output) decoded frame by frame at `size`, each frame given film
     grain (params grain = {method, strength, size, ...}, workers/film_grain.py) from its own seed, and finished like any engine's frames,
-    at the source's frame rate. Returns 0 (no GPU)."""
+    at the source's frame rate. Returns the card's peak memory in MB when the model's options.device is the card, else 0.0."""
     import numpy as np
 
     g = dict(p.get("grain") or {})
@@ -1104,6 +1104,17 @@ def grain(p, out, audio, run=subprocess.run, popen=subprocess.Popen):
     bad = sorted(set(g) - {"strength", "size", "blur", "samples", "scale"})
     if bad:
         raise ParamError(f"grain has no setting {', '.join(bad)}")
+    dev = (E.get("options") or {}).get(
+        "device", "cpu"
+    )  # the model's, never a request's: "cuda" runs the Boolean model in torch (film_grain_torch.py)
+    if dev != "cpu":
+        # a model registered with no VRAM runs in the scheduler's CPU lane, even beside an exclusive GPU lease: a device override on one (a job's
+        # options merge over the model's) must not put work on the card
+        if E.get("cpu_only"):
+            raise ParamError(
+                f"grain device {dev!r} needs a model with a VRAM budget (video-grain-gpu), not {E.get('key')!r}"
+            )
+        g["device"] = dev
     for k in (
         "samples",
         "scale",
@@ -1115,6 +1126,11 @@ def grain(p, out, audio, run=subprocess.run, popen=subprocess.Popen):
             raise ParamError(f"grain {k} is a number of {floor} or more, not {g[k]!r}")
     W, H = _pair(p["size"], "size")
     fps = probe(srcs[0], run=run)["fps"]
+    torch = None
+    if g.get("device", "cpu") != "cpu":  # the card's peak, as the other engines report it, for the scheduler's books
+        import torch
+
+        torch.cuda.reset_peak_memory_stats()
     procs = []
     n, size = 0, W * H * 3
     try:  # one scope owns both children from the moment each starts: whatever fails, both are stopped and waited for
@@ -1164,7 +1180,7 @@ def grain(p, out, audio, run=subprocess.run, popen=subprocess.Popen):
         raise
     if any(codes) or n == 0:
         raise RuntimeError(f"ffmpeg failed (decode exit {codes[0]}, encode exit {codes[1]}, {n} frames)")
-    return 0.0
+    return torch.cuda.max_memory_reserved() / 2**20 if torch else 0.0
 
 
 def prepare_file(p, src, work, run=subprocess.run, cleanup=None, popen=subprocess.Popen):

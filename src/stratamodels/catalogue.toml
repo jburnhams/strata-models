@@ -270,6 +270,7 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "video-lanczos-cleanup" = { group = "small" }
 "video-refine" = { group = "small" }
 "video-grain" = { group = "small" }
+"video-grain-gpu" = { group = "small" }
 "video-realesrgan-x4plus" = { group = "small" }
 "video-realesrgan-x2plus" = { group = "small" }
 "video-realesr-general-x4v3" = { group = "small" }
