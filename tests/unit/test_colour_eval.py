@@ -128,7 +128,7 @@ def test_clipped_counts_only_what_the_grade_newly_crushed_or_blew(tmp_path):
     it = item(tmp_path, kind="faded", lift=0.1)
     assert M.METRICS["colour_clipped"].score(it, answer(IDENTITY), None) == 0.0
     crush = dict(IDENTITY, black=0.4, white=0.8)  # a stretch far past the picture's own range
-    assert M.METRICS["colour_clipped"].score(it, answer(crush), None) > 5.0
+    assert M.METRICS["colour_clipped"].score(it, answer(crush), None) > 0.05  # a share (0 to 1), shown as a percentage
 
 
 def test_the_estimators_white_balance_moves_towards_the_clean_picture_and_a_clean_one_is_left_nearly_alone(tmp_path):

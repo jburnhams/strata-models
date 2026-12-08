@@ -1970,7 +1970,7 @@ def _colour_clipped(item, output, error):
         return None
     bad, _, grade = p
     return (
-        float(np.mean([max(0.0, K.clipped_share(K.apply_grade(b, grade)) - K.clipped_share(b)) for b in bad])) * 100.0
+        float(np.mean([max(0.0, K.clipped_share(K.apply_grade(b, grade)) - K.clipped_share(b)) for b in bad]))
     )
 
 
