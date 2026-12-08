@@ -49,7 +49,7 @@ import os
 import time
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from strata_python import web
 
@@ -89,14 +89,81 @@ class RunIn(BaseModel):
     timeout: float = 300.0
 
 
+# OpenAI's finish reasons. The runtimes keep their provider's word in the job result (Claude `end_turn`, `max_tokens`,
+# `tool_use`; Gemini `STOP`, `MAX_TOKENS`), and an OpenAI client such as the pi SDK reads an unknown one as an error
+# (found 2026-12-08 running ReviewBench's judge through this endpoint).
+_FINISH = {
+    "stop": "stop",
+    "end_turn": "stop",
+    "stop_sequence": "stop",
+    "length": "length",
+    "max_tokens": "length",
+    "tool_calls": "tool_calls",
+    "tool_use": "tool_calls",
+    "content_filter": "content_filter",
+    "refusal": "content_filter",
+    "safety": "content_filter",
+}
+
+
+CHAT_MAX_TOKENS = (
+    8192  # an answer limit for a chat call that names none (the cloud default, 2048, cut judge answers off)
+)
+CHAT_EFFORT = {"minimal": "low", "low": "low", "medium": "medium", "high": "high", "xhigh": "high"}
+
+
+def chat_finish_reason(raw: object, has_tool_calls: bool) -> str:
+    """The OpenAI finish reason for a job's: a call the model made is always `tool_calls`; an unknown word is `stop`."""
+    if has_tool_calls:
+        return "tool_calls"
+    return _FINISH.get(str(raw or "stop").lower(), "stop")
+
+
+def _chat_sse(body: dict, include_usage: bool):
+    """The completed answer as the chunks of a streamed one. The job runs to the end before anything is sent (the runtimes
+    do not stream tokens), so this is the wire format of streaming and not its latency: one chunk with the whole message,
+    one with the finish reason, optionally the usage, then `[DONE]`."""
+    import json
+
+    choice = body["choices"][0]
+    msg = choice["message"]
+    base = {"id": body["id"], "object": "chat.completion.chunk", "model": body["model"]}
+
+    def chunk(delta: dict, finish: str | None, **extra: object) -> str:
+        data = {**base, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}], **extra}
+        return f"data: {json.dumps(data)}\n\n"
+
+    def events():
+        delta: dict = {"role": "assistant", "content": msg.get("content") or ""}
+        if msg.get("tool_calls"):
+            delta["tool_calls"] = [{"index": i, **tc} for i, tc in enumerate(msg["tool_calls"])]
+        yield chunk(delta, None)
+        yield chunk({}, choice["finish_reason"])
+        if include_usage:
+            yield f"data: {json.dumps({**base, 'choices': [], 'usage': body['usage']})}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
 class ChatCompletionIn(BaseModel):
     model: str | None = None
     messages: list[dict] = Field(default_factory=list)
     tools: list[dict] | None = None
     tool_choice: str | dict | None = None
     max_tokens: int | None = None
-    timeout: float = 300.0
+    max_completion_tokens: int | None = None  # what newer OpenAI clients send in place of max_tokens
+    reasoning_effort: str | None = (
+        None  # how hard the model thinks: minimal, low, medium, high (none = the model's own)
+    )
+    temperature: float | None = None
+    timeout: float | None = None  # seconds to wait for the answer (default 300; X-Strata-Timeout header)
+    priority: str | None = (
+        None  # high (default: answered at once), normal or low (on a Claude model: its batch API, half price; X-Strata-Priority header)
+    )
     allowLarge: str | None = None  # the reason a large-class model is sent this request (scheduler._allow_large)
+    stream: bool = False  # answer as server-sent events, as OpenAI clients that always stream expect (see `_chat_sse`)
+    stream_options: dict | None = None  # `{"include_usage": true}` adds the usage chunk
 
 
 class LeaseIn(BaseModel):
@@ -338,8 +405,15 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             params["tools"] = b.tools
         if b.tool_choice is not None:
             params["tool_choice"] = b.tool_choice
-        if b.max_tokens is not None:
-            params["max_tokens"] = b.max_tokens
+        # Without a limit the cloud default of 2048 cut a long answer short; a client that names one (either field) gets it.
+        params["max_tokens"] = b.max_tokens or b.max_completion_tokens or CHAT_MAX_TOKENS
+        effort = CHAT_EFFORT.get(str(b.reasoning_effort or "").lower())
+        if b.reasoning_effort and effort is None and str(b.reasoning_effort).lower() != "none":
+            raise HTTPException(status_code=400, detail=f"reasoning_effort is one of {', '.join(CHAT_EFFORT)} or none")
+        if effort:
+            params["effort"] = effort
+        if b.temperature is not None:
+            params["temperature"] = b.temperature
         if b.allowLarge is not None:
             params["allowLarge"] = b.allowLarge
         # A model the caller names must be a registry model with the chat role: answering a request for one model with
@@ -356,8 +430,13 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                     f"chat models: {', '.join(chat_models)}",
                 )
             chosen_model = b.model
-        j = s.submit("chat", params, app_name, "high", chosen_model)
-        end = time.monotonic() + max(b.timeout, 0.0)
+        try:  # before anything is queued: a bad header must not leave a job behind
+            timeout = b.timeout if b.timeout is not None else float(request.headers.get("X-Strata-Timeout") or 300.0)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="X-Strata-Timeout is a number of seconds")
+        priority = b.priority or request.headers.get("X-Strata-Priority") or "high"
+        j = s.submit("chat", params, app_name, priority, chosen_model)  # a bad priority is a QueueError: 400
+        end = time.monotonic() + max(timeout, 0.0)
         while True:
             j = s.wait(j["id"], min(MAX_WAIT_S, max(end - time.monotonic(), 0.0)))
             if j["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
@@ -379,8 +458,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             msg = {"role": "assistant", "content": res.get("text") or ""}
             if tool_calls:
                 msg["tool_calls"] = tool_calls
-            finish = "tool_calls" if tool_calls else (res.get("finish") or "stop")
-            return {
+            finish = chat_finish_reason(res.get("finish"), bool(tool_calls))
+            body = {
                 "id": f"chatcmpl-{j['id']}",
                 "object": "chat.completion",
                 "model": res.get("resolved_model") or res.get("model") or b.model or "",
@@ -393,6 +472,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                     "cost_usd": float(res.get("cost_usd") or 0.0),
                 },
             }
+            if b.stream:
+                return _chat_sse(body, bool((b.stream_options or {}).get("include_usage")))
+            return body
         if j["status"] == "failed":
             err = str(j.get("error") or "chat job failed")
             low = err.lower()

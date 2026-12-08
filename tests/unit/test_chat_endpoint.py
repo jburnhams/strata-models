@@ -1,5 +1,6 @@
 """Multi-turn chat + tool-calling support in claude-api (direct and batched) and POST /v1/chat/completions."""
 
+import json
 import threading
 import time
 from types import SimpleNamespace
@@ -139,16 +140,21 @@ def test_claude_multi_turn_messages_vision_tools_and_batch(ledger):  # noqa: F81
 
 
 def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa: F811
+    seen: list[dict] = []
+
     class FakeChatRuntime:
         def load(self, model, models_dir):
             return {"model": model.key}
 
         def run(self, handle, params):
             first = params["messages"][0]["content"]
+            seen.append(params)
             if first == "overflow":
                 raise RunError("prompt is too long: maximum context length exceeded")
             if first == "boom":
                 raise RunError("provider exploded")
+            if first == "plain":  # a text answer ending as Claude says it: `end_turn`
+                return {"text": "fine", "tokens_in": 7, "tokens_out": 2, "finish": "end_turn", "resolved_model": "m"}
             return {
                 "text": "ok",
                 "tool_calls": [{"id": "c1", "name": "Complete", "arguments": {"status": "done"}}],
@@ -194,7 +200,7 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
         t.start()
         return t
 
-    t = step_worker(3)
+    t = step_worker(8)
     try:
         r = client.post(
             "/v1/chat/completions",
@@ -216,6 +222,71 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
         assert body["usage"]["cache_read_input_tokens"] == 80
         assert body["usage"]["cost_usd"] == 0.001
 
+        plain = client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "plain"}]})
+        assert plain.json()["choices"][0]["finish_reason"] == "stop"  # OpenAI's word, not Claude's `end_turn`
+
+        streamed = client.post(
+            "/v1/chat/completions",
+            json={
+                "messages": [{"role": "user", "content": "plain"}],
+                "stream": True,
+                "stream_options": {"include_usage": True},
+            },
+        )
+        assert streamed.headers["content-type"].startswith("text/event-stream")
+        events = [e[len("data: ") :] for e in streamed.text.split("\n\n") if e.startswith("data: ")]
+        assert events[-1] == "[DONE]"
+        chunks = [json.loads(e) for e in events[:-1]]
+        assert chunks[0]["object"] == "chat.completion.chunk"
+        assert chunks[0]["choices"][0]["delta"] == {"role": "assistant", "content": "fine"}
+        assert [c["choices"][0]["finish_reason"] for c in chunks[:2]] == [None, "stop"]
+        assert chunks[2]["choices"] == [] and chunks[2]["usage"]["prompt_tokens"] == 7
+
+        streamed_tools = client.post(
+            "/v1/chat/completions", json={"messages": [{"role": "user", "content": "hi"}], "stream": True}
+        )
+        first = json.loads(streamed_tools.text.split("\n\n")[0][len("data: ") :])
+        call = first["choices"][0]["delta"]["tool_calls"][0]
+        assert (call["index"], call["function"]["name"]) == (0, "Complete")
+        assert "usage" not in streamed_tools.text  # asked for no usage chunk
+
+        # What the caller sets reaches the job: either token field, the thinking level, the temperature; an unset limit is 8192, not 2048.
+        client.post(
+            "/v1/chat/completions",
+            json={
+                "messages": [{"role": "user", "content": "plain"}],
+                "max_completion_tokens": 32000,
+                "reasoning_effort": "low",
+                "temperature": 0.3,
+            },
+        )
+        assert (seen[-1]["max_tokens"], seen[-1]["effort"], seen[-1]["temperature"]) == (32000, "low", 0.3)
+        client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "plain"}]})
+        assert seen[-1]["max_tokens"] == 8192
+        assert "effort" not in seen[-1]
+        bad = client.post(
+            "/v1/chat/completions", json={"messages": [{"role": "user", "content": "plain"}], "reasoning_effort": "max"}
+        )
+        assert bad.status_code == 400
+        assert "reasoning_effort" in bad.json()["detail"]
+        jobs_before = len(seen)
+        notime = client.post(
+            "/v1/chat/completions",
+            headers={"X-Strata-Timeout": "abc"},
+            json={"messages": [{"role": "user", "content": "plain"}]},
+        )
+        assert notime.status_code == 400  # refused before a job is queued
+        assert len(seen) == jobs_before
+        # A lower priority is how a caller asks for the batch API (header or field); a word that is no priority is an error.
+        assert (
+            client.post(
+                "/v1/chat/completions",
+                headers={"X-Strata-Priority": "sideways"},
+                json={"messages": [{"role": "user", "content": "plain"}]},
+            ).status_code
+            == 400
+        )
+
         ov = client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "overflow"}]})
         assert ov.status_code == 400
         assert "too long" in ov.json()["detail"]
@@ -233,3 +304,45 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
             assert "chat models:" in bad.json()["detail"]
     finally:
         t.join(timeout=5)
+
+
+@pytest.mark.parametrize(
+    ("raw", "calls", "want"),
+    [
+        ("end_turn", False, "stop"),
+        ("STOP", False, "stop"),
+        ("max_tokens", False, "length"),
+        ("MAX_TOKENS", False, "length"),
+        ("tool_use", False, "tool_calls"),
+        ("end_turn", True, "tool_calls"),  # a call the model made wins whatever the provider called the ending
+        ("refusal", False, "content_filter"),
+        ("SAFETY", False, "content_filter"),
+        (None, False, "stop"),
+        ("something_new", False, "stop"),
+    ],
+)
+def test_chat_finish_reason_is_openais(raw, calls, want):
+    from stratamodels.server.app import chat_finish_reason
+
+    assert chat_finish_reason(raw, calls) == want
+
+
+def test_a_chat_jobs_temperature_and_effort_reach_the_vendor_request():
+    from stratamodels.runtimes import gemini
+
+    job = cloud.parse({"messages": [{"role": "user", "content": "hi"}], "temperature": 0.4, "effort": "low"})
+    assert job["temperature"] == 0.4
+    gc = gemini.body(job)["generationConfig"]
+    assert gc["temperature"] == 0.4
+    assert gc["thinkingConfig"] == {"thinkingLevel": "low"}
+    handle = {"model": "m", "effort": None}
+    req, oc, _log = claude._request(handle, dict(job, effort=None))
+    assert (
+        "temperature" not in req
+    )  # the Anthropic SDK has no such argument (messages.create, count_tokens): Claude answers at its own
+    assert oc == {}
+    assert claude._request(handle, job)[1]["effort"] == "low"
+    # A prompt job keeps ignoring it, as the cloud runtimes always did (a preset's llama temperature must not reach Claude).
+    assert cloud.parse({"prompt": "hi", "temperature": 0.2})["temperature"] is None
+    with pytest.raises(RunError, match="between 0 and 2"):
+        cloud.parse({"messages": [{"role": "user", "content": "hi"}], "temperature": 3})
