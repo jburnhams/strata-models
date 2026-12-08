@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**Transcribe comes in sizes: `small` Whisper turbo, `medium` Parakeet, `large` Cohere 2.0**
+Jonathan: offer the models as size options of the capability, not per app. The role's default is unchanged (Whisper turbo).
+- `catalogue.toml`: the three tagged with their size and the `audio` capability, so `model="medium"` or `"large"` resolves. `large` needs `allowLarge`, as every large model does.
+- `workers/asr.py`: takes Whisper's request (`vad_filter` with Silero; tuning knobs accepted and unused; `word_timestamps` on by default) and answers with sentence segments from both engines. Cohere now defaults to `transcript_mode=clean`.
+- `scripts/setup_worker_venv.sh asr-cohere`: adds `silero-vad`. Rebuild the venv before deploying.
+
 **colour-estimate: white balance only by default, measured (branch `claude/colour-neutralise-eval`)**
 Jonathan: the fix is a flat base for a LUT, so pick by measurement on the clips, not by eye.
 - `src/stratamodels/runtimes/colourestimate.py`: levels stretch, saturation lift and dominant-hue halving are now options (`levels`, `max_lift`, `halve_dominant`), off by default; VERSION 2.

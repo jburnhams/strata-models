@@ -384,3 +384,13 @@ def test_every_registry_model_has_a_size_group():
         sorted(k for k in reg.models if "~" not in k and reg.models[k].runtime != "recorded" and k not in groups_of)
         == []
     )  # a recording serves nothing
+
+
+@pytest.mark.parametrize(
+    ("size", "model"),
+    [("small", "whisper-large-v3-turbo"), ("medium", "parakeet-tdt-0-6b-v3"), ("large", "cohere-transcribe-2")],
+)
+def test_transcribe_offers_one_local_model_a_size(size, model):
+    """Audio stays on this machine: no cloud model is in a transcribe group to fall back to."""
+    keys = routing.group_members(routing.Catalogue.load(), Registry.load(), "transcribe", size, {"audio"}, card_gb=11.0)
+    assert keys == [model]

@@ -1,6 +1,6 @@
 ## 2026-12-08: Parakeet TDT 0.6B v3 added as a transcribe candidate, for its timings
 
-Jonathan: times matter. `workers/asr.py` engine `parakeet` (transformers' ParakeetForTDT, CC-BY-4.0): word times, sentence segments with real times, long files in 120 s windows. LibriSpeech (200) WER 1.64 % against turbo's 1.78 %; race speech (138, silver reference) 28.4 % against 26.4 %; neither difference clear of zero. Faster than turbo per item (0.34 s and 0.24 s against 0.43 s and 0.42 s), about 1.4-1.7 GB. Role unchanged. Not done: the `vad_filter` param some callers send is refused by this worker, so a switch needs it accepted first.
+Jonathan: times matter. `workers/asr.py` engine `parakeet` (transformers' ParakeetForTDT, CC-BY-4.0): word times, sentence segments with real times, long files in 120 s windows. LibriSpeech (200) WER 1.64 % against turbo's 1.78 %; race speech (138, silver reference) 28.4 % against 26.4 %; neither difference clear of zero. Faster than turbo per item (0.34 s and 0.24 s against 0.43 s and 0.42 s), about 1.4-1.7 GB. Role unchanged. Later the same day Jonathan asked for both as size options (`medium` Parakeet, `large` Cohere 2.0), and the worker learned Whisper's request, `vad_filter` included.
 
 ## 2026-12-08: Cohere Transcribe measured on omarchy — keep Whisper large-v3-turbo
 

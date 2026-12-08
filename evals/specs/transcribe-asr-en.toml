@@ -20,12 +20,12 @@ note = "what serves transcribe today"
 [[candidates]]
 name = "cohere-2-nano"
 model = "cohere-transcribe-2-nano"
-params = { language = "en" }
+params = { language = "en", transcript_mode = "verbatim" }
 
 [[candidates]]
 name = "cohere-2"
 model = "cohere-transcribe-2"
-params = { language = "en" }
+params = { language = "en", transcript_mode = "verbatim", allowLarge = "ASR eval" }
 
 [[candidates]]
 name = "parakeet-v3"

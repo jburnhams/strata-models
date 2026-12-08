@@ -220,7 +220,7 @@ roles = ["transcribe"]
 vram_gb = 5.0
 licence = "Apache-2.0"
 source = "https://huggingface.co/CohereLabs/cohere-transcribe-2.0"
-used_by = []   # eval candidate only (2026-12-08)
+used_by = []   # transcribe's `large` group (Jonathan, 2026-12-08); the role's default stays Whisper turbo
 options = { worker = "asr", venv = "asr-cohere", engine = "cohere" }
 
 [models.parakeet-tdt-0-6b-v3]
@@ -230,7 +230,7 @@ roles = ["transcribe", "transcribe-fast"]
 vram_gb = 3.0
 licence = "CC-BY-4.0"
 source = "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
-used_by = []   # eval candidate only (2026-12-08)
+used_by = []   # transcribe's `medium` group (Jonathan, 2026-12-08)
 options = { worker = "asr", venv = "asr-cohere", engine = "parakeet" }
 
 [models."qwen3.5-9b-vl"]
