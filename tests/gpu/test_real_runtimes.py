@@ -639,7 +639,7 @@ def test_colour_estimate_grades_synthetic_shots_through_the_registered_role(tmp_
     again = rt.run(h, dict(shots=[[files[0]], [files[1]]]))
     rt.unload(h)
     warm_g, neutral_g = (s["grade"] for s in out["shots"])
-    assert warm_g["black"] > neutral_g["black"]  # the faded one is stretched
+    assert (warm_g["black"], warm_g["white"], warm_g["saturation"]) == (0.0, 1.0, 1.0)  # white balance only (#275)
     assert warm_g["gain"][2] > warm_g["gain"][0]  # and its warm cast pulled back
     assert neutral_g["gain"] == pytest.approx([1.0, 1.0, 1.0], abs=0.03)
     assert out == again
