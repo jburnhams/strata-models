@@ -5,9 +5,12 @@
 options (models.toml):
   model     the Meta model id (muse-spark-1.3). A *-contributor id is far cheaper because Meta trains on what it is sent.
   price     USD per million tokens (spend.py)
-  effort    how hard it thinks when the job does not say (low | medium | high); the answer limit covers thinking too
+  effort    how hard it thinks when the job does not say (low | medium | high)
   base_url  another endpoint (default the one above)
 Params and result: runtimes/cloud.py. Uses no GPU here.
+
+Meta's limit counts thinking as well as the answer, and at `high` the cloud default of 2048 came back empty (finish `length`,
+2026-12-08), so ROOM for the effort is added on top of the job's max_tokens.
 
 Meta has no free token count, so the budget reserves an upper bound before the call: a token per byte of the text sent, plus
 IMAGE_TOKENS a picture."""
@@ -21,6 +24,11 @@ from stratamodels.runtimes import RunError, cloud
 PROVIDER = "meta"
 BASE = "https://api.meta.ai/v1"
 TRIES = 3
+ROOM = {
+    "low": 4096,
+    "medium": 8192,
+    "high": 16384,
+}  # measured at high: 3.5k (Ember) and 6k (Spark) tokens on a hard puzzle
 IMAGE_TOKENS = 8000  # well over a picture at cloud.LONG_EDGE (Meta: about 1,500 at 1280 px, growing with resolution)
 
 
@@ -57,8 +65,9 @@ def body(handle, job):
             {"role": "user", "content": content + [{"type": "text", "text": job["text"]}] if content else job["text"]}
         ]
     msgs = ([{"role": "system", "content": job["system"]}] if job["system"] else []) + turns
-    b = dict(model=handle["model"], messages=msgs, max_completion_tokens=job["max_tokens"])
     effort = job["effort"] or handle["effort"]
+    # no effort named: the model's own, which is high or max
+    b = dict(model=handle["model"], messages=msgs, max_completion_tokens=job["max_tokens"] + ROOM[effort or "high"])
     if effort:
         b["reasoning_effort"] = effort
     if job.get("temperature") is not None:
@@ -112,7 +121,7 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
     job = cloud.parse(params)
     b = body(handle, job)
     log = cloud.logged(job)
-    ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), job["max_tokens"]))
+    ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), b["max_completion_tokens"]))
     try:
         return _call(handle, job, b, log, ticket, post, sleep)
     finally:

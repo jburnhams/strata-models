@@ -339,7 +339,7 @@ evals = ["gemini-4-argon-photos-v1"]
 
 [offers."agy-claude-sonnet-5-5"]
 backend = "agy"
-model = "claude-sonnet-5-5-low"
+model = "claude-sonnet-5-5-medium"
 family = "claude-sonnet-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 4
@@ -348,7 +348,7 @@ priority = 20
 images = true
 quota = { bucket = "Claude and GPT models", per_call = 0.014 }
 evals = ["claude-sonnet-5.5-agy-photos-v1"]
-note = "2.9 % of the 5 h window per picture."
+note = "2.9 % of the 5 h window per picture (measured at low effort; now medium)."
 
 [offers."agy-claude-opus-5-5"]
 backend = "agy"
@@ -702,7 +702,7 @@ family = "muse-ember-1.1"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 2
 group = "small"
-priority = 180
+priority = 5
 capabilities = ["tools"]
 images = true
 
@@ -713,7 +713,7 @@ family = "muse-spark-1.3"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
-priority = 120
+priority = 5
 capabilities = ["tools"]
 images = true
 

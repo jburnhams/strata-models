@@ -17,6 +17,7 @@ options (models.toml):
   model   the Gemini model id (gemini-3.8-flash)
   price   USD per million tokens on the paid key (spend.py; a list with `from` dates when Google has announced a change)
   keys    which keys to try, in order: "gemini-free" (the default, alone), "gemini" (the paid key)
+  effort  how hard it thinks when the job does not say (low | medium | high)
 Params and result: runtimes/cloud.py; effort sets thinkingLevel. Uses no GPU."""
 
 import json
@@ -81,11 +82,13 @@ def load(model, models_dir):
         raise RunError(f"keys are among {list(KEYS)}")
     if "gemini" in order and not o.get("price"):
         raise RunError(f"model {model.key} has no price in models.toml: its spend on the paid key could not be counted")
+    if o.get("effort") is not None and o["effort"] not in cloud.EFFORTS:
+        raise RunError(f"effort is one of {', '.join(cloud.EFFORTS)}")
     if not any(keys.have(k) for k in order):
         raise RunError(
             f"no Google AI Studio key: put {' or '.join(keys.NAMES[k] for k in order)} in {keys.path()} (chmod 600)"
         )
-    return dict(key=model.key, model=o["model"], price=o.get("price"), keys=order)
+    return dict(key=model.key, model=o["model"], price=o.get("price"), keys=order, effort=o.get("effort"))
 
 
 def body(job):
@@ -247,6 +250,7 @@ def _usage(r):
 
 def run(handle, params, post=cloud.post, sleep=time.sleep):
     job = cloud.parse(params)
+    job["effort"] = job["effort"] or handle.get("effort")
     b = body(job)
     log = cloud.logged(job)
     url = BASE + handle["model"]

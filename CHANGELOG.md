@@ -11,6 +11,13 @@ Jonathan: add Meta API support. Meta's Llama API is gone; its hosted API is now 
 - `models.toml`, `catalogue.toml`: three models (small, medium, large), backend `meta-api` ordered after the other paid keys; no role's default changes. Jonathan then asked for the Spark 1.3 and 1.2 `-contributor` models too (about a twelfth of the input price, and Meta trains on what they are sent): medium, tried just before the Claude API.
 - Calls with the key answer 402 until billing is set up on the Meta team, so no answer has come back yet.
 
+**Ember and Spark first; default thinking levels (same branch)**
+Jonathan: Ember 1.1 and Spark 1.3 highest priority; Ember and Spark think high, Claude Sonnet and Haiku medium, Opus low.
+- `catalogue.toml`: Ember 1.1 priority 5 (first in small), Spark 1.3 priority 5 (first in medium).
+- `models.toml`: `effort` on the Meta and Claude API models; the agy Sonnet is now `claude-sonnet-5-5-medium` (agy Opus was already low).
+- `runtimes/meta.py`: thinking room added on top of `max_tokens` (at high, Ember and Spark both came back empty within 2048).
+- `runtimes/gemini.py`: a model can name a default `effort` (none does yet).
+
 **A priority number for each model in its size group (same branch)**
 Jonathan: within each model group we should have a priority order number.
 - `catalogue.toml`: `priority` beside `group` for the language and vision models, lower tried first, spaced by 10. The order is as before, except Qwen3.5-9B now leads the local small models (FLUX's prompt upsampler was first for `text`, by name) and Ember is last in small.

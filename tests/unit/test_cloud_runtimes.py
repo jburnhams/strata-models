@@ -619,7 +619,11 @@ def test_meta_request_bodies(tmp_path):
     img = tmp_path / "a.png"
     img.write_bytes(b"\x89PNG")
     b = meta.body(h, cloud.parse(dict(prompt="what", image=str(img), system="s", schema={"type": "object"})))
-    assert b["max_completion_tokens"] == 2048 and "max_tokens" not in b and b["reasoning_effort"] == "low"
+    assert (
+        b["max_completion_tokens"] == 2048 + meta.ROOM["low"]
+        and "max_tokens" not in b
+        and b["reasoning_effort"] == "low"
+    )
     assert [m["role"] for m in b["messages"]] == ["system", "user"]
     assert b["messages"][1]["content"][0]["image_url"]["url"] == "data:image/png;base64,iVBORw=="
     assert b["response_format"]["json_schema"] == {"name": "answer", "schema": {"type": "object"}}
@@ -631,7 +635,8 @@ def test_meta_request_bodies(tmp_path):
     assert b["tools"] == [{"type": "function", "function": {"name": "f"}}] and b["tool_choice"] == "auto"
     assert (b["reasoning_effort"], b["temperature"]) == ("high", 0.2)
     assert "tools" not in meta.body(h, cloud.parse(dict(chat, tool_choice="none")))
-    assert "reasoning_effort" not in meta.body(dict(model="m", effort=None), cloud.parse(dict(prompt="x")))
+    bare = meta.body(dict(model="m", effort=None), cloud.parse(dict(prompt="x")))
+    assert "reasoning_effort" not in bare and bare["max_completion_tokens"] == 2048 + meta.ROOM["high"]
     with pytest.raises(RunError, match="tools need a chat"):
         meta.body(h, cloud.parse(dict(prompt="x", tools=[{"name": "f"}])))
 
@@ -684,3 +689,14 @@ def test_meta_run_prices_the_usage_and_records(ledger, tmp_path, monkeypatch):  
     settings.save(dict(meta_budget_usd=0.001))
     with pytest.raises(spend.OverBudget):
         meta.run(h, dict(prompt="hi", max_tokens=1000), post=Post())
+
+
+def test_a_gemini_model_can_name_its_default_effort(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, GEMINI_FREE_API_KEY="g" * 20)
+    with pytest.raises(RunError, match="effort is one of"):
+        gemini.load(model(model="gemini-x", effort="max"), "/m")
+    h = gemini.load(model(model="gemini-x", effort="high"), "/m")
+    for params, level in ((dict(prompt="hi"), "high"), (dict(prompt="hi", effort="low"), "low")):
+        post = Post(reply())
+        gemini.run(h, params, post=post)
+        assert post.calls[0][1]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": level}
