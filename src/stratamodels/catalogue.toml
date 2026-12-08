@@ -215,6 +215,8 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "vectorise-strokes" = { group = "small" }
 "vectorise-hybrid" = { group = "small" }
 "vectorise-llm" = { group = "small" }
+# pangram-mcp (hosted detector; small like the other single-purpose models)
+"pangram-detect" = { group = "small" }
 # venv-worker
 "whisper-large-v3" = { group = "small" }
 "whisper-large-v3-turbo" = { group = "small" }
