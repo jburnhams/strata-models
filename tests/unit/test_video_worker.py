@@ -1281,6 +1281,40 @@ def test_grain_engine_gives_each_source_frame_its_own_seeded_grain_and_finishes_
     assert res["engine"] == "grain" and res["peak_vram_mb"] == 0.0
 
 
+def test_grain_engine_on_the_card_reports_the_cards_peak_memory(monkeypatch, tmp_path, clip, ffmpeg_on_path):
+    import numpy as np
+
+    a = tmp_path / "a.mp4"
+    a.write_bytes(b"x")
+    calls = []
+    cuda = types.SimpleNamespace(
+        reset_peak_memory_stats=lambda: calls.append("reset"), max_memory_reserved=lambda: 512 * 2**20
+    )
+    monkeypatch.setitem(
+        sys.modules, "torch", types.SimpleNamespace(cuda=cuda)
+    )  # the unit suite has no torch: the one fake the card needs
+    V.load(dict(key="video-grain-gpu", vram_gb=2, options=dict(engine="grain", device="cuda")), str(tmp_path))
+    hr = np.full((1080, 1440, 3), 200, np.uint8).tobytes()
+
+    def popen(cmd, stdout=None, stdin=None, **kw):
+        return types.SimpleNamespace(stdout=Pipe(hr), stdin=Pipe(), wait=lambda: 0, kill=lambda: None, pid=1)
+
+    seen = []
+    monkeypatch.setattr(V.film_grain, "grain_step", lambda method, rgb, seed, g: seen.append(dict(g)) or rgb)
+    res = V.run(
+        dict(
+            path=clip,
+            crop=[14, 0, 692, 568],
+            out_dir=str(tmp_path / "out"),
+            sources=[str(a)],
+            grain=dict(method="boolean"),
+        ),
+        run_=FakeRun(),
+        popen=popen,
+    )
+    assert calls == ["reset"] and seen == [dict(device="cuda")] and res["peak_vram_mb"] == 512.0
+
+
 @pytest.mark.parametrize(
     ("extra", "match"),
     [

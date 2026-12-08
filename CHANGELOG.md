@@ -12,7 +12,7 @@ Jonathan asked whether the Boolean grain could run on the GPU, so it can be trie
 - `src/stratamodels/models.toml`, `catalogue.toml`: **new** model `video-grain-gpu` (2 GB, `device = "cuda"`).
 - `evals/specs/film-grain-look.toml`: two full-resolution Boolean candidates (`boolean-full-fine-4`, `boolean-full-medium-4`).
 - `pyproject.toml`: `film_grain_torch.py` joins the coverage omit list (GPU stack, covered by `tests/gpu`).
-- Review (CodeRabbit): the grain engine refuses a GPU device on a model registered with no VRAM (a job's options merge over the model's, and the scheduler runs such a model in its CPU lane), and the `tests/gpu` test loads the worker files by path instead of changing `sys.path`.
+- Review (CodeRabbit): the grain engine refuses a GPU device on a model registered with no VRAM (a job's options merge over the model's, and the scheduler runs such a model in its CPU lane), and the `tests/gpu` test loads the worker files by path instead of changing `sys.path`. CodeRabbit's second round (read in full this time, the outside-diff finding was in the review body): the grain engine reports the card's peak memory when its model's device is the card, instead of 0.0.
 
 **Correct the grain cap's comment (branch `claude/grain-cap-comment`, follow-up to #269)**
 CodeRabbit's review of #269 had one finding in its body that I missed before merging: the comment on `_MAX_GRAINS` said a mean of 1.5 grains a cell at u = 0.9999 and 99 % of cells at four or fewer. The mean is 1.5 at u = 0.99; at 0.9999 it is 2.9, and 66 % of cells are at three or fewer. The cap's effect is small (about 0.001 to 0.003 in linear light in the highlights), so the cap stays and the comment now gives the right figures and the size of the bias.
