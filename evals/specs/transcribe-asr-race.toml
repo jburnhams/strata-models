@@ -26,3 +26,14 @@ params = { language = "en" }
 name = "cohere-2"
 model = "cohere-transcribe-2"
 params = { language = "en" }
+
+# The references mostly leave fillers and restarts out; Cohere's default (verbatim) keeps them, and each counts as an error.
+[[candidates]]
+name = "cohere-2-nano-clean"
+model = "cohere-transcribe-2-nano"
+params = { language = "en", transcript_mode = "clean" }
+
+[[candidates]]
+name = "cohere-2-clean"
+model = "cohere-transcribe-2"
+params = { language = "en", transcript_mode = "clean" }

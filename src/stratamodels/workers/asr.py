@@ -8,7 +8,7 @@ Engines (the model's `options.engine`):
            It does not make up silence's words the way Whisper can, but it has no initial_prompt, vocabulary biasing or beam size.
 
 params: path (an audio or video file ffmpeg can read); language (ISO code; omitted: the model detects it); transcript_mode (verbatim | clean;
-default verbatim, which keeps fillers like the references of the evals do); word_timestamps (default false: it needs torchaudio and a second
+default verbatim, which keeps fillers and restarts); word_timestamps (default false: it needs torchaudio and a second
 pass over the encoder; true adds `words`); clip [start, end] (seconds, as for Whisper: times stay those of the whole file).
 Answer: {language, duration, segments: [{start, end, text, words?: [{start, end, word}]}]}: one segment for the whole stretch, since the model
 gives no sentence times."""
@@ -71,7 +71,9 @@ def run(params):
     proc, model = M["processor"], M["model"]
     inputs = proc.apply_transcription_request(audio, language=lang, transcript_mode=mode, sampling_rate=RATE)
     chunks = inputs.get("audio_chunk_index")
-    inputs = inputs.to(M["device"])
+    inputs = inputs.to(
+        M["device"], dtype=model.dtype
+    )  # casts the float features to the model's bfloat16; integer tensors keep their type
     words = bool(params.get("word_timestamps"))
     with torch.inference_mode():
         out = model.generate(**inputs, max_new_tokens=1024, **(dict(return_alignment_logits=True) if words else {}))
