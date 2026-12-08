@@ -8,7 +8,7 @@ Engines (the model's `options.engine`):
            It does not make up silence's words the way Whisper can, but it has no initial_prompt, vocabulary biasing or beam size.
 
 params: path (an audio or video file ffmpeg can read); language (ISO code; omitted: the model detects it); transcript_mode (verbatim | clean;
-default verbatim, which keeps fillers like the references of the evals do); word_timestamps (default false: it needs torchaudio and a second
+default verbatim, which keeps fillers and restarts); word_timestamps (default false: it needs torchaudio and a second
 pass over the encoder; true adds `words`); clip [start, end] (seconds, as for Whisper: times stay those of the whole file).
 Answer: {language, duration, segments: [{start, end, text, words?: [{start, end, word}]}]}: one segment for the whole stretch, since the model
 gives no sentence times."""
