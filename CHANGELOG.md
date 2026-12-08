@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**A bulk-priority chat stream is held open while it waits (branch `claude/chat-keepalive`)**
+Found on omarchy checking #284 for ReviewBench's judge: nothing was sent until the job finished, and the judge's SDK (Node) gives up after 300 s of silence and sends the call again, which a batch would bill again (5 requests in 25 minutes against a slow server).
+- `src/stratamodels/server/app.py`: with `stream: true` and priority `normal` or `low`, headers go at once and an SSE comment every 5 s until the answer; a failure is then an `error` event in a 200. High priority and non-streaming requests are unchanged.
+- `tests/unit/test_chat_endpoint.py`: the held stream, answered and failed.
+
 **Chat endpoint: streaming, OpenAI finish reasons, answer limits, thinking, temperature, batch (branch `claude/project-thread-6yz62i`)**
 Found by running ReviewBench's judge through `POST /v1/chat/completions` on omarchy; Jonathan asked for each gap to be fixed rather than worked round.
 - `src/stratamodels/server/app.py`: `stream` and `stream_options` answer as server-sent events; `chat_finish_reason` maps `end_turn`, `max_tokens`, `tool_use`, `STOP` and the rest to OpenAI's words; `max_completion_tokens` is read and an unset limit is 8192 (was the cloud default, 2048); `reasoning_effort` becomes the job's `effort`; `temperature` is passed on to Gemini; `priority` and `timeout` (body, or `X-Strata-Priority` and `X-Strata-Timeout`) let a caller that can wait use the Claude batch API. Defaults are unchanged for a caller that sets none of them, except the limit.
