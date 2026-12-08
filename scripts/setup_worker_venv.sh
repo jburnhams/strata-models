@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Make the venv a venv-worker model runs in: <models>/venvs/NAME (models dir: STRATAMODELS_MODELS, default ~/models). Needs uv (and git, curl).
-#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|dfn|clearvoice|resemble|audio|audio-quality|music-beat-this|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs|recognise
+#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|asr-cohere|dfn|clearvoice|resemble|audio|audio-quality|music-beat-this|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs|recognise
 # Each pins what its model needs; they are kept apart from the service's venv on purpose (Chatterbox wants torch 2.6, for one).
 set -euo pipefail
-name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, dfn, clearvoice, resemble, audio, audio-quality, music-beat-this, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit, separate-demucs or recognise}
+name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, asr-cohere, dfn, clearvoice, resemble, audio, audio-quality, music-beat-this, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit, separate-demucs or recognise}
 models=${STRATAMODELS_MODELS:-$HOME/models}; venv=$models/venvs/$name
 TORCH_INDEX=https://download.pytorch.org/whl/cu128   # CUDA 12.8 wheels: they bring their own CUDA libraries, any recent driver runs them
 py=3.12
@@ -15,6 +15,9 @@ case $name in
   chatterbox) pkgs="chatterbox-tts soundfile setuptools<81" ;;   # its watermarker (resemble-perth) imports pkg_resources, gone from setuptools 81
   qwen3-tts) pkgs="qwen-tts soundfile" ;;
   whisper) pkgs="faster-whisper numpy nvidia-cublas-cu12 nvidia-cudnn-cu12" ;;   # CTranslate2 is built for CUDA 12; its libraries live here, apart from the service's CUDA 13
+  # workers/asr.py engine cohere (Cohere Transcribe 2.0 and Nano, Apache-2.0). Their model class is on transformers' main, not yet in a release (2026-12-08):
+  # move to the release that carries cohere_asr_v2 when there is one. torchaudio is for the word timestamps.
+  asr-cohere) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch torchaudio git+https://github.com/huggingface/transformers numpy" ;;
   video) pkgs="torch spandrel numpy" ;;                  # workers/video.py, engines ffmpeg and spandrel; weights below, into <models>/spandrel/
   seedvr2) pkgs="" ;;                                    # SeedVR2 through numz/ComfyUI-SeedVR2_VideoUpscaler's CLI (Apache-2.0), cloned into <models>/src/seedvr2
   flashvsr-plus) pkgs=""; py=3.10 ;;                     # FlashVSR+ (OpenImagingLab, Apache-2.0), cloned into <models>/src/flashvsr-plus; wants Python 3.10 and torch <2.8
