@@ -67,7 +67,7 @@ def test_a_warm_cast_gets_gains_that_pull_it_back_within_the_cap(tmp_path):
 def test_a_cast_far_beyond_the_cap_is_only_corrected_up_to_the_cap(tmp_path):
     g = grade_of(tmp_path, scene(cast=(1.0, 0.5, 0.25)))
     assert all(1 - C.MAX_CAST - 1e-3 <= x <= 1 + C.MAX_CAST + 1e-3 for x in g["gain"])
-    assert min(g["gain"]) <= 0.95 and max(g["gain"]) >= 1.05  # a real correction, though a long way short of undoing it
+    assert max(abs(x - 1.0) for x in g["gain"]) >= 0.05  # a real correction, though a long way short of undoing it
 
 
 def test_a_faded_scene_is_stretched_but_never_past_the_black_and_white_caps(tmp_path):
@@ -149,3 +149,21 @@ def test_every_grade_is_inside_the_bounds_strata_pythons_grade_accepts(tmp_path)
             assert 0.0 <= g["black"] < g["white"] <= 1.0
             assert all(0.25 <= x <= 4.0 for x in g["gain"])
             assert 0.0 <= g["saturation"] <= 3.0
+
+
+def test_the_cap_keeps_the_correction_luma_neutral(tmp_path):
+    g = grade_of(tmp_path, scene(cast=(1.0, 0.3, 0.3)))  # far past the cap
+    r, gr, b = g["gain"]
+    assert 0.299 * r + 0.587 * gr + 0.114 * b == pytest.approx(1.0, abs=0.002)
+    assert max(abs(x - 1.0) for x in g["gain"]) <= C.MAX_CAST + 1e-3
+
+
+def test_a_flat_dark_neutral_frame_has_no_nan_and_the_identity_colour(tmp_path):
+    flat = np.full(
+        (48, 64, 3), 13 / 255.0, np.float32
+    )  # lit enough to count, far too dark to say what colour the light is
+    item = C.run(handle(), {"shots": [[save(tmp_path, "f.png", flat)]]})["shots"][0]
+    assert item["grade"]["gain"] == [1.0, 1.0, 1.0]
+    assert item["grade"]["saturation"] == 1.0
+    assert item["cast"] == [1.0, 1.0, 1.0]
+    assert all(np.isfinite(v) for v in [item["grade"]["black"], item["grade"]["white"]])

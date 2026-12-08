@@ -134,11 +134,17 @@ def estimate(frames: list[Frame], amount: float = 1.0) -> dict[str, Any]:
         usable = levelled
     illum = np.power(np.mean(np.power(usable, SHADES_POWER), axis=0), 1.0 / SHADES_POWER)
     gains = float(illum.mean()) / np.maximum(illum, 1e-3)
+    if not float(gains @ LUMA) > 0.0:  # no measurable light (a flat dark frame): keep the levels, identity colour
+        return dict(grade=_grade(black, white, (1.0, 1.0, 1.0), 1.0), cast=[1.0, 1.0, 1.0], dominant=0.0)
     gains = gains / float(gains @ LUMA)  # luma-neutral: the correction moves colour, not light
     cast = [float(g) for g in gains]
     share = dominant_share(levelled)
     keep = amount * (0.5 if share >= DOMINANT_SHARE else 1.0)
-    gains = 1.0 + keep * np.clip(gains - 1.0, -MAX_CAST, MAX_CAST)  # the cap first, then how much of it is kept
+    # One common factor brings the largest gain within the cap, so the deviations still sum to zero over the luma weights
+    # (clipping each gain alone would not): the cap first, then how much of it is kept.
+    deviation = gains - 1.0
+    deviation = deviation * min(1.0, MAX_CAST / max(float(np.abs(deviation).max()), 1e-9))
+    gains = 1.0 + keep * deviation
 
     balanced = np.clip(levelled * gains, 0.0, 1.0)
     chroma = float(np.mean(balanced.max(axis=1) - balanced.min(axis=1)))

@@ -80,4 +80,9 @@ def test_results_and_files_are_rows_of_their_own(clock):
         "C:\\x\\y.png",
         "/z.wav",
     ]
+    assert paths(dict(shots=[["/frames/a.png", "/frames/b.png"], ["/frames/c.png"]])) == [  # colour-estimate: a list of lists
+        "/frames/a.png",
+        "/frames/b.png",
+        "/frames/c.png",
+    ]
     assert s.claim(j["id"], status="running") is None
