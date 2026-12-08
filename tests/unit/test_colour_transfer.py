@@ -126,7 +126,7 @@ def test_black_frames_are_refused(tmp_path):
 def test_default_out_dir_is_under_the_data_dir(tmp_path):
     src = save(tmp_path, "s.png", scene(1))
     out = T.run(handle(), dict(source=[src], reference=[src]))
-    assert out["cube"].endswith("colour-transfer-1/mkl-keep.cube")
+    assert out["cube"].replace("\\", "/").endswith("colour-transfer-1/mkl-keep.cube")
 
 
 def test_a_bad_fix_is_refused(tmp_path):
