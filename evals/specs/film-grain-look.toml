@@ -1,0 +1,82 @@
+name = "film-grain-look"
+question = "Does film grain on top of the finished enhancement make a digitised VHS clip look better, judged blind, and which grain: plain noise, tone-weighted shaped noise, or the Boolean grain model?"
+role = "video-enhance"
+dataset = "vhs-clips-8"      # scripts/evals/video_clips.py: the same 8 clips of 8 s the enhance evals judge, two regions each
+metrics = ["judged", "latency_s", "failed", "fidelity_ssim", "fidelity_psnr", "flicker_ratio", "sharpness", "luma_noise", "chroma_noise"]   # judged decides; luma_noise reads how much grain each candidate really put on
+judge = true                 # no reference: blind pairs, regions enlarged beside the whole frame. Judge on the whole frame at normal size first: grain is a texture, and nearest-neighbour crops exaggerate it
+similarity = "video"
+
+# What this eval asks is about the last step of a reel, after enhance and resample: grain added to a picture that is already as clean as
+# the pipeline can make it, to take the plastic look off a restored tape. So every candidate is made from one `source` candidate's output
+# (`from`, the same way video-refine works on other candidates' outputs): the candidates differ only in the grain, the clip, crop, finish
+# and everything before it being the same. `clean` is the baseline: the same engine at strength 0, so it goes through the same decode,
+# 8-bit rounding and re-encode as the grains and a pair differs in the grain alone, not in one more pass of x264 (CodeRabbit on #269).
+# `source` is judged by nobody (`judge = false`): it is only the enhancement the others are made from.
+#
+# `source` runs the model video-enhance is served by (video-enhance-vhs adopted SeedVR2-3B). To try the eval without the card, point it at
+# model = "video-lanczos": grain on a plain upscale, which still tells the three renderers apart, though not how grain sits on restored detail.
+#
+# Strength is the standard deviation of the grain in 0..255 display values on mid grey (workers/film_grain.py), the same for all three
+# renderers, so the pairs differ in the look of the grain and not in how much of it there is; the Boolean model's contrast is scaled to it.
+# Subtle is the aim ("pretend a low-def tape is classier film"): 4 is faint, 6 is clearly visible, anything past 8 reads as noise.
+[decision]
+primary = "judged"
+baseline = "clean"
+min_effect = 0.1             # a grain is adopted when it wins at least 60 % of the pairs with no grain
+pairs = "all"                # the grains are also ranked against each other (Bradley-Terry), not only against `clean`
+guards = { failed = 1.0 }    # the grain is meant to be cheap beside the enhancement it follows; its time is read off latency_s, not a gate
+
+[[candidates]]
+name = "source"
+model = "video-seedvr2-3b"
+judge = false
+note = "the enhanced clip every other candidate is made from; never judged (its finish differs from theirs by one re-encode)"
+
+[[candidates]]
+name = "clean"
+model = "video-grain"
+from = ["source"]
+params = { grain = { method = "gauss", strength = 0 } }
+note = "the baseline: no grain, through the same decode and re-encode as the grains"
+
+[[candidates]]
+name = "gauss-4"
+model = "video-grain"
+from = ["source"]
+params = { grain = { method = "gauss", strength = 4 } }
+note = "white Gaussian noise on luma, a new pattern every frame, the same on every tone: what ffmpeg's noise filter does"
+
+[[candidates]]
+name = "shaped-fine-4"
+model = "video-grain"
+from = ["source"]
+params = { grain = { method = "shaped", strength = 4, size = 0.6 } }
+note = "noise blurred to a fine grain (0.6 px), weighted by the Boolean model's variance in linear light: faint in highlights, strongest in the shadows and mid-tones"
+
+[[candidates]]
+name = "shaped-coarse-4"
+model = "video-grain"
+from = ["source"]
+params = { grain = { method = "shaped", strength = 4, size = 1.1 } }
+note = "the same at a coarser grain (1.1 px), the size of 16 mm film on a 1080p frame"
+
+[[candidates]]
+name = "shaped-fine-6"
+model = "video-grain"
+from = ["source"]
+params = { grain = { method = "shaped", strength = 6, size = 0.6 } }
+note = "the fine grain at 6: how much is too much"
+
+[[candidates]]
+name = "boolean-fine-4"
+model = "video-grain"
+from = ["source"]
+params = { grain = { method = "boolean", strength = 4, size = 0.4, blur = 0.5, scale = 2, samples = 16 } }
+note = "Newson et al.'s Boolean grain model, small grains: the physical model the neural renderers (Lesne et al. 2025) learn to imitate; clumps and skew that noise does not have. About seconds a frame on the CPU"
+
+[[candidates]]
+name = "boolean-coarse-4"
+model = "video-grain"
+from = ["source"]
+params = { grain = { method = "boolean", strength = 4, size = 0.5, blur = 0.5, scale = 3, samples = 16 } }
+note = "the Boolean model at a coarser grain (3x grid): the visible-clump end of the range"

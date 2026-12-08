@@ -1,3 +1,11 @@
+## 2026-12-07: film grain eval — built, not yet judged
+
+Question from Jonathan: where should a subtle film grain, added after enhance and resample, live, and which grain looks best? Decision: strata-models for the comparison (its evals framework: judged pairs, readings, write-up), strata-python's `render` for the shipped effect (so a reel's render sets it like crf), reels only passes the setting. Grain is not a model, so no role: `video-grain` is a CPU engine of the `video-enhance` worker working on another candidate's output.
+
+Built: `film-grain-look` (candidates: no grain, white noise, shaped noise fine/coarse/stronger, the Boolean model fine/coarse). On a synthetic gradient the three renderers differ visibly and all three hide the gradient's banding, which a plain upscale shows; this is the only look so far, no real tape. Timing: gauss and shaped 0.03 s a 640x480 frame, boolean 0.8 s at 640x480 with a 2x grid (about 4 s at 1440x1080: 27 min an 8 s clip at 50 fps, so give it `items` if the full set is too slow).
+
+Not measured: any judgment by a person, and anything on restored SeedVR2 output (needs the card and the clips). Not tried: Lesne et al.'s neural renderer (code licensed for academic research only; the repo is outside this session's GitHub scope), colour grain, grain matched to a reference stock.
+
 ## 2026-12-07: music recognition tried on a real recording — ShazamIO is the default
 
 One home recording (21 minutes, VHS) with one released song of about 80 s and some live singing; the planner's 30 queries on the separated music stem and again on the full mix.
