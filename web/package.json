@@ -15,8 +15,8 @@
     "test:coverage:gate": "vitest run --coverage --config vitest.gate.config.ts"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.4",
-    "lucide-react": "^1.87.0",
+    "@tanstack/react-query": "^5.108.5",
+    "lucide-react": "^1.88.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router": "^8.5.3",
@@ -33,7 +33,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.0.1",
-    "msw": "^3.0.8",
+    "msw": "^3.0.9",
     "tailwindcss": "^4.0.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
