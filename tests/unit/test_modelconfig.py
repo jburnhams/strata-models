@@ -50,9 +50,9 @@ def test_the_seed_takes_the_catalogue_tags_and_then_follows_them_until_an_edit()
     assert modelconfig.seed(store.engine, _catalogue(), reg) == 2  # both models get a row; loc's is untagged
     rows = modelconfig.rows(store.engine)
     assert rows["haiku"] == dict(
-        size="small", capabilities=["images", "tools"], edited=False
+        size="small", capabilities=["images", "tools"], priority=170, edited=False
     )  # the offer takes pictures too
-    assert rows["loc"] == dict(size="", capabilities=[], edited=False)
+    assert rows["loc"] == dict(size="", capabilities=[], priority=None, edited=False)
     assert modelconfig.seed(store.engine, _catalogue(), reg) == 0  # nothing changed: nothing written
 
 
@@ -62,7 +62,12 @@ def test_an_edited_row_is_kept_over_the_catalogue():
     modelconfig.seed(store.engine, _catalogue(), reg)
     modelconfig.save(store.engine, "haiku", "medium", ["tools", "images"])
     assert modelconfig.seed(store.engine, _catalogue(), reg) == 0
-    assert modelconfig.rows(store.engine)["haiku"] == dict(size="medium", capabilities=["images", "tools"], edited=True)
+    assert modelconfig.rows(store.engine)["haiku"] == dict(
+        size="medium", capabilities=["images", "tools"], priority=None, edited=True
+    )
+    modelconfig.save(store.engine, "haiku", "medium", [], priority=5)
+    assert modelconfig.seed(store.engine, _catalogue(), reg) == 0
+    assert modelconfig.load(store.engine)["haiku"]["priority"] == 5
 
 
 def test_a_size_or_capability_the_table_does_not_take_is_refused():
@@ -71,6 +76,9 @@ def test_a_size_or_capability_the_table_does_not_take_is_refused():
         modelconfig.save(store.engine, "haiku", "tiny", [])
     with pytest.raises(modelconfig.ConfigError, match="capabilities are"):
         modelconfig.save(store.engine, "haiku", "small", ["telepathy"])
+    for bad in (0, 10000):
+        with pytest.raises(modelconfig.ConfigError, match="priority is between"):
+            modelconfig.save(store.engine, "haiku", "small", [], priority=bad)
     with pytest.raises(LookupError, match="no model"):
         modelconfig.save(store.engine, "ghost", "small", [])
 
@@ -108,4 +116,8 @@ def test_the_config_api_lists_and_edits_the_table(scheduler):
     assert client.put("/api/model-config/haiku", json=dict(size="tiny")).status_code == 400
     assert client.put("/api/model-config/ghost", json=dict(size="small")).status_code == 404
     again = client.get("/api/model-config").json()
-    assert next(m for m in again["models"] if m["key"] == "haiku")["size"] == "large"
+    row = next(m for m in again["models"] if m["key"] == "haiku")
+    assert (row["size"], row["priority"]) == ("large", 170)  # none saved: the catalogue's number shows
+    client.put("/api/model-config/haiku", json=dict(size="large", priority=5))
+    listed = client.get("/api/model-config").json()
+    assert next(m for m in listed["models"] if m["key"] == "haiku")["priority"] == 5

@@ -65,7 +65,9 @@ def body(handle, job):
         b["reasoning_effort"] = effort
     if job.get("temperature") is not None:
         b["temperature"] = job["temperature"]
-    # Meta takes only tool_choice "auto" (its default), so "none" is said by sending no tools
+    # Meta takes only tool_choice "auto" (its default): "none" is said by sending no tools, and a forced call cannot be asked for
+    if job.get("tools") and job.get("tool_choice") not in (None, "auto", "none"):
+        raise RunError(f"Meta takes tool_choice auto or none, not {job['tool_choice']!r}")
     if job.get("tools") and job.get("tool_choice") != "none":
         b["tools"] = [t if t.get("type") == "function" else {"type": "function", "function": t} for t in job["tools"]]
         if job.get("tool_choice") is not None:
@@ -113,6 +115,13 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
     b = body(handle, job)
     log = cloud.logged(job)
     ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), job["max_tokens"]))
+    try:
+        return _call(handle, job, b, log, ticket, post, sleep)
+    finally:
+        spend.release(ticket)  # a reply that cannot be read must not keep its hold on the budget; recorded calls hold none
+
+
+def _call(handle, job, b, log, ticket, post, sleep):
     t0 = time.perf_counter()
 
     def failed(e):

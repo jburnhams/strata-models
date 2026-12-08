@@ -77,6 +77,7 @@ class Offer:
     note: str = ""
     group: str = ""  # small | medium | large: the model's power, tagged by hand (catalogue.toml)
     capabilities: tuple = ()  # what the model takes beyond text: tools (images and audio come from the flags above)
+    priority: int | None = None  # its place in its size group: lower is tried first
 
     def to_json(self):
         d = dataclasses.asdict(self)
@@ -163,6 +164,7 @@ class Catalogue:
                     note=str(o.get("note", "")),
                     group=str(o.get("group", "")),
                     capabilities=tuple(str(c) for c in o.get("capabilities") or ()),
+                    priority=None if o.get("priority") is None else int(o["priority"]),
                 )
             except (KeyError, TypeError, ValueError) as e:
                 raise CatalogueError(f"offer {k!r}: {e!r}")
@@ -381,7 +383,7 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
     """Every way to serve `role`, unranked: dicts with key, backend, kind, model, tier, family, callable (and why not), evals, cost.
     `card_gb`: what the GPU can give a model (the card less the reserve); a local model that needs more cannot be called.
     `measured`: {(role, model key): {n, usd, ...}} (stratamodels.spend.per_task): what a job really cost, over the catalogue's estimate.
-    `config`: {model key: {"size", "capabilities"}} from the Model config table: it overrides the catalogue's tags for those models."""
+    `config`: {model key: {"size", "capabilities", "priority"}} from the Model config table: it overrides the catalogue's tags for those models."""
     stats, found, missing, measured = stats or {}, found or {}, missing or {}, measured or {}
     out = []
     matched = set()
@@ -431,9 +433,12 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
             note=(offer.note if offer else (cat.local.get(m.key) or {}).get("note", "")),
             group=_group(offer, cat, m.key),
             capabilities=sorted(_capabilities(offer, cat, m.key)),
+            priority=_priority(offer, cat, m.key),
         )
         if m.key in (config or {}):
             o["group"], o["capabilities"] = config[m.key]["size"], sorted(config[m.key]["capabilities"])
+            if config[m.key].get("priority") is not None:
+                o["priority"] = config[m.key]["priority"]
         price = (m.options or {}).get("price") or (offer.price if offer else None)
         o["cost"] = _cost(cat, b, role, price, offer.quota if offer else None, st, m.vram_gb)
         got = measured.get((role, m.key)) or {}
@@ -470,6 +475,7 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
                 note=offer.note,
                 group=offer.group,
                 capabilities=sorted(_capabilities(offer, cat, None)),
+                priority=offer.priority,
                 cost=_cost(cat, b, role, offer.price, offer.quota, {}, 0.0),
             )
         )
@@ -487,6 +493,12 @@ def _group(offer, cat, key):
     return offer.group if offer else str((cat.local.get(key) or {}).get("group", ""))
 
 
+def _priority(offer, cat, key):
+    """A model's place in its size group: its offer's number, or its local entry's; None when neither gives one."""
+    n = offer.priority if offer else (cat.local.get(key) or {}).get("priority")
+    return None if n is None else int(n)
+
+
 def _capabilities(offer, cat, key):
     """What a model takes beyond text. An offer's picture and audio flags and the capabilities its entry names. A local model's come from its
     entry only: the local lanes are not all vision models, so no picture flag is assumed for them (options() still says `images` for a local
@@ -497,7 +509,7 @@ def _capabilities(offer, cat, key):
 
 
 def model_tags(cat, reg):
-    """{registry model key: {"size": its group ("" when none), "capabilities": sorted list}} from the catalogue, over every role the model
+    """{registry model key: {"size": its group ("" when none), "capabilities": sorted list, "priority": number or None}} from the catalogue, over every role the model
     serves. The Model config page seeds its table from this (stratamodels.modelconfig)."""
     out = {}
     for m in reg.models.values():
@@ -506,7 +518,11 @@ def model_tags(cat, reg):
         for role in m.roles:
             for o in options(cat, reg, role):
                 if o["key"] == m.key:
-                    out[m.key] = {"size": o["group"], "capabilities": list(o["capabilities"])}
+                    out[m.key] = {
+                        "size": o["group"],
+                        "capabilities": list(o["capabilities"]),
+                        "priority": o["priority"],
+                    }
     return out
 
 
@@ -516,10 +532,12 @@ def model_groups(cat, reg):
 
 
 def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None):
-    """The served models in size `group` that can serve `role` and take every capability in `needs`, cheapest first: the backend's `order`
-    (the GPU, then the free but limited ones, codex, the paid keys), then the price of a call. A subscription's call costs nothing until its
-    allowance runs out, so it sorts first in its order; a paid API call with no known price sorts last. Nothing is read from an allowance
-    here: a model that has run out fails with a capacity error, and the job moves on to the next one (groups.is_capacity)."""
+    """The served models in size `group` that can serve `role` and take every capability in `needs`, in the order they are tried: by
+    `priority` (lower first; catalogue.toml, or the Model config page), then, between equal numbers and for a model with none (after every
+    numbered one), cheapest first: the backend's `order` (the GPU, then the free but limited ones, codex, the paid keys), then the price of
+    a call. A subscription's call costs nothing until its allowance runs out, so it sorts first in its order; a paid API call with no known
+    price sorts last. Nothing is read from an allowance here: a model that has run out fails with a capacity error, and the job moves on to
+    the next one (groups.is_capacity)."""
     if group not in SIZES:
         raise ValueError(f"a model group is one of {', '.join(SIZES)}, not {group!r}")
     need = set(needs)
@@ -534,7 +552,8 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, c
         price = cost.get("usd_per_call")
         if price is None:
             price = math.inf if o["kind"] == "api" else 0.0
-        picks.append(((cost["order"], price, o["key"]), o["key"]))
+        first = math.inf if o["priority"] is None else o["priority"]
+        picks.append(((first, cost["order"], price, o["key"]), o["key"]))
     return [k for _, k in sorted(picks)]
 
 

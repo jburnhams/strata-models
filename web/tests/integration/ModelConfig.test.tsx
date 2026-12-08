@@ -13,13 +13,43 @@ describe('Model config', () => {
 
     await user.selectOptions(within(haiku).getByRole('combobox', { name: 'Size group of haiku' }), 'large')
     await user.click(within(haiku).getByRole('checkbox', { name: 'Pictures' }))
+    const priority = within(haiku).getByRole('spinbutton', { name: 'Priority of haiku' })
+    expect(priority).toHaveValue(10)
+    await user.clear(priority)
+    await user.type(priority, '5')
     await user.click(within(haiku).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(mock.modelConfig.models[0]).toMatchObject({ size: 'large', capabilities: ['tools'], edited: true }))
+    await waitFor(() => expect(mock.modelConfig.models[0]).toMatchObject({ size: 'large', capabilities: ['tools'], priority: 5, edited: true }))
     // After the save the page re-reads the table and the row is drawn again with what the server kept: clean, with the new values
     await waitFor(() => {
       const row = screen.getByText('haiku').closest('section')!
       expect(within(row).queryByText('Not saved')).toBeNull()
       expect(within(row).getByRole('combobox', { name: 'Size group of haiku' })).toHaveValue('large')
     })
+  })
+})
+
+describe('Model config order', () => {
+  it('lists each group in the order it is tried, and takes only whole numbers or none', async () => {
+    const [haiku, qwen] = mock.modelConfig.models
+    mock.modelConfig.models = [
+      qwen,
+      { ...haiku, key: 'none-b', priority: null },
+      { ...haiku, key: 'none-a', priority: null },
+      { ...haiku, key: 'second', priority: 20 },
+      haiku,
+      { ...haiku, key: 'big', size: 'large', priority: 1 },
+    ]
+    const { user } = setup(<App />, { route: '/model-config' })
+    await screen.findByText('big')
+    const order = screen.getAllByRole('spinbutton').map(i => i.getAttribute('aria-label')!.replace('Priority of ', ''))
+    expect(order).toEqual(['haiku', 'second', 'none-a', 'none-b', 'big', 'qwen'])
+
+    const row = screen.getByText('haiku').closest('section')!
+    const input = within(row).getByRole('spinbutton')
+    await user.clear(input)
+    expect(within(row).getByRole('button', { name: 'Save' })).toBeEnabled() // none: follow the catalogue
+    await user.type(input, '1.5')
+    expect(within(row).getByText('A whole number from 1 to 9999')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 })

@@ -90,8 +90,8 @@ export const modelConfigFixture = () => ({
   sizes: ['', 'small', 'medium', 'large'],
   capabilities: ['tools', 'images', 'audio'],
   models: [
-    { key: 'haiku', name: 'haiku', runtime: 'claude-api', served: true, vram_gb: 0, roles: ['text'], size: 'small', capabilities: ['images', 'tools'], edited: false, catalogue: { size: 'small', capabilities: ['images', 'tools'] } },
-    { key: 'qwen', name: 'qwen', runtime: 'llama', served: false, vram_gb: 7.5, roles: ['text'], size: '', capabilities: [], edited: false, catalogue: { size: '', capabilities: [] } },
+    { key: 'haiku', name: 'haiku', runtime: 'claude-api', served: true, vram_gb: 0, roles: ['text'], size: 'small', capabilities: ['images', 'tools'], priority: 10 as number | null, edited: false, catalogue: { size: 'small', capabilities: ['images', 'tools'], priority: 10 as number | null } },
+    { key: 'qwen', name: 'qwen', runtime: 'llama', served: false, vram_gb: 7.5, roles: ['text'], size: '', capabilities: [], priority: null as number | null, edited: false, catalogue: { size: '', capabilities: [], priority: null as number | null } },
   ],
 })
 export const mock = { modelConfig: modelConfigFixture(), spend: spendFixtures.spend(), callPages: 1, settings: { ...defaultSettings }, calls: [] as string[], status: fixtures.status(), pageSize: 100, run: { state: 'idle', log: [] } as RunStatus, analysis: evalFixtures.analysis(), disagreements: [{ item_id: 'u1', input: { prompt: 'a cat', image: '/d/cat.jpg' }, has_media: false, reference: null, a: 'large-v3', b: 'turbo', outputs: { 'large-v3': { segments: [{ text: ' plain cat' }] }, turbo: { segments: [{ text: ' rich cat' }] } }, person: 'large-v3', judge: 'turbo', reason: 'more detail', consistent: false, judgment_id: 7, borderline: false }, { item_id: 'u2', input: { text: 'a dog', context: 'Them: lunch?' }, has_media: true, reference: { text: 'a dog barks' }, a: 'large-v3', b: 'small', outputs: { 'large-v3': { segments: [{ text: ' dog' }] }, small: null }, person: 'tie', judge: 'small', reason: '', consistent: true, judgment_id: 8, borderline: true }] as Disagreement[], images: [] as unknown[], progress: { candidates: [{ name: 'large-v3', total: 400, done: 400, failed: 0, steps: [] }], jobs: [], run: null, analysis: null, now: 100 } as Progress }
@@ -105,9 +105,9 @@ export const handlers = [
   http.get('/api/registry', () => HttpResponse.json(fixtures.registry())),
   http.get('/api/model-config', () => HttpResponse.json(mock.modelConfig)),
   http.put('/api/model-config/:key', async ({ params, request }) => {
-    const body = (await request.json()) as { size: string; capabilities: string[] }
+    const body = (await request.json()) as { size: string; capabilities: string[]; priority: number | null }
     const row = mock.modelConfig.models.find(m => m.key === params.key)!
-    Object.assign(row, { size: body.size, capabilities: body.capabilities, edited: true })
+    Object.assign(row, { size: body.size, capabilities: body.capabilities, priority: body.priority, edited: true })
     return HttpResponse.json(row)
   }),
   http.post('/api/models/:key/:action', ({ params }) => { mock.calls.push(`${params.action} ${params.key}`); return HttpResponse.json({ ok: true }, { status: 202 }) }),

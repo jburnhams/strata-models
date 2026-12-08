@@ -122,6 +122,28 @@ def _registry():
     )
 
 
+def test_a_priority_number_orders_a_group_before_cost_and_the_table_overrides_it():
+    cat, reg = _catalogue(), _registry()
+    cat.local["vl"]["priority"] = 20
+    assert routing.group_members(cat, reg, "text", "small") == ["vl", "loc", "c", "b"]  # numbered first, then by cost
+    config = {
+        k: dict(size="small", capabilities=[], priority=p)
+        for k, p in (("b", 10), ("c", None), ("loc", 30), ("vl", None))
+    }
+    # vl keeps the catalogue's 20; c has no number anywhere, so it goes last
+    assert routing.group_members(cat, reg, "text", "small", config=config) == ["b", "vl", "loc", "c"]
+
+
+def test_the_catalogue_numbers_every_model_of_a_group_differently():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    for role in ("chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"):
+        for size in routing.SIZES:
+            members = routing.group_members(cat, reg, role, size, missing={})
+            numbers = {o["key"]: o["priority"] for o in routing.options(cat, reg, role, missing={})}
+            got = [numbers[k] for k in members]
+            assert None not in got and len(set(got)) == len(got), (role, size, dict(zip(members, got)))
+
+
 def test_a_group_lists_its_models_cheapest_first_local_then_subscription_then_api():
     cat, reg = _catalogue(), _registry()
     assert routing.group_members(cat, reg, "text", "small") == ["loc", "vl", "c", "b"]

@@ -254,7 +254,8 @@ class ModelRole(Base):
 
 
 class ModelConfig(Base):
-    """A model's size group (small, medium, large, or "" for none) and the capabilities it takes (tools, images, audio): what routing's model
+    """A model's size group (small, medium, large, or "" for none), its priority within it (lower is tried first; NULL: the catalogue's)
+    and the capabilities it takes (tools, images, audio): what routing's model
     groups read (stratamodels.modelconfig). Seeded from catalogue.toml; a row edited on the Model config page is kept (`edited`)."""
 
     __tablename__ = "model_config"
@@ -265,6 +266,7 @@ class ModelConfig(Base):
     size: Mapped[str] = mapped_column(sa.String(16), default="")
     capabilities: Mapped[list] = mapped_column(sa.JSON, default_factory=list)
     edited: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
+    priority: Mapped[int | None] = mapped_column(default=None)
 
 
 class Setting(Base):

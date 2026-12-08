@@ -675,6 +675,13 @@ def test_meta_run_prices_the_usage_and_records(ledger, tmp_path, monkeypatch):  
         meta.run(h, dict(prompt="hi"), post=Post(RunError("could not reach x")))
     assert [c["ok"] for c in ledger.api_log()].count(False) == 2 and spend.state("meta")["reserved"] == 0
 
+    for choice in ("required", {"type": "function", "function": {"name": "f"}}):
+        with pytest.raises(RunError, match="tool_choice auto or none"):
+            meta.run(h, dict(messages=[{"role": "user", "content": "go"}], tools=[{"name": "f"}], tool_choice=choice))
+    with pytest.raises(AttributeError):  # a 200 that is not a completion
+        meta.run(h, dict(prompt="hi"), post=Post([]))
+    assert spend.state("meta")["reserved"] == 0
+
     settings.save(dict(meta_budget_usd=0.001))
     with pytest.raises(spend.OverBudget):
         meta.run(h, dict(prompt="hi", max_tokens=1000), post=Post())
