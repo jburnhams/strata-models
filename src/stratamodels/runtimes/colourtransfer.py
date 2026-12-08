@@ -14,7 +14,7 @@ one holds up on tape is for the eval `colour-transfer` to say:
             approach of strata-stills' tonematch). Follows the tone curve, not only the mean and spread.
 
 luma "keep" (default) moves only a and b: the reference's brightness is the reference's exposure, not a look, and the footage's own stays. "match"
-moves L too. `max_shift` (default 25 Lab units) caps how far any colour is moved, by scaling the whole move down, so a reference of a different
+moves L too. `max_shift` (default 12 Lab units) caps how far any colour is moved, by scaling the whole move down, so a reference of a different
 subject (a snow scene for a living room) cannot do more than a strong look would. The cube starts from identity, so a colour the footage never had
 is moved by the same smooth map and not left to chance.
 
@@ -24,10 +24,10 @@ shot's fix before the look: the cube is fitted to what it will be given.
 options (models.toml): size (width a frame is looked at, default 160).
 params:
   source     list of frame files of the footage
-  reference  list of frame files of the picture(s) to match
+  reference  list of frame files of the picture(s) to match; several frames of different scenes with the look (a short clip) fit better than one still
   method     reinhard | mkl | quantile (default mkl)
   luma       keep | match (default keep)
-  max_shift  cap on a colour's move in Lab units (default 25)
+  max_shift  cap on a colour's move in Lab units (default 12)
   fix        a grade applied to the source frames first (default none)
   out_dir    where to write the cube (default <data>/generated/<date>/colour-transfer-<n>)
 Answer: {cube (path), size, method, luma, shift: {a, b, L} the move the cube makes to the source's mean colour, cap included, mean_source, mean_reference ([L, a, b]), scale (the factor
@@ -52,7 +52,7 @@ VERSION = 1
 
 METHODS = ("reinhard", "mkl", "quantile")
 GRID = 33
-MAX_SHIFT = 25.0
+MAX_SHIFT = 12.0  # measured on omarchy 2026-12-08: at 25, one reference of another scene was worse than no look (dE 7.94 against 5.57); a tighter cap and several reference frames were the part that helped
 RATIO = (0.5, 2.0)  # reinhard: how much the spread may be scaled
 SLOPE = (0.3, 3.0)  # quantile: the slope of a segment of the map
 KNOTS = 33

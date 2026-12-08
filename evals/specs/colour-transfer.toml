@@ -59,7 +59,7 @@ params = { method = "quantile", luma = "match" }
 note = "as quantile-keep, with the lightness moved too: the only one that can follow the tone curve of a look"
 
 [[candidates]]
-name = "mkl-keep-cap-12"
+name = "mkl-keep-cap-25"
 model = "colour-transfer-classic"
-params = { method = "mkl", luma = "keep", max_shift = 12 }
-note = "the default method with a tighter cap on how far a colour is moved"
+params = { method = "mkl", luma = "keep", max_shift = 25 }
+note = "the default method with the earlier, looser cap of 25 (the default became 12 after the first omarchy measurement)"

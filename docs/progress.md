@@ -1,6 +1,6 @@
 ## 2026-12-08: colour-transfer — built, not yet measured
 
-Role `colour-transfer` (reference frames and footage frames in, a 33-point `.cube` out): Reinhard, Monge-Kantorovitch and quantile matching in Lab, luma kept by default, the move capped at 25 Lab units. The method, the cap and whether luma should ever be matched are guesses until the eval `colour-transfer` runs: footage spoiled in known ways, a reference being its clean twin from another shot of the same tape, scored by `colour_de` to the clean frame.
+Role `colour-transfer` (reference frames and footage frames in, a 33-point `.cube` out): Reinhard, Monge-Kantorovitch and quantile matching in Lab, luma kept by default, the move capped at 12 Lab units (25 at first; omarchy, 2026-12-08: one reference of another scene at 25 was worse than no look, 7.94 against 5.57, and the same scene gave 2.99, so a tighter cap and several reference frames, with half strength in reels). The method, the cap and whether luma should ever be matched are guesses until the eval `colour-transfer` runs: footage spoiled in known ways, a reference being its clean twin from another shot of the same tape, scored by `colour_de` to the clean frame.
 
 ## 2026-12-08: Parakeet TDT 0.6B v3 added as a transcribe candidate, for its timings
 
