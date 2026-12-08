@@ -22,6 +22,7 @@ RUNTIMES = {
     "ffmpeg-scenes": "stratamodels.runtimes.scenes",
     "face-tracks": "stratamodels.runtimes.facetracks",
     "page-build": "stratamodels.runtimes.pagebuild",
+    "colour-estimate": "stratamodels.runtimes.colourestimate",
     "fontfit": "stratamodels.runtimes.fontfit",
     "ocr-fix": "stratamodels.runtimes.ocrfix",
     "claude-api": "stratamodels.runtimes.claude",
@@ -34,6 +35,7 @@ RUNTIMES = {
     "agy-cli": "stratamodels.runtimes.subscription",
     "codex-cli": "stratamodels.runtimes.subscription",
     "opencode-cli": "stratamodels.runtimes.subscription",
+    "pangram-mcp": "stratamodels.runtimes.pangram",
 }
 NEEDS = {
     "fake": (),
@@ -49,6 +51,7 @@ NEEDS = {
     "ffmpeg-scenes": (),
     "face-tracks": ("insightface", "onnxruntime", "cv2", "scipy"),
     "page-build": ("reportlab", "pypdfium2"),
+    "colour-estimate": (),
     "fontfit": (),
     "ocr-fix": (),
     "claude-api": ("anthropic",),
@@ -63,6 +66,7 @@ NEEDS = {
     "agy-cli": (),
     "codex-cli": (),
     "opencode-cli": (),
+    "pangram-mcp": (),
 }  # venv-worker: its libraries are in the model's own venv (checked when it loads)
 
 

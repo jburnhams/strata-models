@@ -2,6 +2,39 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-08
+
+**Boolean grain on the card (branch `claude/grain-gpu`)**
+Jonathan asked whether the Boolean grain could run on the GPU, so it can be tried at full resolution on all eight clips (the CPU version took about 17 s a frame, so the spec ran it on a coarser grid, which is not a fair test of the physical model). The same algorithm is written in torch; a test on the RTX 3060 ran full resolution at about 0.3 s a frame and under 1 GB.
+- `src/stratamodels/workers/film_grain_torch.py` (**new**): `boolean_grid` on a torch device; same cell hash and statistics as numpy, a different Monte Carlo pattern for a seed. Checked against the numpy grid on flat grey on the CPU (mean and spread agree) and in `tests/gpu` on the card.
+- `src/stratamodels/workers/film_grain.py`: the Boolean renderer takes `device` and dispatches to it.
+- `src/stratamodels/workers/video.py`: the grain engine passes the model's `options.device` (never a request's) to the renderer.
+- `src/stratamodels/models.toml`, `catalogue.toml`: **new** model `video-grain-gpu` (2 GB, `device = "cuda"`).
+- `evals/specs/film-grain-look.toml`: two full-resolution Boolean candidates (`boolean-full-fine-4`, `boolean-full-medium-4`).
+- `pyproject.toml`: `film_grain_torch.py` joins the coverage omit list (GPU stack, covered by `tests/gpu`).
+- Review (CodeRabbit): the grain engine refuses a GPU device on a model registered with no VRAM (a job's options merge over the model's, and the scheduler runs such a model in its CPU lane), and the `tests/gpu` test loads the worker files by path instead of changing `sys.path`. CodeRabbit's second round (read in full this time, the outside-diff finding was in the review body): the grain engine reports the card's peak memory when its model's device is the card, instead of 0.0.
+
+**One-shot code-review eval: which model and prompt finds the bugs in a diff (branch `claude/review-oneshot-eval`)**
+Jonathan: rather than the agentic reviewer, first give a model the diff once and see whether it finds the bug, so many models and prompt variants compare cheaply, in strata-models' evals framework. The agentic back-test found 0 of 16 CodeRabbit Majors.
+- `scripts/evals/review_oneshot.py`: **new**. Builds datasets `review-oneshot-full` and `review-oneshot-file` from CodeRabbit's Critical and Major comments on merged PRs (the diff at the commit it reviewed, numbered new-file lines).
+- `src/stratamodels/evals/metrics.py`: **new** metrics `bug_recall`, `bug_file_recall` (ratio, higher) and `findings_n` (mean, lower); `review_findings` reads the answer tolerantly (fenced, bare list, malformed means no findings).
+- `src/stratamodels/runtimes/presets/review-oneshot-v1..v4.md` and `.schema.json`: **new** prompts (plain, checklist, analysis first, high recall) and the findings schema.
+- `evals/specs/review-oneshot.toml`, `review-oneshot-file.toml`: **new**. Role `text`; baseline Gemini 3.8 Flash with the plain prompt; prompts on Flash, the checklist prompt on Flash-Lite, Haiku and Sonnet (40 items) and three local models; guard `findings_n` at 3x.
+- `tests/unit/test_eval_metrics.py`, `tests/unit/test_shipped_specs.py`: scoring (near, far, wrong file, failed, empty, unparseable), tolerant parsing, and that every preset a spec names exists and carries `{context}`.
+- `docs/evals.md`: a section on it. Not run yet: the datasets are built on the machine that has the data folder.
+- CodeRabbit's findings on #274, all real: reference bug lines come from `original_line` (and `original_start_line` for a range), the coordinates of the commit reviewed, not the line after later pushes; comments on deleted lines (side LEFT) are left out; the file sections are named by their `+++` path (a path may contain ' b/' or be quoted); a rate limit or server error on the compare call stops the build instead of leaving a shorter dataset; the item cap is on the numbered prompt (100,000 characters), and the `-small` datasets (36,000) hold what the local candidates (16k window, answers capped at 3,000 tokens) can read, named in their `items`; the four schemas close their objects (`additionalProperties: false`, which Claude's structured output needs). `tests/unit/test_review_oneshot_builder.py`: **new**.
+
+**`colour-estimate`: a shot's colour fix from a few frames (branch `claude/colour-estimate`)**
+Jonathan wants each shot neutralised before the project's look is laid on, on by default (strata-reels, colour work). Strata-reels has no image libraries and the design put the classical estimator here. A new role with no model: levels, white balance and a saturation lift, bounded, as the parameters of strata-python's `Grade`.
+- `src/stratamodels/runtimes/colourestimate.py` (new): the runtime; `estimate` is pure. Constants are first guesses, marked UNMEASURED.
+- `src/stratamodels/runtimes/__init__.py`, `models.toml`, `catalogue.toml`: runtime, role and model `colour-classic` (CPU, `vram_gb = 0`).
+- `tests/unit/test_colour_estimate.py` (new): known casts, fade, dark shot, caps, `amount`, bars and borders, unreadable frames, bounds.
+- `README.md`, `docs/progress.md`: the role and what is not measured.
+
+**Correct the grain cap's comment (branch `claude/grain-cap-comment`, follow-up to #269)**
+CodeRabbit's review of #269 had one finding in its body that I missed before merging: the comment on `_MAX_GRAINS` said a mean of 1.5 grains a cell at u = 0.9999 and 99 % of cells at four or fewer. The mean is 1.5 at u = 0.99; at 0.9999 it is 2.9, and 66 % of cells are at three or fewer. The cap's effect is small (about 0.001 to 0.003 in linear light in the highlights), so the cap stays and the comment now gives the right figures and the size of the bias.
+- `src/stratamodels/workers/film_grain.py`: the comment only.
+
 ## 2026-12-07
 
 **Four more Gemini API models: 3.6 Flash, 4 Hydrogen, 4 Neon, 4 Carbon**
@@ -10,6 +43,13 @@ Jonathan: "we should have access to far more gemini models". The AI Studio key l
 - `src/stratamodels/catalogue.toml`: an offer for each, with tier and size group.
 - `tests/unit/test_groups.py`: their size groups.
 - Deploy: they were first added on omarchy through `PUT /api/models/{key}`, so run `POST /api/registry/seed?follow=model:KEY` for each to make the rows follow `models.toml` again.
+
+**`film-grain-look` eval: grain on the finished enhancement, three renderers (branch `claude/project-thread-ai6tzw`)**
+Jonathan wants a subtle film grain as the last step of a reel, so a restored VHS tape reads as higher-definition film, and wants candidates compared before one is built into the render. Grain is not a model, so it gets no role: it is a CPU engine of the existing `video-enhance` worker that works on another candidate's finished output (`from`, as `video-refine` does), which lets the eval's blind judging, similarity ordering and readings apply unchanged. The winner is then ported into `strata_python.render` as a typed option; nothing in strata-python or reels changes yet.
+- `src/stratamodels/workers/film_grain.py` **new**: `gauss` (white noise on luma, what ffmpeg's `noise` does), `shaped` (noise blurred to a grain size, scaled in linear light by the Boolean model's variance), `boolean` (Newson et al. 2017, pixel-wise Monte Carlo, written from the paper: Lesne et al.'s neural renderer is licensed for academic research only and is not used). Strength is the same unit (std in 0..255 on mid grey) for all three.
+- `src/stratamodels/workers/video.py`: engine `grain` (params `sources` = one output, `grain = {method, strength, size, ...}`), a seed per frame, finished like any engine.
+- `src/stratamodels/models.toml`, `catalogue.toml`: `video-grain` (group `small`). `evals/specs/film-grain-look.toml` **new**: an unjudged `source` (the enhancement), a `clean` baseline (the same engine at strength 0, so it gets the same re-encode) and six grains, all made from `source`, judged blind, `pairs = "all"`. The grain engine checks its settings before starting ffmpeg, owns both ffmpeg children in one cleanup scope and skips the tape's VapourSynth stage (CodeRabbit on #269).
+- `tests/unit/test_film_grain.py` **new**, `tests/unit/test_video_worker.py`: the renderers' strength, bias, tone, size and determinism, and the engine's frame loop and refusals. `docs/evals.md`, `docs/progress.md`.
 
 **Music recognition: ShazamIO is the default, with time to sit out rate limits**
 Asked for by Jonathan after the first real run, on a home recording with one released song and the 30-query budget, on both the separated music stem and the full mix. ShazamIO named the song from 6 queries (the first was its 7th) with no wrong names; AudD named nothing, and matched only when a clip was slowed to cancel the 1.5% by which the song on the recording runs fast. AudD accepted the WAV the runtime sends. ShazamIO is slow: Shazam answers 429 and the library retries inside the call, so 13 of 58 clips took over the old 60 s timeout, which would have failed the whole job. A run with the longer timeout but no pause between clips still failed (one clip passed 600 s), so clips are now spaced.

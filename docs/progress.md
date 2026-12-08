@@ -1,3 +1,21 @@
+## 2026-12-08: Cohere Transcribe 2.0 and Nano as transcribe candidates, not yet measured
+
+Jonathan asked which Open ASR leaderboard models run here and beat the current choice (faster-whisper large-v3-turbo, CTranslate2 in the `whisper` venv; not whisper.cpp). Cohere's Transcribe 2.0 (2B) and 2.0 Nano (450M), Apache-2.0, were released 2026-12-07 and claim 4.39 and 5.22 average English Open ASR WER against Whisper large-v3-turbo's 7.83. Added as candidates only (role unchanged): `workers/asr.py` (engine `cohere`, transformers; same answer shape as the Whisper worker, optional word times), venv recipe `asr-cohere` (transformers from main: the model class is not in a release yet), models `cohere-transcribe-2-nano` and `cohere-transcribe-2`, evals `transcribe-asr-en` (LibriSpeech) and `transcribe-asr-race` (real race speech, silver reference that leans to Whisper turbo, so judge it). Nano loaded and transcribed a 10 s LibriSpeech clip, 4x a 42 s repeat and a clip offset on CPU in a scratch venv (1.5 s for 10 s); the evals on omarchy's datasets and GPU latency are owed. Gate: `test_every_registry_model_has_a_size_group` already fails on main for `pangram-detect`.
+
+## 2026-12-08: colour-estimate — built, not yet measured
+
+Jonathan (2026-12-08): neutralise each shot first, on by default. Role `colour-estimate` (runtimes/colourestimate.py, model `colour-classic`): a few frames per shot in, the parameters of strata-python's `Grade` out (black and white points from the 1st and 99th lightness percentile, capped at 0.10 and 0.88; shades-of-grey white balance limited to 15 % and luma-neutral, halved when one hue dominates the vivid pixels; a saturation lift to at most 1.25). Borders, the foot of the frame and letterbox bars are left out of every measure. Tested on synthetic scenes with known casts (tests/unit/test_colour_estimate.py).
+
+Not measured: every constant is a first guess. The judged blind evals `colour-neutralise` (graded against ungraded on real VHS shots, including grass and sky on purpose) and `colour-look` are owed, and need the VHS clips and a person. Known weakness: a scene of one vivid colour looks like a cast; the cap and the halving only limit the harm. Not built: borrowing from neighbouring shots for a very short one, chapter smoothing (weight 0 by design), a learned estimator.
+
+## 2026-12-07: film grain eval — built, not yet judged
+
+Question from Jonathan: where should a subtle film grain, added after enhance and resample, live, and which grain looks best? Decision: strata-models for the comparison (its evals framework: judged pairs, readings, write-up), strata-python's `render` for the shipped effect (so a reel's render sets it like crf), reels only passes the setting. Grain is not a model, so no role: `video-grain` is a CPU engine of the `video-enhance` worker working on another candidate's output.
+
+Built: `film-grain-look` (candidates: no grain, white noise, shaped noise fine/coarse/stronger, the Boolean model fine/coarse). On a synthetic gradient the three renderers differ visibly and all three hide the gradient's banding, which a plain upscale shows; this is the only look so far, no real tape. Timing: gauss and shaped 0.03 s a 640x480 frame, boolean 0.8 s at 640x480 with a 2x grid (about 4 s at 1440x1080: 27 min an 8 s clip at 50 fps, so give it `items` if the full set is too slow).
+
+Not measured: any judgment by a person, and anything on restored SeedVR2 output (needs the card and the clips). Not tried: Lesne et al.'s neural renderer (code licensed for academic research only; the repo is outside this session's GitHub scope), colour grain, grain matched to a reference stock.
+
 ## 2026-12-07: music recognition tried on a real recording — ShazamIO is the default
 
 One home recording (21 minutes, VHS) with one released song of about 80 s and some live singing; the planner's 30 queries on the separated music stem and again on the full mix.

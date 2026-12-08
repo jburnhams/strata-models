@@ -177,6 +177,8 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "nomic-embed-v1_5" = { group = "small" }
 # llama-server
 "qwen3.5-9b-chat" = { group = "small", note = "9B on the local GPU" }
+# colour-estimate
+"colour-classic" = { group = "small", note = "CPU arithmetic" }
 # music-recognise
 "audd" = { group = "small", note = "paid per-call lookup, cents" }
 "shazamio" = { group = "small" }
@@ -213,10 +215,14 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "vectorise-strokes" = { group = "small" }
 "vectorise-hybrid" = { group = "small" }
 "vectorise-llm" = { group = "small" }
+# pangram-mcp (hosted detector; small like the other single-purpose models)
+"pangram-detect" = { group = "small" }
 # venv-worker
 "whisper-large-v3" = { group = "small" }
 "whisper-large-v3-turbo" = { group = "small" }
 "whisper-small" = { group = "small" }
+"cohere-transcribe-2-nano" = { group = "small" }
+"cohere-transcribe-2" = { group = "small" }
 "ecapa-voxceleb" = { group = "small" }
 "titanet-large" = { group = "small" }
 "wespeaker-resnet34-lm" = { group = "small" }
@@ -267,6 +273,8 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "video-lanczos-hqdn3d" = { group = "small" }
 "video-lanczos-cleanup" = { group = "small" }
 "video-refine" = { group = "small" }
+"video-grain" = { group = "small" }
+"video-grain-gpu" = { group = "small" }
 "video-realesrgan-x4plus" = { group = "small" }
 "video-realesrgan-x2plus" = { group = "small" }
 "video-realesr-general-x4v3" = { group = "small" }

@@ -619,6 +619,32 @@ def test_page_build_draws_a_page_through_the_registered_role(tmp_path):
     assert out["png"] and os.path.isfile(out["png"])
 
 
+def test_colour_estimate_grades_synthetic_shots_through_the_registered_role(tmp_path):
+    # CPU lane (vram_gb 0): the registered role end to end, load, run twice, unload. A warm, faded shot and a neutral one.
+    from PIL import Image
+
+    model = Registry.load().resolve("colour-estimate")
+    assert model.vram_gb == 0
+    rt = runtimes.get(model.runtime)
+    h = rt.load(model, MODELS)
+    ramp = np.tile(np.linspace(-0.1, 1.1, 96, dtype=np.float32), (72, 1)).clip(0, 1)
+    warm = np.stack([0.2 + 0.6 * ramp, 0.2 + 0.5 * ramp, 0.2 + 0.35 * ramp], axis=-1)
+    neutral = np.stack([ramp, ramp, ramp], axis=-1)
+    files = []
+    for name, a in (("warm", warm), ("neutral", neutral)):
+        p = str(tmp_path / f"{name}.png")
+        Image.fromarray((a * 255).round().astype(np.uint8)).save(p)
+        files.append(p)
+    out = rt.run(h, dict(shots=[[files[0]], [files[1]]]))
+    again = rt.run(h, dict(shots=[[files[0]], [files[1]]]))
+    rt.unload(h)
+    warm_g, neutral_g = (s["grade"] for s in out["shots"])
+    assert warm_g["black"] > neutral_g["black"]  # the faded one is stretched
+    assert warm_g["gain"][2] > warm_g["gain"][0]  # and its warm cast pulled back
+    assert neutral_g["gain"] == pytest.approx([1.0, 1.0, 1.0], abs=0.03)
+    assert out == again
+
+
 def test_font_match_fits_the_real_catalogue(tmp_path):
     """The real catalogue path: faces fetched from Google Fonts into the models folder, a block set in one of them, and the fit naming it.
     CPU only (vram 0), but here because it downloads."""
@@ -925,3 +951,29 @@ def test_music_analysis_on_the_gpu_machine():
     assert out["duration"] > 0 and out["end_s"] > out["start_s"] >= 0 and -60 < out["lufs"] < 0
     assert 0 <= out["energy"] <= 1 and out["bpm"] == again["bpm"]
     print(f"music-analysis: {out['bpm']} BPM, key {out['key']}, {len(out['downbeats'])} bars")
+
+
+def test_boolean_grain_on_the_card_matches_numpy_statistics():
+    """film_grain_torch.boolean_grid on the card is the numpy model's statistics (not its pattern): same mean and spread on flat grey."""
+    import importlib.util
+
+    import torch
+
+    workers = os.path.join(os.path.dirname(gpu.__file__), "workers")
+
+    def load(name):  # by file, like tests/unit/test_film_grain.py: nothing goes on sys.path
+        spec = importlib.util.spec_from_file_location(name + "_under_test", os.path.join(workers, name + ".py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    film_grain = load("film_grain")
+    film_grain_torch = load("film_grain_torch")
+    assert torch.cuda.is_available()
+    for v in (0.2, 0.5, 0.8):
+        y = np.full((96, 96), v, np.float32)
+        a = film_grain._boolean_grid(y, 7, 0.5, 0.5, 16, 1)
+        b = film_grain_torch.boolean_grid(y, 7, 0.5, 0.5, 16, 1, device="cuda")
+        assert b.shape == a.shape
+        assert abs(float(b.mean()) - float(a.mean())) < 0.01
+        assert abs(float(b.std()) / float(a.std()) - 1) < 0.1

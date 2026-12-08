@@ -20,6 +20,8 @@ Engines (models.toml options.engine):
   refine     CPU, no model: other candidates' finished outputs (params `sources`, filled in by an eval candidate's `from`) kept faithful to
              the tape: back-projection, a blend of two, or a local fallback where an upscale contradicts the tape (refine_step);
              refine.against = "cleaned" holds them to the tape after this job's own cleanup (give it the source pipeline's params)
+  grain      CPU, no model: film grain on another candidate's finished output (params `sources`, one; `grain` = {method, strength, size, ...},
+             see film_grain.py), each frame its own seeded pattern, then the same finish. For the film-grain-look eval, never the tape
   flashvsr   FlashVSR+ (OpenImagingLab, Apache-2.0), streaming one-step video diffusion SR, through `python -m inference.run_stream`:
              options.repo (default <models>/src/flashvsr-plus), options.args ({mode = "turbo"} ...). Its output size must be a multiple of
              128 on each side (`engine_size`, default 1536 x 1152 for 4:3).
@@ -67,6 +69,7 @@ import uuid
 E = {}
 
 
+import film_grain  # noqa: E402  (grain on finished frames, numpy only, workers/film_grain.py)
 import tiling  # noqa: E402  (overlapping windows joined by crossfade, workers/tiling.py)
 from protocol import ParamError, serve  # noqa: E402  (the shared JSON-lines loop, workers/protocol.py)
 
@@ -764,6 +767,8 @@ def load(model, models_dir):
         m = load_spandrel(o.get("file") or model.get("name"), models_dir, bool(o.get("half", True)))
         E.update(m)
         return dict(engine=eng, scale=m["scale"], architecture=m["architecture"], half=m["half"], device=m["device"])
+    if eng == "grain":  # CPU (numpy): grain on another candidate's finished output
+        return dict(engine=eng)
     if (
         eng == "refine"
     ):  # CPU (numpy, Pillow): works on other engines' finished outputs (params `sources`), nothing on the card
@@ -775,7 +780,7 @@ def load(model, models_dir):
             raise RuntimeError(f"no {repo}: run scripts/setup_worker_venv.sh {folders[eng]}")
         E["repo"] = repo
         return dict(engine=eng, repo=repo)
-    raise RuntimeError(f"unknown engine {eng!r} (ffmpeg, spandrel, seedvr2, flashvsr, keep, refine)")
+    raise RuntimeError(f"unknown engine {eng!r} (ffmpeg, spandrel, seedvr2, flashvsr, keep, refine, grain)")
 
 
 def load_spandrel(f, models_dir, half=True, cpu=False):
@@ -1082,6 +1087,102 @@ def refine(p, src, out, fps, audio, popen=subprocess.Popen):
     return 0.0
 
 
+def grain(p, out, audio, run=subprocess.run, popen=subprocess.Popen):
+    """The grain engine: the one source (another candidate's finished output) decoded frame by frame at `size`, each frame given film
+    grain (params grain = {method, strength, size, ...}, workers/film_grain.py) from its own seed, and finished like any engine's frames,
+    at the source's frame rate. Returns the card's peak memory in MB when the model's options.device is the card, else 0.0."""
+    import numpy as np
+
+    g = dict(p.get("grain") or {})
+    method = g.pop("method", None)
+    if method not in film_grain.METHODS:
+        raise ParamError(f"grain method is {', '.join(film_grain.METHODS)}, not {method!r}")
+    seed = g.pop("seed", 0)
+    srcs = p.get("sources") or []
+    if len(srcs) != 1 or not (isinstance(srcs[0], str) and os.path.isfile(srcs[0])):
+        raise ParamError(f"grain needs one source output (sources): {srcs!r}")
+    bad = sorted(set(g) - {"strength", "size", "blur", "samples", "scale"})
+    if bad:
+        raise ParamError(f"grain has no setting {', '.join(bad)}")
+    dev = (E.get("options") or {}).get(
+        "device", "cpu"
+    )  # the model's, never a request's: "cuda" runs the Boolean model in torch (film_grain_torch.py)
+    if dev != "cpu":
+        # a model registered with no VRAM runs in the scheduler's CPU lane, even beside an exclusive GPU lease: a device override on one (a job's
+        # options merge over the model's) must not put work on the card
+        if E.get("cpu_only"):
+            raise ParamError(
+                f"grain device {dev!r} needs a model with a VRAM budget (video-grain-gpu), not {E.get('key')!r}"
+            )
+        g["device"] = dev
+    for k in (
+        "samples",
+        "scale",
+    ):  # counts: a 0 would fail on the first frame, after both ffmpegs started and the model was dropped
+        if k in g and not (isinstance(g[k], int) and not isinstance(g[k], bool) and g[k] >= 1):
+            raise ParamError(f"grain {k} is a whole number of 1 or more, not {g[k]!r}")
+    for k, floor in (("strength", 0), ("size", 0.01), ("blur", 0)):
+        if k in g and not (isinstance(g[k], (int, float)) and not isinstance(g[k], bool) and g[k] >= floor):
+            raise ParamError(f"grain {k} is a number of {floor} or more, not {g[k]!r}")
+    W, H = _pair(p["size"], "size")
+    fps = probe(srcs[0], run=run)["fps"]
+    torch = None
+    if g.get("device", "cpu") != "cpu":  # the card's peak, as the other engines report it, for the scheduler's books
+        import torch
+
+        torch.cuda.reset_peak_memory_stats()
+    procs = []
+    n, size = 0, W * H * 3
+    try:  # one scope owns both children from the moment each starts: whatever fails, both are stopped and waited for
+        dec = popen(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-i",
+                srcs[0],
+                "-an",
+                "-vf",
+                f"scale={W}:{H}:flags=lanczos",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ],
+            stdout=subprocess.PIPE,
+        )
+        procs.append(dec)
+        enc = popen(
+            ["ffmpeg", "-nostdin", "-v", "error", "-y", *finish_args(raw_input(W, H, fps), p, out, fps, audio)],
+            stdin=subprocess.PIPE,
+        )
+        procs.append(enc)
+        while True:
+            buf = dec.stdout.read(size)
+            if len(buf) < size:
+                break
+            frame = np.frombuffer(buf, np.uint8).reshape(H, W, 3).astype(np.float32) / 255.0
+            y = film_grain.grain_step(method, frame, int(seed) * 1_000_003 + n, g)
+            enc.stdin.write(np.round(y * 255).astype(np.uint8).tobytes())
+            n += 1
+        with contextlib.suppress(OSError):
+            enc.stdin.close()
+        codes = [dec.wait(), enc.wait()]
+    except BaseException:
+        for proc in procs:
+            with contextlib.suppress(OSError):
+                proc.kill()
+        for proc in procs:
+            with contextlib.suppress(Exception):
+                proc.wait()
+        raise
+    if any(codes) or n == 0:
+        raise RuntimeError(f"ffmpeg failed (decode exit {codes[0]}, encode exit {codes[1]}, {n} frames)")
+    return torch.cuda.max_memory_reserved() / 2**20 if torch else 0.0
+
+
 def prepare_file(p, src, work, run=subprocess.run, cleanup=None, popen=subprocess.Popen):
     """The prepared clip as a file, for engines with a CLI of their own: lossless x264 (every reader opens it), the source's audio left out.
     With a cleanup model the frames go through it on the way. Returns (path, peak VRAM in MB)."""
@@ -1191,7 +1292,8 @@ def run(params, run_=subprocess.run, popen=subprocess.Popen):
     fps = src["fps"] * (2 if p["deinterlace"] != "none" else 1)
     audio = p["path"] if src["audio"] else None
     t0 = time.time()
-    vs_work = tempfile.mkdtemp(prefix="video-vs-", dir=out_dir) if needs_vs(p) else None
+    # the grain engine reads its source's finished frames, never the tape, so the tape's VapourSynth stage would be work thrown away
+    vs_work = tempfile.mkdtemp(prefix="video-vs-", dir=out_dir) if needs_vs(p) and E["engine"] != "grain" else None
     try:
         return _run(p, src, crop, tape, tape_src, stem, out, fps, audio, t0, vs_work, run_, popen)
     finally:
@@ -1224,6 +1326,8 @@ def _run(p, src, crop, tape, tape_src, stem, out, fps, audio, t0, vs_work, run_,
             peak = 0.0
     elif eng == "refine":
         peak = refine(p, src, out, fps, audio, popen=popen)
+    elif eng == "grain":
+        peak = grain(p, out, audio, run=run_, popen=popen)
     elif eng == "spandrel":
         peak = enhance_spandrel(p, src, out, popen=popen, cleanup=cm)
     else:
