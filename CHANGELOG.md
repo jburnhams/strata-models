@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**Colour transfer role: a look from a reference still (branch `claude/project-thread-f8rzs2`)**
+Jonathan (2026-12-08): his second colour goal is footage from other sources graded to match a reference. A new CPU role `colour-transfer` takes frames of the footage and of the reference and returns a 33-point `.cube` that strata-reels applies as the project's look. Not yet measured: the eval `colour-transfer` is next.
+- `src/stratamodels/runtimes/colourtransfer.py` (**new**): methods `reinhard`, `mkl` (Monge-Kantorovitch covariance map) and `quantile`, in Lab; luma `keep` (default) or `match`; a per-colour cap on the move (`max_shift`, 25); an optional `fix` grade applied to the footage first, as the render does.
+- `src/stratamodels/colourmath.py` (**new**): sRGB to Lab and back, a trilinear 3D table lookup and a `.cube` reader, moved out of `evals/colour.py` (which imports them).
+- `src/stratamodels/runtimes/__init__.py`, `models.toml`, `catalogue.toml`: the role and its model `colour-transfer-classic`.
+- `tests/unit/test_colour_transfer.py` (**new**): each method closes a known yellow gap, luma keep leaves lightness, the cap binds, identity when footage equals reference, `fix` is honoured, bad params refused.
+
 **Colour neutralise eval, built (branch `claude/project-thread-f8rzs2`)**
 Jonathan (2026-12-08): auto neutralise is the main colour job, so the estimator's guessed constants need measuring. The research document he supplied suggested scoring neutralisers on spoiled copies of clean footage, where the right answer is known, before spending anyone's time on blind pairs; this is that automatic half. The judged half on real VHS shots is still owed.
 - `src/stratamodels/evals/colour.py` (**new**): applies a `colour-estimate` grade the way strata-python's `grade.fix_filters` does (levels, channel gains, saturation), spoils a clean picture by a known cast, fade or loss of colour, converts to Lab, CIEDE2000 (checked against published pairs), a fixed stand-in look, clipped share.

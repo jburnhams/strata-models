@@ -179,6 +179,9 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "qwen3.5-9b-chat" = { group = "small", note = "9B on the local GPU" }
 # colour-estimate
 "colour-classic" = { group = "small", note = "CPU arithmetic" }
+
+# colour-transfer
+"colour-transfer-classic" = { group = "small", note = "CPU arithmetic" }
 # music-recognise
 "audd" = { group = "small", note = "paid per-call lookup, cents" }
 "shazamio" = { group = "small" }

@@ -866,6 +866,10 @@ options = { group = "claude-opus-5-5-api", group_preset = "page-layout-fix-v2", 
 description = "The fix for a shot's colour from a few of its frames: black and white points, white balance gains and a saturation lift, each bounded (strata-reels, applied in the render before the project's look)"
 model = "colour-classic"                   # 2026-12-08: shades-of-grey with caps, no model; constants UNMEASURED until the blind judged eval colour-neutralise decides (docs/progress.md)
 
+[roles.colour-transfer]
+description = "A look (a 3D .cube) that moves footage's colours towards a reference still's, from a few frames of each: Reinhard, Monge-Kantorovitch or quantile matching in Lab, shift capped (strata-reels, applied as the project's look)"
+model = "colour-transfer-classic"          # 2026-12-08: no model; the method is chosen by the eval colour-transfer (docs/progress.md)
+
 [roles.font-match]
 description = "Which typeface a scanned block is printed in, and its size, width, spacing and weight, line by line, with each word's style (page rebuilds)"
 model = "fontfit"                            # render-and-fit over the open period faces of runtimes/fonts.toml, with Claude Sonnet's shortlist first (eval font-match, 2026-11-15: class right on 75 % of real blocks against 22 % for every face, 8 s a block; Jonathan chose it 2026-11-23)
@@ -879,6 +883,16 @@ licence = "none (numpy and Pillow arithmetic written here)"
 source = "Shades of grey: Finlayson and Trezzi, 2004, Color and Imaging Conference"
 used_by = ["strata-reels"]
 options = { size = 160, amount = 1.0 }
+
+[models.colour-transfer-classic]
+runtime = "colour-transfer"
+name = "Colour transfer in Lab (Reinhard, Monge-Kantorovitch, quantile) written as a .cube"
+roles = ["colour-transfer"]
+vram_gb = 0.0
+licence = "none (numpy and Pillow arithmetic written here)"
+source = "Reinhard et al. 2001, Color transfer between images; Pitie and Kokaram 2007, The linear Monge-Kantorovitch linear colour mapping"
+used_by = ["strata-reels"]
+options = { size = 160 }
 
 [models.fontfit]
 runtime = "fontfit"

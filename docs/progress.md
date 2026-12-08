@@ -1,3 +1,7 @@
+## 2026-12-08: colour-transfer — built, not yet measured
+
+Role `colour-transfer` (reference frames and footage frames in, a 33-point `.cube` out): Reinhard, Monge-Kantorovitch and quantile matching in Lab, luma kept by default, the move capped at 25 Lab units. The method, the cap and whether luma should ever be matched are guesses until the eval `colour-transfer` runs: footage spoiled in known ways, a reference being its clean twin from another shot of the same tape, scored by `colour_de` to the clean frame.
+
 ## 2026-12-08: colour-neutralise-auto eval — built, not run (the judged `colour-neutralise` is PR #275)
 
 The automatic half of the neutralise eval: `scripts/evals/colour_shots.py` spoils clean pictures and clip frames in seven known ways (warm, cool, green, magenta, faded, desaturated, a tape mix) and keeps a clean copy of each; `colour-neutralise` scores seven candidates of `colour-estimate` (identity, grey-world, shades of grey, near white-patch, half amount, 8 % and 25 % caps) by the CIEDE2000 distance left to the clean picture, the same after one fixed look, and the values newly clipped. Sources: Jonathan's research document (2026-12-08): neutralise several degraded variants of one source and apply the same look, and compare. Limits written in the spec: a synthetic corruption is not tape, and only a person can say a golden sunset is not a fault, so the judged run on real shots still decides. Needs clean pictures or clips to build the dataset (none in the cloud session); then `eval run colour-neutralise-auto`.
