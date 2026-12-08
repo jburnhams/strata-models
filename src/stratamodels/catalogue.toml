@@ -25,6 +25,9 @@
 #   tokens {in, out}; the registry's options.price wins), quota (share of a bucket per call, measured), evals (registry keys whose eval
 #   results stand for this model: the recorded outputs), images/audio (takes them as input), note.
 #
+# `group` is the size (small, medium, large); `priority` the model's place in it, lower tried first (the Model config page overrides it).
+# Numbers are spaced by 10 so one can go between; a model with none comes after the numbered ones, cheapest first.
+#
 # Tiers: 5 frontier, 4 strong, 3 good, 2 the best that fits this GPU, 1 small. A first guess from the vendor's positioning; an eval verdict
 # outranks it (routing reads the eval summaries). A local model with no tier (a detector, a vocoder) is compared on evals and cost only.
 
@@ -138,14 +141,23 @@ allowance = "spend:claude"
 leaves = true
 note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, and agy's Claude buckets first."
 
+[backends.meta-api]
+kind = "api"
+name = "Meta Model API key (api.meta.ai)"
+order = 4                                    # after the other paid keys
+use = "budget"
+allowance = "spend:meta"
+leaves = true
+note = "Meta trains on what a *-contributor model is sent (Jonathan, 2026-12-08: use them too); not on the others."
+
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
-"qwen3.5-9b-vl" = { tier = 2, group = "small", capabilities = ["images"] }
-"gemma-4-12b-vl" = { tier = 2, group = "small", capabilities = ["images"] }
-"gemma-4-26b-a4b-vl" = { tier = 2, group = "small", capabilities = ["images"] }
-"qwen3.8-27b-vl" = { tier = 2, group = "small", capabilities = ["images"], note = "the largest that fits (IQ3_XXS, 11 GB): the whole card" }
-"qwen4-35b-a3b-vl" = { tier = 2, group = "small", capabilities = ["images"], note = "eval candidate: 35B MoE, whole card plus RAM" }
-"flux3-klein-pup" = { tier = 1, group = "small" }
+"qwen3.5-9b-vl" = { tier = 2, group = "small", priority = 20, capabilities = ["images"] }
+"gemma-4-12b-vl" = { tier = 2, group = "small", priority = 70, capabilities = ["images"] }
+"gemma-4-26b-a4b-vl" = { tier = 2, group = "small", priority = 80, capabilities = ["images"] }
+"qwen3.8-27b-vl" = { tier = 2, group = "small", priority = 90, capabilities = ["images"], note = "the largest that fits (IQ3_XXS, 11 GB): the whole card" }
+"qwen4-35b-a3b-vl" = { tier = 2, group = "small", priority = 100, capabilities = ["images"], note = "eval candidate: 35B MoE, whole card plus RAM" }
+"flux3-klein-pup" = { tier = 1, group = "small", priority = 120 }
 "gemma-4-e4b" = { tier = 1, group = "small" }
 "qwen3-omni-30b-a3b" = { tier = 2, group = "small", capabilities = ["images", "audio"] }
 
@@ -160,7 +172,7 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 # fontfit
 "fontfit" = { group = "small" }
 # gemini-api
-"gemini-3.5-flash-lite-api" = { group = "small", note = "Flash-Lite, the cheapest Gemini" }
+"gemini-3.5-flash-lite-api" = { group = "small", priority = 160, note = "Flash-Lite, the cheapest Gemini" }
 # image-kind
 "image-kind-rules" = { group = "small" }
 "image-kind-clip" = { group = "small" }
@@ -176,7 +188,7 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "embeddinggemma-300m" = { group = "small" }
 "nomic-embed-v1_5" = { group = "small" }
 # llama-server
-"qwen3.5-9b-chat" = { group = "small", note = "9B on the local GPU" }
+"qwen3.5-9b-chat" = { group = "small", priority = 10, note = "9B on the local GPU" }
 # colour-estimate
 "colour-classic" = { group = "small", note = "CPU arithmetic" }
 
@@ -190,8 +202,8 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 # nudenet
 "nudenet-320n" = { group = "small" }
 # ocr-fix
-"doctr-haiku-fix" = { group = "small", note = "a Haiku call fixes the OCR" }
-"doctr-sonnet-fix" = { group = "medium", note = "a Sonnet call fixes the OCR" }
+"doctr-haiku-fix" = { group = "small", priority = 60, note = "a Haiku call fixes the OCR" }
+"doctr-sonnet-fix" = { group = "medium", priority = 10, note = "a Sonnet call fixes the OCR" }
 # open-clip
 "clip-vit-b-32" = { group = "small" }
 "clip-vit-bigg" = { group = "small" }
@@ -205,7 +217,7 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "realplksr-nomos" = { group = "small" }
 "scunet-real" = { group = "small" }
 # tesseract
-"tesseract-eng" = { group = "small" }
+"tesseract-eng" = { group = "small", priority = 110 }
 # transformers
 "ast-audioset" = { group = "small" }
 # ultralytics
@@ -249,9 +261,9 @@ note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, an
 "sepformer-whamr16k" = { group = "small" }
 "sepformer-wsj02mix" = { group = "small" }
 "tiger-speech" = { group = "small" }
-"doctr-db-parseq" = { group = "small" }
-"doctr-db-parseq-layout" = { group = "small" }
-"doctr-db-parseq-cpu" = { group = "small" }
+"doctr-db-parseq" = { group = "small", priority = 30 }
+"doctr-db-parseq-layout" = { group = "small", priority = 50 }
+"doctr-db-parseq-cpu" = { group = "small", priority = 40 }
 "transnetv2" = { group = "small" }
 "transnetv2-cpu" = { group = "small" }
 "pyscenedetect-adaptive" = { group = "small" }
@@ -306,6 +318,7 @@ family = "gemini-3.8-flash"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr", "transcribe"]
 tier = 4
 group = "medium"
+priority = 40
 images = true
 audio = true
 quota = { bucket = "Gemini Models", per_call = 0.002 }
@@ -319,21 +332,23 @@ family = "gemini-4-argon"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 5
 group = "large"
+priority = 20
 images = true
 quota = { bucket = "Gemini 4 Argon", per_call = 0.003 }
 evals = ["gemini-4-argon-photos-v1"]
 
 [offers."agy-claude-sonnet-5-5"]
 backend = "agy"
-model = "claude-sonnet-5-5-low"
+model = "claude-sonnet-5-5-medium"
 family = "claude-sonnet-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 4
 group = "medium"
+priority = 20
 images = true
 quota = { bucket = "Claude and GPT models", per_call = 0.014 }
 evals = ["claude-sonnet-5.5-agy-photos-v1"]
-note = "2.9 % of the 5 h window per picture."
+note = "2.9 % of the 5 h window per picture (measured at low effort; now medium)."
 
 [offers."agy-claude-opus-5-5"]
 backend = "agy"
@@ -342,6 +357,7 @@ family = "claude-opus-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 5
 group = "large"
+priority = 10
 images = true
 quota = { bucket = "Claude and GPT models", per_call = 0.05 }
 evals = ["claude-opus-5.5-agy-photos-v1"]
@@ -376,6 +392,7 @@ family = "gpt-6.1-sol"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 5
 group = "large"
+priority = 30
 images = true
 quota = { bucket = "codex", per_call = 0.02 }
 evals = ["gpt-6.1-sol-photos-v1"]
@@ -388,6 +405,7 @@ family = "gpt-6.1-terra"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 4
 group = "medium"
+priority = 100
 images = true
 quota = { bucket = "codex", per_call = 0.01 }
 evals = ["gpt-6.1-terra-photos-v1"]
@@ -434,6 +452,7 @@ family = "deepseek-v4.1-flash"
 roles = ["text", "summarise", "write", "judge-text"]
 tier = 4
 group = "medium"
+priority = 30
 price = { in = 0.0, out = 0.0 }
 note = "Free for a limited time, zero retention; text only."
 
@@ -444,6 +463,7 @@ family = "nemotron-3.5-super-vl"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 3
 group = "small"
+priority = 130
 images = true
 price = { in = 0.0, out = 0.0 }
 note = "NVIDIA's free trial endpoint: do not send personal or confidential material."
@@ -455,6 +475,7 @@ family = "glm-5.3"
 roles = ["text", "summarise", "write", "judge-text"]
 tier = 5
 group = "medium"
+priority = 50
 price = { in = 0.0, out = 0.0 }
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
 note = "On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
@@ -468,6 +489,7 @@ family = "claude-haiku-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 3
 group = "small"
+priority = 170
 capabilities = ["tools"]
 images = true
 price = { in = 0.10, out = 0.50 }
@@ -480,6 +502,7 @@ family = "claude-sonnet-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
+priority = 110
 capabilities = ["tools"]
 images = true
 price = { in = 2.00, out = 10.00 }
@@ -491,6 +514,7 @@ family = "claude-opus-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 5
 group = "large"
+priority = 40
 capabilities = ["tools"]
 images = true
 price = { in = 4.00, out = 20.00 }
@@ -532,6 +556,7 @@ family = "mistral-large-4"
 roles = ["text", "judge-text"]
 tier = 4
 group = "medium"
+priority = 60
 price = { in = 0.0, out = 0.0 }
 
 [offers."nim-nemotron-3.5-super-vl"]
@@ -541,6 +566,7 @@ family = "nemotron-3.5-super-vl"
 roles = ["text", "vision-language", "judge-vision", "ocr"]
 tier = 3
 group = "small"
+priority = 150
 images = true
 price = { in = 0.0, out = 0.0 }
 
@@ -551,6 +577,7 @@ family = "gemma-4-31b"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 3
 group = "small"
+priority = 140
 images = true
 price = { in = 0.0, out = 0.0 }
 note = "A Gemma 4 bigger than fits here (gemma-4-26b-a4b is the local one)."
@@ -572,6 +599,7 @@ family = "gemini-3.8-flash"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr", "transcribe"]
 tier = 4
 group = "medium"
+priority = 80
 capabilities = ["tools"]
 images = true
 audio = true
@@ -596,6 +624,7 @@ family = "gemini-4-argon"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 5
 group = "large"
+priority = 50
 images = true
 note = "Paid key only, no free tier. Tagged large (Jonathan, 2026-12-07) so a request needs allowLarge=<reason>: before this the API model had no offer, so no group, and the gate in scheduler._allow_large never fired for it."
 
@@ -606,6 +635,7 @@ family = "gemini-3.6-flash"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
+priority = 70
 capabilities = ["tools"]
 images = true
 price = { in = 0.0, out = 0.0 }
@@ -617,6 +647,7 @@ family = "gemini-4-hydrogen"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
+priority = 90
 capabilities = ["tools"]
 images = true
 price = { in = 0.0, out = 0.0 }
@@ -648,6 +679,7 @@ family = "gemini-4-neon"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 5
 group = "large"
+priority = 70
 capabilities = ["tools"]
 images = true
 
@@ -658,6 +690,64 @@ family = "gemini-4-carbon"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 5
 group = "large"
+priority = 60
 capabilities = ["tools"]
 images = true
 
+# ---- Meta Model API: tiers and sizes guessed from Meta's pricing, not measured -------------------------------------------------------------
+[offers."meta-muse-ember-1.1"]
+backend = "meta-api"
+model = "muse-ember-1.1"
+family = "muse-ember-1.1"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 2
+group = "small"
+priority = 5
+capabilities = ["tools"]
+images = true
+
+[offers."meta-muse-spark-1.3"]
+backend = "meta-api"
+model = "muse-spark-1.3"
+family = "muse-spark-1.3"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 4
+group = "medium"
+priority = 5
+capabilities = ["tools"]
+images = true
+
+[offers."meta-muse-wonder-1.0"]
+backend = "meta-api"
+model = "muse-wonder-1.0"
+family = "muse-wonder-1.0"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 5
+group = "large"
+priority = 80
+capabilities = ["tools"]
+images = true
+
+[offers."meta-muse-spark-1.3-contributor"]
+backend = "meta-api"
+model = "muse-spark-1.3-contributor"
+family = "muse-spark-1.3"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 4
+group = "medium"
+priority = 105
+capabilities = ["tools"]
+images = true
+note = "Meta trains on what is sent."
+
+[offers."meta-muse-spark-1.2-contributor"]
+backend = "meta-api"
+model = "muse-spark-1.2-contributor"
+family = "muse-spark-1.2"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 4
+group = "medium"
+priority = 107
+capabilities = ["tools"]
+images = true
+note = "Meta trains on what is sent."

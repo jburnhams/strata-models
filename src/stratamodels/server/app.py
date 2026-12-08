@@ -179,6 +179,7 @@ class LeaseIn(BaseModel):
 class ModelConfigIn(BaseModel):
     size: str = ""  # "", small, medium or large
     capabilities: list[str] = Field(default_factory=list)  # tools, images, audio
+    priority: int | None = None  # place in the size group, lower first; null follows the catalogue
 
 
 class RoleIn(BaseModel):
@@ -217,6 +218,8 @@ class SettingsIn(BaseModel):
     claude_rollover: str | None = None  # YYYY-MM-DD; "" clears it
     gemini_budget_usd: float | None = None
     gemini_rollover: str | None = None
+    meta_budget_usd: float | None = None
+    meta_rollover: str | None = None
 
 
 def create_app(scheduler: Scheduler, history: gpu.History | None = None):
@@ -278,8 +281,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         for m in s.registry.models.values():
             if "~" in m.key:
                 continue
-            r = rows.get(m.key, {"size": "", "capabilities": [], "edited": False})
-            t = tags.get(m.key, {"size": "", "capabilities": []})
+            r = rows.get(m.key, {"size": "", "capabilities": [], "priority": None, "edited": False})
+            t = tags.get(m.key, {"size": "", "capabilities": [], "priority": None})
             models.append(
                 dict(
                     key=m.key,
@@ -290,6 +293,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                     roles=list(m.roles),
                     size=r["size"],
                     capabilities=r["capabilities"],
+                    priority=t["priority"] if r["priority"] is None else r["priority"],
                     edited=r["edited"],
                     catalogue=t,
                 )
@@ -303,7 +307,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
     @app.put("/api/model-config/{key}")
     def put_model_config(key: str, b: ModelConfigIn):
         try:
-            return modelconfig.save(s.store.engine, key, b.size, b.capabilities)
+            return modelconfig.save(s.store.engine, key, b.size, b.capabilities, b.priority)
         except modelconfig.ConfigError as e:
             raise HTTPException(400, str(e))
         except LookupError as e:
@@ -743,6 +747,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             "claude_rollover",
             "gemini_budget_usd",
             "gemini_rollover",
+            "meta_budget_usd",
+            "meta_rollover",
         ):
             if getattr(b, k) is not None:
                 changes[k] = getattr(b, k)

@@ -5,6 +5,7 @@ Providers (one per key, see keys.py):
   claude        Claude API (paid): budget `claude_budget_usd`, rollover `claude_rollover`
   gemini        Google AI Studio, the paid key: budget `gemini_budget_usd`, rollover `gemini_rollover`; only for a model whose keys name it
   gemini-free   Google AI Studio, the free tier: rate-limited, no budget
+  meta          Meta Model API (paid): budget `meta_budget_usd`, rollover `meta_rollover`
   nim           NVIDIA NIM (build.nvidia.com): free, rate-limited, no budget
 None of the vendors shows a key's remaining credit to that key (checked 2026-11-14), so the ledger is the only count: a budget is what the
 key may spend in the period, and the period runs from the last rollover (the rollover day, repeated monthly) to the next. With no rollover
@@ -41,6 +42,7 @@ PROVIDERS = {
     "gemini": dict(label="Google AI Studio (paid key)", budgeted=True),
     "gemini-free": dict(label="Google AI Studio (free tier)", budgeted=False),
     "nim": dict(label="NVIDIA NIM (free)", budgeted=False),
+    "meta": dict(label="Meta Model API", budgeted=True),
     "pangram": dict(label="Pangram (hosted MCP, API credits)", budgeted=False),
 }
 WARN_AT = (0.5, 0.8, 1.0)  # shares of a budget at which the web app warns
