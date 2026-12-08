@@ -6,6 +6,7 @@ metrics = ["bug_recall", "bug_file_recall", "findings_n", "parsed", "cost_usd", 
 
 # Jonathan, 2026-12-08: the agentic review (strata-agent) found 0 of 16 of these Majors and costs minutes a PR; a one-shot read is cheap enough to compare many
 # models and prompts first. Build the datasets with scripts/evals/review_oneshot.py (needs gh). A finding counts when it names the bug's file within 10 lines.
+# The local candidates (16k-token window) run on the `-small` set only; the others on every item.
 # No gemini-4-argon-api: a large paid model needs a specific reason, and none is stated here. The baseline is what the PR reviewer runs on today.
 
 [decision]
@@ -61,17 +62,20 @@ note = "Model: Claude Sonnet 5.5, checklist prompt, on a sample (dear: the same 
 [[candidates]]
 name = "qwen27-v2"
 model = "qwen3.8-27b-vl"
-params = { preset = "review-oneshot-v2", max_tokens = 8000 }
+params = { preset = "review-oneshot-v2", max_tokens = 3000 }
+items = "review-oneshot-full-small"
 note = "Model: local Qwen 3.8 27B (free, on the card), checklist prompt"
 
 [[candidates]]
 name = "gemma26-v2"
 model = "gemma-4-26b-a4b-vl"
-params = { preset = "review-oneshot-v2", max_tokens = 8000 }
+params = { preset = "review-oneshot-v2", max_tokens = 3000 }
+items = "review-oneshot-full-small"
 note = "Model: local Gemma 4 26B-A4B (free, on the card), checklist prompt"
 
 [[candidates]]
 name = "qwen9-v2"
 model = "qwen3.5-9b-vl"
-params = { preset = "review-oneshot-v2", max_tokens = 8000 }
+params = { preset = "review-oneshot-v2", max_tokens = 3000 }
+items = "review-oneshot-full-small"
 note = "Model: local Qwen 3.5 9B, checklist prompt"

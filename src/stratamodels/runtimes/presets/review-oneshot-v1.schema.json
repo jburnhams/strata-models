@@ -26,11 +26,13 @@
      "line",
      "title",
      "body"
-    ]
+    ],
+    "additionalProperties": false
    }
   }
  },
  "required": [
   "findings"
- ]
+ ],
+ "additionalProperties": false
 }

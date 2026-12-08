@@ -6,10 +6,11 @@ strata-agent is not. The diff is the one the reviewer saw (the comment's `origin
 
   review-oneshot-full   one item per (pull request, reviewed commit): the whole diff, every Major flagged on that commit as a reference bug
   review-oneshot-file   one item per (pull request, commit, file): only that file's diff, that file's Majors (the "partial diff" case: the reviewer is told where to look)
+  ...-small             each of those again, with only the items short enough for a local model's 16k-token window (a spec's local candidates name it in `items`)
 
 Needs `gh` signed in with read access to the repositories. Run on the machine whose data folder is to hold the datasets:
 
-    .venv/bin/python scripts/evals/review_oneshot.py [--repos owner/a owner/b ...] [--max-chars 60000]
+    .venv/bin/python scripts/evals/review_oneshot.py [--repos owner/a owner/b ...] [--max-chars 100000] [--small-chars 36000]
 
 Items are ordered by a fixed hash of their id (so a prefix is a fair sample, `items = N` in a spec), and the dataset is rebuilt the same each run for the same comments."""
 
@@ -84,16 +85,34 @@ def number_diff(diff):
     return "\n".join(out)
 
 
+def git_path(text):
+    """A path from a `--- a/x` or `+++ b/x` line: without its a/ or b/, and decoded when git quoted it (non-ASCII bytes as octal escapes)."""
+    text = text.rstrip("\t")
+    if text.startswith('"') and text.endswith('"'):
+        text = (
+            re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), text[1:-1])
+            .encode("latin-1", "replace")
+            .decode("utf-8", "replace")
+        )
+        text = text.replace('\\"', '"').replace("\\\\", "\\")
+    return text[2:] if text[:2] in ("a/", "b/") else text
+
+
 def split_files(diff):
-    """{path: that file's section of the diff} (the new path), in order."""
+    """{path: that file's section of the diff} (the new path, read from its `+++` line, or its `---` line for a deletion), in order. The `diff --git` header
+    is not split on: a path may contain ' b/'."""
     files, cur, path = {}, [], None
     for line in diff.splitlines():
         if line.startswith("diff --git "):
             if path:
                 files[path] = "\n".join(cur)
-            cur, path = [line], line.split(" b/", 1)[-1]
+            cur, path = [line], None
         else:
             cur.append(line)
+            if (line.startswith("+++ ") and line != "+++ /dev/null") or (
+                line.startswith("--- ") and line != "--- /dev/null" and path is None
+            ):
+                path = git_path(line[4:])
     if path:
         files[path] = "\n".join(cur)
     return files
@@ -111,7 +130,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repos", nargs="*", default=REPOS)
     ap.add_argument(
-        "--max-chars", type=int, default=60000, help="skip a diff longer than this (a one-shot reader's window)"
+        "--max-chars",
+        type=int,
+        default=100000,
+        help="skip an item whose prompt context (description and numbered diff) is longer than this (about 28k tokens)",
+    )
+    ap.add_argument(
+        "--small-chars",
+        type=int,
+        default=36000,
+        help="the `-small` datasets keep the items whose context is at most this: about 11k tokens, which with the preset and a 3k answer fits the local candidates' 16k window",
     )
     a = ap.parse_args()
     full, per_file = [], []
@@ -140,16 +168,19 @@ def main():
             for sha, bugs in by_commit.items():
                 try:
                     diff = gh(f"repos/{repo}/compare/{pr['base']['sha']}...{sha}", accept="application/vnd.github.diff")
-                except subprocess.CalledProcessError:
-                    continue  # a commit that was force-pushed away
-                if len(diff) > a.max_chars:
+                except subprocess.CalledProcessError as e:
+                    if "HTTP 404" in e.stderr or "HTTP 422" in e.stderr:
+                        continue  # a commit that was force-pushed away
+                    raise  # a rate limit or a server error must not leave a quietly shorter dataset
+                numbered = number_diff(diff)
+                if len(context_of(pr, numbered)) > a.max_chars:
                     continue
                 key = f"{repo.split('/')[-1]}-{pr['number']}-{sha[:8]}"
                 tags = dict(repo=repo, pr=pr["number"], commit=sha, bugs=len(bugs))
                 full.append(
                     dict(
                         id=key,
-                        input=dict(context=context_of(pr, number_diff(diff)), temperature=0),
+                        input=dict(context=context_of(pr, numbered), temperature=0),
                         reference=dict(bugs=bugs),
                         tags=tags,
                     )
@@ -178,14 +209,19 @@ def main():
         ),
     ):
         items.sort(key=lambda it: hashlib.sha256(it["id"].encode()).hexdigest())
-        ds = C.write_dataset(
-            name,
-            items,
-            description=f"One-shot review: {what}. Built by scripts/evals/review_oneshot.py from CodeRabbit comments on merged PRs.",
-        )
-        print(
-            f"{name}: {len(ds.items)} items, {sum(len(it['reference']['bugs']) for it in ds.items)} bugs, version {ds.version}"
-        )
+        # the `-small` set is the same items that fit a 16k window: a candidate on a small local model names it in its `items`, so it is scored on what it can read
+        for suffix, keep in (
+            ("", items),
+            ("-small", [it for it in items if len(it["input"]["context"]) <= a.small_chars]),
+        ):
+            ds = C.write_dataset(
+                name + suffix,
+                keep,
+                description=f"One-shot review: {what}{' (only those short enough for a 16k-token window)' if suffix else ''}. Built by scripts/evals/review_oneshot.py from CodeRabbit comments on merged PRs.",
+            )
+            print(
+                f"{name}{suffix}: {len(ds.items)} items, {sum(len(it['reference']['bugs']) for it in ds.items)} bugs, version {ds.version}"
+            )
 
 
 if __name__ == "__main__":

@@ -30,12 +30,14 @@
      "line",
      "title",
      "body"
-    ]
+    ],
+    "additionalProperties": false
    }
   }
  },
  "required": [
   "analysis",
   "findings"
- ]
+ ],
+ "additionalProperties": false
 }
