@@ -14,7 +14,15 @@ from stratamodels.db.models import ApiBatch, ApiCall, Job, JobFile, JobResult
 
 FIELDS = [c.name for c in Job.__table__.columns]
 FINISHED = ("done", "failed", "cancelled", "expired")
-PATH_KEYS = ("path", "paths", "ref_images", "images", "audio", "files")
+PATH_KEYS = (
+    "path",
+    "paths",
+    "ref_images",
+    "images",
+    "audio",
+    "files",
+    "shots",
+)  # shots: colour-estimate's frames, a list of lists
 
 
 def row(j, result=True, output=None):

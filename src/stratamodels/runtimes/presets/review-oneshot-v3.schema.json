@@ -1,0 +1,43 @@
+{
+ "type": "object",
+ "properties": {
+  "analysis": {
+   "type": "string",
+   "description": "Think first: what each changed file does, what could go wrong, what you checked."
+  },
+  "findings": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "line": {
+      "type": "integer",
+      "description": "Line in the NEW file, as numbered in the diff."
+     },
+     "title": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string",
+      "description": "What is wrong and what happens, concretely."
+     }
+    },
+    "required": [
+     "path",
+     "line",
+     "title",
+     "body"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "analysis",
+  "findings"
+ ],
+ "additionalProperties": false
+}

@@ -619,6 +619,32 @@ def test_page_build_draws_a_page_through_the_registered_role(tmp_path):
     assert out["png"] and os.path.isfile(out["png"])
 
 
+def test_colour_estimate_grades_synthetic_shots_through_the_registered_role(tmp_path):
+    # CPU lane (vram_gb 0): the registered role end to end, load, run twice, unload. A warm, faded shot and a neutral one.
+    from PIL import Image
+
+    model = Registry.load().resolve("colour-estimate")
+    assert model.vram_gb == 0
+    rt = runtimes.get(model.runtime)
+    h = rt.load(model, MODELS)
+    ramp = np.tile(np.linspace(-0.1, 1.1, 96, dtype=np.float32), (72, 1)).clip(0, 1)
+    warm = np.stack([0.2 + 0.6 * ramp, 0.2 + 0.5 * ramp, 0.2 + 0.35 * ramp], axis=-1)
+    neutral = np.stack([ramp, ramp, ramp], axis=-1)
+    files = []
+    for name, a in (("warm", warm), ("neutral", neutral)):
+        p = str(tmp_path / f"{name}.png")
+        Image.fromarray((a * 255).round().astype(np.uint8)).save(p)
+        files.append(p)
+    out = rt.run(h, dict(shots=[[files[0]], [files[1]]]))
+    again = rt.run(h, dict(shots=[[files[0]], [files[1]]]))
+    rt.unload(h)
+    warm_g, neutral_g = (s["grade"] for s in out["shots"])
+    assert warm_g["black"] > neutral_g["black"]  # the faded one is stretched
+    assert warm_g["gain"][2] > warm_g["gain"][0]  # and its warm cast pulled back
+    assert neutral_g["gain"] == pytest.approx([1.0, 1.0, 1.0], abs=0.03)
+    assert out == again
+
+
 def test_font_match_fits_the_real_catalogue(tmp_path):
     """The real catalogue path: faces fetched from Google Fonts into the models folder, a block set in one of them, and the fit naming it.
     CPU only (vram 0), but here because it downloads."""

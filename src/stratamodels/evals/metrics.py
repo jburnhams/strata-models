@@ -1738,6 +1738,66 @@ def _cost(item, output, error):
     return total
 
 
+# ---- code review (the one-shot reviewer: eval review-oneshot) -------------------------------------------------------------------------------
+REVIEW_LINE_TOL = 10  # a finding is "on" a known bug when it names the same file within this many lines of it (a reviewer's anchor is rarely the same line)
+
+
+def review_findings(output):
+    """The findings a one-shot reviewer answered: [{path, line, ...}] from its JSON (`{"findings": [...]}` or a bare list, in a code fence or not), or []
+    for an answer that is not that. An unparseable answer finds nothing, which is how it scores: a miss, never a skip."""
+    text = output.get("text") if isinstance(output, dict) else output
+    if isinstance(text, (dict, list)):
+        data = text
+    elif isinstance(text, str):
+        a = min((i for i in (text.find("{"), text.find("[")) if i >= 0), default=-1)
+        if a < 0:
+            return []
+        try:
+            data, _ = json.JSONDecoder().raw_decode(text[a:])
+        except ValueError:
+            return []
+    else:
+        return []
+    if isinstance(data, dict):
+        data = data.get("findings")
+    out = []
+    for f in data if isinstance(data, list) else []:
+        if isinstance(f, dict) and isinstance(f.get("path"), str) and isinstance(f.get("line"), (int, float)):
+            out.append(f)
+    return out
+
+
+def _review_bugs(item):
+    bugs = (item.get("reference") or {}).get("bugs")
+    return [b for b in bugs if isinstance(b, dict)] if isinstance(bugs, list) else None
+
+
+def _bug_recall(item, output, error, *, tol=REVIEW_LINE_TOL):
+    """The known bugs (reference.bugs: path, line, end_line) a finding sits on: same file, within `tol` lines of the bug's lines (`tol=None`: same file only)."""
+    bugs = _review_bugs(item)
+    if not bugs:
+        return None
+    if error:
+        return (0, len(bugs))
+    found = review_findings(output)
+    hit = 0
+    for b in bugs:
+        lo, hi = int(b.get("line") or 0), int(b.get("end_line") or b.get("line") or 0)
+        hit += any(f["path"] == b.get("path") and (tol is None or lo - tol <= f["line"] <= hi + tol) for f in found)
+    return (hit, len(bugs))
+
+
+def _file_recall(item, output, error):
+    return _bug_recall(item, output, error, tol=None)
+
+
+def _findings_n(item, output, error):
+    """How many findings the reviewer raised: the noise a reader pays for, so a recall bought by listing everything shows."""
+    if error or _review_bugs(item) is None:
+        return None
+    return len(review_findings(output))
+
+
 def _exact(item, output, error):
     want = (item.get("reference") or {}).get("answer")
     if want is None:
@@ -2200,6 +2260,30 @@ METRICS = {
             "exact_match", "binary", "higher", "The answer equals the reference answer after normalise()", "%", _exact
         ),
         Metric("parsed", "binary", "higher", "The output is valid JSON", "%", _parsed),
+        Metric(
+            "bug_recall",
+            "ratio",
+            "higher",
+            "Known bugs a review finding sits on (same file, within 10 lines), over the known bugs: what a one-shot reviewer finds in a diff",
+            "%",
+            _bug_recall,
+        ),
+        Metric(
+            "bug_file_recall",
+            "ratio",
+            "higher",
+            "Known bugs whose file a review finding names (any line): the reviewer looked in the right place",
+            "%",
+            _file_recall,
+        ),
+        Metric(
+            "findings_n",
+            "mean",
+            "lower",
+            "Findings raised per diff: the noise beside bug_recall",
+            "",
+            _findings_n,
+        ),
         Metric(
             "ink_f1",
             "mean",
