@@ -21,6 +21,18 @@ Jonathan (2026-12-08): his second colour goal is footage from other sources grad
 - Review fixes: an entry whose moved colour left sRGB is shortened until the clipped entry keeps its lightness (under luma `keep`) and stays within `max_shift`, instead of being clipped; `shift` reports the capped move; `.cube` with no size is a `ValueError`; `store.PATH_KEYS` learns `source`, `reference`, `cube` so a transfer job's files are recorded; `colour_looks.py --tape` writes its own frame files; a registered-role smoke test in `tests/gpu`.
 - `tests/unit/test_colour_transfer.py` (**new**): each method closes a known yellow gap, luma keep leaves lightness, the cap binds, identity when footage equals reference, `fix` is honoured, bad params refused.
 
+**A bulk-priority chat stream is held open while it waits (branch `claude/chat-keepalive`)**
+Found on omarchy checking #284 for ReviewBench's judge: nothing was sent until the job finished, and the judge's SDK (Node) gives up after 300 s of silence and sends the call again, which a batch would bill again (5 requests in 25 minutes against a slow server).
+- `src/stratamodels/server/app.py`: with `stream: true` and priority `normal` or `low`, headers go at once and an SSE comment every 5 s until the answer; a failure is then an `error` event in a 200. High priority and non-streaming requests are unchanged.
+- `tests/unit/test_chat_endpoint.py`: the held stream, answered and failed.
+
+**Chat endpoint: streaming, OpenAI finish reasons, answer limits, thinking, temperature, batch (branch `claude/project-thread-6yz62i`)**
+Found by running ReviewBench's judge through `POST /v1/chat/completions` on omarchy; Jonathan asked for each gap to be fixed rather than worked round.
+- `src/stratamodels/server/app.py`: `stream` and `stream_options` answer as server-sent events; `chat_finish_reason` maps `end_turn`, `max_tokens`, `tool_use`, `STOP` and the rest to OpenAI's words; `max_completion_tokens` is read and an unset limit is 8192 (was the cloud default, 2048); `reasoning_effort` becomes the job's `effort`; `temperature` is passed on to Gemini; `priority` and `timeout` (body, or `X-Strata-Priority` and `X-Strata-Timeout`) let a caller that can wait use the Claude batch API. Defaults are unchanged for a caller that sets none of them, except the limit.
+- `src/stratamodels/runtimes/cloud.py`, `claude.py`, `gemini.py`: a chat job's `temperature` reaches Gemini; Claude ignores it (the Anthropic SDK in use has no such argument; CodeRabbit found the first version would have failed every Claude call with one). Prompt jobs still ignore it.
+- `tests/unit/test_chat_endpoint.py`: finish reasons, the SSE chunks (text, tool calls, usage), limits, effort, temperature, priority, and the vendor requests.
+- `docs/progress.md`: the entry. Not run: a real batch (no key in the cloud session).
+
 **Transcribe comes in sizes: `small` Parakeet, `medium` Cohere 2.0**
 Jonathan: offer the models as size options of the capability, not per app. A request with no size still gets the role's default, Whisper turbo.
 - `catalogue.toml`: the two tagged with their size and the `audio` capability, so `model="small"` or `"medium"` resolves. Neither is `large`, so no `allowLarge`.

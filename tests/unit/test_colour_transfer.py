@@ -104,22 +104,22 @@ def test_fix_is_applied_to_the_source_first(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "params",
+    ("params", "message"),
     [
-        dict(source=[], reference=["x"]),
-        dict(source=["x"], reference=["x"], method="nope"),
-        dict(source=["x"], reference=["x"], max_shift=0),
-        dict(source=["/no/such"], reference=["/no/such"]),
+        (dict(source=[], reference=["x"]), "source is a list"),
+        (dict(source=["x"], reference=["x"], method="nope"), "method is one of"),
+        (dict(source=["x"], reference=["x"], max_shift=0), "max_shift is above 0"),
+        (dict(source=["/no/such"], reference=["/no/such"]), "no such image"),
     ],
 )
-def test_bad_params_are_refused(params):
-    with pytest.raises(RunError):
+def test_bad_params_are_refused(params, message):
+    with pytest.raises(RunError, match=message):
         T.run(handle(), params)
 
 
 def test_black_frames_are_refused(tmp_path):
     black = save(tmp_path, "b.png", np.zeros((40, 40, 3), np.float32))
-    with pytest.raises(RunError):
+    with pytest.raises(RunError, match="too few usable pixels"):
         T.run(handle(), dict(source=[black], reference=[black], out_dir=str(tmp_path / "o")))
 
 
@@ -131,9 +131,9 @@ def test_default_out_dir_is_under_the_data_dir(tmp_path):
 
 def test_a_bad_fix_is_refused(tmp_path):
     src = save(tmp_path, "s.png", scene(1))
-    with pytest.raises(RunError):
+    with pytest.raises(RunError, match="white must be above black"):
         T.run(handle(), dict(source=[src], reference=[src], fix=dict(black=0.5, white=0.4)))
-    with pytest.raises(RunError):
+    with pytest.raises(RunError, match="fix is a grade"):
         T.run(handle(), dict(source=[src], reference=[src], fix="no"))
 
 

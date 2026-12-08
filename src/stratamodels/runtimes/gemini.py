@@ -97,6 +97,8 @@ def body(job):
     gc = dict(maxOutputTokens=job["max_tokens"])
     if job["effort"]:
         gc["thinkingConfig"] = {"thinkingLevel": job["effort"]}
+    if job.get("temperature") is not None:
+        gc["temperature"] = job["temperature"]
     if job["schema"]:
         gc.update(responseMimeType="application/json", responseJsonSchema=cloud.portable(job["schema"]))
     if job.get("messages"):
