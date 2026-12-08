@@ -11,6 +11,7 @@ Jonathan (2026-12-08): auto neutralise is the main colour job, so the estimator'
 - `src/stratamodels/runtimes/colourestimate.py`: job params `power` (Minkowski power of the white estimate: 1 grey-world, 6 shades of grey, 20 near white-patch) and `max_cast` (the cap), so the eval can vary them; defaults unchanged, `VERSION` unchanged.
 - `scripts/evals/colour_shots.py` (**new**): builds dataset `colour-shots` from a folder of clean pictures and clips (sub-folders name the content: grass, sky, faces), each spoiled seven ways and kept as is.
 - `evals/specs/colour-neutralise-auto.toml` (**new**): seven candidates (none, grey-world, shades-6, max-RGB, half amount, 8 % and 25 % caps) against the identity grade; what it cannot say is written in the spec.
+- `src/stratamodels/evals/metrics.py`, `colour.py`: two measures that need no clean twin, for the goal of a flat output to put a look on (Jonathan, 2026-12-08: pick the neutraliser that measures best across the clips, not by what looks better): `colour_neutral` (how far a graded shot's average colour is from neutral) and `colour_spread` (how far apart the untouched shots' graded average colours are). `colour_clipped` is now a share (the report multiplies by 100; it printed 100 times too big).
 - `tests/unit/test_colour_eval.py` (**new**): the arithmetic, the three metrics, the builder, and the estimator's new params.
 - `docs/progress.md`: entry. Not run: no clean footage in this session; run `scripts/evals/colour_shots.py` on clean material, then `./strata-models eval run colour-neutralise-auto`.
 

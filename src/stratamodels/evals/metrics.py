@@ -1972,6 +1972,36 @@ def _colour_clipped(item, output, error):
     return float(np.mean([max(0.0, K.clipped_share(K.apply_grade(b, grade)) - K.clipped_share(b)) for b in bad]))
 
 
+def _colour_mean_ab(item, output, error):
+    """The mean (a, b) in Lab of the graded frames' mid-lightness pixels (clipped and near-black ones left out), or None."""
+    from stratamodels.evals import colour as K
+
+    p = _colour_pair(item, output, error)
+    if p is None:
+        return None
+    bad, _, grade = p
+    return K.mean_ab([K.apply_grade(b, grade) for b in bad])
+
+
+def _colour_neutral(item, output, error):
+    """How far the graded shot's average colour is from neutral: the length of its mean (a, b) in Lab. The target of a flat output is a
+    shot whose colours average to grey, so this needs no clean twin (and is wrong for a shot that really is one colour: read it per content)."""
+    ab = _colour_mean_ab(item, output, error)
+    return None if ab is None else float(np.hypot(*ab))
+
+
+def _colour_spread_dataset(items, outputs):
+    """The spread, over the dataset's untouched shots (tags.kind clean), of their graded average colour: the root of the mean variance of mean
+    a and mean b across shots. A flat output is one whose shots sit together, so a lower spread is a more even tape to put a look on."""
+    abs_ = [
+        _colour_mean_ab(it, o, e) for it, (o, e) in zip(items, outputs) if (it.get("tags") or {}).get("kind") == "clean"
+    ]
+    abs_ = [a for a in abs_ if a is not None]
+    if len(abs_) < 2:
+        return float("nan")
+    return float(np.sqrt(np.mean(np.var(np.asarray(abs_), axis=0))))
+
+
 COLOUR_METRICS = [
     Metric(
         "colour_de",
@@ -1996,6 +2026,22 @@ COLOUR_METRICS = [
         "Channel values newly at 0 or 1 after the grade, as a share of all values: what the correction crushed or blew",
         "%",
         _colour_clipped,
+    ),
+    Metric(
+        "colour_neutral",
+        "mean",
+        "lower",
+        "How far the graded shot's average colour is from neutral (length of its mean a, b in Lab); needs no clean twin",
+        "",
+        _colour_neutral,
+    ),
+    Metric(
+        "colour_spread",
+        "dataset",
+        "lower",
+        "How far apart the untouched shots' graded average colours are (root mean variance of mean a and b): a lower spread is a flatter, more even tape",
+        "",
+        dataset=_colour_spread_dataset,
     ),
 ]
 

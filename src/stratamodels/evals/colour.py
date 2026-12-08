@@ -133,6 +133,16 @@ def stand_in_look(a: Frame) -> Frame:
     return np.clip(saturate(np.clip(x * tint, 0, 1), 1.15), 0.0, 1.0)
 
 
+def mean_ab(frames: list[Frame]) -> tuple[float, float]:
+    """The mean (a, b) in Lab over the pixels of `frames` that say something about the colour: lightness 15 to 90, nothing clipped."""
+    lab = np.concatenate([_lab(f).reshape(-1, 3) for f in frames])
+    raw = np.concatenate([f.reshape(-1, 3) for f in frames])
+    keep = (lab[:, 0] > 15) & (lab[:, 0] < 90) & (raw.max(axis=1) < 0.99) & (raw.min(axis=1) > 0.01)
+    if keep.sum() < 20:
+        keep = np.ones(len(lab), bool)
+    return float(lab[keep, 1].mean()), float(lab[keep, 2].mean())
+
+
 def clipped_share(a: Frame) -> float:
     """The share of channel values at 0 or 1 (a crushed or blown pixel)."""
     return float(np.mean((a <= 0.0) | (a >= 1.0)))

@@ -2,7 +2,7 @@ name = "colour-neutralise-auto"
 question = "Which estimator and settings give a shot's colour fix (colour-estimate): how much of a cast, fade and loss of colour does each take out, how often does it harm a picture that was fine, and does neutralising make a look land where it does on the clean picture?"
 role = "colour-estimate"
 dataset = "colour-shots"     # scripts/evals/colour_shots.py: clean pictures and frames of clips, each spoiled 7 ways (warm, cool, green, magenta, faded, desat, tape) and kept as is (clean); tags.kind, tags.content
-metrics = ["colour_de", "colour_look_de", "colour_clipped", "latency_s", "failed"]
+metrics = ["colour_de", "colour_look_de", "colour_neutral", "colour_spread", "colour_clipped", "latency_s", "failed"]
 
 # What this eval can and cannot say. Every item is a picture whose right answer is known, because the builder spoiled it, so the metrics are automatic: colour_de is
 # the CIEDE2000 distance left between the graded frames and the clean ones (the grade applied as strata-python's render applies it), and colour_look_de the same after one

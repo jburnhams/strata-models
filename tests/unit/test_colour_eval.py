@@ -181,3 +181,23 @@ def test_the_builder_makes_every_kind_for_every_source_and_keeps_the_clean_one(t
     bad, ref = K.read(warm["input"]["shots"][0][0]), K.read(warm["reference"]["clean"][0])
     assert K.delta_e(bad, ref) > 3.0
     assert sorted(s[0] for s in B.sources(str(tmp_path / "clean"))) == ["grass-lawn", "room"]
+
+
+def test_neutral_and_spread_need_no_clean_twin_and_fall_when_a_cast_is_taken_out(tmp_path):
+    cast = dict(gain=(1.15, 1.0, 0.85))
+    its = [
+        item(tmp_path, kind="clean", **cast),
+        item(tmp_path / "b" if (tmp_path / "b").mkdir() is None else tmp_path, kind="clean", gain=(0.85, 1.0, 1.15)),
+    ]
+    fix = [
+        answer(dict(IDENTITY, gain=[1 / 1.15, 1.0, 1 / 0.85])),
+        answer(dict(IDENTITY, gain=[1 / 0.85, 1.0, 1 / 1.15])),
+    ]
+    neutral = M.METRICS["colour_neutral"]
+    assert neutral.score(its[0], fix[0], None) < neutral.score(its[0], answer(IDENTITY), None)
+    spread = M.METRICS["colour_spread"]
+    held = spread.dataset(its, [(a, None) for a in [answer(IDENTITY)] * 2])
+    flat = spread.dataset(its, [(a, None) for a in fix])
+    assert flat < held  # a warm shot and a cool one sit together once each cast is out
+    assert np.isnan(spread.dataset(its[:1], [(fix[0], None)]))  # one shot has no spread
+    assert neutral.score(its[0], None, "boom") is None
