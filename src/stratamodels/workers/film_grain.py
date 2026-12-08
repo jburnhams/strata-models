@@ -28,8 +28,10 @@ METHODS = ("gauss", "shaped", "boolean")
 _LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
 _EPS = 1e-4
 
-# The boolean model counts at most this many grains in a cell: with the cell as big as a grain, a mean count of 1.5 (at u = 0.9999) puts
-# 99 % of cells at four or fewer, and the highlights the cap thins are the ones where the picture is almost all grain anyway.
+# The boolean model counts at most this many grains in a cell. With the cell as big as a grain the mean count is -ln(1 - u) / pi: 0.7 at
+# u = 0.9, 1.5 at u = 0.99 (94 % of cells at three or fewer) and 2.9 at u = 0.9999 (66 % at three or fewer). The cap leaves the coverage a
+# little under u there (1.38 against 1.47 at u = 0.99, 2.30 against 2.93 at u = 0.9999 grains a cell), which darkens the brightest
+# highlights by about 0.001 to 0.003 in linear light before the strength scaling: far below the grain itself (CodeRabbit on #269).
 _MAX_GRAINS = 3
 
 
