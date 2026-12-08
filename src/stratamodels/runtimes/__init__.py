@@ -35,6 +35,7 @@ RUNTIMES = {
     "agy-cli": "stratamodels.runtimes.subscription",
     "codex-cli": "stratamodels.runtimes.subscription",
     "opencode-cli": "stratamodels.runtimes.subscription",
+    "pangram-mcp": "stratamodels.runtimes.pangram",
 }
 NEEDS = {
     "fake": (),
@@ -65,6 +66,7 @@ NEEDS = {
     "agy-cli": (),
     "codex-cli": (),
     "opencode-cli": (),
+    "pangram-mcp": (),
 }  # venv-worker: its libraries are in the model's own venv (checked when it loads)
 
 

@@ -103,6 +103,10 @@ model = "video-lanczos"                      # the classical baseline until eval
 description = "How sensitive a picture is (nudity, sexual content): a 0-1 probability per picture, for filters and for cataloguing"
 model = "nsfw-marqo-384"          # 2026-11-28: hand-checked on 341 real photos, beat NudeNet (false positives at 0.45-0.7, explicit pictures at 0.38-0.44); see docs/progress.md
 
+[roles.ai-text-detect]
+description = "Is a text written by an AI: Pangram's verdict on the text, as its own JSON (the hosted MCP check_for_ai tool, signed in, paid per call)"
+model = "pangram-detect"
+
 [roles.ocr]
 description = "Printed text from a page picture: lines and words with boxes and confidences (scanned books)"
 model = "tesseract-eng"                      # first pick (2026-11-13, for strata-scan): boxes on the CPU; a vision-language reader is the eval to run against it
@@ -1816,6 +1820,15 @@ source = "https://huggingface.co/InstantX/InstantID"
 used_by = []
 options = { worker = "face_generate", venv = "face-generate", engine = "instantid", base_model = "SG161222/RealVisXL_V4.0", controlnet_repo = "InstantX/InstantID", controlnet_subfolder = "ControlNetModel", ip_ckpt = "face-generate/instantid-ip-adapter.bin", repo = "src/instantid" }
 
+[models.pangram-detect]
+runtime = "pangram-mcp"
+name = "Pangram AI-text detection (hosted MCP)"
+roles = ["ai-text-detect"]
+vram_gb = 0.0
+licence = "Pangram terms (paid, API credits)"
+source = "https://www.pangram.com/solutions/mcp"
+used_by = []
+options = { tool = "check_for_ai" }
 [models.audd]
 runtime = "music-recognise"
 name = "AudD standard endpoint"

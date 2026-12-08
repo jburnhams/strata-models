@@ -41,6 +41,7 @@ PROVIDERS = {
     "gemini": dict(label="Google AI Studio (paid key)", budgeted=True),
     "gemini-free": dict(label="Google AI Studio (free tier)", budgeted=False),
     "nim": dict(label="NVIDIA NIM (free)", budgeted=False),
+    "pangram": dict(label="Pangram (hosted MCP, API credits)", budgeted=False),
 }
 WARN_AT = (0.5, 0.8, 1.0)  # shares of a budget at which the web app warns
 
