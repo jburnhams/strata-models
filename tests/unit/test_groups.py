@@ -362,6 +362,21 @@ def test_the_paid_argon_api_model_is_large_so_it_needs_a_reason():
     assert groups_of["claude-opus-5-5-api"] == "large"
 
 
+def test_the_newer_gemini_api_models_have_their_size_groups():
+    reg = Registry.load()
+    groups_of = routing.model_groups(routing.Catalogue.load(), reg)
+    assert [groups_of[f"gemini-{m}-api"] for m in ("3.6-flash", "4-hydrogen", "4-neon", "4-carbon")] == [
+        "medium",
+        "medium",
+        "large",
+        "large",
+    ]
+    assert all(
+        reg.models[f"gemini-{m}-api"].options["keys"] == ["gemini"]
+        for m in ("3.6-flash", "4-hydrogen", "4-neon", "4-carbon")
+    )
+
+
 def test_every_registry_model_has_a_size_group():
     # an untagged model is refused at submit, so a model added to models.toml without a catalogue.toml tag fails here first
     reg = Registry.load()
