@@ -17,7 +17,10 @@ import protocol
 
 
 class Inputs(dict):
-    def to(self, device):
+    cast = None
+
+    def to(self, device, dtype=None):
+        Inputs.cast = dtype
         return self
 
 
@@ -37,6 +40,8 @@ class Processor:
 
 
 class Model:
+    dtype = "bfloat16"
+
     def generate(self, **kw):
         return (
             types.SimpleNamespace(sequences="tokens", alignment_logits="logits")
@@ -64,6 +69,11 @@ def test_answers_in_the_shape_whisper_does_with_the_clip_offset(worker):
     r = A.run(dict(path=worker, language="en", clip=[3, 5]))
     assert r == dict(language="en", duration=2.0, segments=[dict(start=3.0, end=5.0, text="a cat sat")])
     assert A.M["processor"].asked == (32000, "en", "verbatim", 16000)
+
+
+def test_float_features_are_cast_to_the_models_type(worker):
+    A.run(dict(path=worker))
+    assert Inputs.cast == "bfloat16"
 
 
 def test_no_language_asks_for_detection(worker):

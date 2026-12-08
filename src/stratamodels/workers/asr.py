@@ -71,7 +71,9 @@ def run(params):
     proc, model = M["processor"], M["model"]
     inputs = proc.apply_transcription_request(audio, language=lang, transcript_mode=mode, sampling_rate=RATE)
     chunks = inputs.get("audio_chunk_index")
-    inputs = inputs.to(M["device"])
+    inputs = inputs.to(
+        M["device"], dtype=model.dtype
+    )  # casts the float features to the model's bfloat16; integer tensors keep their type
     words = bool(params.get("word_timestamps"))
     with torch.inference_mode():
         out = model.generate(**inputs, max_new_tokens=1024, **(dict(return_alignment_logits=True) if words else {}))
