@@ -4,11 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
-**Eval `colour-neutralise`: judge the per-shot colour fix (branch `claude/colour-neutralise-eval`)**
-Jonathan asked for the colour work to be deployed and evaluated; the estimator's constants are first guesses. No constant changes here.
-- `evals/specs/colour-neutralise.toml`: **new**; blind pairs of none, half and full strength on stills rendered by the app and replayed by the `recorded` runtime.
-- `docs/evals.md`, `docs/progress.md`: how it is run, and what the first measurements on a real tape showed.
-- `src/stratamodels/catalogue.toml`: size `pangram-detect` (small). It had none since #251, so the service refused its jobs and `test_every_registry_model_has_a_size_group` failed on main.
+**colour-estimate: white balance only by default, measured (branch `claude/colour-neutralise-eval`)**
+Jonathan: the fix is a flat base for a LUT, so pick by measurement on the clips, not by eye.
+- `src/stratamodels/runtimes/colourestimate.py`: levels stretch, saturation lift and dominant-hue halving are now options (`levels`, `max_lift`, `halve_dominant`), off by default; VERSION 2.
+- `src/stratamodels/models.toml`: the options written on `colour-classic`, so the settings hash changes and strata-reels grades a tape again.
+- `scripts/evals/colour_neutralise.py`: **new**; the measured comparison and its rule.
+- `docs/evals.md`, `docs/progress.md`, `README.md`, tests: to match.
 
 **Boolean grain on the card (branch `claude/grain-gpu`)**
 Jonathan asked whether the Boolean grain could run on the GPU, so it can be tried at full resolution on all eight clips (the CPU version took about 17 s a frame, so the spec ran it on a coarser grid, which is not a fair test of the physical model). The same algorithm is written in torch; a test on the RTX 3060 ran full resolution at about 0.3 s a frame and under 1 GB.

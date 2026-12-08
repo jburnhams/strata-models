@@ -1,0 +1,28 @@
+name = "transcribe-asr-race"
+question = "Does a Cohere Transcribe model beat Whisper large-v3-turbo on real race speech (wind, breathing, other runners)?"
+role = "transcribe"
+dataset = "legends-speech"       # scripts/evals/strata360_speech.py on a strata-360 project; SILVER reference (Whisper turbo + Gemini 3.5 Transcribe word fixes)
+metrics = ["wer", "cer", "latency_s", "failed"]
+judge = true                     # the reference leans to large-v3-turbo: blind judging with the audio settles the disagreements
+
+[decision]
+primary = "wer"
+baseline = "large-v3-turbo"      # what strata-360 transcribes with today
+min_effect = 0.01
+guards = { latency_s = 2.5 }
+
+[[candidates]]
+name = "large-v3-turbo"
+model = "whisper-large-v3-turbo"
+params = { beam_size = 5, condition_on_previous_text = false }
+note = "what serves transcribe today"
+
+[[candidates]]
+name = "cohere-2-nano"
+model = "cohere-transcribe-2-nano"
+params = { language = "en" }
+
+[[candidates]]
+name = "cohere-2"
+model = "cohere-transcribe-2"
+params = { language = "en" }

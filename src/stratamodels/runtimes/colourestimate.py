@@ -1,24 +1,26 @@
 """The fix for a shot's colour, role `colour-estimate`: a few frames of each shot in, bounded grade parameters out. Asked for by strata-reels,
 which keeps one grade per shot of a tape (levels, white balance, saturation) and applies it in the render, before the project's look.
 
-No model: plain numpy on Pillow's pictures (the CPU, vram_gb = 0). Jonathan, 2026-12-07 and 2026-12-08: neutralise per shot, on by default.
-Design: strata-reels docs/overview.md section 6b and the colour treatment note. The three corrections are small and bounded, because a
-golden sunset or a tungsten room is a light, not a fault, and a tape's fade and cast are only ever partly recoverable:
+No model: plain numpy on Pillow's pictures (the CPU, vram_gb = 0). Jonathan, 2026-12-07 and 2026-12-08: neutralise per shot, on by default,
+as a flat and consistent base for a look (a LUT) to sit on, not to make the shot look better by itself; the settings are the ones that measured
+best on a real tape (docs/progress.md, scripts/evals/colour_neutralise.py). Design: strata-reels docs/overview.md section 6b.
 
-  1. levels. The darkest and lightest 1 % of the lightness (over the shot's frames, the borders, the tape's head-switching noise at the bottom
-     and letterbox black left out) become black and white, but black is never raised past MAX_BLACK and white never lowered past MIN_WHITE:
-     a dark scene stays dark, a shot with nothing white in it is not stretched to find some.
-  2. white balance. Shades of grey (Minkowski mean of power 6: between grey-world, which a large coloured surface fools, and max-RGB, which one
-     highlight fools) of the levelled pixels that are neither near black nor clipped. The gains are limited to 1 +- MAX_CAST (15 %) and kept
-     luma-neutral, so the correction cannot change how light the shot is. A shot dominated by one hue (grass, sky: DOMINANT_SHARE of its
-     coloured pixels within 30 degrees of one hue) is the case grey-world gets wrong, so its correction is halved.
-  3. saturation. Only ever raised, to bring a tape that lost its chroma towards TARGET_CHROMA, by at most MAX_LIFT.
+  white balance. Shades of grey (Minkowski mean of power 6: between grey-world, which a large coloured surface fools, and max-RGB, which one
+  highlight fools) of the pixels that are neither near black nor clipped, the borders, the tape's head-switching noise at the bottom and
+  letterbox black left out. The gains are limited to 1 +- MAX_CAST (15 %) and kept luma-neutral, so the correction cannot change how light the
+  shot is.
+
+Three more corrections exist and are off, because on the tape each measured worse for this purpose:
+  levels (`levels`, 0 to 1): the darkest and lightest 1 % of the lightness become black and white (black never raised past MAX_BLACK, white
+  never lowered past MIN_WHITE). It evens out black and white points but clipped shadows and matched surfaces across shots worse than no fix.
+  saturation (`max_lift`, 1 = none): raise a washed-out shot towards TARGET_CHROMA.
+  dominant hue (`halve_dominant`): halve the white balance when one hue dominates; on the tape that was most shots.
 
 Everything is computed in the picture's own encoded RGB, the space the render's filters (strata-python grade.fix_filters: colorlevels, then
-colorchannelmixer gains, then eq saturation) act in, in that order, and each step is measured after the one before it is applied. The numbers
-are UNMEASURED: the constants are the design's first guesses, and the blind judged evals `colour-neutralise` decide them (docs/progress.md).
+colorchannelmixer gains, then eq saturation) act in, in that order, and each step is measured after the one before it is applied.
 
-options (models.toml): size (the width a frame is looked at, default 160), amount (0 to 1, how much of every correction is kept, default 1).
+options (models.toml): size (the width a frame is looked at, default 160), amount (0 to 1, how much of every correction is kept, default 1),
+levels (0 to 1, default 0), max_lift (1 to 3, default 1), halve_dominant (default false).
 params:
   shots    a list of shots, each a list of frame files (a shot's frames spread over its length, a few of them: one frame is a noisy sample)
   amount   overrides the model's option for this job
@@ -37,7 +39,7 @@ from PIL import Image
 
 from stratamodels.runtimes import RunError
 
-VERSION = 1  # bump with any change that moves a grade: reels keys its stored grades on it
+VERSION = 2  # bump with any change that moves a grade: reels keys its stored grades on it
 
 SIZE = 160
 CROP = (
@@ -56,7 +58,7 @@ MAX_CAST = 0.15
 DOMINANT_SHARE = 0.8
 DOMINANT_DEGREES = 30.0
 TARGET_CHROMA = 0.14
-MAX_LIFT = 1.25
+MAX_LIFT = 1.25  # the lift `max_lift` was first tried at; off by default
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)  # tape's Rec.601 weights, the same family as the frames' picture
 
 Frame = NDArray[np.float32]
@@ -67,7 +69,19 @@ def load(model: Any, models_dir: str) -> dict[str, Any]:
     amount = float(opts.get("amount", 1.0))
     if not 0.0 <= amount <= 1.0:
         raise RunError("amount is 0 to 1")
-    return dict(size=int(opts.get("size", SIZE)), amount=amount)
+    levels = float(opts.get("levels", 0.0))
+    if not 0.0 <= levels <= 1.0:
+        raise RunError("levels is 0 to 1")
+    max_lift = float(opts.get("max_lift", 1.0))
+    if not 1.0 <= max_lift <= 3.0:
+        raise RunError("max_lift is 1 to 3")
+    return dict(
+        size=int(opts.get("size", SIZE)),
+        amount=amount,
+        levels=levels,
+        max_lift=max_lift,
+        halve_dominant=bool(opts.get("halve_dominant", False)),
+    )
 
 
 def unload(handle: dict[str, Any]) -> None:
@@ -115,7 +129,9 @@ def dominant_share(px: NDArray[np.float32]) -> float:
     return best / len(coloured)
 
 
-def estimate(frames: list[Frame], amount: float = 1.0) -> dict[str, Any]:
+def estimate(
+    frames: list[Frame], amount: float = 1.0, levels: float = 0.0, max_lift: float = 1.0, halve_dominant: bool = False
+) -> dict[str, Any]:
     """The grade of one shot from its frames (every frame's pixels pooled). Pure."""
     px = np.concatenate([f.reshape(-1, 3) for f in frames])
     luma = px @ LUMA
@@ -125,7 +141,7 @@ def estimate(frames: list[Frame], amount: float = 1.0) -> dict[str, Any]:
     ll = lit @ LUMA
     black = float(np.clip(np.percentile(ll, PERCENTILE), 0.0, MAX_BLACK))
     white = float(np.clip(np.percentile(ll, 100.0 - PERCENTILE), MIN_WHITE, 1.0))
-    black, white = amount * black, 1.0 - amount * (1.0 - white)
+    black, white = amount * levels * black, 1.0 - amount * levels * (1.0 - white)
     levelled = np.clip((lit - black) / (white - black), 0.0, 1.0)
 
     lum = levelled @ LUMA
@@ -139,7 +155,7 @@ def estimate(frames: list[Frame], amount: float = 1.0) -> dict[str, Any]:
     gains = gains / float(gains @ LUMA)  # luma-neutral: the correction moves colour, not light
     cast = [float(g) for g in gains]
     share = dominant_share(levelled)
-    keep = amount * (0.5 if share >= DOMINANT_SHARE else 1.0)
+    keep = amount * (0.5 if halve_dominant and share >= DOMINANT_SHARE else 1.0)
     # One common factor brings the largest gain within the cap, so the deviations still sum to zero over the luma weights
     # (clipping each gain alone would not): the cap first, then how much of it is kept.
     deviation = gains - 1.0
@@ -148,7 +164,7 @@ def estimate(frames: list[Frame], amount: float = 1.0) -> dict[str, Any]:
 
     balanced = np.clip(levelled * gains, 0.0, 1.0)
     chroma = float(np.mean(balanced.max(axis=1) - balanced.min(axis=1)))
-    lift = 1.0 + amount * min(MAX_LIFT - 1.0, max(0.0, TARGET_CHROMA / max(chroma, 1e-3) - 1.0))
+    lift = 1.0 + amount * min(max_lift - 1.0, max(0.0, TARGET_CHROMA / max(chroma, 1e-3) - 1.0))
     return dict(grade=_grade(black, white, tuple(float(g) for g in gains), lift), cast=cast, dominant=round(share, 3))
 
 
@@ -183,7 +199,7 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
                 )
             )
             continue
-        item = estimate(frames, amount)
+        item = estimate(frames, amount, handle["levels"], handle["max_lift"], handle["halve_dominant"])
         item["frames"] = len(frames)
         out.append(item)
     return dict(shots=out, version=VERSION)
