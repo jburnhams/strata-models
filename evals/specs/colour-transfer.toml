@@ -1,0 +1,65 @@
+name = "colour-transfer"
+question = "Which method (and which luma and shift cap) turns a reference still into a look that gives footage the colour of the reference's grade: Reinhard, Monge-Kantorovitch or quantile matching, keeping the footage's brightness or matching it?"
+role = "colour-transfer"
+dataset = "colour-looks"     # scripts/evals/colour_looks.py: each source's clean frames, a reference of ANOTHER source graded with a known look (warm, teal, faded-film, stand-in), and the answer: the footage graded directly with that look
+metrics = ["colour_transfer_de", "latency_s", "failed"]
+
+# What this eval can and cannot say. The answer is known because the builder made the reference by putting a known look on another source's frames, so the metric is automatic:
+# CIEDE2000 between the footage with the candidate's cube applied and the footage with the look applied directly. Read it per `tags.kind` (the look): the first three looks are
+# affine in colour, which every method can in principle reach, and `stand-in` is a non-linear S curve, which only the quantile map can follow in tone. The reference being
+# another scene is the point (luma `match` copies that scene's exposure into the footage, which is harm unless the look is itself a tone change, and faded-film is one).
+# What it cannot say: whether a real reference (a film still, a photo from another camera) behaves like a synthetic look, or whether the result is pleasing. The judged half
+# is a person comparing the cube's result with the reference on real footage; it waits for VHS clips and a person.
+[decision]
+primary = "colour_transfer_de"
+baseline = "none"
+min_effect = 1.0             # one delta E 2000 closer to the answer: a just-noticeable difference
+guards = { failed = 1.0 }
+
+[[candidates]]
+name = "none"
+model = "colour-transfer-classic"
+params = { max_shift = 0.001 }
+note = "a cube that moves nothing (the shift cap held at a thousandth): what the footage looks like with no look, the number every method must beat"
+
+[[candidates]]
+name = "reinhard-keep"
+model = "colour-transfer-classic"
+params = { method = "reinhard", luma = "keep" }
+note = "mean and spread of a and b only"
+
+[[candidates]]
+name = "mkl-keep"
+model = "colour-transfer-classic"
+params = { method = "mkl", luma = "keep" }
+note = "the covariance map of a and b: the default"
+
+[[candidates]]
+name = "quantile-keep"
+model = "colour-transfer-classic"
+params = { method = "quantile", luma = "keep" }
+note = "per channel histogram matching of a and b"
+
+[[candidates]]
+name = "reinhard-match"
+model = "colour-transfer-classic"
+params = { method = "reinhard", luma = "match" }
+note = "as reinhard-keep, with the lightness moved too"
+
+[[candidates]]
+name = "mkl-match"
+model = "colour-transfer-classic"
+params = { method = "mkl", luma = "match" }
+note = "as mkl-keep, with the lightness moved too"
+
+[[candidates]]
+name = "quantile-match"
+model = "colour-transfer-classic"
+params = { method = "quantile", luma = "match" }
+note = "as quantile-keep, with the lightness moved too: the only one that can follow the tone curve of a look"
+
+[[candidates]]
+name = "mkl-keep-cap-12"
+model = "colour-transfer-classic"
+params = { method = "mkl", luma = "keep", max_shift = 12 }
+note = "the default method with a tighter cap on how far a colour is moved"

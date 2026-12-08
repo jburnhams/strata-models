@@ -179,3 +179,38 @@ def load_pair(item: dict[str, Any], output: dict[str, Any]) -> tuple[list[Frame]
         return None
     reference = _readable(list(clean))
     return None if reference is None else (graded[0], reference, graded[1])
+
+
+# ---- colour-transfer ---------------------------------------------------------------------------------------------------------------------------
+
+LOOKS: dict[str, dict[str, Any]] = {
+    "warm": dict(gain=(1.12, 1.0, 0.88)),
+    "teal": dict(gain=(0.90, 1.02, 1.10), saturation=1.2),
+    "faded-film": dict(gain=(1.04, 1.0, 0.94), lift=0.06, drop=0.08, saturation=0.8),
+    "stand-in": dict(),  # stand_in_look: a non-linear S curve with a warm and a cool end, which no affine map reproduces
+}
+
+
+def apply_look(a: Frame, name: str) -> Frame:
+    """A named look of LOOKS put on a clean picture: the thing a reference still has that the footage should be given."""
+    if name == "stand-in":
+        return stand_in_look(a)
+    return degrade(a, **LOOKS[name])
+
+
+def load_transfer(item: dict[str, Any], output: dict[str, Any]) -> tuple[list[Frame], list[Frame], Any] | None:
+    """(source frames, the same frames with the look put on, the table of the cube the candidate wrote), or None when anything cannot be read."""
+    from stratamodels.colourmath import read_cube
+
+    ref = item.get("reference")
+    paths = (item.get("input") or {}).get("source")
+    cube = output.get("cube") if isinstance(output, dict) else None
+    if not isinstance(ref, dict) or not isinstance(paths, list) or not isinstance(cube, str):
+        return None
+    src, truth = _readable(paths), _readable(ref.get("truth") or [])
+    if src is None or truth is None or len(src) != len(truth):
+        return None
+    try:
+        return src, truth, read_cube(cube)
+    except (OSError, ValueError):
+        return None
