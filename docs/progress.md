@@ -1,3 +1,7 @@
+## 2026-12-08: colour-estimate measured on a real tape — not yet judged
+
+Deployed and run on a PAL VHS tape: 49 of its 51 shots graded (2 black), eval `colour-neutralise` set up for blind judging (12 shots; none, half and full strength). No constant changed. Findings: the dominant-hue halving fires on 29 of 49 shots (10 with a ±15° window), so it is the normal case rather than the one-colour exception; saturation is at the 1.25 cap on 27; the cast is mostly red excess and the 15 % cap fired on 5; half strength puts a median 0.12 % of pixels under the black point against 1.1 % at full. Two shots to watch at full strength: one where real shadow under 0.02 is dropped as letterbox, so the black point lands higher than the frame's own, and one dim shot that gets darker. To try after judging: default amount 0.5, a narrower hue window, a smaller saturation lift, bars found as rows and columns.
+
 ## 2026-12-08: colour-estimate — built, not yet measured
 
 Jonathan (2026-12-08): neutralise each shot first, on by default. Role `colour-estimate` (runtimes/colourestimate.py, model `colour-classic`): a few frames per shot in, the parameters of strata-python's `Grade` out (black and white points from the 1st and 99th lightness percentile, capped at 0.10 and 0.88; shades-of-grey white balance limited to 15 % and luma-neutral, halved when one hue dominates the vivid pixels; a saturation lift to at most 1.25). Borders, the foot of the frame and letterbox bars are left out of every measure. Tested on synthetic scenes with known casts (tests/unit/test_colour_estimate.py).

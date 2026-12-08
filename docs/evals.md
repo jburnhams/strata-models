@@ -421,6 +421,13 @@ and takes minutes a PR, so models and prompts cannot be compared in it cheaply. 
   and three local models. No `gemini-4-argon-api`: a large paid model needs a stated reason. Run: `./strata-models eval run review-oneshot`; `review-oneshot-file` is the same
   candidates on the file datasets. The decision feeds strata-agent's `review_model` and prompt, and tells whether the agentic loop adds anything over one read.
 
+## Colour: the per-shot fix on a tape (`colour-neutralise`)
+Does the `colour-estimate` fix make digitised VHS look better than leaving it alone, and at which strength? Decided by blind human judgment on
+one still per shot (`none`, the estimator at `amount` 0.5 and at 1.0, every pair). The stills are rendered through the app's own render path
+(`strata_python.render` with the shot's grade, or none) before the eval, and replayed by the `recorded` runtime (model `colour-vhs-recorded`,
+`by = ["shot", "arm"]`, its size set small so it may take a request), because the estimator answers grades, not pictures. The dataset
+(`colour-vhs-shots`), the stills and the recorded outputs are private. A changed estimator means new stills and a new `drafted` param.
+
 ## Rules of thumb
 - **External apps pushing evals over HTTP**: apps with multi-turn or app-local pipelines (`strata-agent`, `strata-voice`, etc.) can upsert datasets via `PUT /api/evals/datasets/{name}`, specs via `PUT /api/evals/{name}/spec`, and pre-computed candidate outputs via `PUT /api/evals/{name}/outputs/{candidate}` without touching `<data>/` or `models.toml`; analysis, reports, and blind judging work immediately.
 - Compare on the same items, always; never compare numbers from two datasets or two dataset versions.

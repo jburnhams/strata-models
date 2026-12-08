@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**Eval `colour-neutralise`: judge the per-shot colour fix (branch `claude/colour-neutralise-eval`)**
+Jonathan asked for the colour work to be deployed and evaluated; the estimator's constants are first guesses. No constant changes here.
+- `evals/specs/colour-neutralise.toml`: **new**; blind pairs of none, half and full strength on stills rendered by the app and replayed by the `recorded` runtime.
+- `docs/evals.md`, `docs/progress.md`: how it is run, and what the first measurements on a real tape showed.
+- `src/stratamodels/catalogue.toml`: size `pangram-detect` (small). It had none since #251, so the service refused its jobs and `test_every_registry_model_has_a_size_group` failed on main.
+
 **Boolean grain on the card (branch `claude/grain-gpu`)**
 Jonathan asked whether the Boolean grain could run on the GPU, so it can be tried at full resolution on all eight clips (the CPU version took about 17 s a frame, so the spec ran it on a coarser grid, which is not a fair test of the physical model). The same algorithm is written in torch; a test on the RTX 3060 ran full resolution at about 0.3 s a frame and under 1 GB.
 - `src/stratamodels/workers/film_grain_torch.py` (**new**): `boolean_grid` on a torch device; same cell hash and statistics as numpy, a different Monte Carlo pattern for a seed. Checked against the numpy grid on flat grey on the CPU (mean and spread agree) and in `tests/gpu` on the card.
