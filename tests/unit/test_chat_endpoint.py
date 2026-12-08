@@ -200,7 +200,7 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
         t.start()
         return t
 
-    t = step_worker(9)
+    t = step_worker(8)
     try:
         r = client.post(
             "/v1/chat/completions",
@@ -269,6 +269,14 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
         )
         assert bad.status_code == 400
         assert "reasoning_effort" in bad.json()["detail"]
+        jobs_before = len(seen)
+        notime = client.post(
+            "/v1/chat/completions",
+            headers={"X-Strata-Timeout": "abc"},
+            json={"messages": [{"role": "user", "content": "plain"}]},
+        )
+        assert notime.status_code == 400  # refused before a job is queued
+        assert len(seen) == jobs_before
         # A lower priority is how a caller asks for the batch API (header or field); a word that is no priority is an error.
         assert (
             client.post(
@@ -329,10 +337,11 @@ def test_a_chat_jobs_temperature_and_effort_reach_the_vendor_request():
     assert gc["thinkingConfig"] == {"thinkingLevel": "low"}
     handle = {"model": "m", "effort": None}
     req, oc, _log = claude._request(handle, dict(job, effort=None))
-    assert req["temperature"] == 0.4  # no thinking: the temperature is the caller's
-    req, oc, _log = claude._request(handle, job)
-    assert "temperature" not in req  # thinking needs the default one
-    assert oc["effort"] == "low"
+    assert (
+        "temperature" not in req
+    )  # the Anthropic SDK has no such argument (messages.create, count_tokens): Claude answers at its own
+    assert oc == {}
+    assert claude._request(handle, job)[1]["effort"] == "low"
     # A prompt job keeps ignoring it, as the cloud runtimes always did (a preset's llama temperature must not reach Claude).
     assert cloud.parse({"prompt": "hi", "temperature": 0.2})["temperature"] is None
     with pytest.raises(RunError, match="between 0 and 2"):

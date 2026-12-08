@@ -6,10 +6,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 **Chat endpoint: streaming, OpenAI finish reasons, answer limits, thinking, temperature, batch (branch `claude/project-thread-6yz62i`)**
 Found by running ReviewBench's judge through `POST /v1/chat/completions` on omarchy; Jonathan asked for each gap to be fixed rather than worked round.
-- `src/stratamodels/server/app.py`: `stream` and `stream_options` answer as server-sent events; `chat_finish_reason` maps `end_turn`, `max_tokens`, `tool_use`, `STOP` and the rest to OpenAI's words; `max_completion_tokens` is read and an unset limit is 8192 (was the cloud default, 2048); `reasoning_effort` becomes the job's `effort`; `temperature` is passed on; `priority` and `timeout` (body, or `X-Strata-Priority` and `X-Strata-Timeout`) let a caller that can wait use the Claude batch API. Defaults are unchanged for a caller that sets none of them, except the limit.
-- `src/stratamodels/runtimes/cloud.py`, `claude.py`, `gemini.py`: a chat job's `temperature` reaches Gemini, and Claude unless `effort` is set. Prompt jobs still ignore it.
+- `src/stratamodels/server/app.py`: `stream` and `stream_options` answer as server-sent events; `chat_finish_reason` maps `end_turn`, `max_tokens`, `tool_use`, `STOP` and the rest to OpenAI's words; `max_completion_tokens` is read and an unset limit is 8192 (was the cloud default, 2048); `reasoning_effort` becomes the job's `effort`; `temperature` is passed on to Gemini; `priority` and `timeout` (body, or `X-Strata-Priority` and `X-Strata-Timeout`) let a caller that can wait use the Claude batch API. Defaults are unchanged for a caller that sets none of them, except the limit.
+- `src/stratamodels/runtimes/cloud.py`, `claude.py`, `gemini.py`: a chat job's `temperature` reaches Gemini; Claude ignores it (the Anthropic SDK in use has no such argument; CodeRabbit found the first version would have failed every Claude call with one). Prompt jobs still ignore it.
 - `tests/unit/test_chat_endpoint.py`: finish reasons, the SSE chunks (text, tool calls, usage), limits, effort, temperature, priority, and the vendor requests.
-- `docs/progress.md`: the entry. Not run: a real Claude call with `temperature` (no key in the cloud session).
+- `docs/progress.md`: the entry. Not run: a real batch (no key in the cloud session).
 
 **Transcribe comes in sizes: `small` Parakeet, `medium` Cohere 2.0**
 Jonathan: offer the models as size options of the capability, not per app. A request with no size still gets the role's default, Whisper turbo.

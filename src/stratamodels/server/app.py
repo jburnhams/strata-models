@@ -430,9 +430,12 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                     f"chat models: {', '.join(chat_models)}",
                 )
             chosen_model = b.model
+        try:  # before anything is queued: a bad header must not leave a job behind
+            timeout = b.timeout if b.timeout is not None else float(request.headers.get("X-Strata-Timeout") or 300.0)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="X-Strata-Timeout is a number of seconds")
         priority = b.priority or request.headers.get("X-Strata-Priority") or "high"
         j = s.submit("chat", params, app_name, priority, chosen_model)  # a bad priority is a QueueError: 400
-        timeout = b.timeout if b.timeout is not None else float(request.headers.get("X-Strata-Timeout") or 300.0)
         end = time.monotonic() + max(timeout, 0.0)
         while True:
             j = s.wait(j["id"], min(MAX_WAIT_S, max(end - time.monotonic(), 0.0)))

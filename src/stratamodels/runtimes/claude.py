@@ -178,8 +178,6 @@ def _request(handle, job):
     oc = {}
     if job["effort"] or handle["effort"]:
         oc["effort"] = job["effort"] or handle["effort"]
-    if job.get("temperature") is not None and not job["effort"]:  # a chat job's own; thinking needs the default
-        req["temperature"] = job["temperature"]
     if job["schema"]:
         oc["format"] = {"type": "json_schema", "schema": cloud.portable(job["schema"])}
     return req, oc, dict(cloud.logged(job), effort=oc.get("effort"))

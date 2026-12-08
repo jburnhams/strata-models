@@ -9,8 +9,8 @@ params:
   max_tokens                    the most the answer may be (default 2048): the budget reserves this much output before the call
   effort                        low | medium | high (how hard a model thinks; the model's own default when not given)
   temperature, seed, think      accepted so a job written for llama-server runs unchanged; the cloud models ignore them, except that
-                                a chat job (`messages`) passes `temperature` on (Gemini; Claude too unless `effort` is set, as thinking
-                                needs the default temperature)
+                                a chat job (`messages`) passes `temperature` on to Gemini only (the Anthropic SDK in use
+                                (2.17) has no `temperature` on `messages.create` or `count_tokens`, so Claude answers at its own)
 Result: {text, json (when a schema was used and the answer parses), tokens_in, tokens_out, cost_usd, seconds, model, provider, finish}."""
 
 import base64
