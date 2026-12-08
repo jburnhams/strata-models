@@ -139,7 +139,7 @@ def test_claude_multi_turn_messages_vision_tools_and_batch(ledger):  # noqa: F81
         )
 
 
-def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa: F811
+def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path, monkeypatch):  # noqa: F811
     seen: list[dict] = []
 
     class FakeChatRuntime:
@@ -200,8 +200,19 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
         t.start()
         return t
 
-    t = step_worker(8)
+    monkeypatch.setattr("stratamodels.server.app.KEEPALIVE_S", 0.01)
+    t = step_worker(10)
     try:
+        # A bulk-priority stream is answered at once and held with comments; the result, or the failure, follows.
+        for content, ending in (("plain", "data: [DONE]"), ("boom", "provider exploded")):
+            held = client.post(
+                "/v1/chat/completions",
+                headers={"X-Strata-Priority": "low"},
+                json={"messages": [{"role": "user", "content": content}], "stream": True},
+            )
+            assert held.status_code == 200  # even for a failure: the stream had started
+            assert ending in held.text
+            assert ('"error"' in held.text) == (content == "boom")
         r = client.post(
             "/v1/chat/completions",
             headers={"X-Strata-App": "strata-agent"},
