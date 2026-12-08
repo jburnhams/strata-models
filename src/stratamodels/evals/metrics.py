@@ -1922,9 +1922,135 @@ def _macro_f1(items, outputs, key):
     return sum(f1s) / len(f1s) if f1s else None
 
 
+# ---- colour (role colour-estimate) ---------------------------------------------------------------------------------------------------------
+# An item is one shot's frames, spoiled in a known way (scripts/evals/colour_shots.py): input.shots [[degraded frame files]], reference.clean the
+# same frames before they were spoiled. The grade the candidate answered is applied to the degraded frames and compared with the clean ones
+# (evals/colour.py). The comparison is a reading of a synthetic corruption, so it is read beside tags.kind: on `clean` items nothing was
+# done and any distance is harm.
+
+
+def _colour_pair(item, output, error):
+    if error:
+        return None
+    from stratamodels.evals import colour as K
+
+    return K.load_pair(item, output)
+
+
+def _colour_de(item, output, error):
+    """CIEDE2000 between the graded frames and the clean ones, averaged over the shot's frames."""
+    from stratamodels.evals import colour as K
+
+    p = _colour_pair(item, output, error)
+    if p is None:
+        return None
+    bad, clean, grade = p
+    return float(np.mean([K.delta_e(K.apply_grade(b, grade), c) for b, c in zip(bad, clean)]))
+
+
+def _colour_look_de(item, output, error):
+    """The same after one fixed look has been put on both: does neutralising make a look land where it does on the clean picture?"""
+    from stratamodels.evals import colour as K
+
+    p = _colour_pair(item, output, error)
+    if p is None:
+        return None
+    bad, clean, grade = p
+    return float(
+        np.mean([K.delta_e(K.stand_in_look(K.apply_grade(b, grade)), K.stand_in_look(c)) for b, c in zip(bad, clean)])
+    )
+
+
+def _colour_clipped(item, output, error):
+    """The share of channel values the grade newly pushed to 0 or 1: positions that were inside the picture before and are at an end after (a
+    gain can move one position into the range as it clips another, so the totals' difference would hide it)."""
+    from stratamodels.evals import colour as K
+
+    p = _colour_pair(item, output, error)
+    if p is None:
+        return None
+    bad, _, grade = p
+    return float(np.mean([K.newly_clipped(b, K.apply_grade(b, grade)) for b in bad]))
+
+
+def _colour_mean_ab(item, output, error):
+    """The mean (a, b) in Lab of the graded frames' mid-lightness pixels (clipped and near-black ones left out), or None. Needs no clean
+    reference: it reads only the graded picture."""
+    from stratamodels.evals import colour as K
+
+    p = None if error else K.load_graded(item, output)
+    if p is None:
+        return None
+    bad, grade = p
+    return K.mean_ab([K.apply_grade(b, grade) for b in bad])
+
+
+def _colour_neutral(item, output, error):
+    """How far the graded shot's average colour is from neutral: the length of its mean (a, b) in Lab. The target of a flat output is a
+    shot whose colours average to grey, so this needs no clean twin (and is wrong for a shot that really is one colour: read it per content)."""
+    ab = _colour_mean_ab(item, output, error)
+    return None if ab is None else float(np.hypot(*ab))
+
+
+def _colour_spread_dataset(items, outputs):
+    """The spread, over the dataset's untouched shots (tags.kind clean), of their graded average colour: the root of the mean variance of mean
+    a and mean b across shots. A flat output is one whose shots sit together, so a lower spread is a more even tape to put a look on."""
+    abs_ = [
+        _colour_mean_ab(it, o, e) for it, (o, e) in zip(items, outputs) if (it.get("tags") or {}).get("kind") == "clean"
+    ]
+    abs_ = [a for a in abs_ if a is not None]
+    if len(abs_) < 2:
+        return float("nan")
+    return float(np.sqrt(np.mean(np.var(np.asarray(abs_), axis=0))))
+
+
+COLOUR_METRICS = [
+    Metric(
+        "colour_de",
+        "mean",
+        "lower",
+        "How far the graded frames are from the clean ones they were spoiled from: CIEDE2000 averaged over the shot's frames (evals/colour.py applies the grade as strata-python's render does)",
+        "dE",
+        _colour_de,
+    ),
+    Metric(
+        "colour_look_de",
+        "mean",
+        "lower",
+        "The same distance after one fixed look is applied to both: whether neutralising makes a look land where it does on the clean picture",
+        "dE",
+        _colour_look_de,
+    ),
+    Metric(
+        "colour_clipped",
+        "mean",
+        "lower",
+        "Channel values newly at 0 or 1 after the grade, as a share of all values: what the correction crushed or blew",
+        "%",
+        _colour_clipped,
+    ),
+    Metric(
+        "colour_neutral",
+        "mean",
+        "lower",
+        "How far the graded shot's average colour is from neutral (length of its mean a, b in Lab); needs no clean twin",
+        "",
+        _colour_neutral,
+    ),
+    Metric(
+        "colour_spread",
+        "dataset",
+        "lower",
+        "How far apart the untouched shots' graded average colours are (root mean variance of mean a and b): a lower spread is a flatter, more even tape",
+        "",
+        dataset=_colour_spread_dataset,
+    ),
+]
+
 METRICS = {
     m.name: m
     for m in [
+        *COLOUR_METRICS,
         Metric(
             "wer",
             "ratio",
