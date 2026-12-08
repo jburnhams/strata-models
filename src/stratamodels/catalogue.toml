@@ -594,3 +594,66 @@ tier = 5
 group = "large"
 images = true
 note = "Paid key only, no free tier. Tagged large (Jonathan, 2026-12-07) so a request needs allowLarge=<reason>: before this the API model had no offer, so no group, and the gate in scheduler._allow_large never fired for it."
+
+[offers."gemini-free-3.6-flash"]
+backend = "gemini-free"
+model = "gemini-3.6-flash"
+family = "gemini-3.6-flash"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 4
+group = "medium"
+capabilities = ["tools"]
+images = true
+price = { in = 0.0, out = 0.0 }
+
+[offers."gemini-free-4-hydrogen"]
+backend = "gemini-free"
+model = "gemini-4-hydrogen"
+family = "gemini-4-hydrogen"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 4
+group = "medium"
+capabilities = ["tools"]
+images = true
+price = { in = 0.0, out = 0.0 }
+
+[offers."gemini-api-3.6-flash"]
+backend = "gemini-api"
+model = "gemini-3.6-flash"
+family = "gemini-3.6-flash"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 4
+group = "medium"
+capabilities = ["tools"]
+images = true
+
+[offers."gemini-api-4-hydrogen"]
+backend = "gemini-api"
+model = "gemini-4-hydrogen"
+family = "gemini-4-hydrogen"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 4
+group = "medium"
+capabilities = ["tools"]
+images = true
+
+[offers."gemini-api-4-neon"]
+backend = "gemini-api"
+model = "gemini-4-neon"
+family = "gemini-4-neon"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 5
+group = "large"
+capabilities = ["tools"]
+images = true
+
+[offers."gemini-api-4-carbon"]
+backend = "gemini-api"
+model = "gemini-4-carbon"
+family = "gemini-4-carbon"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 5
+group = "large"
+capabilities = ["tools"]
+images = true
+

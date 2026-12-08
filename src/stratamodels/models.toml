@@ -1571,6 +1571,48 @@ source = "https://aistudio.google.com/docs/pricing"
 used_by = []
 options = { model = "gemini-4-argon", keys = ["gemini"], price = [{ input = 2.00, output = 10.00, cache_read = 0.10 }, { from = "2026-12-01", input = 4.00, output = 20.00, cache_read = 0.20 }] }
 
+# Newer Gemini models (Jonathan, 2026-12-07: "we should have access to far more gemini models"). Prices from
+# https://aistudio.google.com/docs/pricing, read 2026-12-07. Free key first, then paid, where there is a free tier (Neon and Carbon have none). Argon is deprecated there: from 2026-12-15 Google routes it to Carbon.
+[models."gemini-3.6-flash-api"]
+runtime = "gemini-api"
+name = "Gemini 3.6 Flash (AI Studio API)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier, then paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-3.6-flash", keys = ["gemini-free", "gemini"], price = [{ input = 0.75, output = 3.75, cache_read = 0.075 }, { from = "2027-01-01", input = 1.50, output = 7.50, cache_read = 0.15 }] }
+
+[models."gemini-4-hydrogen-api"]
+runtime = "gemini-api"
+name = "Gemini 4 Hydrogen (AI Studio API)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier, then paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-4-hydrogen", keys = ["gemini-free", "gemini"], price = { input = 1.50, output = 7.50, cache_read = 0.075 } }
+
+[models."gemini-4-neon-api"]
+runtime = "gemini-api"
+name = "Gemini 4 Neon (AI Studio API, paid key only)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-4-neon", keys = ["gemini"], price = { input = 3.00, output = 15.00, cache_read = 0.15 } }
+
+[models."gemini-4-carbon-api"]
+runtime = "gemini-api"
+name = "Gemini 4 Carbon (AI Studio API, paid key only)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-4-carbon", keys = ["gemini"], price = { input = 4.00, output = 20.00, cache_read = 0.20 } }
+
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
 [models."nim-nemotron-3.5-super-vl"]

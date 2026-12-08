@@ -56,6 +56,13 @@ CodeRabbit's review of #269 had one finding in its body that I missed before mer
 
 ## 2026-12-07
 
+**Four more Gemini API models: 3.6 Flash, 4 Hydrogen, 4 Neon, 4 Carbon**
+Jonathan: "we should have access to far more gemini models". The AI Studio key lists them; only 3.8 Flash, 3.5 Flash-Lite and 4 Argon were registered. 3.6 Flash and Hydrogen try the free key first and then the paid one, like 3.8 Flash; Neon and Carbon have no free tier. Google may use free-tier prompts, so private pictures want a paid-only model. Neon and Carbon are group `large` (they need `allowLarge`). Argon is deprecated and Google routes it to Carbon from 2026-12-15.
+- `src/stratamodels/models.toml`: the four models, with prices read 2026-12-07.
+- `src/stratamodels/catalogue.toml`: an offer for each, with tier and size group.
+- `tests/unit/test_groups.py`: their size groups.
+- Deploy: they were first added on omarchy through `PUT /api/models/{key}`, so run `POST /api/registry/seed?follow=model:KEY` for each to make the rows follow `models.toml` again.
+
 **`film-grain-look` eval: grain on the finished enhancement, three renderers (branch `claude/project-thread-ai6tzw`)**
 Jonathan wants a subtle film grain as the last step of a reel, so a restored VHS tape reads as higher-definition film, and wants candidates compared before one is built into the render. Grain is not a model, so it gets no role: it is a CPU engine of the existing `video-enhance` worker that works on another candidate's finished output (`from`, as `video-refine` does), which lets the eval's blind judging, similarity ordering and readings apply unchanged. The winner is then ported into `strata_python.render` as a typed option; nothing in strata-python or reels changes yet.
 - `src/stratamodels/workers/film_grain.py` **new**: `gauss` (white noise on luma, what ffmpeg's `noise` does), `shaped` (noise blurred to a grain size, scaled in linear light by the Boolean model's variance), `boolean` (Newson et al. 2017, pixel-wise Monte Carlo, written from the paper: Lesne et al.'s neural renderer is licensed for academic research only and is not used). Strength is the same unit (std in 0..255 on mid grey) for all three.
