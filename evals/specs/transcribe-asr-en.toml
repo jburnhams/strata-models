@@ -1,0 +1,28 @@
+name = "transcribe-asr-en"
+question = "Does a Cohere Transcribe model beat Whisper large-v3-turbo on LibriSpeech clean English?"
+role = "transcribe"
+dataset = "librispeech-clean-200"
+metrics = ["wer", "cer", "latency_s", "failed"]
+judge = true
+
+[decision]
+primary = "wer"
+baseline = "large-v3-turbo"
+min_effect = 0.003          # under a third of a point of WER is not worth a change
+guards = { latency_s = 2.0 }
+
+[[candidates]]
+name = "large-v3-turbo"
+model = "whisper-large-v3-turbo"
+params = { language = "en" }
+note = "what serves transcribe today"
+
+[[candidates]]
+name = "cohere-2-nano"
+model = "cohere-transcribe-2-nano"
+params = { language = "en" }
+
+[[candidates]]
+name = "cohere-2"
+model = "cohere-transcribe-2"
+params = { language = "en" }

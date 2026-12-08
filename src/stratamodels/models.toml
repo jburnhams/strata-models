@@ -203,6 +203,26 @@ source = "https://huggingface.co/Systran/faster-whisper-small"
 used_by = ["strata-360"]
 options = { worker = "whisper", venv = "whisper", compute_type = "float16" }
 
+[models.cohere-transcribe-2-nano]
+runtime = "venv-worker"
+name = "CohereLabs/cohere-transcribe-2.0-nano"
+roles = ["transcribe", "transcribe-fast"]
+vram_gb = 1.5
+licence = "Apache-2.0"
+source = "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano"
+used_by = []   # eval candidate only (2026-12-08): not the role's model until an eval says so
+options = { worker = "asr", venv = "asr-cohere", engine = "cohere" }
+
+[models.cohere-transcribe-2]
+runtime = "venv-worker"
+name = "CohereLabs/cohere-transcribe-2.0"
+roles = ["transcribe"]
+vram_gb = 5.0
+licence = "Apache-2.0"
+source = "https://huggingface.co/CohereLabs/cohere-transcribe-2.0"
+used_by = []   # eval candidate only (2026-12-08)
+options = { worker = "asr", venv = "asr-cohere", engine = "cohere" }
+
 [models."qwen3.5-9b-vl"]
 runtime = "llama-server"
 name = "Qwen3.5-9B Q4_K_M"
