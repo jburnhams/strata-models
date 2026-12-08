@@ -1,5 +1,6 @@
 """Multi-turn chat + tool-calling support in claude-api (direct and batched) and POST /v1/chat/completions."""
 
+import json
 import threading
 import time
 from types import SimpleNamespace
@@ -145,6 +146,9 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
 
         def run(self, handle, params):
             first = params["messages"][0]["content"]
+            self.params = params
+            if first in ("end_turn", "max_tokens", "refusal", "STOPPED"):  # a plain answer that ended this way
+                return {"text": "hello", "finish": first, "tokens_in": 3, "tokens_out": 2}
             if first == "overflow":
                 raise RunError("prompt is too long: maximum context length exceeded")
             if first == "boom":
@@ -194,8 +198,46 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path):  # noqa:
         t.start()
         return t
 
-    t = step_worker(3)
+    t = step_worker(10)
     try:
+        # The vendor's reason becomes OpenAI's word; one with no equivalent passes through.
+        for reason, word in (
+            ("end_turn", "stop"),
+            ("max_tokens", "length"),
+            ("refusal", "content_filter"),
+            ("STOPPED", "STOPPED"),
+        ):
+            plain = client.post(
+                "/v1/chat/completions",
+                json={"messages": [{"role": "user", "content": reason}], "max_completion_tokens": 64},
+            )
+            assert plain.json()["choices"][0]["finish_reason"] == word
+            assert fake_rt.params["max_tokens"] == 64
+
+        # stream: the same answer as server-sent events, tool calls indexed, usage only when asked for.
+        for include_usage in (True, False):
+            sr = client.post(
+                "/v1/chat/completions",
+                json={
+                    "messages": [{"role": "user", "content": "hi"}],
+                    "stream": True,
+                    "stream_options": {"include_usage": include_usage},
+                },
+            )
+            assert sr.headers["content-type"].startswith("text/event-stream")
+            lines = [line.removeprefix("data: ") for line in sr.text.split("\n\n") if line]
+            assert lines[-1] == "[DONE]"
+            chunks = [json.loads(line) for line in lines[:-1]]
+            assert {c["object"] for c in chunks} == {"chat.completion.chunk"}
+            delta = chunks[0]["choices"][0]["delta"]
+            assert (delta["role"], delta["content"], delta["tool_calls"][0]["index"]) == ("assistant", "ok", 0)
+            assert chunks[1]["choices"][0] == {"index": 0, "delta": {}, "finish_reason": "tool_calls"}
+            if include_usage:
+                assert chunks[2]["choices"] == []
+                assert (chunks[2]["usage"]["total_tokens"], chunks[2]["usage"]["cost_usd"]) == (135, 0.001)
+            else:
+                assert len(chunks) == 2
+
         r = client.post(
             "/v1/chat/completions",
             headers={"X-Strata-App": "strata-agent"},

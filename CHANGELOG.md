@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-08
 
+**`/v1/chat/completions` streams and answers in OpenAI's finish reasons (branch `claude/chat-stream`)**
+Jonathan: a local proxy in front of ReviewBench's judge was a hack, so fix the endpoint. Its SDK always asks for a stream and failed with `Stream ended without finish_reason`; Claude's `end_turn` it took as an error.
+- `src/stratamodels/server/app.py`: `stream: true` answers as server-sent events (`stream_options.include_usage` adds the usage chunk). The answer is complete before the first chunk, so errors keep their HTTP status. `finish_reason` is now `stop`, `length`, `tool_calls` or `content_filter` for vendor reasons that mean those (a change: Claude's used to pass through). `max_completion_tokens` is accepted; `usage.total_tokens` added.
+- `tests/unit/test_chat_endpoint.py`: finish reasons, the new token field and the stream.
+
 **Transcribe comes in sizes: `small` Parakeet, `medium` Cohere 2.0**
 Jonathan: offer the models as size options of the capability, not per app. A request with no size still gets the role's default, Whisper turbo.
 - `catalogue.toml`: the two tagged with their size and the `audio` capability, so `model="small"` or `"medium"` resolves. Neither is `large`, so no `allowLarge`.

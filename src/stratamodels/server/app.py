@@ -45,11 +45,12 @@ API (JSON), for apps (through the client in client/) and for the web app:
   /api/faces..., /api/identities...      the face store: index, search, cluster, people, decisions, crops: see faces/api.py
 Every other path serves `server/static/index.html` when built (`cd web && npm run build`), else `landing.html` (strata_python.web.add_web)."""
 
+import json
 import os
 import time
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from strata_python import web
 
@@ -89,12 +90,44 @@ class RunIn(BaseModel):
     timeout: float = 300.0
 
 
+# Vendors name why an answer ended their own way; OpenAI clients accept only these words and take any other as a failure.
+FINISH_REASONS = {
+    "end_turn": "stop",
+    "stop_sequence": "stop",
+    "pause_turn": "stop",
+    "tool_use": "tool_calls",
+    "max_tokens": "length",
+    "model_context_window_exceeded": "length",
+    "refusal": "content_filter",
+}
+
+
+def _sse(completion: dict, include_usage: bool) -> str:
+    """A finished completion as OpenAI's stream of chunks. The answer is whole before the first byte (the queue runs jobs,
+    not token streams), so a failure keeps its HTTP status instead of breaking off inside a 200."""
+    choice = completion["choices"][0]
+    delta = dict(choice["message"])
+    if delta.get("tool_calls"):
+        delta["tool_calls"] = [dict(index=i, **call) for i, call in enumerate(delta["tool_calls"])]
+    base = dict(id=completion["id"], object="chat.completion.chunk", model=completion["model"])
+    chunks = [
+        dict(base, choices=[dict(index=0, delta=delta, finish_reason=None)]),
+        dict(base, choices=[dict(index=0, delta={}, finish_reason=choice["finish_reason"])]),
+    ]
+    if include_usage:  # OpenAI's own shape: a last chunk with no choices
+        chunks.append(dict(base, choices=[], usage=completion["usage"]))
+    return "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+
+
 class ChatCompletionIn(BaseModel):
     model: str | None = None
     messages: list[dict] = Field(default_factory=list)
     tools: list[dict] | None = None
     tool_choice: str | dict | None = None
     max_tokens: int | None = None
+    max_completion_tokens: int | None = None  # OpenAI's newer name for it; SDKs send this one
+    stream: bool = False
+    stream_options: dict | None = None
     timeout: float = 300.0
     allowLarge: str | None = None  # the reason a large-class model is sent this request (scheduler._allow_large)
 
@@ -330,16 +363,15 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
     @app.post("/v1/chat/completions")
     def post_chat_completions(b: ChatCompletionIn, request: Request):
-        import json
-
         app_name = request.headers.get("X-Strata-App") or "openai-client"
         params = dict(messages=b.messages)
         if b.tools is not None:
             params["tools"] = b.tools
         if b.tool_choice is not None:
             params["tool_choice"] = b.tool_choice
-        if b.max_tokens is not None:
-            params["max_tokens"] = b.max_tokens
+        max_tokens = b.max_tokens if b.max_tokens is not None else b.max_completion_tokens
+        if max_tokens is not None:
+            params["max_tokens"] = max_tokens
         if b.allowLarge is not None:
             params["allowLarge"] = b.allowLarge
         # A model the caller names must be a registry model with the chat role: answering a request for one model with
@@ -379,8 +411,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             msg = {"role": "assistant", "content": res.get("text") or ""}
             if tool_calls:
                 msg["tool_calls"] = tool_calls
-            finish = "tool_calls" if tool_calls else (res.get("finish") or "stop")
-            return {
+            reason = res.get("finish") or "stop"
+            finish = "tool_calls" if tool_calls else FINISH_REASONS.get(reason, reason)
+            completion = {
                 "id": f"chatcmpl-{j['id']}",
                 "object": "chat.completion",
                 "model": res.get("resolved_model") or res.get("model") or b.model or "",
@@ -393,6 +426,12 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                     "cost_usd": float(res.get("cost_usd") or 0.0),
                 },
             }
+            usage = completion["usage"]
+            usage["total_tokens"] = usage["prompt_tokens"] + usage["completion_tokens"]
+            if b.stream:
+                include_usage = bool((b.stream_options or {}).get("include_usage"))
+                return Response(_sse(completion, include_usage), media_type="text/event-stream")
+            return completion
         if j["status"] == "failed":
             err = str(j.get("error") or "chat job failed")
             low = err.lower()
