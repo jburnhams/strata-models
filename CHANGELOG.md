@@ -5,7 +5,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 ## 2026-12-07
 
 **Four more Gemini API models: 3.6 Flash, 4 Hydrogen, 4 Neon, 4 Carbon**
-Jonathan: "we should have access to far more gemini models". The AI Studio key lists them; only 3.8 Flash, 3.5 Flash-Lite and 4 Argon were registered. All four use the paid key only, so private pictures are not sent on the free tier. Neon and Carbon are group `large` (they need `allowLarge`). Argon is deprecated and Google routes it to Carbon from 2026-12-15.
+Jonathan: "we should have access to far more gemini models". The AI Studio key lists them; only 3.8 Flash, 3.5 Flash-Lite and 4 Argon were registered. 3.6 Flash and Hydrogen try the free key first and then the paid one, like 3.8 Flash; Neon and Carbon have no free tier. Google may use free-tier prompts, so private pictures want a paid-only model. Neon and Carbon are group `large` (they need `allowLarge`). Argon is deprecated and Google routes it to Carbon from 2026-12-15.
 - `src/stratamodels/models.toml`: the four models, with prices read 2026-12-07.
 - `src/stratamodels/catalogue.toml`: an offer for each, with tier and size group.
 - `tests/unit/test_groups.py`: their size groups.

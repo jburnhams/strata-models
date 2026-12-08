@@ -371,10 +371,9 @@ def test_the_newer_gemini_api_models_have_their_size_groups():
         "large",
         "large",
     ]
-    assert all(
-        reg.models[f"gemini-{m}-api"].options["keys"] == ["gemini"]
-        for m in ("3.6-flash", "4-hydrogen", "4-neon", "4-carbon")
-    )
+    keys = {m: reg.models[f"gemini-{m}-api"].options["keys"] for m in ("3.6-flash", "4-hydrogen", "4-neon", "4-carbon")}
+    assert keys["3.6-flash"] == keys["4-hydrogen"] == ["gemini-free", "gemini"]
+    assert keys["4-neon"] == keys["4-carbon"] == ["gemini"]
 
 
 def test_every_registry_model_has_a_size_group():
