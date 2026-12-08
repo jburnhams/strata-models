@@ -60,6 +60,7 @@ REGULARISE = (
     4.0  # mkl: added to the covariances' diagonal (Lab units squared), so a flat source is not stretched without end
 )
 CLIPPED = 0.97
+CAP_TOLERANCE = 0.5  # Lab units over max_shift that rounding and the table's own precision may show
 LUMA_TOLERANCE = 0.5  # Lab L units: how far an entry's lightness may differ from its input's under luma keep
 
 
@@ -159,9 +160,9 @@ def fit(src: NDArray[np.float64], ref: NDArray[np.float64], method: str, luma: s
 
 
 def build_table(fn, max_shift: float, size: int = GRID, keep_luma: bool = False) -> tuple[NDArray[np.float64], float]:
-    """The cube's table (size, size, size, 3) indexed [b, g, r], and the factor the shift cap applied (1 when it did not bite). With `keep_luma` a
-    colour whose moved a and b fall outside sRGB is not clipped (which would change its lightness) but moved only as far as stays inside: the
-    move is shortened until the entry's L is the input's again."""
+    """The cube's table (size, size, size, 3) indexed [b, g, r], and the factor the shift cap applied (1 when it did not bite). A colour whose
+    moved target falls outside sRGB would be clipped, which can change its lightness (under `keep_luma`) or carry it past the cap: its move is
+    shortened until the stored entry holds both."""
     t = np.linspace(0.0, 1.0, size)
     b, g, r = np.meshgrid(t, t, t, indexing="ij")
     rgb = np.stack([r, g, b], axis=-1).reshape(-1, 3)
@@ -173,18 +174,25 @@ def build_table(fn, max_shift: float, size: int = GRID, keep_luma: bool = False)
     )  # per colour, so the direction of a move is kept and only its length is capped
     delta = delta * scale[:, None]
     out = lab_to_srgb(lab + delta)
-    if keep_luma:
-        bad = np.abs(srgb_to_lab(out)[:, 0] - lab[:, 0]) > LUMA_TOLERANCE
-        if bad.any():
-            lo, hi = np.zeros(int(bad.sum())), np.ones(int(bad.sum()))
-            d, l0 = delta[bad], lab[bad]
-            for _ in range(
-                10
-            ):  # the largest share of the move that keeps L (the input colour itself, share 0, is inside by construction)
-                mid = (lo + hi) / 2
-                ok = np.abs(srgb_to_lab(lab_to_srgb(l0 + d * mid[:, None]))[:, 0] - l0[:, 0]) <= LUMA_TOLERANCE
-                lo, hi = np.where(ok, mid, lo), np.where(ok, hi, mid)
-            out[bad] = lab_to_srgb(l0 + d * lo[:, None])
+
+    def holds(entry: NDArray[np.float64], base: NDArray[np.float64]) -> NDArray[np.bool_]:
+        """Whether the stored (clipped) entries stay within the cap of their input and, under luma keep, keep its lightness."""
+        got = srgb_to_lab(entry)
+        ok = np.linalg.norm(got - base, axis=1) <= max_shift + CAP_TOLERANCE
+        return ok & (np.abs(got[:, 0] - base[:, 0]) <= LUMA_TOLERANCE) if keep_luma else ok
+
+    bad = ~holds(out, lab)
+    if bad.any():  # the clip into sRGB moved the entry (changing its lightness, or past the cap): shorten the move until it does not
+        n = int(bad.sum())
+        lo, hi = np.zeros(n), np.ones(n)
+        d, l0 = delta[bad], lab[bad]
+        for _ in range(
+            10
+        ):  # the largest share of the move that holds (share 0, the input colour itself, is inside by construction)
+            mid = (lo + hi) / 2
+            ok = holds(lab_to_srgb(l0 + d * mid[:, None]), l0)
+            lo, hi = np.where(ok, mid, lo), np.where(ok, hi, mid)
+        out[bad] = lab_to_srgb(l0 + d * lo[:, None])
     return out.reshape(size, size, size, 3), float(scale.min())
 
 

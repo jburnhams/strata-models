@@ -175,3 +175,19 @@ def test_a_cube_with_no_size_is_refused(tmp_path):
     p.write_text("LUT_3D_SIZE\n")
     with pytest.raises(ValueError, match="no size"):
         read_cube(str(p))
+
+
+def test_the_stored_cube_stays_within_the_cap_even_at_the_gamut_edge(tmp_path):
+    from stratamodels.colourmath import read_cube, srgb_to_lab
+
+    src = save(tmp_path, "s.png", scene(1))
+    ref = save(tmp_path, "r.png", scene(2, cast=(1.0, 0.3, 0.05)))
+    out = T.run(
+        handle(),
+        dict(source=[src], reference=[ref], method="mkl", luma="match", max_shift=30, out_dir=str(tmp_path / "o")),
+    )
+    t = np.linspace(0, 1, 33)
+    b, g, r = np.meshgrid(t, t, t, indexing="ij")
+    rgb = np.stack([r, g, b], -1)
+    moved = np.linalg.norm(srgb_to_lab(read_cube(out["cube"])) - srgb_to_lab(rgb), axis=-1)
+    assert moved.max() <= 30 + 1.0
