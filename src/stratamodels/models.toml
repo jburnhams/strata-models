@@ -863,8 +863,8 @@ used_by = ["strata-scan"]
 options = { group = "claude-opus-5-5-api", group_preset = "page-layout-fix-v2", group_tokens = 8192 }   # group: the vision model that regroups an ocr answer's lines (runtimes/pagebuild.py)
 
 [roles.colour-estimate]
-description = "The fix for a shot's colour from a few of its frames: black and white points, white balance gains and a saturation lift, each bounded (strata-reels, applied in the render before the project's look)"
-model = "colour-classic"                   # 2026-12-08: shades-of-grey with caps, no model; constants UNMEASURED until the blind judged eval colour-neutralise decides (docs/progress.md)
+description = "The fix for a shot's colour from a few of its frames: white balance gains, bounded; black and white points and a saturation lift are options, off (strata-reels, applied in the render before the project's look)"
+model = "colour-classic"                   # 2026-12-08: shades-of-grey white balance only, no model: measured best on a real tape as a flat base for a look (scripts/evals/colour_neutralise.py, docs/progress.md)
 
 [roles.font-match]
 description = "Which typeface a scanned block is printed in, and its size, width, spacing and weight, line by line, with each word's style (page rebuilds)"
@@ -872,13 +872,13 @@ model = "fontfit"                            # render-and-fit over the open peri
 
 [models.colour-classic]
 runtime = "colour-estimate"
-name = "Levels, shades-of-grey white balance and a saturation lift"
+name = "Shades-of-grey white balance"
 roles = ["colour-estimate"]
 vram_gb = 0.0
 licence = "none (numpy and Pillow arithmetic written here)"
 source = "Shades of grey: Finlayson and Trezzi, 2004, Color and Imaging Conference"
 used_by = ["strata-reels"]
-options = { size = 160, amount = 1.0 }
+options = { size = 160, amount = 1.0, levels = 0.0, max_lift = 1.0, halve_dominant = false }   # in the settings hash, so an app asks again when they change
 
 [models.fontfit]
 runtime = "fontfit"
@@ -1570,6 +1570,48 @@ licence = "Google AI Studio terms (paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
 used_by = []
 options = { model = "gemini-4-argon", keys = ["gemini"], price = [{ input = 2.00, output = 10.00, cache_read = 0.10 }, { from = "2026-12-01", input = 4.00, output = 20.00, cache_read = 0.20 }] }
+
+# Newer Gemini models (Jonathan, 2026-12-07: "we should have access to far more gemini models"). Prices from
+# https://aistudio.google.com/docs/pricing, read 2026-12-07. Free key first, then paid, where there is a free tier (Neon and Carbon have none). Argon is deprecated there: from 2026-12-15 Google routes it to Carbon.
+[models."gemini-3.6-flash-api"]
+runtime = "gemini-api"
+name = "Gemini 3.6 Flash (AI Studio API)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier, then paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-3.6-flash", keys = ["gemini-free", "gemini"], price = [{ input = 0.75, output = 3.75, cache_read = 0.075 }, { from = "2027-01-01", input = 1.50, output = 7.50, cache_read = 0.15 }] }
+
+[models."gemini-4-hydrogen-api"]
+runtime = "gemini-api"
+name = "Gemini 4 Hydrogen (AI Studio API)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier, then paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-4-hydrogen", keys = ["gemini-free", "gemini"], price = { input = 1.50, output = 7.50, cache_read = 0.075 } }
+
+[models."gemini-4-neon-api"]
+runtime = "gemini-api"
+name = "Gemini 4 Neon (AI Studio API, paid key only)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-4-neon", keys = ["gemini"], price = { input = 3.00, output = 15.00, cache_read = 0.15 } }
+
+[models."gemini-4-carbon-api"]
+runtime = "gemini-api"
+name = "Gemini 4 Carbon (AI Studio API, paid key only)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-4-carbon", keys = ["gemini"], price = { input = 4.00, output = 20.00, cache_read = 0.20 } }
 
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.

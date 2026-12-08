@@ -421,6 +421,15 @@ and takes minutes a PR, so models and prompts cannot be compared in it cheaply. 
   and three local models. No `gemini-4-argon-api`: a large paid model needs a stated reason. Run: `./strata-models eval run review-oneshot`; `review-oneshot-file` is the same
   candidates on the file datasets. The decision feeds strata-agent's `review_model` and prompt, and tells whether the agentic loop adds anything over one read.
 
+## Colour: the per-shot fix on a tape (`colour-neutralise`), measured
+The fix exists to give a flat, consistent picture for a look (a LUT) to sit on, so it is not judged by eye (Jonathan, 2026-12-08: "looks better"
+is the wrong question); `scripts/evals/colour_neutralise.py` measures it. The rule, fixed before scoring: **eligible** if the mean share of
+clipped pixels is at most 0.5 point above no fix and no shot is more than 3 above; then a **score** (lower better), the mean of the chroma left
+on things that are white or grey, the spread of one surface's colour across the shots it is in (both marked by hand, relative to no fix), and
+1 minus the share of an injected cast or level shift the fix removes; ties within 0.02 go to the setting that moves the pixels least. The
+manifest (frames, marked patches) is private; the script says its shape. The arithmetic stands in for ffmpeg's filters while comparing many
+settings, and the finalists are then read off real renders.
+
 ## Rules of thumb
 - **External apps pushing evals over HTTP**: apps with multi-turn or app-local pipelines (`strata-agent`, `strata-voice`, etc.) can upsert datasets via `PUT /api/evals/datasets/{name}`, specs via `PUT /api/evals/{name}/spec`, and pre-computed candidate outputs via `PUT /api/evals/{name}/outputs/{candidate}` without touching `<data>/` or `models.toml`; analysis, reports, and blind judging work immediately.
 - Compare on the same items, always; never compare numbers from two datasets or two dataset versions.
