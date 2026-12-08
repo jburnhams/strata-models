@@ -57,6 +57,7 @@ def worker(monkeypatch, tmp_path):
     monkeypatch.setitem(
         sys.modules, "torch", types.SimpleNamespace(inference_mode=contextlib.nullcontext)
     )  # torch is not in the service's venv
+    Inputs.cast = None  # class-level: a cast recorded by an earlier test must not satisfy this one
     A.M.clear()
     A.M.update(processor=Processor(), model=Model(), device="cpu")
     monkeypatch.setattr(
