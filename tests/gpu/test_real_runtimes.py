@@ -929,17 +929,20 @@ def test_music_analysis_on_the_gpu_machine():
 
 def test_boolean_grain_on_the_card_matches_numpy_statistics():
     """film_grain_torch.boolean_grid on the card is the numpy model's statistics (not its pattern): same mean and spread on flat grey."""
-    import sys
+    import importlib.util
 
     import torch
 
     workers = os.path.join(os.path.dirname(gpu.__file__), "workers")
-    sys.path.insert(0, workers)
-    try:
-        import film_grain
-        import film_grain_torch
-    finally:
-        sys.path.remove(workers)
+
+    def load(name):  # by file, like tests/unit/test_film_grain.py: nothing goes on sys.path
+        spec = importlib.util.spec_from_file_location(name + "_under_test", os.path.join(workers, name + ".py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    film_grain = load("film_grain")
+    film_grain_torch = load("film_grain_torch")
     assert torch.cuda.is_available()
     for v in (0.2, 0.5, 0.8):
         y = np.full((96, 96), v, np.float32)

@@ -1303,6 +1303,15 @@ def test_grain_engine_refuses_bad_params(tmp_path, clip, ffmpeg_on_path, extra, 
         V.run(params, run_=FakeRun(), popen=lambda *a, **k: None)
 
 
+def test_grain_engine_refuses_a_gpu_device_on_a_model_with_no_vram_budget(tmp_path, clip, ffmpeg_on_path):
+    a = tmp_path / "a.mp4"
+    a.write_bytes(b"x")
+    V.load(dict(key="video-grain", vram_gb=0, options=dict(engine="grain", device="cuda")), str(tmp_path))
+    params = dict(path=clip, out_dir=str(tmp_path / "out"), sources=[str(a)], grain=dict(method="boolean"))
+    with pytest.raises(protocol.ParamError, match="needs a model with a VRAM budget"):
+        V.run(params, run_=FakeRun(), popen=lambda *a, **k: None)
+
+
 def test_grain_engine_kills_ffmpeg_and_says_so_when_a_frame_fails_or_ffmpeg_does(
     monkeypatch, tmp_path, clip, ffmpeg_on_path
 ):

@@ -1108,6 +1108,12 @@ def grain(p, out, audio, run=subprocess.run, popen=subprocess.Popen):
         "device", "cpu"
     )  # the model's, never a request's: "cuda" runs the Boolean model in torch (film_grain_torch.py)
     if dev != "cpu":
+        # a model registered with no VRAM runs in the scheduler's CPU lane, even beside an exclusive GPU lease: a device override on one (a job's
+        # options merge over the model's) must not put work on the card
+        if E.get("cpu_only"):
+            raise ParamError(
+                f"grain device {dev!r} needs a model with a VRAM budget (video-grain-gpu), not {E.get('key')!r}"
+            )
         g["device"] = dev
     for k in (
         "samples",
