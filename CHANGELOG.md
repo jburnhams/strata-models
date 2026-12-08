@@ -2,6 +2,12 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-08
+
+**Correct the grain cap's comment (branch `claude/grain-cap-comment`, follow-up to #269)**
+CodeRabbit's review of #269 had one finding in its body that I missed before merging: the comment on `_MAX_GRAINS` said a mean of 1.5 grains a cell at u = 0.9999 and 99 % of cells at four or fewer. The mean is 1.5 at u = 0.99; at 0.9999 it is 2.9, and 66 % of cells are at three or fewer. The cap's effect is small (about 0.001 to 0.003 in linear light in the highlights), so the cap stays and the comment now gives the right figures and the size of the bias.
+- `src/stratamodels/workers/film_grain.py`: the comment only.
+
 ## 2026-12-07
 
 **`film-grain-look` eval: grain on the finished enhancement, three renderers (branch `claude/project-thread-ai6tzw`)**
