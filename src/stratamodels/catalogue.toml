@@ -148,7 +148,7 @@ order = 4                                    # after the other paid keys
 use = "budget"
 allowance = "spend:meta"
 leaves = true
-note = "Standard models only: Meta does not train on what they are sent. The cheaper *-contributor ids do train on it and are left out."
+note = "Meta trains on what a *-contributor model is sent (Jonathan, 2026-12-08: use them too); not on the others."
 
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
@@ -727,3 +727,27 @@ group = "large"
 priority = 80
 capabilities = ["tools"]
 images = true
+
+[offers."meta-muse-spark-1.3-contributor"]
+backend = "meta-api"
+model = "muse-spark-1.3-contributor"
+family = "muse-spark-1.3"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 4
+group = "medium"
+priority = 105
+capabilities = ["tools"]
+images = true
+note = "Meta trains on what is sent."
+
+[offers."meta-muse-spark-1.2-contributor"]
+backend = "meta-api"
+model = "muse-spark-1.2-contributor"
+family = "muse-spark-1.2"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+tier = 4
+group = "medium"
+priority = 107
+capabilities = ["tools"]
+images = true
+note = "Meta trains on what is sent."

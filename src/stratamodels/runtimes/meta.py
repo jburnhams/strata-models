@@ -3,7 +3,7 @@
 (spend.py). A 429 waits and tries again, up to three times.
 
 options (models.toml):
-  model     the Meta model id (muse-spark-1.3). Not a *-contributor id: Meta trains on what those are sent.
+  model     the Meta model id (muse-spark-1.3). A *-contributor id is far cheaper because Meta trains on what it is sent.
   price     USD per million tokens (spend.py)
   effort    how hard it thinks when the job does not say (low | medium | high); the answer limit covers thinking too
   base_url  another endpoint (default the one above)
@@ -28,8 +28,6 @@ def load(model, models_dir):
     o = model.options
     if not o.get("model"):
         raise RunError(f"model {model.key} names no Meta model id (options.model)")
-    if str(o["model"]).endswith("-contributor"):
-        raise RunError(f"model {model.key}: Meta trains on what a -contributor model is sent, so none is served")
     if not o.get("price"):
         raise RunError(f"model {model.key} has no price in models.toml: its spend could not be counted")
     if o.get("effort") is not None and o["effort"] not in cloud.EFFORTS:

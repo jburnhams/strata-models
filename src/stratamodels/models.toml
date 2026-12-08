@@ -1670,6 +1670,26 @@ source = "https://dev.meta.ai/docs/pricing-rate-limits"
 used_by = []
 options = { model = "muse-wonder-1.0", effort = "low", price = { input = 4.00, output = 20.00, cache_read = 0.20 } }
 
+[models."muse-spark-1.3-contributor-api"]
+runtime = "meta-api"
+name = "Muse Spark 1.3 contributor (Meta Model API)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+vram_gb = 0.0
+licence = "Meta Model API terms (paid per token; contributor mode: Meta trains on what is sent)"
+source = "https://dev.meta.ai/docs/pricing-rate-limits"
+used_by = []
+options = { model = "muse-spark-1.3-contributor", effort = "low", price = { input = 0.10, output = 0.20, cache_read = 0.002 } }
+
+[models."muse-spark-1.2-contributor-api"]
+runtime = "meta-api"
+name = "Muse Spark 1.2 contributor (Meta Model API)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+vram_gb = 0.0
+licence = "Meta Model API terms (paid per token; contributor mode: Meta trains on what is sent)"
+source = "https://dev.meta.ai/docs/pricing-rate-limits"
+used_by = []
+options = { model = "muse-spark-1.2-contributor", effort = "low", price = { input = 0.10, output = 0.20, cache_read = 0.002 } }
+
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
 [models."nim-nemotron-3.5-super-vl"]

@@ -603,7 +603,6 @@ def muse_reply(content="ok", finish="stop", **msg):
 def test_meta_load_refuses_what_it_cannot_serve(tmp_path, monkeypatch):
     for options, msg in (
         (dict(price=MUSE_PRICE), "no Meta model id"),
-        (dict(model="muse-x-contributor", price=MUSE_PRICE), "trains on"),
         (dict(model="muse-x"), "no price"),
         (dict(model="muse-x", price=MUSE_PRICE, effort="max"), "effort is one of"),
         (dict(model="muse-x", price=MUSE_PRICE), "META_MODEL_API_KEY"),

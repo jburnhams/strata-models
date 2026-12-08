@@ -8,7 +8,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 Jonathan: add Meta API support. Meta's Llama API is gone; its hosted API is now the Model API (api.meta.ai/v1, OpenAI-compatible).
 - `src/stratamodels/runtimes/meta.py`: runtime `meta-api` (text, pictures, schemas, tools, effort); `cloud.py` takes the OpenAI tool-call reader from `nim.py`.
 - Key `META_MODEL_API_KEY`; provider `meta` with its own budget (`meta_budget_usd`, `meta_rollover`; $0 until set, so every call is refused).
-- `models.toml`, `catalogue.toml`: three models (small, medium, large), backend `meta-api` ordered after the other paid keys; no role's default changes. The `-contributor` ids are refused (Meta trains on them).
+- `models.toml`, `catalogue.toml`: three models (small, medium, large), backend `meta-api` ordered after the other paid keys; no role's default changes. Jonathan then asked for the Spark 1.3 and 1.2 `-contributor` models too (about a twelfth of the input price, and Meta trains on what they are sent): medium, tried just before the Claude API.
 - Calls with the key answer 402 until billing is set up on the Meta team, so no answer has come back yet.
 
 **A priority number for each model in its size group (same branch)**
