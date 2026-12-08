@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 
@@ -55,21 +56,22 @@ KINDS: dict[str, dict] = {
 
 def sources(folder: str) -> list[tuple[str, str, str]]:
     """(id, path, content) of each picture and clip under `folder`, sorted so the same folder always gives the same list; content is the name of
-    the sub-folder it is in (empty at the top)."""
-    found = []
+    the sub-folder it is in (empty at the top). The id is the folder-relative path with its separators and extension made into dashes, and a
+    number is added when two paths still collide (lawn.jpg and lawn.png, or a-b.png and a/b.png), so no two sources share frame files."""
+    found, seen = [], set()
     for root, dirs, names in os.walk(folder):
         dirs.sort()
         content = os.path.relpath(root, folder).replace(os.sep, "-")
         for n in sorted(names):
             if n.lower().endswith(PICTURES + VIDEO):
-                stem = os.path.splitext(n)[0]
-                found.append(
-                    (
-                        f"{content}-{stem}" if content != "." else stem,
-                        os.path.join(root, n),
-                        "" if content == "." else content,
-                    )
-                )
+                rel = os.path.relpath(os.path.join(root, n), folder)
+                sid = re.sub(r"[^A-Za-z0-9]+", "-", rel).strip("-").lower()
+                base, k = sid, 1
+                while sid in seen:
+                    k += 1
+                    sid = f"{base}-{k}"
+                seen.add(sid)
+                found.append((sid, os.path.join(root, n), "" if content == "." else content))
     if not found:
         raise SystemExit(f"no pictures or clips in {folder}")
     return found

@@ -143,21 +143,46 @@ def mean_ab(frames: list[Frame]) -> tuple[float, float]:
     return float(lab[keep, 1].mean()), float(lab[keep, 2].mean())
 
 
+def newly_clipped(before: Frame, after: Frame) -> float:
+    """The share of channel values at 0 or 1 in `after` that were strictly inside the range in `before`."""
+    return float(np.mean(((after <= 0.0) | (after >= 1.0)) & (before > 0.0) & (before < 1.0)))
+
+
 def clipped_share(a: Frame) -> float:
     """The share of channel values at 0 or 1 (a crushed or blown pixel)."""
     return float(np.mean((a <= 0.0) | (a >= 1.0)))
 
 
+def _readable(paths: list[str]) -> list[Frame] | None:
+    """The pictures at `paths`, or None when one is missing or cannot be decoded (a corrupt file is not a score)."""
+    out = []
+    for p in paths:
+        if not os.path.isfile(p):
+            return None
+        try:
+            out.append(read(p))
+        except (OSError, ValueError):  # PIL's UnidentifiedImageError is an OSError, a truncated file a ValueError
+            return None
+    return out
+
+
+def load_graded(item: dict[str, Any], output: dict[str, Any]) -> tuple[list[Frame], dict[str, Any]] | None:
+    """(the item's frames, the grade the answer gives for them), or None when the item has no frames, the answer no grade or a frame cannot be
+    read. Needs no clean reference: the measures that read only the graded picture start here."""
+    shots = (item.get("input") or {}).get("shots") or []
+    shot = ((output or {}).get("shots") or [None])[0]
+    if not shots or not shots[0] or not isinstance(shot, dict) or not isinstance(shot.get("grade"), dict):
+        return None
+    frames = _readable(list(shots[0]))
+    return None if frames is None else (frames, shot["grade"])
+
+
 def load_pair(item: dict[str, Any], output: dict[str, Any]) -> tuple[list[Frame], list[Frame], dict[str, Any]] | None:
     """(the degraded frames, the clean ones, the grade) of an item and the colour-estimate answer to it, or None when the item has no reference
     pictures, the answer has no grade, or a file cannot be read."""
-    ref = item.get("reference") or {}
-    shots = (item.get("input") or {}).get("shots") or []
-    clean = ref.get("clean")
-    shot = ((output or {}).get("shots") or [None])[0]
-    if not clean or not shots or not isinstance(shot, dict) or not isinstance(shot.get("grade"), dict):
+    clean = (item.get("reference") or {}).get("clean")
+    graded = load_graded(item, output)
+    if not clean or graded is None or len(clean) != len(graded[0]):
         return None
-    paths = list(shots[0])
-    if len(paths) != len(clean) or not all(os.path.isfile(p) for p in [*paths, *clean]):
-        return None
-    return [read(p) for p in paths], [read(p) for p in clean], shot["grade"]
+    reference = _readable(list(clean))
+    return None if reference is None else (graded[0], reference, graded[1])

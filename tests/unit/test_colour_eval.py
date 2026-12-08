@@ -180,7 +180,7 @@ def test_the_builder_makes_every_kind_for_every_source_and_keeps_the_clean_one(t
     warm = next(i for i in items if i["tags"]["kind"] == "warm")
     bad, ref = K.read(warm["input"]["shots"][0][0]), K.read(warm["reference"]["clean"][0])
     assert K.delta_e(bad, ref) > 3.0
-    assert sorted(s[0] for s in B.sources(str(tmp_path / "clean"))) == ["grass-lawn", "room"]
+    assert sorted(s[0] for s in B.sources(str(tmp_path / "clean"))) == ["grass-lawn-png", "room-png"]
 
 
 def test_neutral_and_spread_need_no_clean_twin_and_fall_when_a_cast_is_taken_out(tmp_path):
@@ -194,6 +194,8 @@ def test_neutral_and_spread_need_no_clean_twin_and_fall_when_a_cast_is_taken_out
         answer(dict(IDENTITY, gain=[1 / 0.85, 1.0, 1 / 1.15])),
     ]
     neutral = M.METRICS["colour_neutral"]
+    for it in its:
+        del it["reference"]  # the reference-free measures must not need a clean twin
     assert neutral.score(its[0], fix[0], None) < neutral.score(its[0], answer(IDENTITY), None)
     spread = M.METRICS["colour_spread"]
     held = spread.dataset(its, [(a, None) for a in [answer(IDENTITY)] * 2])
@@ -201,3 +203,37 @@ def test_neutral_and_spread_need_no_clean_twin_and_fall_when_a_cast_is_taken_out
     assert flat < held  # a warm shot and a cool one sit together once each cast is out
     assert np.isnan(spread.dataset(its[:1], [(fix[0], None)]))  # one shot has no spread
     assert neutral.score(its[0], None, "boom") is None
+
+
+def test_a_corrupt_picture_is_not_scored_and_the_builder_keeps_lookalike_names_apart(tmp_path):
+    it = item(tmp_path, gain=(1.1, 1.0, 0.9))
+    (tmp_path / "warm-bad.png").write_bytes(b"not a png")
+    assert M.METRICS["colour_de"].score(it, answer(IDENTITY), None) is None
+    assert M.METRICS["colour_neutral"].score(it, answer(IDENTITY), None) is None
+    for name in ("lawn.jpg", "lawn.png", "a-b.png"):
+        Image.fromarray((scene() * 255).astype(np.uint8)).save(tmp_path / name)
+    (tmp_path / "a").mkdir()
+    Image.fromarray((scene() * 255).astype(np.uint8)).save(tmp_path / "a" / "b.png")
+    ids = [s[0] for s in B.sources(str(tmp_path)) if s[1].endswith((".jpg", "lawn.png", "b.png"))]
+    assert len(ids) == len(set(ids))
+
+
+def test_clipping_counts_positions_newly_at_an_end(tmp_path):
+    a = np.full((4, 4, 3), 0.5, np.float32)
+    b = a.copy()
+    b[0, 0] = [1.0, 0.5, 0.5]  # one value newly at the top
+    b[1, 1] = [0.5, 0.5, 0.5]
+    assert abs(K.newly_clipped(a, b) - 1 / 48) < 1e-9
+    a2 = a.copy()
+    a2[2, 2, 0] = 1.0  # already clipped before: not new
+    assert K.newly_clipped(a2, a2) == 0.0
+
+
+def test_the_estimator_refuses_non_finite_params(tmp_path):
+    h = CE.load(
+        Model(key="c", runtime="colour-estimate", name="c", roles=("colour-estimate",), vram_gb=0.0, options={}), "/x"
+    )
+    shots = [[png(tmp_path, "w.png", scene())]]
+    for bad in (dict(power=float("nan")), dict(max_cast=float("nan")), dict(power=float("inf"))):
+        with pytest.raises(RunError, match="power"):
+            CE.run(h, dict(shots=shots, **bad))

@@ -30,6 +30,7 @@ does not fail for it. A grade is exactly what strata-python's `grade.Grade` take
 
 from __future__ import annotations
 
+import math
 import os
 from typing import Any
 
@@ -172,7 +173,7 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         raise RunError("amount is 0 to 1")
     power = float(params.get("power", SHADES_POWER))
     max_cast = float(params.get("max_cast", MAX_CAST))
-    if power < 1.0 or not 0.0 < max_cast <= 1.0:
+    if not (math.isfinite(power) and math.isfinite(max_cast)) or power < 1.0 or not 0.0 < max_cast <= 1.0:
         raise RunError("power is at least 1 (1 grey-world, 6 shades of grey) and max_cast is above 0 and at most 1")
     out: list[dict[str, Any]] = []
     for paths in shots:

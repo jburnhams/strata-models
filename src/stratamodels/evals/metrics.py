@@ -1962,24 +1962,26 @@ def _colour_look_de(item, output, error):
 
 
 def _colour_clipped(item, output, error):
-    """The channel values at 0 or 1 after grading, beyond what the degraded frames already had: what the correction crushed or blew."""
+    """The share of channel values the grade newly pushed to 0 or 1: positions that were inside the picture before and are at an end after (a
+    gain can move one position into the range as it clips another, so the totals' difference would hide it)."""
     from stratamodels.evals import colour as K
 
     p = _colour_pair(item, output, error)
     if p is None:
         return None
     bad, _, grade = p
-    return float(np.mean([max(0.0, K.clipped_share(K.apply_grade(b, grade)) - K.clipped_share(b)) for b in bad]))
+    return float(np.mean([K.newly_clipped(b, K.apply_grade(b, grade)) for b in bad]))
 
 
 def _colour_mean_ab(item, output, error):
-    """The mean (a, b) in Lab of the graded frames' mid-lightness pixels (clipped and near-black ones left out), or None."""
+    """The mean (a, b) in Lab of the graded frames' mid-lightness pixels (clipped and near-black ones left out), or None. Needs no clean
+    reference: it reads only the graded picture."""
     from stratamodels.evals import colour as K
 
-    p = _colour_pair(item, output, error)
+    p = None if error else K.load_graded(item, output)
     if p is None:
         return None
-    bad, _, grade = p
+    bad, grade = p
     return K.mean_ab([K.apply_grade(b, grade) for b in bad])
 
 
