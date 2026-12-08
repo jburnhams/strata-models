@@ -1,0 +1,62 @@
+name = "colour-neutralise"
+question = "Which estimator and settings give a shot's colour fix (colour-estimate): how much of a cast, fade and loss of colour does each take out, how often does it harm a picture that was fine, and does neutralising make a look land where it does on the clean picture?"
+role = "colour-estimate"
+dataset = "colour-shots"     # scripts/evals/colour_shots.py: clean pictures and frames of clips, each spoiled 7 ways (warm, cool, green, magenta, faded, desat, tape) and kept as is (clean); tags.kind, tags.content
+metrics = ["colour_de", "colour_look_de", "colour_clipped", "latency_s", "failed"]
+
+# What this eval can and cannot say. Every item is a picture whose right answer is known, because the builder spoiled it, so the metrics are automatic: colour_de is
+# the CIEDE2000 distance left between the graded frames and the clean ones (the grade applied as strata-python's render applies it), and colour_look_de the same after one
+# fixed non-linear look is put on both (the doc's "LUT compatibility": do variants of one source land together under the same look?). That is a reading of a
+# synthetic corruption, not of taste, and it has two blind spots, both to be closed by the judged half below: (1) tape's real casts are not these gains, and real footage
+# has no clean twin; (2) a picture that was a golden sunset to begin with is not "wrong", and only a person can say so. So read it per `tags.kind`, and on `clean`
+# a distance is harm, not error. Cast sizes sit near and past the 15 % cap, so the eval shows what the cap leaves.
+#
+# The judged half (not here yet): colour-neutralise-vhs on real VHS shots, blind pairs of the same shot ungraded and graded by each candidate that wins here, with region
+# chips (a face for skin, a neutral object for the white), grass and sky shots in on purpose. The candidates that do not beat `none` here are not worth a person's time.
+[decision]
+primary = "colour_de"
+baseline = "none"            # the identity grade: amount 0 keeps no correction at all
+min_effect = 1.0             # one delta E 2000 closer to the clean picture, averaged over every kind: a just-noticeable difference
+guards = { failed = 1.0 }    # clipped and harm on `clean` are read in the report beside the primary (a ratio guard cannot hold a baseline of zero)
+
+[[candidates]]
+name = "none"
+model = "colour-classic"
+params = { amount = 0 }
+note = "the identity grade: what the render does with no neutralising, and the number every candidate must beat"
+
+[[candidates]]
+name = "grey-world"
+model = "colour-classic"
+params = { power = 1 }
+note = "Minkowski power 1: the plain mean of each channel; fooled by one large colour"
+
+[[candidates]]
+name = "shades-6"
+model = "colour-classic"
+params = { power = 6 }
+note = "what runs today: shades of grey at power 6, 15 % cap, levels, saturation lift"
+
+[[candidates]]
+name = "max-rgb"
+model = "colour-classic"
+params = { power = 20 }
+note = "power 20, close to white-patch: the brightest of each channel; fooled by one highlight"
+
+[[candidates]]
+name = "shades-6-half"
+model = "colour-classic"
+params = { power = 6, amount = 0.5 }
+note = "today's estimator keeping half of every correction: is a gentler fix closer to what people want, or just less wrong when it errs"
+
+[[candidates]]
+name = "shades-6-cap-8"
+model = "colour-classic"
+params = { power = 6, max_cast = 0.08 }
+note = "an 8 % cap instead of 15 %: the guard against one-colour scenes, tightened"
+
+[[candidates]]
+name = "shades-6-cap-25"
+model = "colour-classic"
+params = { power = 6, max_cast = 0.25 }
+note = "a 25 % cap: how much more of a strong cast the 15 % cap leaves, at what cost on kind=clean and on grass and sky"

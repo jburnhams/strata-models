@@ -1,0 +1,153 @@
+"""Colour arithmetic for the `colour-neutralise` eval: apply a `colour-estimate` grade to a picture, degrade a clean picture in a known way, and
+measure how far two pictures are apart in CIE Lab (delta E 2000).
+
+Why it exists: an estimator's quality is not its parameters but what is left once they are applied. The dataset builder (scripts/evals/
+colour_shots.py) takes a clean picture, spoils it by a known cast, fade or loss of colour, and keeps the clean one as the reference; a metric
+then applies the candidate's grade to the spoiled picture and measures the distance to the clean one. The grade is applied in the picture's
+encoded RGB, in the order strata-python's `grade.fix_filters` uses (levels, then channel gains, then saturation), so the number is what the render
+would leave: ffmpeg's `colorlevels` and `colorchannelmixer` are the first two exactly; `eq=saturation` scales the colour difference from luma (it
+works on U and V around grey in Rec.601), which is what `saturate` does here. Not bit-exact to ffmpeg's 8-bit arithmetic, and the eval says so.
+
+The distance is a reading of a synthetic corruption, not of taste: a cast taken out is closer to the clean picture, but a candidate may still look
+worse (a sunset pulled to grey is "closer" to a picture that was a sunset in the first place only if the corruption was a cast, which it was not).
+So the dataset has clean items too (kind `clean`: nothing was done to them), where any movement from the picture is harm."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+from PIL import Image
+
+Frame = NDArray[np.float32]
+LUMA = np.array([0.299, 0.587, 0.114], np.float32)  # Rec.601, the weights of the tape and of eq's saturation
+SIZE = (
+    160  # the width pictures are measured at: delta E needs no more, and the same picture always gives the same number
+)
+
+
+def read(path: str, size: int = SIZE) -> Frame:
+    """A picture as float32 (H, W, 3) in 0..1, scaled to `size` wide (the same read for every metric)."""
+    with Image.open(path) as im:
+        im = im.convert("RGB")
+        h = max(8, round(im.height * size / im.width))
+        return np.asarray(im.resize((size, h), Image.Resampling.BILINEAR), np.float32) / 255.0
+
+
+def saturate(a: Frame, s: float) -> Frame:
+    """Scale the colour difference from luma by `s`, the way ffmpeg's eq saturation scales U and V."""
+    y = (a @ LUMA)[..., None]
+    return (y + s * (a - y)).astype(np.float32)
+
+
+def apply_grade(a: Frame, grade: dict[str, Any] | None) -> Frame:
+    """A picture with a `colour-estimate` grade ({black, white, gain: [r, g, b], saturation}) applied; the identity when `grade` is None."""
+    if not grade:
+        return a
+    black, white = float(grade.get("black", 0.0)), float(grade.get("white", 1.0))
+    gain = np.asarray(grade.get("gain", (1.0, 1.0, 1.0)), np.float32)
+    out = np.clip((a - black) / max(white - black, 1e-6), 0.0, 1.0)
+    out = np.clip(out * gain, 0.0, 1.0)
+    return np.clip(saturate(out, float(grade.get("saturation", 1.0))), 0.0, 1.0)
+
+
+def degrade(
+    a: Frame,
+    gain: tuple[float, float, float] = (1, 1, 1),
+    lift: float = 0.0,
+    drop: float = 0.0,
+    saturation: float = 1.0,
+) -> Frame:
+    """A picture spoiled the way tape and cheap cameras spoil one, in the same encoded RGB `apply_grade` works in: the colour first loses
+    saturation, then a channel cast multiplies, then the blacks lift by `lift` and the whites drop by `drop` (a fade). The order is the inverse of
+    the grade's, so a perfect estimator could undo it exactly (up to what clipping lost)."""
+    out = saturate(a, saturation)
+    out = np.clip(out * np.asarray(gain, np.float32), 0.0, 1.0)
+    return np.clip(lift + out * (1.0 - lift - drop), 0.0, 1.0).astype(np.float32)
+
+
+def _lab(a: Frame) -> NDArray[np.float64]:
+    """sRGB (0..1, encoded) to CIE Lab, D65."""
+    c = a.astype(np.float64)
+    lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    m = np.array(
+        [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]]
+    )
+    xyz = (lin @ m.T) / np.array([0.95047, 1.0, 1.08883])
+    f = np.where(xyz > 216 / 24389, np.cbrt(xyz), (24389 / 27 * xyz + 16) / 116)
+    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], axis=-1)
+
+
+def delta_e(a: Frame, b: Frame) -> float:
+    """Mean CIEDE2000 between two pictures of the same size."""
+    return float(np.mean(delta_e_lab(_lab(a), _lab(b))))
+
+
+def delta_e_lab(lab1: NDArray[np.float64], lab2: NDArray[np.float64]) -> NDArray[np.float64]:
+    """CIEDE2000 of each pair of Lab colours (last axis L, a, b; Sharma, Wu and Dalal 2005, kL = kC = kH = 1)."""
+    L1, a1, b1 = np.moveaxis(lab1, -1, 0)
+    L2, a2, b2 = np.moveaxis(lab2, -1, 0)
+    C1, C2 = np.hypot(a1, b1), np.hypot(a2, b2)
+    G = 0.5 * (1 - np.sqrt((((C1 + C2) / 2) ** 7) / (((C1 + C2) / 2) ** 7 + 25.0**7)))
+    ap1, ap2 = (1 + G) * a1, (1 + G) * a2
+    Cp1, Cp2 = np.hypot(ap1, b1), np.hypot(ap2, b2)
+    hp1 = np.degrees(np.arctan2(b1, ap1)) % 360
+    hp2 = np.degrees(np.arctan2(b2, ap2)) % 360
+    dL, dC = L2 - L1, Cp2 - Cp1
+    dh = hp2 - hp1
+    dh = np.where(dh > 180, dh - 360, np.where(dh < -180, dh + 360, dh))
+    dh = np.where(Cp1 * Cp2 == 0, 0.0, dh)
+    dH = 2 * np.sqrt(Cp1 * Cp2) * np.sin(np.radians(dh) / 2)
+    Lm, Cm = (L1 + L2) / 2, (Cp1 + Cp2) / 2
+    hsum = hp1 + hp2
+    hm = np.where(
+        Cp1 * Cp2 == 0,
+        hsum,
+        np.where(np.abs(hp1 - hp2) <= 180, hsum / 2, np.where(hsum < 360, (hsum + 360) / 2, (hsum - 360) / 2)),
+    )
+    T = (
+        1
+        - 0.17 * np.cos(np.radians(hm - 30))
+        + 0.24 * np.cos(np.radians(2 * hm))
+        + 0.32 * np.cos(np.radians(3 * hm + 6))
+        - 0.20 * np.cos(np.radians(4 * hm - 63))
+    )
+    SL = 1 + 0.015 * (Lm - 50) ** 2 / np.sqrt(20 + (Lm - 50) ** 2)
+    SC, SH = 1 + 0.045 * Cm, 1 + 0.015 * Cm * T
+    RC = 2 * np.sqrt(Cm**7 / (Cm**7 + 25.0**7))
+    RT = -np.sin(np.radians(60 * np.exp(-(((hm - 275) / 25) ** 2)))) * RC
+    de = np.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH))
+    return de
+
+
+def stand_in_look(a: Frame) -> Frame:
+    """A fixed, deliberately non-linear colour look (warm highlights, cool shadows, an S curve, a little extra colour) standing in for a LUT: what
+    matters to `look_de` is that the same look is applied to a graded and to a clean picture, so a neutraliser that leaves a different cast in each
+    variant gets pushed to different places. It is not one of reels' looks and is not meant to be nice."""
+    x = np.clip(a, 0.0, 1.0)
+    x = x * x * (3 - 2 * x) * 0.6 + x * 0.4  # S curve
+    luma = (x @ LUMA)[..., None]
+    tint = np.concatenate([1.0 + 0.10 * luma, 1.0 + 0.0 * luma, 1.0 - 0.12 * luma], axis=-1)  # warm light, cool dark
+    return np.clip(saturate(np.clip(x * tint, 0, 1), 1.15), 0.0, 1.0)
+
+
+def clipped_share(a: Frame) -> float:
+    """The share of channel values at 0 or 1 (a crushed or blown pixel)."""
+    return float(np.mean((a <= 0.0) | (a >= 1.0)))
+
+
+def load_pair(item: dict[str, Any], output: dict[str, Any]) -> tuple[list[Frame], list[Frame], dict[str, Any]] | None:
+    """(the degraded frames, the clean ones, the grade) of an item and the colour-estimate answer to it, or None when the item has no reference
+    pictures, the answer has no grade, or a file cannot be read."""
+    ref = item.get("reference") or {}
+    shots = (item.get("input") or {}).get("shots") or []
+    clean = ref.get("clean")
+    shot = ((output or {}).get("shots") or [None])[0]
+    if not clean or not shots or not isinstance(shot, dict) or not isinstance(shot.get("grade"), dict):
+        return None
+    paths = list(shots[0])
+    if len(paths) != len(clean) or not all(os.path.isfile(p) for p in [*paths, *clean]):
+        return None
+    return [read(p) for p in paths], [read(p) for p in clean], shot["grade"]

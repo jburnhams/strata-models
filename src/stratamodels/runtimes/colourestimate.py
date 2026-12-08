@@ -22,6 +22,8 @@ options (models.toml): size (the width a frame is looked at, default 160), amoun
 params:
   shots    a list of shots, each a list of frame files (a shot's frames spread over its length, a few of them: one frame is a noisy sample)
   amount   overrides the model's option for this job
+  power    Minkowski power of the white estimate (default 6; 1 is grey-world, 12 and up approaches max-RGB), for the eval
+  max_cast cap on how far a gain may go from 1 (default 0.15), for the eval
 Answer: {shots: [{grade: {black, white, gain: [r, g, b], saturation}, frames, cast (the correction before the cap), dominant (the hue share),
 error (only when no frame could be read)}], version, model}. A shot whose frames cannot be read has the identity grade and an `error`; the job
 does not fail for it. A grade is exactly what strata-python's `grade.Grade` takes."""
@@ -115,8 +117,11 @@ def dominant_share(px: NDArray[np.float32]) -> float:
     return best / len(coloured)
 
 
-def estimate(frames: list[Frame], amount: float = 1.0) -> dict[str, Any]:
-    """The grade of one shot from its frames (every frame's pixels pooled). Pure."""
+def estimate(
+    frames: list[Frame], amount: float = 1.0, power: float = SHADES_POWER, max_cast: float = MAX_CAST
+) -> dict[str, Any]:
+    """The grade of one shot from its frames (every frame's pixels pooled). Pure. `power` is the Minkowski power of the white estimate
+    (1 grey-world, 6 shades of grey, large = max-RGB) and `max_cast` the cap on a gain's distance from 1: both are the eval's to vary."""
     px = np.concatenate([f.reshape(-1, 3) for f in frames])
     luma = px @ LUMA
     lit = px[luma > BAR_LUMA]
@@ -132,7 +137,7 @@ def estimate(frames: list[Frame], amount: float = 1.0) -> dict[str, Any]:
     usable = levelled[(lum > USABLE[0]) & (lum < USABLE[1]) & (levelled.max(axis=1) < 0.995)]
     if len(usable) < 50:
         usable = levelled
-    illum = np.power(np.mean(np.power(usable, SHADES_POWER), axis=0), 1.0 / SHADES_POWER)
+    illum = np.power(np.mean(np.power(usable, power), axis=0), 1.0 / power)
     gains = float(illum.mean()) / np.maximum(illum, 1e-3)
     if not float(gains @ LUMA) > 0.0:  # no measurable light (a flat dark frame): keep the levels, identity colour
         return dict(grade=_grade(black, white, (1.0, 1.0, 1.0), 1.0), cast=[1.0, 1.0, 1.0], dominant=0.0)
@@ -143,7 +148,7 @@ def estimate(frames: list[Frame], amount: float = 1.0) -> dict[str, Any]:
     # One common factor brings the largest gain within the cap, so the deviations still sum to zero over the luma weights
     # (clipping each gain alone would not): the cap first, then how much of it is kept.
     deviation = gains - 1.0
-    deviation = deviation * min(1.0, MAX_CAST / max(float(np.abs(deviation).max()), 1e-9))
+    deviation = deviation * min(1.0, max_cast / max(float(np.abs(deviation).max()), 1e-9))
     gains = 1.0 + keep * deviation
 
     balanced = np.clip(levelled * gains, 0.0, 1.0)
@@ -165,6 +170,10 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
     amount = float(params.get("amount", handle["amount"]))
     if not 0.0 <= amount <= 1.0:
         raise RunError("amount is 0 to 1")
+    power = float(params.get("power", SHADES_POWER))
+    max_cast = float(params.get("max_cast", MAX_CAST))
+    if power < 1.0 or not 0.0 < max_cast <= 1.0:
+        raise RunError("power is at least 1 (1 grey-world, 6 shades of grey) and max_cast is above 0 and at most 1")
     out: list[dict[str, Any]] = []
     for paths in shots:
         frames: list[Frame] = []
@@ -183,7 +192,7 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
                 )
             )
             continue
-        item = estimate(frames, amount)
+        item = estimate(frames, amount, power, max_cast)
         item["frames"] = len(frames)
         out.append(item)
     return dict(shots=out, version=VERSION)
