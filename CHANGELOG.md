@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-09
 
+**Muse Ember priced 0 while it is free (branch `claude/ember-free`)**
+Jonathan: Ember is free (to 2026-12-15), set its price to 0. The ledger counted its list price, and a day of ReviewBench runs and parallel reviews used up the $5 Meta budget, so Ember calls were refused (judge 422s, the live review model too).
+- `models.toml`: `muse-ember-1.1-api` price 0 with a note to restore the list price ($0.07 in, $0.35 out, $0.002 cached) on 2026-12-15.
+
 **Hosted API models run many calls at once (branch `claude/api-parallel`)**
 Jonathan, 2026-12-09: Muse Ember is free until 12-15, use it to the maximum, run PRs in parallel. Found: the CPU lane allows one job per model, so every call to `muse-ember-1.1-api` (and every Claude, Gemini and NIM model) was served one at a time across all apps (13 Ember calls queued behind one running while ten reviews ran).
 - `runtimes/claude.py`, `gemini.py`, `meta.py`, `nim.py`: `waits()` is true, so their jobs go to the wait lane (up to `wait_jobs`, 128), where one model's jobs overlap.
