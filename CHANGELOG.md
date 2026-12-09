@@ -10,6 +10,7 @@ parameter that cancels a stream after X seconds without data, and keep what had 
 - `runtimes/sse.py` (new): Meta, NIM, Gemini and llama-server calls are streamed and put back into the reply shape they gave before; `claude.py` streams through its SDK.
 - `idle_timeout` (job param, `/v1/chat/completions` field, or model option; seconds, 0 for none): default 180 s cloud, 300 s Meta (it sends nothing while it thinks), 600 s llama-server. Never more than 1,800 s in all.
 - A cut answer is kept if it has a whole tool call, or text (valid JSON where a schema asked for it): the result says `partial`, finish `idle_timeout` (`length` on the chat endpoint). Otherwise the call is sent once more, then fails. Its tokens are estimated in the ledger when the vendor never said.
+- Jonathan: Muse Spark 1.3 now thinks `medium` (`models.toml`).
 - Not streamed: batches, the subscription CLIs, embeddings. The chat endpoint still sends its own clients the whole answer at once.
 
 ## 2026-12-08
