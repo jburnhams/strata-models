@@ -161,6 +161,7 @@ def test_mkl_skips_dark_member_without_failing_set(tmp_path: Path):
     )
     mw, mc, mk = out["members"]
     assert os.path.isfile(mk["cube"])
+    assert mk["stops"] == S.CAP_NIGHT_UP
     assert mw["shift"]["b"] < 0.0
     assert mc["shift"]["b"] > 0.0
     assert mk["shift"] == {"L": 0.0, "a": 0.0, "b": 0.0}
@@ -222,6 +223,10 @@ def test_validation_errors(tmp_path: Path):
     bad_cube2.write_text("LUT_3D_SIZE nope\n", encoding="utf-8")
     with pytest.raises(RunError, match="LUT_3D_SIZE"):
         S.run(h, {"members": [{"id": 1, "paths": [a]}], "base_cube": str(bad_cube2)})
+    bad_domain = tmp_path / "bad_domain.cube"
+    bad_domain.write_text("LUT_3D_SIZE 2\nDOMAIN_MAX 0.75 0.75 0.75\n", encoding="utf-8")
+    with pytest.raises(RunError, match="DOMAIN_MAX"):
+        S.run(h, {"members": [{"id": 1, "paths": [a]}], "base_cube": str(bad_domain)})
     # Explicit null numeric param falls back to default instead of raising TypeError
     out = S.run(h, {"members": [{"id": 1, "paths": [a]}], "exposure": None, "out_dir": str(tmp_path / "out")})
     assert out["exposure"] == S.DEFAULT_EXPOSURE

@@ -93,15 +93,25 @@ def read_cube(path: str) -> NDArray[np.float64]:
                     size = int(parts[1])
                 except ValueError:
                     raise RunError(f"{path}: invalid LUT_3D_SIZE {parts[1]!r}") from None
-            elif word in (
-                "TITLE",
-                "DOMAIN_MIN",
-                "DOMAIN_MAX",
-                "LUT_3D_INPUT_RANGE",
-                "LUT_IN_VIDEO_RANGE",
-                "LUT_OUT_VIDEO_RANGE",
-            ):
+            elif word == "TITLE":
                 continue
+            elif word in ("DOMAIN_MIN", "DOMAIN_MAX"):
+                expected = 0.0 if word == "DOMAIN_MIN" else 1.0
+                try:
+                    vals = [float(p) for p in parts[1:]]
+                except ValueError:
+                    raise RunError(f"{path}: invalid {word}") from None
+                if len(vals) != 3 or any(abs(v - expected) > 1e-6 for v in vals):
+                    raise RunError(f"{path}: unsupported {word} {vals} (only [0, 1] domain is supported)")
+            elif word == "LUT_3D_INPUT_RANGE":
+                try:
+                    vals = [float(p) for p in parts[1:]]
+                except ValueError:
+                    raise RunError(f"{path}: invalid {word}") from None
+                if len(vals) != 2 or abs(vals[0]) > 1e-6 or abs(vals[1] - 1.0) > 1e-6:
+                    raise RunError(f"{path}: unsupported {word} {vals} (only [0, 1] domain is supported)")
+            elif word in ("LUT_IN_VIDEO_RANGE", "LUT_OUT_VIDEO_RANGE"):
+                raise RunError(f"{path}: unsupported {word} (only full-range [0, 1] cubes are supported)")
             elif len(parts) == 3:
                 try:
                     rows.append([float(parts[0]), float(parts[1]), float(parts[2])])
