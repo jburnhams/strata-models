@@ -211,3 +211,31 @@ def test_without_the_paid_key_a_batch_is_not_sent(sch, tmp_path, monkeypatch):
     with pytest.raises(RunError, match="GEMINI_API_KEY"):
         gemini.batch_submit(SimpleNamespace(), [])
     assert sch.google.calls == []
+
+
+def test_the_jobs_own_options_decide_whether_it_is_batched(sch):
+    mixed = dict(keys=["gemini-free", "gemini"])
+    j = sch.submit("caption", dict(prompt="p"), "app", priority="low", model="paid", options=mixed)
+    assert not batches.wants(j["params"])
+    (i,) = sch.submit_many(
+        "caption", [dict(prompt="p")], "app", priority="low", model="mixed", options=dict(keys=["gemini"])
+    )
+    assert batches.wants(sch.store.get(i)["params"])
+
+
+def test_the_reservation_bounds_documents_and_definitions_by_their_bytes():
+    def part(mime):
+        return dict(contents=[dict(role="user", parts=[dict(inline_data=dict(mime_type=mime, data="A" * 50_000))])])
+
+    assert gemini._bound(part("image/png")) < 11_000 < 50_000 < gemini._bound(part("application/pdf"))
+    tool = dict(contents=[], tools=[dict(properties=dict(inline_data="B" * 50_000))])
+    assert gemini._bound(tool) > 50_000
+
+
+def test_the_reservation_covers_a_price_that_rises_before_the_batch_ends(sch, monkeypatch):
+    handle = dict(price=[PRICE, dict({"from": "2027-01-01"}, input=2.0, output=10.0)], effort=None)
+    monkeypatch.setattr(spend, "clock", lambda: 1_798_700_000.0)  # 2026-12-31
+    _, later, _ = gemini.batch_request(handle, dict(prompt="p"))
+    monkeypatch.setattr(spend, "clock", lambda: 1_797_000_000.0)  # mid December
+    _, now, _ = gemini.batch_request(handle, dict(prompt="p"))
+    assert later == pytest.approx(2 * now)

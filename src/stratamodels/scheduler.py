@@ -182,15 +182,17 @@ class Scheduler:
         self._allow_large(m.key, params.get(ALLOW_LARGE))  # kept with the job, as sent, for later validation
         if left:
             params[GROUP] = {"next": left, "tried": [], "group": model}
+        if options:
+            m = self.registry.variant(
+                m.key, options
+            )  # before the batch decision: its options can change it (gemini's keys)
+            params[OPTIONS] = dict(options)  # kept with the job, so a restart can rebuild the variant
         if _batch is None:
             _batch = (
                 False if grouped else self.batcher.decide(m, 1, self._priority(priority))
             )  # a group job must be able to move on
         if _batch:
             params[batches.BATCH] = True
-        if options:
-            m = self.registry.variant(m.key, options)
-            params[OPTIONS] = dict(options)  # kept with the job, so a restart can rebuild the variant
         step = self._upsample_step(m, params, app, priority)
         if step is not None:
             params[AFTER] = step["id"]
@@ -225,7 +227,8 @@ class Scheduler:
         grouped = self._grouped(model, m)
         for p in items:  # a large model takes every job in the call only with that job's own reason
             self._allow_large(m.key, p.get(ALLOW_LARGE))
-        mark = False if grouped else self.batcher.decide(m, len(items), priority)
+        asked = self.registry.variant(m.key, options) if options else m  # its options can change the decision
+        mark = False if grouped else self.batcher.decide(asked, len(items), priority)
         extra = {batches.BATCH: True} if mark else {}
         if isinstance(m.options.get("upsample"), dict):  # each job may need its own upsampling step: one at a time
             ids = [self.submit(role, p, app, priority, model, options, _batch=mark)["id"] for p in items]

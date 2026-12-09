@@ -391,6 +391,7 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
 HOST = "https://generativelanguage.googleapis.com"
 IMAGE_TOKENS = 8_000
 OVERHEAD = 2_000
+EXPIRES_S = 48 * 3600  # Google expires a batch still unfinished after this
 # state -> the count that its unanswered entries belong to
 ENDED = {
     "BATCH_STATE_SUCCEEDED": "errored",
@@ -409,21 +410,18 @@ def batch_min(options):
 
 
 def _bound(b):
-    """The most input tokens the request can be (see above)."""
-    pictures = 0
-
-    def strip(x):
-        nonlocal pictures
-        if isinstance(x, list):
-            return [strip(v) for v in x]
-        if not isinstance(x, dict):
-            return x
-        if "inline_data" in x:
-            pictures += 1
-            return {}
-        return {k: strip(v) for k, v in x.items()}
-
-    text = json.dumps(strip(b), ensure_ascii=False)
+    """The most input tokens the request can be (see above). Only a picture among the contents' parts counts as IMAGE_TOKENS: anything else
+    inline (a PDF costs a picture a page) and the tool and schema definitions count by their bytes."""
+    pictures, contents = 0, []
+    for c in b["contents"]:
+        parts = []
+        for p in c["parts"]:
+            if str((p.get("inline_data") or {}).get("mime_type", "")).startswith("image/"):
+                pictures += 1
+            else:
+                parts.append(p)
+        contents.append(dict(c, parts=parts))
+    text = json.dumps(dict(b, contents=contents), ensure_ascii=False)
     return len(text.encode()) + pictures * IMAGE_TOKENS + OVERHEAD
 
 
@@ -432,7 +430,12 @@ def batch_request(handle, params):
     job = cloud.parse(params)
     job["effort"] = job["effort"] or handle.get("effort")
     b = body(job)
-    return b, spend.worst(handle["price"], _bound(b), job["max_tokens"], batch=True), cloud.logged(job)
+    # a batch is billed when it is read, up to two days on: a price that changes in between must be held for
+    worst = max(
+        spend.worst(handle["price"], _bound(b), job["max_tokens"], now=spend.clock() + ahead, batch=True)
+        for ahead in (0, EXPIRES_S)
+    )
+    return b, worst, cloud.logged(job)
 
 
 def _auth():
