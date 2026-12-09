@@ -4,6 +4,14 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-09
 
+**New role `camera-motion`: how a clip's picture moved (branch `claude/project-thread-jbso5x`)**
+Jonathan, 2026-12-09: a still should be able to shake as a handheld clip did. strata-python's `camera` effect (0.7.1) plays a `MotionTrack` back; this measures one. CPU, OpenCV (already a dependency).
+- `runtimes/cameramotion.py` (**new**): Lucas-Kanade features and a RANSAC similarity fit per step, composed into a track from the first frame (dx, dy, zoom, roll), optional high-pass, clipped to MotionTrack's limits; answer has `peak`, `lost`, `clipped`.
+- `runtimes/__init__.py`, `models.toml`, `catalogue.toml`: the role `camera-motion` and model `camera-motion-lk`.
+- `tests/unit/test_camera_motion.py` (**new**): real videos written with OpenCV: a pan, a zoom and turn, shake over a pan with the high-pass, a person walking through a still shot, a flat clip, window and rate, limits, bad params.
+- `tests/gpu/test_real_runtimes.py`: the registered role end to end.
+- `README.md`, `docs/progress.md`: the role and what is and is not measured.
+
 **colour-estimate also reads the light of each shot (branch `claude/project-thread-qsqk8k`)**
 Jonathan, 2026-12-09: a colour studio in reels that gives clips and stills one look, taking account of their different cameras and lighting; plan stage 2 asks the estimator for the light each shot was taken in. Classical numbers and two plain words, no model; the constants are not measured on footage from several cameras yet.
 - `runtimes/colourestimate.py`: each shot's answer gains `light` (`light_of`): `cct` (kelvin, McCamy from the shades-of-grey colour of the picture as it is, null more than 0.05 (u, v) from the black body locus), `tint` (the signed distance from the black body locus in (u, v), so a warm or cool light is a temperature and not a tint: green positive, magenta negative), `mean_luma`, `spread`, `clipped`, `crushed`, `warmth` (warm below 5000 K, cool above 7500 K: a grey picture reads 6500 K), `exposure` (low-key, normal, high-key) and `confidence` (lower when one hue fills the picture, which a small coloured object in a grey shot does not, or few pixels speak of the light); null for a black shot. The grade is unchanged; `VERSION` 3 so reels asks again and stores the new field.
