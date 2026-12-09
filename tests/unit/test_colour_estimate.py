@@ -233,3 +233,32 @@ def test_a_light_far_from_any_black_body_has_no_temperature(tmp_path):
     assert C.temperature_of(np.array([1.0, 1.0, 1.0], np.float32)) == pytest.approx(
         6504, abs=40
     )  # the encoding's own white
+
+
+def flat(rgb):
+    return np.broadcast_to(np.array(rgb, np.float32) / 255.0, (60, 80, 3)).copy()
+
+
+def test_a_cool_flat_picture_keeps_its_channel_ratios_for_the_temperature(tmp_path):
+    light = light_of_scene(tmp_path, flat((140, 153, 179)))
+    assert light["cct"] > 9000  # normalised by the largest channel, not clipped to 1
+    assert light["warmth"] == "cool"
+
+
+def test_a_green_picture_is_too_far_from_a_black_body_to_have_a_temperature(tmp_path):
+    light = light_of_scene(tmp_path, flat((60, 200, 60)))
+    assert light["cct"] is None
+    assert light["warmth"] == "unknown"
+
+
+def test_the_light_does_not_move_with_the_amount_or_levels(tmp_path):
+    a = flat((153, 128, 102))
+    p = save(tmp_path, "f.png", a)
+    plain = C.run(handle(), {"shots": [[p]]})["shots"][0]["light"]
+    for amount in (0.0, 0.5):
+        got = C.run(handle(levels=1.0), {"shots": [[p]], "amount": amount})["shots"][0]["light"]
+        assert got == plain
+
+
+def test_a_flat_picture_with_no_pixel_saying_anything_of_the_light_is_not_confident(tmp_path):
+    assert light_of_scene(tmp_path, flat((13, 13, 13)))["confidence"] == 0.0

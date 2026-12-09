@@ -145,32 +145,51 @@ def dominant_share(px: NDArray[np.float32]) -> float:
     return best / len(coloured)
 
 
+MAX_DUV = 0.05  # CIE: a correlated colour temperature means something only within 0.05 (u, v) of the Planckian locus
+
+
 def temperature_of(rgb: NDArray[np.float32]) -> float | None:
-    """The correlated colour temperature, in kelvin, of a colour that is white under the light (encoded RGB; McCamy's approximation of the
-    chromaticity). None where the colour is far from the black body (a strong tint), where the number means nothing."""
-    lin = np.power(np.clip(rgb, 1e-4, 1.0), 2.2)
+    """The correlated colour temperature, in kelvin, of a colour that is white under the light (encoded RGB, only its channel ratios matter;
+    McCamy's approximation of the chromaticity). None where the colour is more than MAX_DUV from the black body locus (a strong tint, a green
+    or blue light), where the number means nothing."""
+    lin = np.power(np.maximum(rgb, 1e-4), 2.2)
     xyz = SRGB_TO_XYZ @ lin
-    total = float(xyz.sum())  # positive: the colour is clipped to at least 1e-4 a channel
+    total = float(xyz.sum())  # positive: no channel is below 1e-4
     x, y = float(xyz[0]) / total, float(xyz[1]) / total
     if y <= 0.1:
         return None
     n = (x - 0.3320) / (0.1858 - y)
     cct = 449.0 * n**3 + 3525.0 * n**2 + 6823.3 * n + 5520.33
-    return cct if 1500.0 <= cct <= 20000.0 else None
+    if not 1500.0 <= cct <= 20000.0:
+        return None
+    d = -2.0 * x + 12.0 * y + 3.0
+    u, v = 4.0 * x / d, 6.0 * y / d  # CIE 1960 (u, v), where the distance to the locus is measured
+    t = cct  # the locus at this temperature (Krystek 1985)
+    ut = (0.860117757 + 1.54118254e-4 * t + 1.28641212e-7 * t * t) / (1.0 + 8.42420235e-4 * t + 7.08145163e-7 * t * t)
+    vt = (0.317398726 + 4.22806245e-5 * t + 4.20481691e-8 * t * t) / (1.0 - 2.89741816e-5 * t + 1.61456053e-7 * t * t)
+    return cct if math.hypot(u - ut, v - vt) <= MAX_DUV else None
 
 
-def light_of(px: NDArray[np.float32], illum: NDArray[np.float32], share: float, usable: int) -> dict[str, Any]:
+def light_of(px: NDArray[np.float32]) -> dict[str, Any]:
     """What the shot says about the light it was taken in, from its pixels as they are (before any correction): the colour of the light (its
     temperature and its green-to-magenta tint), how light and how contrasty it is, how much is clipped or crushed, and the two plain words for
     them. `confidence` (0 to 1) is lower where the light's colour is a guess: one hue taking over the picture (a red wall is not a red light), or
     few pixels that say anything about the light. Pure."""
     luma = px @ LUMA
     lit = luma[luma > BAR_LUMA]
+    # The light's colour from the picture as it is, never from the corrected one, so `amount` and `levels` do not move it; its own count of the
+    # pixels that say something about the light (before any fallback to all of them) is what the confidence stands on.
+    lum_ok = (luma > USABLE[0]) & (luma < USABLE[1]) & (px.max(axis=1) < 0.995)
+    ok = px[lum_ok]
+    illum = np.power(np.mean(np.power(ok if len(ok) >= 50 else px, SHADES_POWER), axis=0), 1.0 / SHADES_POWER)
+    share = dominant_share(px)
     mean = float(lit.mean()) if len(lit) else 0.0
     spread = float(np.percentile(lit, 95) - np.percentile(lit, 5)) if len(lit) else 0.0
     clipped = float((lit > CLIP_LUMA).mean()) if len(lit) else 0.0
     crushed = float((lit < CRUSH_LUMA).mean()) if len(lit) else 0.0
-    white = illum / max(float(illum @ LUMA), 1e-3)
+    white = illum / max(
+        float(illum.max()), 1e-3
+    )  # by the largest channel: no channel is pushed past 1 and the ratios are kept
     cct = temperature_of(white)
     tint = float(
         np.log(max(float(white[1]), 1e-3) / max(float(np.sqrt(white[0] * white[2])), 1e-3))
@@ -183,7 +202,7 @@ def light_of(px: NDArray[np.float32], illum: NDArray[np.float32], share: float, 
         if mean < LOW_KEY_LUMA
         else "normal"
     )
-    confidence = max(0.0, min(1.0, (1.0 - share) * min(1.0, usable / 500.0)))
+    confidence = max(0.0, min(1.0, (1.0 - share) * min(1.0, len(ok) / 500.0)))
     return dict(
         cct=None if cct is None else round(cct),
         tint=round(tint, 3),
@@ -230,7 +249,7 @@ def estimate(
     gains = gains / float(gains @ LUMA)  # luma-neutral: the correction moves colour, not light
     cast = [float(g) for g in gains]
     share = dominant_share(levelled)
-    light = light_of(lit, illum, share, len(usable))
+    light = light_of(lit)
     keep = amount * (0.5 if halve_dominant and share >= DOMINANT_SHARE else 1.0)
     # One common factor brings the largest gain within the cap, so the deviations still sum to zero over the luma weights
     # (clipping each gain alone would not): the cap first, then how much of it is kept.
