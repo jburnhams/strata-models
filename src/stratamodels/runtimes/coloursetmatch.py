@@ -29,7 +29,7 @@ from numpy.typing import NDArray
 from stratamodels.colourmath import lab_to_srgb, srgb_to_lab
 from stratamodels.runtimes import RunError
 from stratamodels.runtimes import colourtransfer as CT
-from stratamodels.runtimes.colourestimate import SIZE, read
+from stratamodels.runtimes.colourestimate import BAR_LUMA, SIZE, read
 
 VERSION = 1
 
@@ -171,7 +171,9 @@ def _out_dir(params: dict[str, Any]) -> str:
 
 def _member_log_luma(frames: list[NDArray[np.float32]]) -> float:
     px = np.concatenate([f.reshape(-1, 3) for f in frames])
-    lin_y = float(np.mean(code_to_lin(px) @ LUMA_709))
+    lit = px[(px @ LUMA_709) > BAR_LUMA]
+    used = lit if len(lit) else px
+    lin_y = float(np.mean(code_to_lin(used) @ LUMA_709))
     return math.log2(max(lin_y, 1e-4))
 
 
@@ -248,14 +250,21 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
     base_table = read_cube(str(base_cube_path)) if base_cube_path else None
 
     size = int(handle["size"])
-    loaded: list[tuple[Any, list[NDArray[np.float32]]]] = []
+    loaded: list[tuple[str | int, list[NDArray[np.float32]]]] = []
+    seen_ids: set[str | int] = set()
     for item in raw_members:
         if not isinstance(item, dict) or "id" not in item:
             raise RunError("each member needs an id and paths")
+        mid = item["id"]
+        if isinstance(mid, bool) or not isinstance(mid, (str, int)) or (isinstance(mid, str) and not mid.strip()):
+            raise RunError("member id must be a non-empty string or int")
+        if mid in seen_ids:
+            raise RunError(f"duplicate member id: {mid!r}")
+        seen_ids.add(mid)
         paths = item.get("paths")
         if not isinstance(paths, list) or not paths:
-            raise RunError(f"member {item['id']} needs at least one frame path")
-        loaded.append((item["id"], [read(str(p), size) for p in paths]))
+            raise RunError(f"member {mid} needs at least one frame path")
+        loaded.append((mid, [read(str(p), size) for p in paths]))
 
     log_lumas = [_member_log_luma(frames) for _, frames in loaded]
     target_log_luma = float(np.median(log_lumas))
@@ -292,20 +301,24 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         out = apply_exposure(grid_rgb, stops)
         scale = 1.0
         mean_shift = np.zeros(3, np.float64)
+        matched = False
         member_lab = member_labs[idx] if member_labs else None
         if target_lab is not None and member_lab is not None:
             out, scale, mean_shift = _apply_mkl_on_grid(out, member_lab, target_lab, match, max_shift)
+            matched = True
         if base_table is not None and base_strength > 0.0:
             looked = eval_cube(base_table, out)
             out = out + base_strength * (looked - out)
         table = out.reshape(CT.GRID, CT.GRID, CT.GRID, 3)
         cube_path = os.path.join(folder, f"member-{idx}.cube")
-        CT.write(cube_path, table, f"set match {mid}")
+        safe_mid = str(mid).replace("\r", " ").replace("\n", " ").replace('"', "'")
+        CT.write(cube_path, table, f"set match {safe_mid}")
         out_members.append(
             dict(
                 id=mid,
                 cube=cube_path,
                 stops=round(stops, 3),
+                matched=matched,
                 shift=dict(
                     L=round(float(mean_shift[0]), 2),
                     a=round(float(mean_shift[1]), 2),

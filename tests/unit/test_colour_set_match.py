@@ -162,9 +162,34 @@ def test_mkl_skips_dark_member_without_failing_set(tmp_path: Path):
     mw, mc, mk = out["members"]
     assert os.path.isfile(mk["cube"])
     assert mk["stops"] == S.CAP_NIGHT_UP
+    assert mw["matched"] is True and mc["matched"] is True and mk["matched"] is False
     assert mw["shift"]["b"] < 0.0
     assert mc["shift"]["b"] > 0.0
     assert mk["shift"] == {"L": 0.0, "a": 0.0, "b": 0.0}
+
+
+def test_exposure_ignores_letterbox_bars(tmp_path: Path):
+    full = np.full((64, 64, 3), 140, dtype=np.uint8)
+    letterboxed = full.copy()
+    letterboxed[:12, :, :] = 0
+    letterboxed[-12:, :, :] = 0
+    p_full = tmp_path / "full.png"
+    p_lb = tmp_path / "lb.png"
+    Image.fromarray(full, mode="RGB").save(p_full)
+    Image.fromarray(letterboxed, mode="RGB").save(p_lb)
+
+    h = S.load(_model(), str(tmp_path))
+    out = S.run(
+        h,
+        {
+            "members": [{"id": "full", "paths": [str(p_full)]}, {"id": "lb", "paths": [str(p_lb)]}],
+            "exposure": 0.7,
+            "match": 0.0,
+            "out_dir": str(tmp_path / "out"),
+        },
+    )
+    assert abs(out["members"][0]["stops"]) < 0.01
+    assert abs(out["members"][1]["stops"]) < 0.01
 
 
 def test_base_cube_composition_applies_shared_look_after_match(tmp_path: Path):
@@ -230,3 +255,19 @@ def test_validation_errors(tmp_path: Path):
     # Explicit null numeric param falls back to default instead of raising TypeError
     out = S.run(h, {"members": [{"id": 1, "paths": [a]}], "exposure": None, "out_dir": str(tmp_path / "out")})
     assert out["exposure"] == S.DEFAULT_EXPOSURE
+    # Duplicate or invalid member ids raise RunError
+    with pytest.raises(RunError, match="duplicate"):
+        S.run(h, {"members": [{"id": "dup", "paths": [a]}, {"id": "dup", "paths": [a]}]})
+    with pytest.raises(RunError, match="member id"):
+        S.run(h, {"members": [{"id": True, "paths": [a]}]})
+    # Member id with quotes/newlines is sanitised so the written .cube stays readable
+    out_safe = S.run(
+        h,
+        {
+            "members": [{"id": 'a"\n0.1 0.2 0.3', "paths": [a]}],
+            "exposure": 0.0,
+            "match": 0.0,
+            "out_dir": str(tmp_path / "out_safe"),
+        },
+    )
+    assert S.read_cube(out_safe["members"][0]["cube"]).shape == (33, 33, 33, 3)
