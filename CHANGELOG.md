@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-09
 
+**New role `colour-set-match`: set-target exposure (highlight roll-off) and optional MKL colour matching (branch `colour-set-match`)**
+Jonathan, 2026-12-09: wire the measured `exp-set 0.7` and optional `set-mkl-keep` set matching into the colour studio. Measured on 49 real VHS shots (`exp-set 0.7` with BT.709 highlight roll-off cut Lab spread 5.40 -> 4.73, surface lightness 6.04 -> 5.70, neutral 4.03 -> 3.55, and clipped % 2.52 -> 1.21; adding `set-mkl-keep 0.5` reached 4.34 spread and 1.04 % clipped; p2/p98 contrast stretch worsened spread and is omitted).
+- `src/stratamodels/runtimes/coloursetmatch.py` (**new**): per-member exposure stops toward the set's median linear luma (cap ±0.5 stops, night cap +0.25, tanh highlight roll-off above 0.6 linear), optional MKL `luma="keep"` colour statistics pull toward the set's equal-weighted pooled Lab pixels (capped at 12 Lab units), and optional trilinear composition with a shared `base_cube` look into one 33-point `.cube` per member.
+- `src/stratamodels/runtimes/__init__.py`, `models.toml`, `catalogue.toml`, `store.py`: registered role `colour-set-match` (`colour-set-match-classic`) and added `base_cube` to `PATH_KEYS`.
+- `tests/unit/test_colour_set_match.py` (**new**): registry resolution, exposure stops & roll-off bounds, MKL warm/cool pull with luma kept, base-cube composition, and parameter validation.
+
 **New role `camera-motion`: how a clip's picture moved (branch `claude/project-thread-jbso5x`)**
 Jonathan, 2026-12-09: a still should be able to shake as a handheld clip did. strata-python's `camera` effect (0.7.1) plays a `MotionTrack` back; this measures one. CPU, OpenCV (already a dependency).
 - `runtimes/cameramotion.py` (**new**): Lucas-Kanade features and a RANSAC similarity fit per step, composed into a track from the first frame (dx, dy, zoom, roll), optional high-pass, clipped to MotionTrack's limits; answer has `peak`, `lost`, `clipped`.

@@ -25,7 +25,8 @@ PATH_KEYS = (
     "source",
     "reference",
     "cube",
-)  # shots: colour-estimate's frames, a list of lists; source, reference (frames) and cube (the answer): colour-transfer
+    "base_cube",
+)  # shots: colour-estimate's frames, a list of lists; source, reference (frames) and cube/base_cube: colour-transfer / colour-set-match
 
 
 def row(j, result=True, output=None):

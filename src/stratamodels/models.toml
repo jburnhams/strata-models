@@ -880,6 +880,10 @@ model = "colour-classic"                   # 2026-12-08: shades-of-grey white ba
 description = "A look (a 3D .cube) that moves footage's colours towards a reference still's, from a few frames of each: Reinhard, Monge-Kantorovitch or quantile matching in Lab, shift capped (strata-reels, applied as the project's look)"
 model = "colour-transfer-classic"          # 2026-12-08: no model; the method is chosen by the eval colour-transfer (docs/progress.md)
 
+[roles.colour-set-match]
+description = "Per-source 3D .cube LUTs that match a set of sources in exposure (BT.709 linear stops with tanh highlight roll-off toward the set median) and optionally colour (MKL luma-keep toward the set pooled pixels), composed with an optional shared look (strata-reels colour studio)"
+model = "colour-set-match-classic"         # 2026-12-09: measured on 49 VHS shots (exp-set 0.7 + optional mkl-keep)
+
 [roles.camera-motion]
 description = "How a clip's picture moved, frame by frame: shift, zoom and roll of the whole picture, to replay a handheld clip's shake on a still (strata-reels camera effect)"
 model = "camera-motion-lk"                 # 2026-12-09: no model; Lucas-Kanade features + a similarity fit on the CPU (docs/progress.md)
@@ -905,6 +909,16 @@ roles = ["colour-transfer"]
 vram_gb = 0.0
 licence = "none (numpy and Pillow arithmetic written here)"
 source = "Reinhard et al. 2001, Color transfer between images; Pitie and Kokaram 2007, The linear Monge-Kantorovitch linear colour mapping"
+used_by = ["strata-reels"]
+options = { size = 160 }
+
+[models.colour-set-match-classic]
+runtime = "colour-set-match"
+name = "Set-target exposure (highlight roll-off) and MKL colour matching written as per-source .cube LUTs"
+roles = ["colour-set-match"]
+vram_gb = 0.0
+licence = "none (numpy and Pillow arithmetic written here)"
+source = "BT.709 linear exposure roll-off (strata-360) + Pitie and Kokaram 2007 MKL colour mapping"
 used_by = ["strata-reels"]
 options = { size = 160 }
 

@@ -1,0 +1,287 @@
+"""Set-target exposure and optional colour matching across a project's sources, role `colour-set-match`.
+
+Asked for by strata-reels (colour studio stage 4, measured on 49 real VHS shots 2026-12-09):
+  - Set-target exposure (`exposure`, default 0.7): moves each member's mean linear luma toward the set's median in
+    BT.709 linear light, capped at +-0.5 stops (+0.25 for dark/night shots) with strata-360's tanh highlight roll-off
+    above 0.6 linear. On the 49 VHS shots this cut Lab spread 5.40 -> 4.73, surface lightness 6.04 -> 5.70, neutral
+    4.03 -> 3.55, and clipped % 2.52 -> 1.21.
+  - Optional set colour matching (`match`, default 0.0): pulls each member's Lab chroma statistics a fraction toward
+    the set's equal-weighted pooled pixels using Monge-Kantorovitch (`mkl`, `luma="keep"`), capped at `max_shift`
+    (12 Lab units). At 0.5 on the 49 VHS shots: Lab spread 5.40 -> 5.02 (4.34 combined with exp-set 0.7), clipped %
+    2.52 -> 2.48 (1.04 combined).
+  - Optional shared look (`base_cube` + `base_strength`): composed *after* exposure and set matching into one 33-point
+    `.cube` per member, so reels applies the whole chain through `render.Cut.look` with no extra filter stage.
+
+No model: plain numpy on Pillow's pictures (CPU, vram_gb = 0).
+"""
+
+from __future__ import annotations
+
+import datetime
+import importlib
+import math
+import os
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from stratamodels.colourmath import lab_to_srgb, srgb_to_lab
+from stratamodels.runtimes import RunError
+from stratamodels.runtimes import colourtransfer as CT
+from stratamodels.runtimes.colourestimate import LUMA, SIZE, read
+
+VERSION = 1
+
+DEFAULT_EXPOSURE = 0.7
+DEFAULT_MATCH = 0.0
+CAP_STOPS = 0.5
+CAP_NIGHT_UP = 0.25
+DARK_LIN = 0.02
+KNEE = 0.6
+SAMPLE_PER_MEMBER = 2000
+
+
+def load(model: Any, models_dir: str) -> dict[str, Any]:
+    return dict(size=int(dict(model.options).get("size", SIZE)))
+
+
+def unload(handle: dict[str, Any]) -> None:
+    handle.clear()
+
+
+def code_to_lin(c: NDArray[np.floating[Any]]) -> NDArray[np.float64]:
+    """Encoded sRGB/BT.709 0..1 to linear light (BT.709 transfer, matching strata-360's exposure grade)."""
+    x = np.clip(np.asarray(c, np.float64), 0.0, 1.0)
+    return np.where(x < 0.081, x / 4.5, ((x + 0.099) / 1.099) ** (1.0 / 0.45))
+
+
+def lin_to_code(x: NDArray[np.floating[Any]]) -> NDArray[np.float64]:
+    y = np.clip(np.asarray(x, np.float64), 0.0, 1.0)
+    return np.where(y < 0.018, 4.5 * y, 1.099 * (y**0.45) - 0.099)
+
+
+def apply_exposure(rgb: NDArray[np.floating[Any]], stops: float) -> NDArray[np.float64]:
+    """Apply `stops` in linear light with a tanh highlight roll-off above `KNEE` when brightening."""
+    arr = np.clip(np.asarray(rgb, np.float64), 0.0, 1.0)
+    if abs(stops) < 1e-4:
+        return arr
+    y = code_to_lin(arr) * (2.0**stops)
+    if stops > 0.0:
+        y = np.where(y > KNEE, KNEE + (1.0 - KNEE) * np.tanh((y - KNEE) / (1.0 - KNEE)), y)
+    return lin_to_code(y)
+
+
+def read_cube(path: str) -> NDArray[np.float64]:
+    """Read a 3D `.cube` file into shape `(N, N, N, 3)` indexed `[b, g, r]`."""
+    if not os.path.isfile(path):
+        raise RunError(f"base_cube does not exist: {path}")
+    size = 0
+    rows: list[list[float]] = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for raw in f:
+            line = raw.split("#", 1)[0].strip()
+            if not line:
+                continue
+            parts = line.split()
+            word = parts[0].upper()
+            if word == "LUT_3D_SIZE":
+                size = int(parts[1])
+            elif word in (
+                "TITLE",
+                "DOMAIN_MIN",
+                "DOMAIN_MAX",
+                "LUT_3D_INPUT_RANGE",
+                "LUT_IN_VIDEO_RANGE",
+                "LUT_OUT_VIDEO_RANGE",
+            ):
+                continue
+            elif len(parts) == 3:
+                try:
+                    rows.append([float(parts[0]), float(parts[1]), float(parts[2])])
+                except ValueError:
+                    continue
+    if size < 2 or len(rows) != size**3:
+        raise RunError(f"invalid 3D .cube file {path}: size={size}, rows={len(rows)}")
+    return np.asarray(rows, np.float64).reshape(size, size, size, 3)
+
+
+def eval_cube(table: NDArray[np.float64], rgb: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Trilinear interpolation of `(M, 3)` sRGB coordinates in `[0, 1]` through `table` `(N, N, N, 3)` indexed `[b, g, r]`."""
+    n = table.shape[0]
+    coords = np.clip(rgb, 0.0, 1.0) * (n - 1)
+    r0 = np.minimum(np.floor(coords[:, 0]).astype(np.intp), n - 2)
+    g0 = np.minimum(np.floor(coords[:, 1]).astype(np.intp), n - 2)
+    b0 = np.minimum(np.floor(coords[:, 2]).astype(np.intp), n - 2)
+    fr = (coords[:, 0] - r0)[:, None]
+    fg = (coords[:, 1] - g0)[:, None]
+    fb = (coords[:, 2] - b0)[:, None]
+
+    c000 = table[b0, g0, r0]
+    c001 = table[b0, g0, r0 + 1]
+    c010 = table[b0, g0 + 1, r0]
+    c011 = table[b0, g0 + 1, r0 + 1]
+    c100 = table[b0 + 1, g0, r0]
+    c101 = table[b0 + 1, g0, r0 + 1]
+    c110 = table[b0 + 1, g0 + 1, r0]
+    c111 = table[b0 + 1, g0 + 1, r0 + 1]
+
+    c00 = c000 + fr * (c001 - c000)
+    c01 = c010 + fr * (c011 - c010)
+    c10 = c100 + fr * (c101 - c100)
+    c11 = c110 + fr * (c111 - c110)
+    c0 = c00 + fg * (c01 - c00)
+    c1 = c10 + fg * (c11 - c10)
+    return np.clip(c0 + fb * (c1 - c0), 0.0, 1.0)
+
+
+def _out_dir(params: dict[str, Any]) -> str:
+    if params.get("out_dir"):
+        folder = str(params["out_dir"])
+    else:
+        settings: Any = importlib.import_module("stratamodels.settings")
+        day = os.path.join(str(settings.data_dir()), "generated", datetime.date.today().isoformat())
+        os.makedirs(day, exist_ok=True)
+        n = 1
+        while os.path.exists(os.path.join(day, f"colour-set-match-{n}")):
+            n += 1
+        folder = os.path.join(day, f"colour-set-match-{n}")
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def _member_log_luma(frames: list[NDArray[np.float32]]) -> float:
+    px = np.concatenate([f.reshape(-1, 3) for f in frames])
+    lin_y = float(np.mean(code_to_lin(px) @ LUMA.astype(np.float64)))
+    return math.log2(max(lin_y, 1e-4))
+
+
+def _apply_mkl_on_grid(
+    out_rgb: NDArray[np.float64],
+    member_lab: NDArray[np.float64],
+    target_lab: NDArray[np.float64],
+    match: float,
+    max_shift: float,
+) -> tuple[NDArray[np.float64], float, NDArray[np.float64]]:
+    """Apply MKL `luma="keep"` colour match at fraction `match` to `out_rgb`, capped at `max_shift` Lab units."""
+    fn = CT.fit(member_lab, target_lab, "mkl", "keep")
+    base_lab = srgb_to_lab(out_rgb)
+    delta = fn(base_lab) - base_lab
+    mag = np.linalg.norm(delta, axis=1)
+    scale = np.minimum(1.0, max_shift / np.maximum(mag, 1e-9))
+    step = delta * (scale * match)[:, None]
+    moved_rgb = lab_to_srgb(base_lab + step)
+
+    def holds(entry: NDArray[np.float64], base: NDArray[np.float64]) -> NDArray[np.bool_]:
+        got = srgb_to_lab(entry)
+        ok = np.linalg.norm(got - base, axis=1) <= max_shift + CT.CAP_TOLERANCE
+        return ok & (np.abs(got[:, 0] - base[:, 0]) <= CT.LUMA_TOLERANCE)
+
+    bad = ~holds(moved_rgb, base_lab)
+    if bad.any():
+        n = int(bad.sum())
+        lo, hi = np.zeros(n), np.ones(n)
+        d, l0 = step[bad], base_lab[bad]
+        for _ in range(10):
+            mid = (lo + hi) / 2
+            ok = holds(lab_to_srgb(l0 + d * mid[:, None]), l0)
+            lo, hi = np.where(ok, mid, lo), np.where(ok, hi, mid)
+        moved_rgb[bad] = lab_to_srgb(l0 + d * lo[:, None])
+
+    mean = member_lab.mean(axis=0)
+    mean_delta = fn(mean[None])[0] - mean
+    mean_mag = float(np.linalg.norm(mean_delta))
+    mean_shift = mean_delta * min(1.0, max_shift / max(mean_mag, 1e-9)) * match
+    return moved_rgb, float(scale.min()), mean_shift
+
+
+def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+    raw_members = params.get("members")
+    if not isinstance(raw_members, list) or not raw_members:
+        raise RunError("members is a non-empty list of {id, paths}")
+    exposure = float(params.get("exposure", DEFAULT_EXPOSURE))
+    match = float(params.get("match", DEFAULT_MATCH))
+    max_shift = float(params.get("max_shift", CT.MAX_SHIFT))
+    base_strength = float(params.get("base_strength", 1.0))
+    if not (math.isfinite(exposure) and 0.0 <= exposure <= 1.0):
+        raise RunError("exposure is 0 to 1")
+    if not (math.isfinite(match) and 0.0 <= match <= 1.0):
+        raise RunError("match is 0 to 1")
+    if not (math.isfinite(max_shift) and max_shift > 0.0):
+        raise RunError("max_shift is above 0")
+    if not (math.isfinite(base_strength) and 0.0 <= base_strength <= 1.0):
+        raise RunError("base_strength is 0 to 1")
+
+    base_cube_path = params.get("base_cube")
+    base_table = read_cube(str(base_cube_path)) if base_cube_path else None
+
+    size = int(handle["size"])
+    loaded: list[tuple[Any, list[NDArray[np.float32]]]] = []
+    for item in raw_members:
+        if not isinstance(item, dict) or "id" not in item:
+            raise RunError("each member needs an id and paths")
+        paths = item.get("paths")
+        if not isinstance(paths, list) or not paths:
+            raise RunError(f"member {item['id']} needs at least one frame path")
+        loaded.append((item["id"], [read(str(p), size) for p in paths]))
+
+    log_lumas = [_member_log_luma(frames) for _, frames in loaded]
+    target_log_luma = float(np.median(log_lumas))
+    stops_list: list[float] = []
+    for ly in log_lumas:
+        up = CAP_NIGHT_UP if (2.0**ly) < DARK_LIN else CAP_STOPS
+        stops_list.append(float(np.clip(exposure * (target_log_luma - ly), -CAP_STOPS, up)))
+
+    # Optional MKL set colour matching (after exposure, toward equal-weighted set pixels)
+    member_labs: list[NDArray[np.float64]] = []
+    target_lab: NDArray[np.float64] | None = None
+    if match > 0.0 and len(loaded) >= 2:
+        rng = np.random.default_rng(0)
+        samples: list[NDArray[np.float64]] = []
+        for (_, frames), stops in zip(loaded, stops_list, strict=True):
+            exposed = [apply_exposure(f, stops).astype(np.float32) for f in frames]
+            lab_px = CT.pixels(exposed)
+            member_labs.append(lab_px)
+            idx = rng.choice(len(lab_px), min(SAMPLE_PER_MEMBER, len(lab_px)), replace=False)
+            samples.append(lab_px[idx])
+        target_lab = np.concatenate(samples)
+
+    t = np.linspace(0.0, 1.0, CT.GRID)
+    b, g, r = np.meshgrid(t, t, t, indexing="ij")
+    grid_rgb = np.stack([r, g, b], axis=-1).reshape(-1, 3)
+
+    folder = _out_dir(params)
+    out_members: list[dict[str, Any]] = []
+    for idx, ((mid, _), stops) in enumerate(zip(loaded, stops_list, strict=True)):
+        out = apply_exposure(grid_rgb, stops)
+        scale = 1.0
+        mean_shift = np.zeros(3, np.float64)
+        if target_lab is not None:
+            out, scale, mean_shift = _apply_mkl_on_grid(out, member_labs[idx], target_lab, match, max_shift)
+        if base_table is not None and base_strength > 0.0:
+            looked = eval_cube(base_table, out)
+            out = out + base_strength * (looked - out)
+        table = out.reshape(CT.GRID, CT.GRID, CT.GRID, 3)
+        cube_path = os.path.join(folder, f"member-{idx}.cube")
+        CT.write(cube_path, table, f"set match {mid}")
+        out_members.append(
+            dict(
+                id=mid,
+                cube=cube_path,
+                stops=round(stops, 3),
+                shift=dict(
+                    L=round(float(mean_shift[0]), 2),
+                    a=round(float(mean_shift[1]), 2),
+                    b=round(float(mean_shift[2]), 2),
+                ),
+                scale=round(scale, 3),
+            )
+        )
+
+    return dict(
+        members=out_members,
+        target_luma=round(2.0**target_log_luma, 4),
+        exposure=exposure,
+        match=match,
+        version=VERSION,
+    )
