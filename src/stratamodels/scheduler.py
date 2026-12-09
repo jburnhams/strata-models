@@ -66,7 +66,9 @@ AFTER = "__after__"  # a job's params key: the step job (a prompt upsampler) who
 MB = 1024.0
 MAX_BULK = 100_000  # jobs in one submit_many (the Claude batch API takes 100 000 requests in a batch)
 TIDY_S = 60.0  # at most this often memory is given back to the system (memory.trim)
-WAIT_PER_MODEL = 16  # one model's waiting jobs at once unless its option `parallel` says otherwise (a vendor's rate limit)
+WAIT_PER_MODEL = (
+    16  # one model's waiting jobs at once unless its option `parallel` says otherwise (a vendor's rate limit)
+)
 WAIT_JOBS = 128  # waiting jobs (Scheduler._waits) running at once: each holds a thread and little else; a 100-picture eval goes in one batch
 BATCH_TICK_S = 5.0  # how often the batcher looks (it polls each open batch every Batcher.poll_s)
 

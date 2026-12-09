@@ -85,7 +85,6 @@ def free_wait(e):
     return getattr(e, "retry_after", None)
 
 
-
 def waits(options):
     """A hosted API call spends its time waiting for the vendor, so many run at once (the scheduler's wait lane, capped per model by
     the option `parallel`), not one at a time like a call that holds a worker."""
