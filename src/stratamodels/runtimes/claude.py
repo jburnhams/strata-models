@@ -154,6 +154,20 @@ def _anthropic_tools(tools):
     return out
 
 
+def _mark_rolling_cache(msgs):
+    """Put a cache breakpoint on the last block of the last message of a conversation that already has history.
+
+    System and tools were cached already, but a tool loop re-sends its whole growing history every turn, so without this
+    breakpoint every turn is billed at the full input price for all but the first few thousand tokens. The next turn's
+    request starts with this one's, so it reads this prefix (the lookback finds the previous breakpoint). A single-message
+    request has no later turn to read it, so it would only pay the write premium and is left alone."""
+    if len(msgs) < 2:
+        return
+    blocks = msgs[-1].get("content")
+    if isinstance(blocks, list) and blocks:
+        blocks[-1]["cache_control"] = {"type": "ephemeral"}
+
+
 def _anthropic_tool_choice(tc):
     if tc is None or tc == "auto":
         return {"type": "auto"}
@@ -172,6 +186,7 @@ def _request(handle, job):
     """(request, output_config, log) of one job's call: what messages.create, count_tokens and a batch's entry share."""
     if job.get("messages"):
         msgs, merged_sys = _anthropic_messages(job["messages"], job["system"])
+        _mark_rolling_cache(msgs)
         req = dict(model=handle["model"], messages=msgs)
         if merged_sys:
             req["system"] = [{"type": "text", "text": merged_sys, "cache_control": {"type": "ephemeral"}}]

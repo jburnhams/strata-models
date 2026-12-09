@@ -93,6 +93,10 @@ def test_claude_multi_turn_messages_vision_tools_and_batch(ledger):  # noqa: F81
     assert sent["tools"][-1]["cache_control"] == {"type": "ephemeral"}
     assert len(sent["messages"][-1]["content"]) == 2
     assert sent["messages"][-1]["content"][0]["type"] == "tool_result"
+    # A rolling breakpoint on the last block of the history, and only there (system + tools + this = 3 of the 4 allowed).
+    assert sent["messages"][-1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in sent["messages"][-1]["content"][0]
+    assert sum("cache_control" in b for m in sent["messages"][:-1] for b in m["content"]) == 0
 
     # Same params work identically through batch_request / batch_answer (half price).
     _body, worst, log = claude.batch_request(handle, params)
