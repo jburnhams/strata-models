@@ -669,6 +669,26 @@ def test_colour_transfer_writes_a_readable_cube_through_the_registered_role(tmp_
     assert got[..., 0].mean() > got[..., 2].mean()  # the neutral ramp now leans warm
 
 
+def test_camera_motion_reads_a_real_clip_through_the_registered_role(tmp_path):
+    # CPU lane (vram_gb 0): the registered role end to end on a real video file with a known pan.
+    import cv2
+
+    model = Registry.load().resolve("camera-motion")
+    assert model.vram_gb == 0
+    rng = np.random.default_rng(1)
+    big = cv2.GaussianBlur(rng.integers(0, 255, (480, 640), dtype=np.uint8), (0, 0), 2.0)
+    path = str(tmp_path / "pan.avi")
+    out = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 25, (320, 240))
+    for i in range(20):
+        out.write(cv2.cvtColor(big[100:340, 100 + 2 * i : 420 + 2 * i], cv2.COLOR_GRAY2BGR))
+    out.release()
+    rt = runtimes.get(model.runtime)
+    h = rt.load(model, MODELS)
+    res = rt.run(h, dict(path=path, highpass=0))
+    rt.unload(h)
+    assert res["dx"][-1] == pytest.approx(-38 / 320, abs=0.01)  # the window moved right, so the content went left
+
+
 def test_font_match_fits_the_real_catalogue(tmp_path):
     """The real catalogue path: faces fetched from Google Fonts into the models folder, a block set in one of them, and the fit naming it.
     CPU only (vram 0), but here because it downloads."""

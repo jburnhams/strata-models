@@ -880,6 +880,10 @@ model = "colour-classic"                   # 2026-12-08: shades-of-grey white ba
 description = "A look (a 3D .cube) that moves footage's colours towards a reference still's, from a few frames of each: Reinhard, Monge-Kantorovitch or quantile matching in Lab, shift capped (strata-reels, applied as the project's look)"
 model = "colour-transfer-classic"          # 2026-12-08: no model; the method is chosen by the eval colour-transfer (docs/progress.md)
 
+[roles.camera-motion]
+description = "How a clip's picture moved, frame by frame: shift, zoom and roll of the whole picture, to replay a handheld clip's shake on a still (strata-reels camera effect)"
+model = "camera-motion-lk"                 # 2026-12-09: no model; Lucas-Kanade features + a similarity fit on the CPU (docs/progress.md)
+
 [roles.font-match]
 description = "Which typeface a scanned block is printed in, and its size, width, spacing and weight, line by line, with each word's style (page rebuilds)"
 model = "fontfit"                            # render-and-fit over the open period faces of runtimes/fonts.toml, with Claude Sonnet's shortlist first (eval font-match, 2026-11-15: class right on 75 % of real blocks against 22 % for every face, 8 s a block; Jonathan chose it 2026-11-23)
@@ -903,6 +907,16 @@ licence = "none (numpy and Pillow arithmetic written here)"
 source = "Reinhard et al. 2001, Color transfer between images; Pitie and Kokaram 2007, The linear Monge-Kantorovitch linear colour mapping"
 used_by = ["strata-reels"]
 options = { size = 160 }
+
+[models.camera-motion-lk]
+runtime = "camera-motion"
+name = "Global camera motion by Lucas-Kanade features and a RANSAC similarity fit (OpenCV)"
+roles = ["camera-motion"]
+vram_gb = 0.0
+licence = "Apache-2.0 (OpenCV)"
+source = "https://docs.opencv.org/ (calcOpticalFlowPyrLK, estimateAffinePartial2D)"
+used_by = ["strata-reels"]
+options = { size = 320 }
 
 [models.fontfit]
 runtime = "fontfit"
