@@ -144,16 +144,19 @@ def eval_cube(table: NDArray[np.float64], rgb: NDArray[np.float64]) -> NDArray[n
 def _out_dir(params: dict[str, Any]) -> str:
     if params.get("out_dir"):
         folder = str(params["out_dir"])
-    else:
-        settings: Any = importlib.import_module("stratamodels.settings")
-        day = os.path.join(str(settings.data_dir()), "generated", datetime.date.today().isoformat())
-        os.makedirs(day, exist_ok=True)
-        n = 1
-        while os.path.exists(os.path.join(day, f"colour-set-match-{n}")):
-            n += 1
+        os.makedirs(folder, exist_ok=True)
+        return folder
+    settings: Any = importlib.import_module("stratamodels.settings")
+    day = os.path.join(str(settings.data_dir()), "generated", datetime.date.today().isoformat())
+    os.makedirs(day, exist_ok=True)
+    n = 1
+    while True:
         folder = os.path.join(day, f"colour-set-match-{n}")
-    os.makedirs(folder, exist_ok=True)
-    return folder
+        try:
+            os.makedirs(folder, exist_ok=False)
+            return folder
+        except FileExistsError:
+            n += 1
 
 
 def _member_log_luma(frames: list[NDArray[np.float32]]) -> float:
@@ -256,19 +259,17 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
     member_labs: list[NDArray[np.float64] | None] = []
     target_lab: NDArray[np.float64] | None = None
     if match > 0.0 and len(loaded) >= 2:
-        rng = np.random.default_rng(0)
-        samples: list[NDArray[np.float64]] = []
         for (_, frames), stops in zip(loaded, stops_list, strict=True):
             exposed = [apply_exposure(f, stops).astype(np.float32) for f in frames]
             try:
-                lab_px = CT.pixels(exposed)
+                member_labs.append(CT.pixels(exposed))
             except RunError:
                 member_labs.append(None)
-                continue
-            member_labs.append(lab_px)
-            idx = rng.choice(len(lab_px), min(SAMPLE_PER_MEMBER, len(lab_px)), replace=False)
-            samples.append(lab_px[idx])
-        if len(samples) >= 2:
+        valid_labs = [lp for lp in member_labs if lp is not None]
+        if len(valid_labs) >= 2:
+            rng = np.random.default_rng(0)
+            per_member = min(SAMPLE_PER_MEMBER, min(len(lp) for lp in valid_labs))
+            samples = [lp[rng.choice(len(lp), per_member, replace=False)] for lp in valid_labs]
             target_lab = np.concatenate(samples)
 
     t = np.linspace(0.0, 1.0, CT.GRID)

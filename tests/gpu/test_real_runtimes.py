@@ -669,6 +669,41 @@ def test_colour_transfer_writes_a_readable_cube_through_the_registered_role(tmp_
     assert got[..., 0].mean() > got[..., 2].mean()  # the neutral ramp now leans warm
 
 
+def test_colour_set_match_writes_readable_cubes_through_the_registered_role(tmp_path):
+    # CPU lane (vram_gb 0): the registered role end to end, load, run, unload. Dark/bright + warm/cool members pull closer.
+    from PIL import Image
+
+    from stratamodels.colourmath import apply_lut, read_cube
+
+    model = Registry.load().resolve("colour-set-match")
+    assert model.vram_gb == 0
+    rt = runtimes.get(model.runtime)
+    h = rt.load(model, MODELS)
+    ramp = np.tile(np.linspace(0.1, 0.9, 96, dtype=np.float32), (72, 1))
+    dark_warm = np.clip(np.stack([ramp * 0.7, ramp * 0.55, ramp * 0.4], axis=-1), 0, 1)
+    bright_cool = np.clip(np.stack([ramp * 0.65, ramp * 0.85, ramp * 1.0], axis=-1), 0, 1)
+    files = []
+    for name, a in (("dark_warm", dark_warm), ("bright_cool", bright_cool)):
+        p = str(tmp_path / f"{name}.png")
+        Image.fromarray((a * 255).round().astype(np.uint8)).save(p)
+        files.append(p)
+    out = rt.run(
+        h,
+        dict(
+            members=[{"id": "dw", "paths": [files[0]]}, {"id": "bc", "paths": [files[1]]}],
+            exposure=0.7,
+            match=0.5,
+            out_dir=str(tmp_path / "out"),
+        ),
+    )
+    rt.unload(h)
+    dw, bc = out["members"]
+    assert dw["stops"] > 0.0 and bc["stops"] < 0.0
+    got_dw = apply_lut(read_cube(dw["cube"]), dark_warm)
+    got_bc = apply_lut(read_cube(bc["cube"]), bright_cool)
+    assert got_dw.mean() > dark_warm.mean() and got_bc.mean() < bright_cool.mean()
+
+
 def test_camera_motion_reads_a_real_clip_through_the_registered_role(tmp_path):
     # CPU lane (vram_gb 0): the registered role end to end on a real video file with a known pan.
     import cv2
