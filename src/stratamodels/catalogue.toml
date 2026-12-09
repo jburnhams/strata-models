@@ -194,6 +194,8 @@ note = "Meta trains on what a *-contributor model is sent (Jonathan, 2026-12-08:
 
 # colour-transfer
 "colour-transfer-classic" = { group = "small", note = "CPU arithmetic" }
+# colour-set-match
+"colour-set-match-classic" = { group = "small", note = "CPU arithmetic" }
 # camera-motion
 "camera-motion-lk" = { group = "small", note = "CPU, OpenCV" }
 # music-recognise
