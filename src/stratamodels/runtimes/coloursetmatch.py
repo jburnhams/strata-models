@@ -29,10 +29,11 @@ from numpy.typing import NDArray
 from stratamodels.colourmath import lab_to_srgb, srgb_to_lab
 from stratamodels.runtimes import RunError
 from stratamodels.runtimes import colourtransfer as CT
-from stratamodels.runtimes.colourestimate import LUMA, SIZE, read
+from stratamodels.runtimes.colourestimate import SIZE, read
 
 VERSION = 1
 
+LUMA_709 = np.array([0.2126, 0.7152, 0.0722], dtype=np.float64)
 DEFAULT_EXPOSURE = 0.7
 DEFAULT_MATCH = 0.0
 CAP_STOPS = 0.5
@@ -86,7 +87,12 @@ def read_cube(path: str) -> NDArray[np.float64]:
             parts = line.split()
             word = parts[0].upper()
             if word == "LUT_3D_SIZE":
-                size = int(parts[1])
+                if len(parts) < 2:
+                    raise RunError(f"{path}: LUT_3D_SIZE has no size")
+                try:
+                    size = int(parts[1])
+                except ValueError:
+                    raise RunError(f"{path}: invalid LUT_3D_SIZE {parts[1]!r}") from None
             elif word in (
                 "TITLE",
                 "DOMAIN_MIN",
@@ -152,8 +158,21 @@ def _out_dir(params: dict[str, Any]) -> str:
 
 def _member_log_luma(frames: list[NDArray[np.float32]]) -> float:
     px = np.concatenate([f.reshape(-1, 3) for f in frames])
-    lin_y = float(np.mean(code_to_lin(px) @ LUMA.astype(np.float64)))
+    lin_y = float(np.mean(code_to_lin(px) @ LUMA_709))
     return math.log2(max(lin_y, 1e-4))
+
+
+def _number(params: dict[str, Any], name: str, default: float) -> float:
+    """A numeric param; a word, list or bool is a RunError (a plain ValueError would unload the model)."""
+    v = params.get(name)
+    if v is None:
+        return default
+    if isinstance(v, bool):
+        raise RunError(f"{name} is a number")
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        raise RunError(f"{name} is a number") from None
 
 
 def _apply_mkl_on_grid(
@@ -199,10 +218,10 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
     raw_members = params.get("members")
     if not isinstance(raw_members, list) or not raw_members:
         raise RunError("members is a non-empty list of {id, paths}")
-    exposure = float(params.get("exposure", DEFAULT_EXPOSURE))
-    match = float(params.get("match", DEFAULT_MATCH))
-    max_shift = float(params.get("max_shift", CT.MAX_SHIFT))
-    base_strength = float(params.get("base_strength", 1.0))
+    exposure = _number(params, "exposure", DEFAULT_EXPOSURE)
+    match = _number(params, "match", DEFAULT_MATCH)
+    max_shift = _number(params, "max_shift", CT.MAX_SHIFT)
+    base_strength = _number(params, "base_strength", 1.0)
     if not (math.isfinite(exposure) and 0.0 <= exposure <= 1.0):
         raise RunError("exposure is 0 to 1")
     if not (math.isfinite(match) and 0.0 <= match <= 1.0):
@@ -232,19 +251,25 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         up = CAP_NIGHT_UP if (2.0**ly) < DARK_LIN else CAP_STOPS
         stops_list.append(float(np.clip(exposure * (target_log_luma - ly), -CAP_STOPS, up)))
 
-    # Optional MKL set colour matching (after exposure, toward equal-weighted set pixels)
-    member_labs: list[NDArray[np.float64]] = []
+    # Optional MKL set colour matching (after exposure, toward equal-weighted set pixels).
+    # A dark/clipped member with too few usable pixels is skipped from the pooled target and gets an exposure-only cube.
+    member_labs: list[NDArray[np.float64] | None] = []
     target_lab: NDArray[np.float64] | None = None
     if match > 0.0 and len(loaded) >= 2:
         rng = np.random.default_rng(0)
         samples: list[NDArray[np.float64]] = []
         for (_, frames), stops in zip(loaded, stops_list, strict=True):
             exposed = [apply_exposure(f, stops).astype(np.float32) for f in frames]
-            lab_px = CT.pixels(exposed)
+            try:
+                lab_px = CT.pixels(exposed)
+            except RunError:
+                member_labs.append(None)
+                continue
             member_labs.append(lab_px)
             idx = rng.choice(len(lab_px), min(SAMPLE_PER_MEMBER, len(lab_px)), replace=False)
             samples.append(lab_px[idx])
-        target_lab = np.concatenate(samples)
+        if len(samples) >= 2:
+            target_lab = np.concatenate(samples)
 
     t = np.linspace(0.0, 1.0, CT.GRID)
     b, g, r = np.meshgrid(t, t, t, indexing="ij")
@@ -256,8 +281,9 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         out = apply_exposure(grid_rgb, stops)
         scale = 1.0
         mean_shift = np.zeros(3, np.float64)
-        if target_lab is not None:
-            out, scale, mean_shift = _apply_mkl_on_grid(out, member_labs[idx], target_lab, match, max_shift)
+        member_lab = member_labs[idx] if member_labs else None
+        if target_lab is not None and member_lab is not None:
+            out, scale, mean_shift = _apply_mkl_on_grid(out, member_lab, target_lab, match, max_shift)
         if base_table is not None and base_strength > 0.0:
             looked = eval_cube(base_table, out)
             out = out + base_strength * (looked - out)
