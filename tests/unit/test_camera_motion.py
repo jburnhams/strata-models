@@ -108,11 +108,43 @@ def test_start_seconds_and_rate_select_the_frames(tmp_path):
     assert res["rate"] == 5 and res["frames"] == 6 and res["seconds"] == pytest.approx(1.2)
 
 
-def test_track_clips_to_what_motion_track_accepts():
-    t = C.track([(W * 0.4, 0.0, 0.0, 0.0)] * 3, W, H)
-    assert t["dx"][-1] == pytest.approx(1.2)
-    res_peak = {k: max(abs(v) for v in vals) for k, vals in t.items()}
-    assert res_peak["dx"] > C.LIMITS["dx"]
+def similarity(scale=1.0, degrees=0.0, tx=0.0, ty=0.0, about=(0.0, 0.0)):
+    """The 3x3 matrix of a turn and scale about a point, then a shift."""
+    r = math.radians(degrees)
+    a, b = scale * math.cos(r), scale * math.sin(r)
+    ax, ay = about
+    return np.array([[a, -b, tx + ax - a * ax + b * ay], [b, a, ty + ay - b * ax - a * ay], [0.0, 0.0, 1.0]])
+
+
+def test_track_composes_steps_so_a_pan_then_a_zoom_puts_the_shift_where_the_zoom_carries_it():
+    cx, cy = (W - 1) / 2, (H - 1) / 2
+    t = C.track([similarity(tx=10.0), similarity(scale=2.0, about=(cx, cy))], W, H)
+    assert t["dx"][1] == pytest.approx(10 / W)
+    assert t["dx"][2] == pytest.approx(
+        20 / W
+    )  # the 10 px shift doubled by the zoom about the centre; a plain sum would say 10
+    assert t["zoom"][2] == pytest.approx(1.0) and t["roll"][2] == pytest.approx(0.0)
+
+
+def test_track_composes_a_pan_then_a_turn():
+    cx, cy = (W - 1) / 2, (H - 1) / 2
+    t = C.track([similarity(tx=10.0), similarity(degrees=90.0, about=(cx, cy))], W, H)
+    assert t["roll"][2] == pytest.approx(90.0)
+    assert t["dx"][2] == pytest.approx(0.0, abs=1e-9) and t["dy"][2] == pytest.approx(
+        10 / H
+    )  # the shift swung round with the turn
+
+
+def test_a_lost_step_is_no_motion():
+    t = C.track([similarity(tx=10.0), None, similarity(tx=10.0)], W, H)
+    assert t["dx"] == pytest.approx([0, 10 / W, 10 / W, 20 / W])
+
+
+def test_clip_holds_the_track_inside_what_motion_track_accepts():
+    t, clipped = C.clip(dict(dx=[0.0, 0.7, -0.9], dy=[0.0] * 3, zoom=[0.0] * 3, roll=[0.0, 12.0, -30.0]))
+    assert clipped and t["dx"] == [0.0, 0.5, -0.5] and t["roll"] == [0.0, 10.0, -10.0]
+    t, clipped = C.clip(dict(dx=[0.1], dy=[0.0], zoom=[0.0], roll=[1.0]))
+    assert not clipped and t["dx"] == [0.1]
 
 
 def test_high_is_zero_for_a_constant_and_removes_a_ramp_in_the_middle():

@@ -6,7 +6,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 **New role `camera-motion`: how a clip's picture moved (branch `claude/project-thread-jbso5x`)**
 Jonathan, 2026-12-09: a still should be able to shake as a handheld clip did. strata-python's `camera` effect (0.7.1) plays a `MotionTrack` back; this measures one. CPU, OpenCV (already a dependency).
-- `runtimes/cameramotion.py` (**new**): Lucas-Kanade features and a RANSAC similarity fit per step, summed into a track (dx, dy, zoom, roll), optional high-pass, clipped to MotionTrack's limits; answer has `peak`, `lost`, `clipped`.
+- `runtimes/cameramotion.py` (**new**): Lucas-Kanade features and a RANSAC similarity fit per step, composed into a track from the first frame (dx, dy, zoom, roll), optional high-pass, clipped to MotionTrack's limits; answer has `peak`, `lost`, `clipped`.
 - `runtimes/__init__.py`, `models.toml`, `catalogue.toml`: the role `camera-motion` and model `camera-motion-lk`.
 - `tests/unit/test_camera_motion.py` (**new**): real videos written with OpenCV: a pan, a zoom and turn, shake over a pan with the high-pass, a person walking through a still shot, a flat clip, window and rate, limits, bad params.
 - `tests/gpu/test_real_runtimes.py`: the registered role end to end.
