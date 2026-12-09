@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-09
 
+**colour-estimate also reads the light of each shot (branch `claude/project-thread-qsqk8k`)**
+Jonathan, 2026-12-09: a colour studio in reels that gives clips and stills one look, taking account of their different cameras and lighting; plan stage 2 asks the estimator for the light each shot was taken in. Classical numbers and two plain words, no model; the constants are not measured on footage from several cameras yet.
+- `runtimes/colourestimate.py`: each shot's answer gains `light` (`light_of`): `cct` (kelvin, McCamy from the shades-of-grey light colour, null far from a black body), `tint` (green positive, magenta negative), `mean_luma`, `spread`, `clipped`, `crushed`, `warmth` (warm below 5000 K, cool above 7500 K: a grey picture reads 6500 K), `exposure` (low-key, normal, high-key) and `confidence` (lower when one hue fills the picture or few pixels speak of the light); null for a black shot. The grade is unchanged; `VERSION` 3 so reels asks again and stores the new field.
+- `tests/unit/test_colour_estimate.py`: warm and cool scenes order by temperature, green and magenta tints, exposure words, confidence falls for a one-hue picture, a black shot has no light, `temperature_of` limits.
+
 **Muse Ember is priced 0 while it is free, then at list price (branch `claude/ember-free`)**
 Jonathan: Ember is free (to 2026-12-15), set its price to 0. The ledger counted its list price, and a day of ReviewBench runs and parallel reviews used up the $5 Meta budget, so Ember calls were refused (judge 422s, the live review model too).
 - `models.toml`: `muse-ember-1.1-api` has a dated price list (spend.py already took `from` dates): free from 2026-01-01, the list price ($0.07 in, $0.35 out, $0.002 cached) from 2026-12-16, so nothing needs restoring by hand. Test in `tests/unit/test_spend.py`.

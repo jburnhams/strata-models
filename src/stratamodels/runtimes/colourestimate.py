@@ -27,6 +27,7 @@ params:
   power    Minkowski power of the white estimate (default 6; 1 is grey-world, 12 and up approaches max-RGB), for the eval
   max_cast cap on how far a gain may go from 1 (default 0.15), for the eval
 Answer: {shots: [{grade: {black, white, gain: [r, g, b], saturation}, frames, cast (the correction before the cap), dominant (the hue share),
+light (what the shot says about its light, `light_of`: cct, tint, mean_luma, spread, clipped, crushed, warmth, exposure, confidence; null for a black shot),
 error (only when no frame could be read)}], version, model}. A shot whose frames cannot be read has the identity grade and an `error`; the job
 does not fail for it. A grade is exactly what strata-python's `grade.Grade` takes."""
 
@@ -42,7 +43,7 @@ from PIL import Image
 
 from stratamodels.runtimes import RunError
 
-VERSION = 2  # bump with any change that moves a grade: reels keys its stored grades on it
+VERSION = 3  # bump with any change that moves a grade: reels keys its stored grades on it
 
 SIZE = 160
 CROP = (
@@ -63,6 +64,18 @@ DOMINANT_DEGREES = 30.0
 TARGET_CHROMA = 0.14
 MAX_LIFT = 1.25  # the lift `max_lift` was first tried at; off by default
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)  # tape's Rec.601 weights, the same family as the frames' picture
+
+# How the light is read (`light`, below). Descriptive and classical: no model, constants not yet measured on footage from several cameras.
+CLIP_LUMA = 0.97  # lighter than this is clipped; darker than CRUSH_LUMA is crushed
+CRUSH_LUMA = 0.08
+WARM_BELOW_K = 5000.0  # the label of the light's colour temperature: a grey picture reads 6500 K (D65, the white of the encoding), tungsten about 3000, shade 8000
+COOL_ABOVE_K = 7500.0
+LOW_KEY_LUMA = 0.25
+HIGH_KEY_LUMA = 0.60
+CLIPPED_SHARE = 0.08  # a shot with this much clipped reads as over-exposed whatever its mean
+SRGB_TO_XYZ = np.array(
+    [[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]], np.float32
+)  # the colour matrix of encoded sRGB/Rec.709 primaries, the family the frames are in
 
 Frame = NDArray[np.float32]
 
@@ -132,6 +145,58 @@ def dominant_share(px: NDArray[np.float32]) -> float:
     return best / len(coloured)
 
 
+def temperature_of(rgb: NDArray[np.float32]) -> float | None:
+    """The correlated colour temperature, in kelvin, of a colour that is white under the light (encoded RGB; McCamy's approximation of the
+    chromaticity). None where the colour is far from the black body (a strong tint), where the number means nothing."""
+    lin = np.power(np.clip(rgb, 1e-4, 1.0), 2.2)
+    xyz = SRGB_TO_XYZ @ lin
+    total = float(xyz.sum())  # positive: the colour is clipped to at least 1e-4 a channel
+    x, y = float(xyz[0]) / total, float(xyz[1]) / total
+    if y <= 0.1:
+        return None
+    n = (x - 0.3320) / (0.1858 - y)
+    cct = 449.0 * n**3 + 3525.0 * n**2 + 6823.3 * n + 5520.33
+    return cct if 1500.0 <= cct <= 20000.0 else None
+
+
+def light_of(px: NDArray[np.float32], illum: NDArray[np.float32], share: float, usable: int) -> dict[str, Any]:
+    """What the shot says about the light it was taken in, from its pixels as they are (before any correction): the colour of the light (its
+    temperature and its green-to-magenta tint), how light and how contrasty it is, how much is clipped or crushed, and the two plain words for
+    them. `confidence` (0 to 1) is lower where the light's colour is a guess: one hue taking over the picture (a red wall is not a red light), or
+    few pixels that say anything about the light. Pure."""
+    luma = px @ LUMA
+    lit = luma[luma > BAR_LUMA]
+    mean = float(lit.mean()) if len(lit) else 0.0
+    spread = float(np.percentile(lit, 95) - np.percentile(lit, 5)) if len(lit) else 0.0
+    clipped = float((lit > CLIP_LUMA).mean()) if len(lit) else 0.0
+    crushed = float((lit < CRUSH_LUMA).mean()) if len(lit) else 0.0
+    white = illum / max(float(illum @ LUMA), 1e-3)
+    cct = temperature_of(white)
+    tint = float(
+        np.log(max(float(white[1]), 1e-3) / max(float(np.sqrt(white[0] * white[2])), 1e-3))
+    )  # > 0 green, < 0 magenta
+    warmth = "unknown" if cct is None else "warm" if cct < WARM_BELOW_K else "cool" if cct > COOL_ABOVE_K else "neutral"
+    exposure = (
+        "high-key"
+        if mean > HIGH_KEY_LUMA or clipped > CLIPPED_SHARE
+        else "low-key"
+        if mean < LOW_KEY_LUMA
+        else "normal"
+    )
+    confidence = max(0.0, min(1.0, (1.0 - share) * min(1.0, usable / 500.0)))
+    return dict(
+        cct=None if cct is None else round(cct),
+        tint=round(tint, 3),
+        mean_luma=round(mean, 3),
+        spread=round(spread, 3),
+        clipped=round(clipped, 3),
+        crushed=round(crushed, 3),
+        warmth=warmth,
+        exposure=exposure,
+        confidence=round(confidence, 3),
+    )
+
+
 def estimate(
     frames: list[Frame],
     amount: float = 1.0,
@@ -147,7 +212,7 @@ def estimate(
     luma = px @ LUMA
     lit = px[luma > BAR_LUMA]
     if len(lit) < 50:  # a black shot has nothing to measure
-        return dict(grade=_grade(0.0, 1.0, (1.0, 1.0, 1.0), 1.0), cast=[1.0, 1.0, 1.0], dominant=0.0)
+        return dict(grade=_grade(0.0, 1.0, (1.0, 1.0, 1.0), 1.0), cast=[1.0, 1.0, 1.0], dominant=0.0, light=None)
     ll = lit @ LUMA
     black = float(np.clip(np.percentile(ll, PERCENTILE), 0.0, MAX_BLACK))
     white = float(np.clip(np.percentile(ll, 100.0 - PERCENTILE), MIN_WHITE, 1.0))
@@ -161,10 +226,11 @@ def estimate(
     illum = np.power(np.mean(np.power(usable, power), axis=0), 1.0 / power)
     gains = float(illum.mean()) / np.maximum(illum, 1e-3)
     if not float(gains @ LUMA) > 0.0:  # no measurable light (a flat dark frame): keep the levels, identity colour
-        return dict(grade=_grade(black, white, (1.0, 1.0, 1.0), 1.0), cast=[1.0, 1.0, 1.0], dominant=0.0)
+        return dict(grade=_grade(black, white, (1.0, 1.0, 1.0), 1.0), cast=[1.0, 1.0, 1.0], dominant=0.0, light=None)
     gains = gains / float(gains @ LUMA)  # luma-neutral: the correction moves colour, not light
     cast = [float(g) for g in gains]
     share = dominant_share(levelled)
+    light = light_of(lit, illum, share, len(usable))
     keep = amount * (0.5 if halve_dominant and share >= DOMINANT_SHARE else 1.0)
     # One common factor brings the largest gain within the cap, so the deviations still sum to zero over the luma weights
     # (clipping each gain alone would not): the cap first, then how much of it is kept.
@@ -175,7 +241,12 @@ def estimate(
     balanced = np.clip(levelled * gains, 0.0, 1.0)
     chroma = float(np.mean(balanced.max(axis=1) - balanced.min(axis=1)))
     lift = 1.0 + amount * min(max_lift - 1.0, max(0.0, TARGET_CHROMA / max(chroma, 1e-3) - 1.0))
-    return dict(grade=_grade(black, white, tuple(float(g) for g in gains), lift), cast=cast, dominant=round(share, 3))
+    return dict(
+        grade=_grade(black, white, tuple(float(g) for g in gains), lift),
+        cast=cast,
+        dominant=round(share, 3),
+        light=light,
+    )
 
 
 def _grade(black: float, white: float, gain: tuple[float, ...], saturation: float) -> dict[str, Any]:

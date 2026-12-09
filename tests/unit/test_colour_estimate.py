@@ -192,3 +192,44 @@ def test_by_default_a_scene_of_one_hue_is_corrected_in_full():
 def test_the_options_are_checked(options):
     with pytest.raises(RunError, match=next(iter(options))):
         handle(**options)
+
+
+def light_of_scene(tmp_path, a):
+    return C.run(handle(), {"shots": [[save(tmp_path, "l.png", a)]]})["shots"][0]["light"]
+
+
+def test_the_light_of_a_warm_scene_is_cooler_in_number_than_a_cool_ones(tmp_path):
+    warm = light_of_scene(tmp_path, scene(cast=(1.0, 0.85, 0.6)))
+    cool = light_of_scene(tmp_path, scene(cast=(0.7, 0.85, 1.0)))
+    neutral = light_of_scene(tmp_path, scene())
+    assert warm["cct"] < neutral["cct"] < cool["cct"]
+    assert warm["warmth"] == "warm" and cool["warmth"] == "cool"
+
+
+def test_a_green_tint_reads_positive_and_a_magenta_one_negative(tmp_path):
+    assert light_of_scene(tmp_path, scene(cast=(0.9, 1.0, 0.9)))["tint"] > 0.02
+    assert light_of_scene(tmp_path, scene(cast=(1.0, 0.85, 1.0)))["tint"] < -0.02
+
+
+def test_exposure_is_read_from_the_mean_and_the_clipped_share(tmp_path):
+    assert light_of_scene(tmp_path, scene(lo=0.0, hi=0.3))["exposure"] == "low-key"
+    assert light_of_scene(tmp_path, scene(lo=0.7, hi=1.0))["exposure"] == "high-key"
+    mid = light_of_scene(tmp_path, scene(lo=0.2, hi=0.8))
+    assert mid["exposure"] == "normal" and 0.0 <= mid["crushed"] <= 1.0 and mid["spread"] > 0.3
+
+
+def test_one_hue_filling_the_picture_lowers_the_confidence_in_its_light(tmp_path):
+    green = np.stack([scene()[..., 0] * 0.35, scene()[..., 0], scene()[..., 0] * 0.4], axis=-1)
+    assert light_of_scene(tmp_path, green)["confidence"] < light_of_scene(tmp_path, scene())["confidence"]
+
+
+def test_a_black_shot_has_no_light_to_read(tmp_path):
+    assert light_of_scene(tmp_path, np.zeros((60, 80, 3), np.float32)) is None
+
+
+def test_a_light_far_from_any_black_body_has_no_temperature(tmp_path):
+    assert C.temperature_of(np.array([0.0, 0.0, 1.0], np.float32)) is None  # pure blue: no black body looks like it
+    assert C.temperature_of(np.array([0.1, 0.1, 1.0], np.float32)) is None
+    assert C.temperature_of(np.array([1.0, 1.0, 1.0], np.float32)) == pytest.approx(
+        6504, abs=40
+    )  # the encoding's own white
