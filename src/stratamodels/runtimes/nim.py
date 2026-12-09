@@ -20,6 +20,12 @@ BASE = "https://integrate.api.nvidia.com/v1"
 TRIES = 3
 
 
+def waits(options):
+    """A hosted API call spends its time waiting for the vendor, so many run at once (the scheduler's wait lane, capped per model by
+    the option `parallel`), not one at a time like a call that holds a worker."""
+    return True
+
+
 def load(model, models_dir):
     o = model.options
     if not o.get("model"):

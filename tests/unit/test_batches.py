@@ -437,3 +437,20 @@ def test_an_eval_queues_every_job_at_once_on_a_model_that_only_waits_on_a_batche
         model("odd", runtime="no-such-runtime", engine="vlm", vlm="haiku"), sch.registry.models, sch.get_runtime
     )
     assert not asks_batched(None, sch.registry.models, sch.get_runtime)
+
+
+def test_hosted_api_models_run_many_calls_at_once_up_to_their_parallel_option(sch):
+    """A hosted API call only waits on the vendor: one model's calls overlap (wait lane) instead of queueing one at a time, capped by `parallel`."""
+    from stratamodels.scheduler import WAIT_PER_MODEL
+
+    haiku = sch.registry.models["haiku"]
+    assert sch._waits(haiku)
+    job = dict(model="haiku", params={})
+    assert not sch._wait_capped(job)
+    sch.waiters["haiku"] = WAIT_PER_MODEL
+    assert sch._wait_capped(job)
+    sch.registry.models["haiku"].options["parallel"] = WAIT_PER_MODEL + 4
+    assert not sch._wait_capped(job)
+    sch.registry.models["haiku"].options["parallel"] = 2
+    sch.waiters["haiku"] = 2
+    assert sch._wait_capped(job)

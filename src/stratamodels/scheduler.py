@@ -66,6 +66,9 @@ AFTER = "__after__"  # a job's params key: the step job (a prompt upsampler) who
 MB = 1024.0
 MAX_BULK = 100_000  # jobs in one submit_many (the Claude batch API takes 100 000 requests in a batch)
 TIDY_S = 60.0  # at most this often memory is given back to the system (memory.trim)
+WAIT_PER_MODEL = (
+    16  # one model's waiting jobs at once unless its option `parallel` says otherwise (a vendor's rate limit)
+)
 WAIT_JOBS = 128  # waiting jobs (Scheduler._waits) running at once: each holds a thread and little else; a 100-picture eval goes in one batch
 BATCH_TICK_S = 5.0  # how often the batcher looks (it polls each open batch every Batcher.poll_s)
 
@@ -689,6 +692,12 @@ class Scheduler:
     def _lane(self, j):
         return "gpu" if j["kind"] == "lease" or self._on_gpu(self._model_of(j)) else "cpu"
 
+    def _wait_capped(self, q):
+        """Whether the model of queued job `q` already has its `parallel` waiting jobs running (option, default WAIT_PER_MODEL)."""
+        m = self._model_of(q)
+        cap = max(int((m.options or {}).get("parallel") or WAIT_PER_MODEL), 1) if m is not None else WAIT_PER_MODEL
+        return self.waiters[q["model"]] >= cap
+
     def _waits(self, model):
         """Whether `model`'s jobs mostly wait on another model (image-kind or vectorise asking Claude): they run in the wait lane, many at once
         and several per model, so their delegated calls are queued together and go as one batch instead of one batch (2 minutes) each."""
@@ -894,7 +903,7 @@ class Scheduler:
             if self._waits(
                 self._model_of(q)
             ):  # beside the model's other waiting jobs, never beside its load from the Models page
-                ok = not wait_full and (q["model"] not in busy or q["model"] in waiting)
+                ok = not wait_full and (q["model"] not in busy or q["model"] in waiting) and not self._wait_capped(q)
             else:
                 ok = not cpu_full and q["model"] not in busy
             if ok:
