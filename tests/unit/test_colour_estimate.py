@@ -207,8 +207,8 @@ def test_the_light_of_a_warm_scene_is_cooler_in_number_than_a_cool_ones(tmp_path
 
 
 def test_a_green_tint_reads_positive_and_a_magenta_one_negative(tmp_path):
-    assert light_of_scene(tmp_path, scene(cast=(0.9, 1.0, 0.9)))["tint"] > 0.02
-    assert light_of_scene(tmp_path, scene(cast=(1.0, 0.85, 1.0)))["tint"] < -0.02
+    assert light_of_scene(tmp_path, scene(cast=(0.8, 1.0, 0.8)))["tint"] > 0.02
+    assert light_of_scene(tmp_path, scene(cast=(1.0, 0.7, 1.0)))["tint"] < -0.02
 
 
 def test_exposure_is_read_from_the_mean_and_the_clipped_share(tmp_path):
@@ -228,11 +228,15 @@ def test_a_black_shot_has_no_light_to_read(tmp_path):
 
 
 def test_a_light_far_from_any_black_body_has_no_temperature(tmp_path):
-    assert C.temperature_of(np.array([0.0, 0.0, 1.0], np.float32)) is None  # pure blue: no black body looks like it
-    assert C.temperature_of(np.array([0.1, 0.1, 1.0], np.float32)) is None
-    assert C.temperature_of(np.array([1.0, 1.0, 1.0], np.float32)) == pytest.approx(
-        6504, abs=40
-    )  # the encoding's own white
+    assert C.temperature_of(np.array([0.0, 0.0, 1.0], np.float32)) == (None, None)  # pure blue: off the chart
+    assert C.temperature_of(np.array([0.1, 0.1, 1.0], np.float32)) == (None, None)
+    cct, duv = C.temperature_of(np.array([0.0, 1.0, 0.0], np.float32))
+    assert cct is None
+    assert duv is not None
+    assert duv > C.MAX_DUV  # green: a distance, but too far from the locus for a temperature
+    white, duv = C.temperature_of(np.array([1.0, 1.0, 1.0], np.float32))
+    assert white == pytest.approx(6504, abs=40)  # the encoding's own white
+    assert duv == pytest.approx(0.0, abs=0.01)
 
 
 def flat(rgb):
@@ -271,3 +275,38 @@ def test_a_flat_dark_grey_shot_has_the_same_light_whatever_the_options_do_to_its
     got = [C.run(handle(levels=1.0), {"shots": [[p]], "amount": a})["shots"][0]["light"] for a in (0.0, 1.0)]
     assert got[0] is not None
     assert got[0] == got[1]
+
+
+def test_a_warm_light_is_not_a_tint_but_a_green_or_magenta_one_is(tmp_path):
+    warm = light_of_scene(tmp_path, scene(cast=(1.0, 0.85, 0.6)))
+    cool = light_of_scene(tmp_path, scene(cast=(0.7, 0.85, 1.0)))
+    green = light_of_scene(tmp_path, scene(cast=(0.8, 1.0, 0.8)))
+    magenta = light_of_scene(tmp_path, scene(cast=(1.0, 0.7, 1.0)))
+    assert abs(warm["tint"]) < 0.015
+    assert abs(cool["tint"]) < 0.015  # on the locus: warm and cool are temperatures
+    assert green["tint"] > 0.02
+    assert magenta["tint"] < -0.02
+
+
+def test_a_small_coloured_object_in_a_grey_shot_does_not_make_the_light_doubtful(tmp_path):
+    a = scene()
+    a[:6, :8] = (0.9, 0.1, 0.1)  # a small red object: all of the coloured pixels are one hue, but few of the picture
+    assert light_of_scene(tmp_path, a)["confidence"] > 0.8
+
+
+def test_clipped_share_alone_makes_a_shot_high_key_and_the_shares_are_read(tmp_path):
+    a = scene(lo=0.1, hi=0.5)  # mean well below high key
+    a[:20, :] = 1.0  # a third of it clipped
+    light = light_of_scene(tmp_path, a)
+    assert light["mean_luma"] < C.HIGH_KEY_LUMA
+    assert light["clipped"] == pytest.approx(0.28, abs=0.04)  # a third of the frame, less its cropped borders
+    assert light["exposure"] == "high-key"
+    dark = np.zeros((60, 80, 3), np.float32) + 0.2
+    dark[:15, :] = 0.05  # a quarter of it crushed (above the bar black, under the crushed level)
+    assert light_of_scene(tmp_path, dark)["crushed"] == pytest.approx(0.25, abs=0.03)
+
+
+def test_a_shot_whose_frames_cannot_be_read_has_a_light_key_and_it_is_empty(tmp_path):
+    item = C.run(handle(), {"shots": [[str(tmp_path / "missing.png")]]})["shots"][0]
+    assert item["error"]
+    assert item["light"] is None

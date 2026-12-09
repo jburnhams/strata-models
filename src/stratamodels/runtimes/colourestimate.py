@@ -27,7 +27,7 @@ params:
   power    Minkowski power of the white estimate (default 6; 1 is grey-world, 12 and up approaches max-RGB), for the eval
   max_cast cap on how far a gain may go from 1 (default 0.15), for the eval
 Answer: {shots: [{grade: {black, white, gain: [r, g, b], saturation}, frames, cast (the correction before the cap), dominant (the hue share),
-light (what the shot says about its light, `light_of`: cct, tint, mean_luma, spread, clipped, crushed, warmth, exposure, confidence; null for a black shot),
+light (what the shot says about its light, `light_of`: cct, tint (the signed distance from the black body locus in (u, v): green positive, magenta negative, 0 where there is no temperature at all), mean_luma, spread, clipped, crushed, warmth, exposure, confidence; null for a black shot),
 error (only when no frame could be read)}], version, model}. A shot whose frames cannot be read has the identity grade and an `error`; the job
 does not fail for it. A grade is exactly what strata-python's `grade.Grade` takes."""
 
@@ -148,26 +148,29 @@ def dominant_share(px: NDArray[np.float32]) -> float:
 MAX_DUV = 0.05  # CIE: a correlated colour temperature means something only within 0.05 (u, v) of the Planckian locus
 
 
-def temperature_of(rgb: NDArray[np.float32]) -> float | None:
+def temperature_of(rgb: NDArray[np.float32]) -> tuple[float | None, float | None]:
     """The correlated colour temperature, in kelvin, of a colour that is white under the light (encoded RGB, only its channel ratios matter;
-    McCamy's approximation of the chromaticity). None where the colour is more than MAX_DUV from the black body locus (a strong tint, a green
-    or blue light), where the number means nothing."""
+    McCamy's approximation of the chromaticity), and its signed distance from the black body locus in CIE 1960 (u, v) (`duv`: positive above
+    the locus, towards green, negative below it, towards magenta). The temperature is None where the colour is more than MAX_DUV from the
+    locus (a strong tint, a green or blue light), where the number means nothing; both are None where the chromaticity is off the chart the
+    approximation is made for."""
     lin = np.power(np.maximum(rgb, 1e-4), 2.2)
     xyz = SRGB_TO_XYZ @ lin
     total = float(xyz.sum())  # positive: no channel is below 1e-4
     x, y = float(xyz[0]) / total, float(xyz[1]) / total
     if y <= 0.1:
-        return None
+        return None, None
     n = (x - 0.3320) / (0.1858 - y)
     cct = 449.0 * n**3 + 3525.0 * n**2 + 6823.3 * n + 5520.33
     if not 1500.0 <= cct <= 20000.0:
-        return None
+        return None, None
     d = -2.0 * x + 12.0 * y + 3.0
     u, v = 4.0 * x / d, 6.0 * y / d  # CIE 1960 (u, v), where the distance to the locus is measured
     t = cct  # the locus at this temperature (Krystek 1985)
     ut = (0.860117757 + 1.54118254e-4 * t + 1.28641212e-7 * t * t) / (1.0 + 8.42420235e-4 * t + 7.08145163e-7 * t * t)
     vt = (0.317398726 + 4.22806245e-5 * t + 4.20481691e-8 * t * t) / (1.0 - 2.89741816e-5 * t + 1.61456053e-7 * t * t)
-    return cct if math.hypot(u - ut, v - vt) <= MAX_DUV else None
+    duv = math.copysign(math.hypot(u - ut, v - vt), v - vt)
+    return (cct if abs(duv) <= MAX_DUV else None), duv
 
 
 def light_of(px: NDArray[np.float32]) -> dict[str, Any]:
@@ -182,7 +185,10 @@ def light_of(px: NDArray[np.float32]) -> dict[str, Any]:
     lum_ok = (luma > USABLE[0]) & (luma < USABLE[1]) & (px.max(axis=1) < 0.995)
     ok = px[lum_ok]
     illum = np.power(np.mean(np.power(ok if len(ok) >= 50 else px, SHADES_POWER), axis=0), 1.0 / SHADES_POWER)
-    share = dominant_share(px)
+    chroma = px.max(axis=1) - px.min(axis=1)
+    # One hue taking over *the picture*: the share of the coloured pixels in the commonest hue, times how much of the picture is coloured, so a
+    # small red object in a grey shot does not make the grey, which the light is read from, doubtful.
+    share = dominant_share(px) * float((chroma > 0.08).mean())
     mean = float(lit.mean()) if len(lit) else 0.0
     spread = float(np.percentile(lit, 95) - np.percentile(lit, 5)) if len(lit) else 0.0
     clipped = float((lit > CLIP_LUMA).mean()) if len(lit) else 0.0
@@ -190,10 +196,10 @@ def light_of(px: NDArray[np.float32]) -> dict[str, Any]:
     white = illum / max(
         float(illum.max()), 1e-3
     )  # by the largest channel: no channel is pushed past 1 and the ratios are kept
-    cct = temperature_of(white)
-    tint = float(
-        np.log(max(float(white[1]), 1e-3) / max(float(np.sqrt(white[0] * white[2])), 1e-3))
-    )  # > 0 green, < 0 magenta
+    cct, duv = temperature_of(white)
+    tint = (
+        0.0 if duv is None else duv
+    )  # signed distance from the black body locus: > 0 green, < 0 magenta (a warm light is not a tint)
     warmth = "unknown" if cct is None else "warm" if cct < WARM_BELOW_K else "cool" if cct > COOL_ABOVE_K else "neutral"
     exposure = (
         "high-key"
@@ -205,7 +211,7 @@ def light_of(px: NDArray[np.float32]) -> dict[str, Any]:
     confidence = max(0.0, min(1.0, (1.0 - share) * min(1.0, len(ok) / 500.0)))
     return dict(
         cct=None if cct is None else round(cct),
-        tint=round(tint, 3),
+        tint=round(tint, 4),
         mean_luma=round(mean, 3),
         spread=round(spread, 3),
         clipped=round(clipped, 3),
@@ -301,6 +307,7 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
                 dict(
                     grade=_grade(0.0, 1.0, (1.0, 1.0, 1.0), 1.0),
                     frames=0,
+                    light=None,
                     error=errors[0] if errors else "no frames",
                 )
             )
