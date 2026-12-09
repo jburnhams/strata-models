@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-09
 
+**Hosted API models run many calls at once (branch `claude/api-parallel`)**
+Jonathan, 2026-12-09: Muse Ember is free until 12-15, use it to the maximum, run PRs in parallel. Found: the CPU lane allows one job per model, so every call to `muse-ember-1.1-api` (and every Claude, Gemini and NIM model) was served one at a time across all apps (13 Ember calls queued behind one running while ten reviews ran).
+- `runtimes/claude.py`, `gemini.py`, `meta.py`, `nim.py`: `waits()` is true, so their jobs go to the wait lane (up to `wait_jobs`, 128), where one model's jobs overlap.
+- `scheduler.py`: `WAIT_PER_MODEL = 16` and the model option `parallel` cap one model's overlapping jobs (a vendor's rate limit); `_wait_capped`.
+- `models.toml`: Ember 1.1 `parallel = 12` (free tier limit 150 requests and 3M tokens a minute).
+- Test in `tests/unit/test_batches.py`.
+
 **Claude chat calls cache the conversation so far (branch `claude/claude-rolling-cache`)**
 Jonathan: improve the review agent on ReviewBench, including its use of the prompt cache. Measured on 19 reviews by Haiku 5.5: 3,443,641 of 77,216,309 input tokens (4.5 %) were cache reads, because only the system prompt and the last tool were marked, so a tool loop paid full price for its whole history on every turn.
 - `runtimes/claude.py`: new `_mark_rolling_cache` puts `cache_control` on the last block of the last message when the request has more than one message (3 of the 4 breakpoints allowed). Single-message jobs are left alone: nothing reads that prefix later and the write costs 1.25x.
