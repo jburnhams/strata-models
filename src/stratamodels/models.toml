@@ -1649,7 +1649,12 @@ vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
 used_by = []
-options = { model = "muse-ember-1.1", effort = "high", parallel = 12, price = { input = 0.07, output = 0.35, cache_read = 0.002 } }
+# Muse Ember 1.1 is free to 2026-12-15 (Meta's pricing page): a price list with `from` dates (spend.py: the latest one that has started applies),
+# free first so the ledger does not use up meta_budget_usd, then the list price from 2026-12-16.
+options = { model = "muse-ember-1.1", effort = "high", parallel = 12, price = [
+  { from = "2026-01-01", input = 0.0, output = 0.0, cache_read = 0.0 },
+  { from = "2026-12-16", input = 0.07, output = 0.35, cache_read = 0.002 },
+] }
 
 [models."muse-spark-1.3-api"]
 runtime = "meta-api"

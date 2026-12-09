@@ -224,3 +224,16 @@ def test_groups_count_the_ledger_by_source_size_model_and_day(ledger, monkeypatc
     assert spend.groups([], ["app"]) == []
     with pytest.raises(ValueError, match="group by"):
         spend.groups(rows, ["cost"])
+
+
+def test_ember_is_free_until_the_15th_and_list_price_after():
+    """Muse Ember 1.1 is free to 2026-12-15 (models.toml's dated price list); from the 16th the list price applies."""
+    from stratamodels.registry import Registry
+
+    price = Registry.load().models["muse-ember-1.1-api"].options["price"]
+
+    def at(day):
+        return datetime.datetime.fromisoformat(day + "T12:00:00+00:00").timestamp()
+
+    assert spend.cost(price, tokens_in=1_000_000, tokens_out=1_000_000, now=at("2026-12-15")) == 0.0
+    assert spend.cost(price, tokens_in=1_000_000, tokens_out=1_000_000, now=at("2026-12-16")) == pytest.approx(0.42)
