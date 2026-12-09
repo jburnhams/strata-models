@@ -1,10 +1,13 @@
-"""Jobs sent through a vendor's batch API (the Claude Message Batches API: half the price of the same calls made at once, answered within
-24 hours, most within one), for bulk work that can wait: an archive of photos to caption, an eval's candidate run.
+"""Jobs sent through a vendor's batch API (the Claude Message Batches API and the Gemini Batch API: half the price of the same calls made at
+once, answered within 24 hours, most within one), for bulk work that can wait: an archive of photos to caption, an eval's candidate run.
 
-Every job on a model whose runtime has a batch API (claude-api) is batched, however it was queued, with one exception: a single job at high
+Every job on a model whose runtime has a batch API (claude-api; gemini-api on the paid key) is batched, however it was queued, with one exception: a single job at high
 priority (POST /api/jobs, someone waiting on it now) is sent at once (Jonathan, 2026-11-28: "fix so all models and evals use batch. only
 thing allow single run is individual high priority calls"; a batch usually answers within minutes). A bulk call's `batch` flag and an item's
 own `batch` key are accepted and not read: the priority and the count decide. On a model without a batch API nothing changes.
+A runtime may narrow this per model with `batch_min(options)`, the fewest jobs in one call that are batched, or None for never: gemini-api
+batches a model whose keys start with the free one only for bulk calls (runtimes/gemini.py). Meta offers no batch API (checked 2026-12-09:
+its docs list none, and POST /v1/batches answers "batch API not enabled"), so meta-api jobs run at once.
 Submit and submit_many mark each such job (`batch = true` in its params); the batcher sends the marked jobs of each model at its next step. Nothing
 else changes for the app: it waits for each job as it always does, and each ends done or failed with the same result as a call made at once
 (plus `batch`, the vendor's id). What to do with an entry that failed (retry it at once, or later) stays with the app.
@@ -20,7 +23,8 @@ The batcher (one per scheduler, stepped on its own thread) takes the queued jobs
           no check: the calls are made). A batch whose row was written but that was never confirmed sent fails its jobs. Held jobs are
           still queued, so they are simply decided again.
 
-The runtime side is the `batch_*` functions of runtimes/claude.py: batch_request, batch_submit, batch_poll, batch_results, batch_answer."""
+The runtime side is the `batch_*` functions of runtimes/claude.py and runtimes/gemini.py: batch_request, batch_submit, batch_poll,
+batch_results, batch_answer."""
 
 import json
 from types import SimpleNamespace
@@ -45,6 +49,14 @@ def clean(params):
     from stratamodels.scheduler import AFTER, OPTIONS
 
     return {k: v for k, v in (params or {}).items() if k not in (BATCH, OPTIONS, AFTER, *SCHEDULER_ONLY)}
+
+
+def batch_min(rt, options):
+    """The fewest jobs in one call that are batched on a model of runtime `rt` with these options, or None: it has no batch API."""
+    if not callable(getattr(rt, "batch_submit", None)):
+        return None
+    narrow = getattr(rt, "batch_min", None)
+    return narrow(options or {}) if callable(narrow) else 1
 
 
 def snapshot(model, logs):
@@ -85,8 +97,12 @@ class Batcher:
         return self.s.store
 
     def batchable(self, model):
-        """Whether jobs on `model` can go through a batch API (a served model whose runtime has one)."""
-        return model is not None and model.served and self._runtime(model) is not None
+        """Whether jobs on `model` can go through a batch API (a served model whose runtime has one for it)."""
+        return model is not None and model.served and self._min(model) is not None
+
+    def _min(self, model):
+        rt = self._runtime(model)
+        return None if rt is None else batch_min(rt, model.options)
 
     def one_lot(self, model):
         """Whether an eval queues every job on `model` at once: a batched model, or one whose jobs only wait on a batched model (`waits`:
@@ -97,8 +113,8 @@ class Batcher:
 
     def decide(self, model, n, priority):
         """Whether `n` jobs queued together on `model` at `priority` are batched: always on a model with a batch API, except one job at high
-        priority (someone waiting on that one answer)."""
-        return self.batchable(model) and not (priority == "high" and n == 1)
+        priority (someone waiting on that one answer), and a call smaller than the model's `batch_min`."""
+        return self.batchable(model) and n >= self._min(model) and not (priority == "high" and n == 1)
 
     def _runtime(self, model):
         try:
@@ -344,7 +360,7 @@ def asks_batched(model, models, get_runtime):
             and waits(o)
             and asks is not None
             and asks.served
-            and callable(getattr(get_runtime(asks.runtime), "batch_submit", None))
+            and batch_min(get_runtime(asks.runtime), asks.options) == 1  # its calls come one by one
         )
     except Exception:  # an unknown runtime: the job's own run says why
         return False

@@ -25,11 +25,12 @@ def _registry():
 
 
 def _as_job(key: str) -> bool:
-    """Whether registry model `key` is only ever asked as a job on the service: a runtime with a batch API (claude-api), or a GPU model."""
-    from stratamodels import runtimes
+    """Whether registry model `key` is only ever asked as a job on the service: one whose single jobs are batched (claude-api, gemini-api
+    on the paid key), or a GPU model."""
+    from stratamodels import batches, runtimes
 
     m = _registry().models.get(key)
-    return m is not None and ((m.vram_gb or 0) > 0 or callable(getattr(runtimes.get(m.runtime), "batch_submit", None)))
+    return m is not None and ((m.vram_gb or 0) > 0 or batches.batch_min(runtimes.get(m.runtime), m.options) == 1)
 
 
 def caller(
@@ -39,7 +40,7 @@ def caller(
     Qwen with a longer context), only through the service."""
     via = via or os.environ.get("STRATAMODELS_DELEGATE_VIA") or None
     if via is None and _as_job(key):
-        via = "service"  # Claude goes to the batcher (half price, batches.py); a GPU model runs in the scheduler's budget: never called from here
+        via = "service"  # a batch model goes to the batcher (half price, batches.py); a GPU model runs in the scheduler's budget: never called from here
     if via == "service":
         sys.path.insert(
             0,

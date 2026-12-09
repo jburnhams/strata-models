@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-09
+
+**Gemini Batch API, automatic for bulk jobs (half price; branch `claude/gemini-batch`)**
+Jonathan: batch mode for the Gemini and Muse APIs, used the same way as Claude's.
+- `runtimes/gemini.py`: `batch_*` (a JSONL file through the Files API, the paid key only), priced at half in the ledger, same result as a call made at once plus `batch`.
+- Which jobs: a model whose keys start with `gemini` (Argon, Neon, Carbon) as Claude (all but a single high priority job); free key first (3.8 Flash, 3.6 Flash, Hydrogen) only a bulk call of 20 or more; free only (3.5 Flash-Lite) never.
+- Muse: no change. Meta documents no batch API and `POST /v1/batches` answers "batch API not enabled" for our key.
+
 ## 2026-12-08
 
 **Meta Model API: Muse Ember 1.1, Spark 1.3 and Wonder 1.0 as eval candidates (branch `meta-model-api`)**
