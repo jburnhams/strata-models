@@ -2,6 +2,16 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-09
+
+**Model calls are streamed, and a quiet one is cancelled (branch `stream-by-default`)**
+Meta's Muse went silent on about 1 call in 50 and the job sat for 600 s and failed. Jonathan: stream by default on all models, with a
+parameter that cancels a stream after X seconds without data, and keep what had arrived when it is still usable.
+- `runtimes/sse.py` (new): Meta, NIM, Gemini and llama-server calls are streamed and put back into the reply shape they gave before; `claude.py` streams through its SDK.
+- `idle_timeout` (job param, `/v1/chat/completions` field, or model option; seconds, 0 for none): default 180 s cloud, 300 s Meta (it sends nothing while it thinks), 600 s llama-server. Never more than 1,800 s in all.
+- A cut answer is kept if it has a whole tool call, or text (valid JSON where a schema asked for it): the result says `partial`, finish `idle_timeout` (`length` on the chat endpoint). Otherwise the call is sent once more, then fails. Its tokens are estimated in the ledger when the vendor never said.
+- Not streamed: batches, the subscription CLIs, embeddings. The chat endpoint still sends its own clients the whole answer at once.
+
 ## 2026-12-08
 
 **Meta Model API: Muse Ember 1.1, Spark 1.3 and Wonder 1.0 as eval candidates (branch `meta-model-api`)**

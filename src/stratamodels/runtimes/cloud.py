@@ -7,6 +7,7 @@ params:
   image / images                picture paths, sent before the text
   schema                        a JSON schema the answer must follow (a preset brings its own; schema=false turns it off)
   max_tokens                    the most the answer may be (default 2048): the budget reserves this much output before the call
+  idle_timeout                  seconds without any data before a streamed call is cancelled (runtimes/sse.py)
   effort                        low | medium | high (how hard a model thinks; the model's own default when not given)
   temperature, seed, think      accepted so a job written for llama-server runs unchanged; the cloud models ignore them, except that
                                 a chat job (`messages`) passes `temperature` on to Gemini and Meta only (the Anthropic SDK in use
@@ -34,6 +35,7 @@ PARAMS = {
     "system_preset",
     "max_tokens",
     "effort",
+    "idle_timeout",
     "temperature",
     "seed",
     "think",
@@ -194,6 +196,7 @@ def parse(params):
         if not 0 <= temperature <= 2:
             raise RunError("temperature must be between 0 and 2")
     return dict(
+        idle_timeout=params.get("idle_timeout"),
         temperature=temperature,
         text=text,
         system=str(system) if system else None,

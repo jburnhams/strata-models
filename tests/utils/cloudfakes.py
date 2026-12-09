@@ -107,6 +107,36 @@ class FakeMessages:
             raise self.error
         return self.reply
 
+    def stream(self, **kw):
+        return FakeStream(self.create(**kw))
+
+
+class FakeStream:
+    """messages.stream: the reply's blocks as events, then the reply. `cut` (an exception) is raised after `whole` blocks have closed,
+    with `snapshot` (the reply so far, without a stop reason) standing as the message."""
+
+    def __init__(self, reply, cut=None, whole=0):
+        self.reply, self.cut, self.whole = reply, cut, whole
+        self.current_message_snapshot = reply
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def __iter__(self):
+        n = self.whole if self.cut is not None else len(self.reply.content)
+        for i in range(n):
+            yield SimpleNamespace(type="content_block_stop", index=i)
+        if self.cut is not None:
+            if not n:
+                yield SimpleNamespace(type="message_start")
+            raise self.cut
+
+    def get_final_message(self):
+        return self.reply
+
 
 def claude_reply(
     text="ok",
