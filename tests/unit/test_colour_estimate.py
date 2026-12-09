@@ -262,3 +262,12 @@ def test_the_light_does_not_move_with_the_amount_or_levels(tmp_path):
 
 def test_a_flat_picture_with_no_pixel_saying_anything_of_the_light_is_not_confident(tmp_path):
     assert light_of_scene(tmp_path, flat((13, 13, 13)))["confidence"] == 0.0
+
+
+def test_a_flat_dark_grey_shot_has_the_same_light_whatever_the_options_do_to_its_grade(tmp_path):
+    p = save(
+        tmp_path, "d.png", flat((16, 16, 16))
+    )  # all of it at the black point: full levels leave nothing to measure
+    got = [C.run(handle(levels=1.0), {"shots": [[p]], "amount": a})["shots"][0]["light"] for a in (0.0, 1.0)]
+    assert got[0] is not None
+    assert got[0] == got[1]

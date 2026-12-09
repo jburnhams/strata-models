@@ -232,6 +232,9 @@ def estimate(
     lit = px[luma > BAR_LUMA]
     if len(lit) < 50:  # a black shot has nothing to measure
         return dict(grade=_grade(0.0, 1.0, (1.0, 1.0, 1.0), 1.0), cast=[1.0, 1.0, 1.0], dominant=0.0, light=None)
+    light = light_of(
+        lit
+    )  # before any correction can end the estimate early: what the picture says does not depend on the options
     ll = lit @ LUMA
     black = float(np.clip(np.percentile(ll, PERCENTILE), 0.0, MAX_BLACK))
     white = float(np.clip(np.percentile(ll, 100.0 - PERCENTILE), MIN_WHITE, 1.0))
@@ -245,11 +248,10 @@ def estimate(
     illum = np.power(np.mean(np.power(usable, power), axis=0), 1.0 / power)
     gains = float(illum.mean()) / np.maximum(illum, 1e-3)
     if not float(gains @ LUMA) > 0.0:  # no measurable light (a flat dark frame): keep the levels, identity colour
-        return dict(grade=_grade(black, white, (1.0, 1.0, 1.0), 1.0), cast=[1.0, 1.0, 1.0], dominant=0.0, light=None)
+        return dict(grade=_grade(black, white, (1.0, 1.0, 1.0), 1.0), cast=[1.0, 1.0, 1.0], dominant=0.0, light=light)
     gains = gains / float(gains @ LUMA)  # luma-neutral: the correction moves colour, not light
     cast = [float(g) for g in gains]
     share = dominant_share(levelled)
-    light = light_of(lit)
     keep = amount * (0.5 if halve_dominant and share >= DOMINANT_SHARE else 1.0)
     # One common factor brings the largest gain within the cap, so the deviations still sum to zero over the luma weights
     # (clipping each gain alone would not): the cap first, then how much of it is kept.
