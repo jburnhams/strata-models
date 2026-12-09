@@ -95,10 +95,23 @@ def price_now(price, now=None):
 BATCH = 0.5  # what a batch API call costs against the same call made at once, unless the price table says (`batch`)
 
 
-def cost(price, tokens_in=0, tokens_out=0, cache_read=0, cache_write=0, now=None, batch=False):
-    """USD for a call's usage at a model's price (tokens_in: uncached input). 0 for a model with no price (a free provider). `batch`: sent
-    through the vendor's batch API, at its discount."""
-    p = price_now(price, now)
+def list_price(price, now=None):
+    """The price a model is going to be (and, once any freebie is over, is) charged at: the latest table not marked `promo = true` that has
+    started, else the first one that will. A free or discounted spell is a table with `promo = true`; a model with no such mark lists at
+    the price it has now. None for a model with no price."""
+    if not price:
+        return None
+    if isinstance(price, dict):
+        return price
+    day = datetime.datetime.fromtimestamp(now if now is not None else clock(), datetime.UTC).date().isoformat()
+    real = [p for p in price if not p.get("promo")] or list(price)
+    started = [p for p in real if str(p.get("from", "")) <= day]
+    if started:
+        return max(started, key=lambda p: str(p.get("from", "")))
+    return min(real, key=lambda p: str(p.get("from", "")))
+
+
+def _cost_at(p, tokens_in, tokens_out, cache_read, cache_write, batch):
     if not p:
         return 0.0
     prompt = tokens_in + cache_read + cache_write
@@ -109,6 +122,18 @@ def cost(price, tokens_in=0, tokens_out=0, cache_read=0, cache_write=0, now=None
     pwrite = float(p.get("cache_write", pin * 1.25))
     usd = (tokens_in * pin + tokens_out * pout + cache_read * pread + cache_write * pwrite) / 1e6
     return usd * float(p.get("batch", BATCH)) if batch else usd
+
+
+def cost(price, tokens_in=0, tokens_out=0, cache_read=0, cache_write=0, now=None, batch=False):
+    """USD for a call's usage at a model's price (tokens_in: uncached input). 0 for a model with no price (a free provider). `batch`: sent
+    through the vendor's batch API, at its discount."""
+    return _cost_at(price_now(price, now), tokens_in, tokens_out, cache_read, cache_write, batch)
+
+
+def list_cost(price, tokens_in=0, tokens_out=0, cache_read=0, cache_write=0, now=None, batch=False):
+    """What the same usage costs at the list price (`list_price`): the figure to judge a model by while a freebie or discount lasts, next to
+    `cost`, which is what is charged now."""
+    return _cost_at(list_price(price, now), tokens_in, tokens_out, cache_read, cache_write, batch)
 
 
 def worst(price, tokens_in, max_tokens, now=None, batch=False):
@@ -253,7 +278,7 @@ def release(ticket):
         _reserved.get(ticket[0], {}).pop(ticket, None)
 
 
-def record(ticket, model, cost_usd=0.0, now=None, **fields):
+def record(ticket, model, cost_usd=0.0, now=None, list_cost_usd=None, **fields):
     """Write a call's row (fields: tokens_in, tokens_out, cache_read, cache_write, ok, error, seconds, model_key, finish, request, response)
     and free its reservation, the row first so the spend never drops out of the count in between. Returns the row."""
     app, job_id = _job.get()
@@ -270,6 +295,7 @@ def record(ticket, model, cost_usd=0.0, now=None, **fields):
                 app=app,
                 job_id=job_id,
                 cost_usd=round(float(cost_usd), 8),
+                list_cost_usd=round(float(cost_usd if list_cost_usd is None else list_cost_usd), 8),
                 **fields,
             )
         finally:

@@ -236,6 +236,7 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path, monkeypat
         assert body["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "Complete"
         assert body["usage"]["cache_read_input_tokens"] == 80
         assert body["usage"]["cost_usd"] == 0.001
+        assert body["usage"]["list_cost_usd"] == 0.001  # a runtime that gives no list price: what was charged
 
         plain = client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "plain"}]})
         assert plain.json()["choices"][0]["finish_reason"] == "stop"  # OpenAI's word, not Claude's `end_turn`

@@ -482,6 +482,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                         "cache_read_input_tokens": int(res.get("cache_read") or 0),
                         "cache_creation_input_tokens": int(res.get("cache_write") or 0),
                         "cost_usd": float(res.get("cost_usd") or 0.0),
+                        # what the call costs at the list price: next to cost_usd while a model is free or discounted, so it can be judged fairly
+                        "list_cost_usd": float(res.get("list_cost_usd", res.get("cost_usd")) or 0.0),
                     },
                 }
             if j["status"] == "failed":

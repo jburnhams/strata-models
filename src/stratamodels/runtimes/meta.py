@@ -186,11 +186,13 @@ def _call(handle, job, b, log, ticket, post, sleep):
         tin, tout = sse.estimate(b, text)
         u = dict(tokens_in=tin, tokens_out=tout, cache_read=0)
     usd = spend.cost(handle["price"], **u)
+    list_usd = spend.list_cost(handle["price"], **u)
     lost = cut is not None and not sse.usable(text, tool_calls, job["schema"])
     spend.record(
         ticket,
         resolved,
         usd,
+        list_cost_usd=list_usd,
         ok=not lost,
         error=f"stalled: {cut} (tokens estimated)" if cut else None,
         seconds=seconds,
@@ -207,6 +209,7 @@ def _call(handle, job, b, log, ticket, post, sleep):
         tokens_in=u["tokens_in"] + u["cache_read"],
         tokens_out=u["tokens_out"],
         cost_usd=round(usd, 6),
+        list_cost_usd=round(list_usd, 6),
         seconds=seconds,
         model=handle["key"],
         provider=PROVIDER,

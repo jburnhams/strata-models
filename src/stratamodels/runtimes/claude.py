@@ -230,6 +230,7 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
     RunError, after the row is written. `batch`: the vendor's batch id it came in, priced at the batch discount."""
     u = _usage(r.usage)
     usd = spend.cost(handle["price"], **u, batch=batch is not None)
+    list_usd = spend.list_cost(handle["price"], **u, batch=batch is not None)
     text = "".join(b.text for b in r.content if getattr(b, "type", None) == "text")
     tool_calls = [
         {"id": str(b.id), "name": str(b.name), "arguments": dict(b.input or {})}
@@ -244,6 +245,7 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
         ticket,
         resolved,
         usd,
+        list_cost_usd=list_usd,
         ok=not refused and not lost,
         error="refused" if refused else f"stalled: {cut} (tokens estimated)" if cut else None,
         seconds=seconds,
@@ -266,6 +268,7 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
         tokens_in=u["tokens_in"] + u["cache_read"] + u["cache_write"],
         tokens_out=u["tokens_out"],
         cost_usd=round(usd, 6),
+        list_cost_usd=round(list_usd, 6),
         seconds=seconds,
         model=handle["key"],
         provider=PROVIDER,
@@ -286,6 +289,7 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
                 cache_read=u["cache_read"],
                 cache_write=u["cache_write"],
                 cost_usd=round(usd, 6),
+                list_cost_usd=round(list_usd, 6),
             ),
             **({"batch_id": batch} if batch is not None else {}),
         )

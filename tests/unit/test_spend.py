@@ -30,6 +30,47 @@ def test_cost_prices_cache_tiers_and_dates():
     assert spend.worst(p, 1000, 2000) == pytest.approx((1000 * 1.0 + 2000 * 5.0) / 1e6)
 
 
+def test_list_cost_is_the_price_after_a_freebie_not_the_one_charged_now():
+    free_then_paid = [
+        {"from": "2026-01-01", "promo": True, "input": 0.0, "output": 0.0},
+        {"from": "2026-12-16", "input": 1.0, "output": 2.0},
+    ]
+    use = dict(tokens_in=1_000_000, tokens_out=1_000_000)
+    during, after = ts("2026-12-09"), ts("2026-12-20")
+    assert spend.cost(free_then_paid, now=during, **use) == 0.0
+    assert spend.list_cost(free_then_paid, now=during, **use) == pytest.approx(
+        3.0
+    )  # the price that follows the freebie
+    assert (
+        spend.cost(free_then_paid, now=after, **use)
+        == spend.list_cost(free_then_paid, now=after, **use)
+        == pytest.approx(3.0)
+    )
+    # A discount spell over a standing price: the list price is the standing one.
+    discount = [
+        {"from": "2026-01-01", "input": 2.0, "output": 2.0},
+        {"from": "2026-12-01", "promo": True, "input": 1.0, "output": 1.0},
+    ]
+    assert spend.cost(discount, now=during, **use) == pytest.approx(2.0)
+    assert spend.list_cost(discount, now=during, **use) == pytest.approx(4.0)
+    # No promo mark, one table, or no price: list is what is charged.
+    plain = dict(input=1.0, output=1.0)
+    assert spend.list_cost(plain, **use) == spend.cost(plain, **use)
+    assert spend.list_cost(None, **use) == 0.0
+    assert spend.list_price(None) is None
+
+
+def test_the_ledger_row_keeps_the_list_cost_beside_the_charge(ledger, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(spend, "clock", lambda: ts("2026-11-14"))
+    settings.save(dict(claude_budget_usd=1.0, claude_rollover="2026-12-08"))
+    free = spend.record(spend.reserve("claude", 0.1), "m", 0.0, list_cost_usd=0.25, tokens_in=10)
+    plain = spend.record(
+        spend.reserve("claude", 0.1), "m", 0.5, tokens_in=10
+    )  # no list price given: the same as charged
+    assert (free["cost_usd"], free["list_cost_usd"]) == (0.0, 0.25)
+    assert (plain["cost_usd"], plain["list_cost_usd"]) == (0.5, 0.5)
+
+
 @pytest.mark.parametrize(
     ("rollover", "now", "start", "nxt"),
     [

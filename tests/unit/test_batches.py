@@ -117,6 +117,7 @@ def test_an_ended_batch_records_each_answer_at_half_price_and_finishes_its_jobs(
         tokens_in=1000,
         tokens_out=20,
         cost_usd=pytest.approx(0.00055),
+        list_cost_usd=pytest.approx(0.00055),
         seconds=120.0,
         model="haiku",
         provider="claude",

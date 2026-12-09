@@ -165,7 +165,10 @@ class ApiCall(Base):
     tokens_out: Mapped[int] = mapped_column(default=0)  # output, thinking included
     cache_read: Mapped[int] = mapped_column(default=0)
     cache_write: Mapped[int] = mapped_column(default=0)
-    cost_usd: Mapped[float] = mapped_column(default=0.0)
+    cost_usd: Mapped[float] = mapped_column(default=0.0)  # what was charged for the call (0 while a model is free)
+    list_cost_usd: Mapped[float | None] = mapped_column(
+        default=None
+    )  # what it costs at the list price (spend.list_price): null on rows from before this column, which count as cost_usd
     ok: Mapped[bool] = mapped_column(default=True)
     error: Mapped[str | None] = mapped_column(sa.Text, default=None)
     seconds: Mapped[float | None] = mapped_column(default=None)
