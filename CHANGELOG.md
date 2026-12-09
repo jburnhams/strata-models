@@ -4,6 +4,9 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-09
 
+**Sonnet before Spark in the medium group (branch `sonnet-before-spark`)**
+Jonathan: Sonnet should come before Muse Spark. `catalogue.toml`: `agy-claude-sonnet-5-5` priority 20 → 3 (the plan's allowance, no cost) and `claude-sonnet-5-5` 110 → 4 (the API, paid), Spark stays 5.
+
 **Gemini Batch API, automatic for bulk jobs (half price; branch `claude/gemini-batch`)**
 Jonathan: batch mode for the Gemini and Muse APIs, used the same way as Claude's.
 - `runtimes/gemini.py`: `batch_*` (a JSONL file through the Files API, the paid key only), priced at half in the ledger, same result as a call made at once plus `batch`.
