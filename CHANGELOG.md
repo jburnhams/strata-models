@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-09
 
+**Claude chat calls cache the conversation so far (branch `claude/claude-rolling-cache`)**
+Jonathan: improve the review agent on ReviewBench, including its use of the prompt cache. Measured on 19 reviews by Haiku 5.5: 3,443,641 of 77,216,309 input tokens (4.5 %) were cache reads, because only the system prompt and the last tool were marked, so a tool loop paid full price for its whole history on every turn.
+- `runtimes/claude.py`: new `_mark_rolling_cache` puts `cache_control` on the last block of the last message when the request has more than one message (3 of the 4 breakpoints allowed). Single-message jobs are left alone: nothing reads that prefix later and the write costs 1.25x.
+- `tests/unit/test_chat_endpoint.py`: the breakpoint is on the last block only.
+
 **Sonnet before Spark in the medium group (branch `sonnet-before-spark`)**
 Jonathan: Sonnet should come before Muse Spark. `catalogue.toml`: `agy-claude-sonnet-5-5` priority 20 → 3 (the plan's allowance, no cost) and `claude-sonnet-5-5` 110 → 4 (the API, paid), Spark stays 5.
 
