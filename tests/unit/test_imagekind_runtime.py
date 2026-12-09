@@ -85,7 +85,13 @@ def vlm(answers, **options):
 def test_vlm_answer_is_mapped_to_its_group(tmp_path):
     p = save(tmp_path, "x.png", paper())
     h, asked = vlm(
-        [{"json": {"kind": "wood-engraving", "colour": False, "why": "white lines cut from black"}, "cost_usd": 0.002}]
+        [
+            {
+                "json": {"kind": "wood-engraving", "colour": False, "why": "white lines cut from black"},
+                "cost_usd": 0.0,
+                "list_cost_usd": 0.002,
+            }
+        ]
     )
     out = imagekind.run(h, {"image": p, "context": "Punch and Judy, 1828"})
     assert (
@@ -97,8 +103,9 @@ def test_vlm_answer_is_mapped_to_its_group(tmp_path):
         out["kind"] == "wood-engraving"
         and out["group"] == "illustration"
         and out["line_art"]
-        and out["cost_usd"] == 0.002
+        and out["cost_usd"] == 0.0
     )
+    assert out["list_cost_usd"] == 0.002  # free now: the list price is carried on
     assert out["why"] == "white lines cut from black"
     h, _ = vlm([{"text": '```json\n{"kind": "halftone", "colour": true}\n```'}])
     out = imagekind.run(h, {"image": p})

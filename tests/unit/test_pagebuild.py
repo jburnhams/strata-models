@@ -579,10 +579,11 @@ def scan(tmp_path):
 
 def test_a_plain_ocr_answer_is_regrouped_by_the_models_layout_model(tmp_path):
     asked = []
-    h = grouping(dict(text="```json\n" + json.dumps(SPLIT_GROUPS) + "\n```", cost_usd=0.03), asked)
+    h = grouping(dict(text="```json\n" + json.dumps(SPLIT_GROUPS) + "\n```", cost_usd=0.03, list_cost_usd=0.09), asked)
     out = pagebuild.run(h, dict(ocr=SPLIT, image=scan(tmp_path), out=str(tmp_path / "g.pdf")))
     assert [b.get("role", "body") for b in out["page"]["blocks"]] == ["running-head", "body"]
     assert out["grouper"]["model"] == "claude-opus-5-5-api" and out["cost_usd"] == 0.03
+    assert out["list_cost_usd"] == 0.09  # the grouper's list cost is carried on beside what it charged
     (p,) = asked
     assert (
         p["preset"] == "page-layout-fix-v2"

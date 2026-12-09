@@ -577,7 +577,7 @@ def _llm_once(h: dict[str, Any]) -> Callable[[dict[str, Any]], Any]:
 
 
 def _ask(
-    h: dict[str, Any], preset: str, context: str, images: list[str], max_tokens: int, cost: list[float]
+    h: dict[str, Any], preset: str, context: str, images: list[str], max_tokens: int, cost: list[tuple[float, float]]
 ) -> Mapping[str, Any]:
     p: dict[str, Any] = dict(preset=preset, context=context, max_tokens=max_tokens)
     if len(images) == 1:
@@ -586,8 +586,10 @@ def _ask(
         p["images"] = images
     r = _llm(h)(p)
     r = cast("Mapping[str, Any]", r if isinstance(r, Mapping) else {"text": r})
-    if r.get("cost_usd") is not None:
-        cost.append(float(r["cost_usd"]))
+    if (
+        r.get("cost_usd") is not None
+    ):  # (charged, at the list price): the second is the first for a model with no promo price
+        cost.append((float(r["cost_usd"]), float(r.get("list_cost_usd", r["cost_usd"]))))
     return r
 
 
@@ -634,7 +636,7 @@ def _llm_engine(
     h: dict[str, Any], engine: str, path: str, rgb: np.ndarray, o: Mapping[str, Any]
 ) -> tuple[str, dict[str, Any]]:
     H, W = rgb.shape[:2]
-    cost: list[float] = []
+    cost: list[tuple[float, float]] = []
     tokens = int(o.get("max_tokens", 24000))
     size = f'The picture is {W} x {H} pixels: use viewBox="0 0 {W} {H}".'
     extra: dict[str, Any] = {}
@@ -717,5 +719,6 @@ def _llm_engine(
             svg = _fit(svg_of(str(r.get("text") or "")), W, H)
     render(svg, 32, 32)  # an SVG that does not draw fails here, not in the app that receives it
     if cost:
-        extra["cost_usd"] = round(sum(cost), 5)
+        extra["cost_usd"] = round(sum(c for c, _ in cost), 5)
+        extra["list_cost_usd"] = round(sum(lc for _, lc in cost), 5)
     return svg, extra
