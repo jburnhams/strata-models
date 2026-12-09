@@ -2,9 +2,11 @@
 
 import io
 import json
+import threading
 import urllib.error
 from types import SimpleNamespace
 
+import anthropic
 import httpx2
 import pytest
 from cloudfakes import FakeAnthropic, FakeStream, claude_reply, key_file, ledger  # noqa: F401  (ledger: fixture)
@@ -27,7 +29,7 @@ class Response:
     def __exit__(self, *exc):
         return False
 
-    def readline(self):
+    def readline(self, limit=-1):
         if self.lines:
             return self.lines.pop(0)
         if self.end is not None:
@@ -118,11 +120,41 @@ def test_openai_stream_other_endings(serve):
         assert sse.openai_chat("u://h", {}, {})["cut"] == "no data for 180 s"
 
 
-def test_a_stream_over_the_total_limit_is_cut(serve, monkeypatch):
-    ticks = iter([0.0, 10.0])
-    monkeypatch.setattr(sse.time, "monotonic", lambda: next(ticks))
-    serve.replies.append(Response(delta("x")))
-    assert "unfinished after 5 s" in sse.openai_chat("u://h", {}, {}, total_s=5)["cut"]
+@pytest.mark.parametrize("end", [None, ConnectionResetError("hung up"), TimeoutError()])
+def test_the_total_limit_interrupts_a_blocked_read(serve, end):
+    """The read is stuck until the deadline hangs the socket up, which reads as the stream's end or an error."""
+    hung = threading.Event()
+
+    class Sock:
+        def shutdown(self, how):
+            hung.set()
+
+    class Stuck(Response):
+        fp = SimpleNamespace(raw=SimpleNamespace(_sock=Sock()))
+
+        def readline(self, limit=-1):
+            if self.lines:
+                return self.lines.pop(0)
+            assert hung.wait(5)
+            return super().readline()
+
+    serve.replies.append(Stuck(delta("x"), end=end))
+    r = sse.openai_chat("u://h", {}, {}, total_s=0.05)
+    assert r["cut"] == "still unfinished after 0.05 s" and r["choices"][0]["message"]["content"] == "x"
+
+
+def test_a_line_too_long_is_cut_and_pictures_are_not_counted_as_text(serve, monkeypatch):
+    monkeypatch.setattr(sse, "MAX_LINE", 10)
+    serve.replies.append(Response(b"data: " + b"x" * 20))
+    assert sse.openai_chat("u://h", {}, {})["cut"] == "a line longer than 10 bytes"
+    big = "A" * 4_000_000
+    for part in (
+        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{big}"}},
+        {"type": "image", "source": {"data": big}},
+        {"inline_data": {"data": big}},
+    ):
+        tin, tout = sse.estimate({"messages": [{"content": [part, {"type": "text", "text": "hello"}]}]}, "abcdefgh")
+        assert sse.IMAGE_TOKENS < tin < sse.IMAGE_TOKENS + 40 and tout == 2
 
 
 def test_failures_are_raised_as_cloud_post_raises_them(serve):
@@ -244,8 +276,55 @@ def test_claude_stream_cut_short(keyed):
     assert out["text"] == "half" and out["partial"] and out["tool_calls"] == []
     out = claude.run(dict(handle, client=Cutting(reply, httpx2.RemoteProtocolError("gone"), whole=3)), messages)
     assert [c["name"] for c in out["tool_calls"]] == ["read"]
+    broke = anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com"))
+    out = claude.run(dict(handle, client=Cutting(reply, broke, whole=1)), messages)
+    assert out["partial"] and out["text"] == "half"
     reply.content = []
     with pytest.raises(sse.Stalled):
         claude.run(dict(handle, client=Cutting(reply, httpx2.ReadTimeout("quiet"))), messages)
     with pytest.raises(KeyError):  # anything but the transport's own errors is a bug, not a stall
         claude.run(dict(handle, client=Cutting(reply, KeyError("bug"))), messages)
+
+
+def test_claude_ending_without_a_stop_reason_is_partial_and_the_deadline_hangs_up(keyed, monkeypatch):
+    reply = claude_reply(text="half", stop=None)
+    reply.content.append(SimpleNamespace(type="tool_use", id="t", name="read", input={}))
+    handle = dict(key="c", model="claude-haiku-5-5", price={"input": 1.0, "output": 1.0}, effort=None)
+    messages = dict(messages=[{"role": "user", "content": "hi"}], idle_timeout=0)
+
+    class Eof(FakeStream):
+        def __iter__(self):  # a clean close with the tool block still open
+            yield SimpleNamespace(type="content_block_stop", index=0)
+            yield SimpleNamespace(type="content_block_stop", index=1)
+
+    client = FakeAnthropic(reply=reply)
+    client.messages.stream = lambda **kw: Eof(reply)
+    asked = []
+    client.with_options = lambda timeout: asked.append(timeout) or client
+    out = claude.run(dict(handle, client=client), messages)
+    assert out["partial"] and out["text"] == "half" and asked[0].read == sse.TOTAL_S
+
+    hung = threading.Event()
+    sock = SimpleNamespace(shutdown=lambda how: hung.set())
+
+    class Pinging(FakeStream):
+        response = SimpleNamespace(extensions={"network_stream": SimpleNamespace(get_extra_info=lambda k: sock)})
+
+        def __iter__(self):
+            yield SimpleNamespace(type="message_start")
+            assert hung.wait(5)
+
+    monkeypatch.setattr(sse, "TOTAL_S", 0.05)
+    reply.content.pop()
+    client.messages.stream = lambda **kw: Pinging(reply)
+    out = claude.run(dict(handle, client=client), dict(messages=messages["messages"]) | {"idle_timeout": 0})
+    assert out["partial"] and hung.is_set()
+
+
+def test_claude_unreachable_before_the_stream_began_is_an_error_not_a_stall(keyed):
+    handle = dict(key="c", model="claude-haiku-5-5", price={"input": 1.0, "output": 1.0}, effort=None)
+    client = FakeAnthropic(
+        error=anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com"))
+    )
+    with pytest.raises(RunError, match="could not reach the Claude API"):
+        claude.run(dict(handle, client=client), dict(prompt="x"))

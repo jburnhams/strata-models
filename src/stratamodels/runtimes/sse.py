@@ -12,9 +12,11 @@ data, a vendor's keep-alive too. A call never takes longer than TOTAL_S whatever
 The readers return the reply in the shape the same endpoint gives without streaming, so each runtime reads both alike; one cut short
 carries `cut` (why) and has only the tool calls whose arguments arrived whole."""
 
+import contextlib
 import http.client
 import json
-import time
+import socket
+import threading
 import urllib.error
 import urllib.request
 
@@ -24,6 +26,8 @@ from stratamodels.runtimes import RunError, cloud
 IDLE_S = 180.0  # a cloud model can think before its first word without sending anything
 LOCAL_IDLE_S = 600.0  # llama-server sends nothing while it reads the prompt, which on a long one and a partly offloaded model takes minutes
 TOTAL_S = 1800.0
+MAX_LINE = 16 * 1024 * 1024  # a longer `data:` line is no stream of ours: stop before it fills the memory
+IMAGE_TOKENS = 1500  # a picture in an estimate (Meta: about that at 1280 px); its base64 is not text
 # Meta sends nothing at all while Muse thinks (measured 2026-12-09: 29 s of silence for 4,000 thinking tokens on Spark, about 135 a second),
 # and a job's room at `high` is some 32,000 tokens: four minutes of rightful silence.
 THINKING_IDLE_S = 300.0
@@ -75,8 +79,47 @@ def usable(text, tool_calls=None, schema=None):
 
 
 def estimate(request, text):
-    """(tokens in, tokens out) of a call whose vendor never said: about four bytes a token."""
-    return len(json.dumps(request).encode()) // 4, len((text or "").encode()) // 4
+    """(tokens in, tokens out) of a call whose vendor never said: about four bytes of text a token, IMAGE_TOKENS a picture."""
+    pictures = 0
+
+    def strip(x):
+        nonlocal pictures
+        if isinstance(x, list):
+            return [strip(v) for v in x]
+        if not isinstance(x, dict):
+            return x
+        if x.get("type") in ("image_url", "image") or "inline_data" in x:  # OpenAI's, Claude's, Gemini's
+            pictures += 1
+            return {}
+        return {k: strip(v) for k, v in x.items()}
+
+    tin = len(json.dumps(strip(request), default=str).encode()) // 4 + pictures * IMAGE_TOKENS
+    return tin, len((text or "").encode()) // 4
+
+
+def hang_up(sock):
+    """Break a connection from another thread: a read blocked on it returns at once."""
+    if sock is not None:
+        with contextlib.suppress(OSError):
+            sock.shutdown(socket.SHUT_RDWR)
+
+
+@contextlib.contextmanager
+def deadline(seconds, stop):
+    """Call `stop()` after `seconds`, whatever the body is blocked on. Yields an Event that says whether it did."""
+    over = threading.Event()
+
+    def fire():
+        over.set()
+        stop()
+
+    t = threading.Timer(seconds, fire)
+    t.daemon = True
+    t.start()
+    try:
+        yield over
+    finally:
+        t.cancel()
 
 
 def events(url, body, headers, idle_s, total_s=TOTAL_S):
@@ -87,7 +130,7 @@ def events(url, body, headers, idle_s, total_s=TOTAL_S):
     )
     quiet = f"no data for {idle_s or total_s:g} s"
     where = url.split("?")[0]
-    t0 = time.monotonic()
+    late = f"still unfinished after {total_s:g} s"
     try:
         r = urllib.request.urlopen(req, timeout=idle_s or total_s)
     except urllib.error.HTTPError as e:
@@ -100,14 +143,15 @@ def events(url, body, headers, idle_s, total_s=TOTAL_S):
         if isinstance(getattr(e, "reason", None), TimeoutError):
             raise Cut(quiet)
         raise RunError(keys.redact(f"could not reach {where}: {e}"))
-    with r:
+    sock = getattr(getattr(getattr(r, "fp", None), "raw", None), "_sock", None)
+    with r, deadline(total_s, lambda: hang_up(sock)) as over:
         try:
             if "text/event-stream" not in (r.headers.get("content-type") or ""):
                 yield "whole", json.loads(r.read())
                 return
-            while line := r.readline():
-                if time.monotonic() - t0 > total_s:
-                    raise Cut(f"still unfinished after {total_s:g} s")
+            while line := r.readline(MAX_LINE + 1):
+                if len(line) > MAX_LINE:
+                    raise Cut(f"a line longer than {MAX_LINE} bytes")
                 if not line.startswith(b"data:"):
                     continue
                 data = line[5:].strip()
@@ -116,9 +160,11 @@ def events(url, body, headers, idle_s, total_s=TOTAL_S):
                 if data:
                     yield "data", json.loads(data)
         except TimeoutError:
-            raise Cut(quiet)
+            raise Cut(late if over.is_set() else quiet)
         except (OSError, http.client.HTTPException, ValueError) as e:
-            raise Cut(keys.redact(f"the stream broke: {e}"))
+            raise Cut(late if over.is_set() else keys.redact(f"the stream broke: {e}"))
+        if over.is_set():  # the hang-up reads as the stream's end
+            raise Cut(late)
 
 
 def _error(err):

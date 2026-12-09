@@ -295,37 +295,45 @@ def _partial(snapshot, whole, why, req):
     )
 
 
+def _hang_up(stream):
+    response = getattr(stream, "response", None)
+    net = getattr(response, "extensions", {}).get("network_stream")
+    sse.hang_up(net.get_extra_info("socket") if net else None)
+
+
 def _stream(client, request, idle_s):
     """The Message of a streamed call; cut short (quiet for `idle_s`, broken, over sse.TOTAL_S), what had arrived of it. The SDK's own
     errors for a refused or unreachable request are raised as they are."""
     import anthropic
 
-    if idle_s and hasattr(client, "with_options"):
-        client = client.with_options(timeout=anthropic.Timeout(600.0, read=idle_s))
-    snapshot, whole, why = None, set(), None
-    t0 = time.monotonic()
+    read = idle_s or sse.TOTAL_S
+    if hasattr(client, "with_options"):
+        client = client.with_options(timeout=anthropic.Timeout(600.0, read=read))
+    snapshot, whole, why, over = None, set(), None, None
     try:
-        with client.messages.stream(**request) as stream:
+        # the deadline hangs the connection up: pings keep a read alive and the SDK never shows them to this loop
+        with client.messages.stream(**request) as stream, sse.deadline(sse.TOTAL_S, lambda: _hang_up(stream)) as over:
             for event in stream:
                 snapshot = stream.current_message_snapshot
                 if event.type == "content_block_stop":
                     whole.add(event.index)
-                if time.monotonic() - t0 > sse.TOTAL_S:
-                    why = f"still unfinished after {sse.TOTAL_S:g} s"
-                    break
-            else:
-                return stream.get_final_message()
     except anthropic.APITimeoutError:
-        why = f"no data for {idle_s or 600.0:g} s"
+        why = f"no data for {read:g} s"
+    except anthropic.APIConnectionError as e:  # once the stream has begun, the SDK reports a broken connection as this
+        if snapshot is None:
+            raise
+        why = f"the stream broke: {e}"
     except anthropic.APIError:
         raise
     except Exception as e:  # the HTTP library's own errors come through unwrapped once the stream has begun
         if not type(e).__module__.startswith(("httpx", "httpcore")):
             raise
-        why = f"no data for {idle_s or 600.0:g} s" if "Timeout" in type(e).__name__ else f"the stream broke: {e}"
+        why = f"no data for {read:g} s" if "Timeout" in type(e).__name__ else f"the stream broke: {e}"
     if snapshot is not None and getattr(snapshot, "stop_reason", None):
-        return snapshot  # the answer was whole; only the stream's end was lost
-    return _partial(snapshot, whole, keys.redact(why), request)
+        return snapshot  # whole, even if the stream's end was lost
+    if over is not None and over.is_set():
+        why = f"still unfinished after {sse.TOTAL_S:g} s"
+    return _partial(snapshot, whole, keys.redact(why or "the stream ended without a stop reason"), request)
 
 
 def run(handle, params):
