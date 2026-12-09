@@ -132,6 +132,9 @@ def test_bad_params_are_refused(tmp_path):
         C.run(handle(), dict(path=path, seconds=500))
     with pytest.raises(RunError, match="start"):
         C.run(handle(), dict(path=path, start=-1))
+    for bad in (dict(seconds=[1]), dict(start="soon"), dict(highpass=[1]), dict(rate="nan"), dict(rate=float("inf"))):
+        with pytest.raises(RunError):
+            C.run(handle(), dict(path=path, **bad))
     junk = tmp_path / "junk.avi"
     junk.write_bytes(b"not a video")
     with pytest.raises(RunError):

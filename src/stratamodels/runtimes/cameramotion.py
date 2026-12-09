@@ -5,13 +5,13 @@ is needed: it is not, a global motion of a small frame is a few hundred feature 
 
 Method: each step takes the frame at the sample rate, scales it to `size` wide, grey, finds corner features (Shi-Tomasi) in the earlier frame, follows
 them with pyramidal Lucas-Kanade, and fits a SIMILARITY (shift, uniform scale, turn: `estimateAffinePartial2D`, RANSAC) to the moves, so a moving
-person among the corners is thrown out as an outlier and the camera's own motion is what is left. The step's shift is where the frame's centre went;
+person among the corners is thrown out as an outlier when the background supplies most of the features (RANSAC does not know what a person is: a big textured figure on a flat wall can win) and the camera's own motion is what is left. The step's shift is where the frame's centre went;
 steps are summed into a track from the first frame (dx, dy as fractions of the frame's width and height, content right and down positive; zoom as the
 cumulative change of size, 0.01 one per cent larger; roll in degrees, clockwise positive), which is `MotionTrack`'s own meaning. A step with too few
 features or too few inliers repeats the last motion's shape as no motion (and is counted in `lost`), so one dark or blurred frame does not jump the track.
 
 The slow part of a track is a deliberate pan or push, which a still should not inherit; `highpass` (seconds, default 1) takes it out the way
-`strata_python.effects.camera.shake_only` does (each value less the average round it), 0 keeps the raw track. A track is clipped to the limits
+`strata_python.effects.camera.shake_only` does (each value less the average round it; the average is truncated at the ends of the track, so a steady pan leaves a small residue in the first and last half-second), 0 keeps the raw track. A track is clipped to the limits
 `MotionTrack` accepts (0.5 of the frame, 10 degrees) and `clipped` says so if it had to.
 
 options (models.toml): size (width a frame is looked at, default 320).
@@ -26,7 +26,6 @@ seconds, source: {width, height, fps}, version, model}."""
 
 from __future__ import annotations
 
-import itertools
 import math
 import os
 from typing import Any
@@ -105,15 +104,26 @@ def track(steps: list[tuple[float, float, float, float] | None], width: int, hei
     return dict(dx=dx, dy=dy, zoom=[math.exp(z) - 1 for z in lz], roll=roll)
 
 
+def number(params: dict[str, Any], name: str, default: float) -> float:
+    """A numeric param; a null, a word or a list is a RunError (a plain ValueError would unload the model)."""
+    v = params.get(name)
+    if v is None:
+        return default
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        raise RunError(f"{name} is a number") from None
+
+
 def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
     import cv2
 
     path = params.get("path")
     if not isinstance(path, str) or not os.path.isfile(path):
         raise RunError("path is a video file that exists")
-    start = float(params.get("start", 0.0))
-    seconds = float(params.get("seconds", DEFAULT_SECONDS))
-    highpass = float(params.get("highpass", 1.0))
+    start = number(params, "start", 0.0)
+    seconds = number(params, "seconds", DEFAULT_SECONDS)
+    highpass = number(params, "highpass", 1.0)
     for name, v in (("start", start), ("seconds", seconds), ("highpass", highpass)):
         if not math.isfinite(v) or v < 0:
             raise RunError(f"{name} is a number of seconds, 0 or more")
@@ -126,9 +136,10 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
         if not math.isfinite(fps) or fps <= 0:
             raise RunError("the video has no frame rate")
-        rate = min(float(params.get("rate") or fps), MAX_RATE, fps)
-        if rate <= 0:
-            raise RunError("rate is above 0")
+        asked = number(params, "rate", 0.0) or fps
+        if not math.isfinite(asked) or asked <= 0:
+            raise RunError("rate is a number of frames a second above 0")
+        rate = min(asked, MAX_RATE, fps)
         src_w, src_h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         width = min(handle["size"], src_w)
         height = max(2, round(src_h * width / src_w))
@@ -136,10 +147,14 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         if first:
             cap.set(cv2.CAP_PROP_POS_FRAMES, first)
         wanted = int(seconds * rate) + 1
-        grey: list[NDArray[np.uint8]] = []
+        steps: list[tuple[float, float, float, float] | None] = []
+        prev: NDArray[np.uint8] | None = (
+            None  # only the last frame is kept: a clip's worth of pictures would be gigabytes
+        )
+        taken = 0
         index = 0  # frames read from `first`
         next_at = 0.0  # the file-frame number the next sample is taken at
-        while len(grey) < wanted:
+        while taken < wanted:
             if not cap.grab():
                 break
             if index >= round(next_at):
@@ -147,14 +162,17 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
                 if not ok:
                     break
                 small = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
-                grey.append(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY))
+                cur = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+                if prev is not None:
+                    steps.append(step(prev, cur))
+                prev = cur
+                taken += 1
                 next_at += fps / rate
             index += 1
     finally:
         cap.release()
-    if len(grey) < 2:
+    if taken < 2:
         raise RunError("fewer than two frames to follow in that stretch of the video")
-    steps = [step(a, b) for a, b in itertools.pairwise(grey)]
     lost = sum(s is None for s in steps)
     t = track(steps, width, height)
     if highpass > 0:
