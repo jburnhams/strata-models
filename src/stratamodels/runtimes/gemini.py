@@ -19,12 +19,21 @@ options (models.toml):
   keys    which keys to try, in order: "gemini-free" (the default, alone), "gemini" (the paid key)
   effort  how hard it thinks when the job does not say (low | medium | high)
   idle_timeout  seconds without data before a call is cancelled, when the job does not say
-Params and result: runtimes/cloud.py; effort sets thinkingLevel. Calls are streamed (runtimes/sse.py). Uses no GPU."""
+Params and result: runtimes/cloud.py; effort sets thinkingLevel. Calls are streamed (runtimes/sse.py). Uses no GPU.
+
+Bulk work goes through the Batch API on the paid key at half price (batch_* below, driven by batches.py; the free key never sends a batch).
+Which jobs, by the model's `keys` (batch_min):
+  the paid key in them (["gemini"], or ["gemini-free", "gemini"])   as Claude: every job but a single high priority one (Jonathan,
+                                    2026-12-09). The free tier allows about 20 calls a day on the models that name both, so their calls
+                                    were mostly billed on the paid key at the full price; a batch is half. A single high priority job
+                                    still tries the free key first.
+  no paid key (the default)         never batched"""
 
 import functools
 import json
 import re
 import time
+import urllib.parse
 
 from stratamodels import keys, spend
 from stratamodels.runtimes import RunError, cloud, sse
@@ -33,6 +42,7 @@ BASE = "https://generativelanguage.googleapis.com/v1beta/models/"
 KEYS = ("gemini-free", "gemini")
 DEFAULT_KEYS = ("gemini-free",)  # the paid key only where a model names it
 FREE_WAITS = 3  # times a free-tier call is tried again after the wait it names
+PROVIDER = "gemini"  # the key a batch spends
 MAX_WAIT_S = 65.0  # a longer wait is a daily quota, not a per-minute one: fail instead
 
 
@@ -391,6 +401,210 @@ def _call(handle, job, b, log, post, generate, sleep):
             )
         return out
     raise RunError("no Google AI Studio key could take this call: " + ("; ".join(errors) or "none is set"))
+
+
+def _finish(handle, job, log, r, ticket, seconds, provider, batch=None):
+    """Record a call's answer `r` (a GenerateContentResponse) against its ticket and return the job's result; a refusal or an answer that is
+    not one raises RunError, after the row is written. `batch`: the batch it came in, priced at the batch discount."""
+    u = _usage(r)
+    price = handle["price"] if spend.PROVIDERS[provider]["budgeted"] else None
+    usd = spend.cost(price, **u, batch=batch is not None)
+    cand = (r.get("candidates") or [{}])[0]
+    text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []) if not p.get("thought"))
+    finish = cand.get("finishReason") or (r.get("promptFeedback") or {}).get("blockReason")
+    calls = tool_calls(cand)
+    blocked = not cand or finish in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION")
+    spend.record(
+        ticket,
+        r.get("modelVersion") or handle["model"],
+        usd,
+        ok=not blocked,
+        error="blocked" if blocked else None,
+        seconds=seconds,
+        model_key=handle["key"],
+        finish=finish,
+        request=log,
+        response=text,
+        batch=batch,
+        **u,
+    )
+    if blocked:
+        raise RunError(f"Gemini declined this request ({finish})")
+    out = dict(
+        dict(text=text) if calls else cloud.answer(job, text, finish),
+        tokens_in=u["tokens_in"] + u["cache_read"],
+        tokens_out=u["tokens_out"],
+        cost_usd=round(usd, 6),
+        seconds=seconds,
+        model=handle["key"],
+        provider=provider,
+        finish=finish,
+        **({"batch": batch} if batch is not None else {}),
+    )
+    if job.get("messages"):  # a chat answer: what the Claude runtime returns, so the chat endpoint reads both alike
+        # The chat endpoint answers in OpenAI's words: Gemini's STOP and MAX_TOKENS become stop and length (any other reason, lower-cased,
+        # is still told apart), and the cached-token count is where the endpoint reads it, as for Claude.
+        chat_finish = {"STOP": "stop", "MAX_TOKENS": "length"}.get(str(finish), str(finish).lower() if finish else None)
+        out.update(
+            finish=chat_finish,
+            cache_read=u["cache_read"],
+            tool_calls=calls,
+            stop_reason=chat_finish,
+            resolved_model=r.get("modelVersion") or handle["model"],
+            usage=dict(tokens_in=u["tokens_in"], tokens_out=u["tokens_out"], cache_read=u["cache_read"]),
+            **({"batch_id": batch} if batch is not None else {}),
+        )
+    return out
+
+
+# ---- the Batch API (batches.py drives these) ------------------------------------------------------------------------------------------------
+# Half price, answered within 24 hours (a small one in minutes; expired after 48). The same request as run() sends, as one line of a JSONL
+# file uploaded through the Files API (an inline batch takes 20 MB at most, a file 2 GB), and the answers come back as such a file. As for
+# Claude, the worst case is bounded without countTokens (which would send every picture twice): a token is at least one byte of text, and a
+# picture at most IMAGE_TOKENS (cloud.encode keeps it under cloud.LONG_EDGE or 5 MB), plus OVERHEAD for the framing. maxOutputTokens covers
+# the thinking too. The real usage, priced at the batch rate, is what the ledger records.
+HOST = "https://generativelanguage.googleapis.com"
+IMAGE_TOKENS = 8_000
+OVERHEAD = 2_000
+EXPIRES_S = 48 * 3600  # Google expires a batch still unfinished after this
+# state -> the count that its unanswered entries belong to
+ENDED = {
+    "BATCH_STATE_SUCCEEDED": "errored",
+    "BATCH_STATE_FAILED": "errored",
+    "BATCH_STATE_CANCELLED": "canceled",
+    "BATCH_STATE_EXPIRED": "expired",
+}
+
+
+def batch_min(options):
+    """The fewest jobs in one call that are batched on a model with these options (1: as Claude), or None: never (no paid key)."""
+    return 1 if "gemini" in list(options.get("keys") or DEFAULT_KEYS) else None
+
+
+def _bound(b):
+    """The most input tokens the request can be (see above). Only a picture among the contents' parts counts as IMAGE_TOKENS: anything else
+    inline (a PDF costs a picture a page) and the tool and schema definitions count by their bytes."""
+    pictures, contents = 0, []
+    for c in b["contents"]:
+        parts = []
+        for p in c["parts"]:
+            if str((p.get("inline_data") or {}).get("mime_type", "")).startswith("image/"):
+                pictures += 1
+            else:
+                parts.append(p)
+        contents.append(dict(c, parts=parts))
+    text = json.dumps(dict(b, contents=contents), ensure_ascii=False)
+    return len(text.encode()) + pictures * IMAGE_TOKENS + OVERHEAD
+
+
+def batch_request(handle, params):
+    """(the entry's request, its worst case in USD at the batch price, the request as the ledger logs it) for one job."""
+    job = cloud.parse(params)
+    job["effort"] = job["effort"] or handle.get("effort")
+    b = body(job)
+    # a batch is billed when it is read, up to two days on: a price that changes in between must be held for
+    worst = max(
+        spend.worst(handle["price"], _bound(b), job["max_tokens"], now=spend.clock() + ahead, batch=True)
+        for ahead in (0, EXPIRES_S)
+    )
+    return b, worst, cloud.logged(job)
+
+
+def _auth():
+    try:
+        return {"x-goog-api-key": keys.get(PROVIDER)}
+    except keys.MissingKey as e:
+        raise RunError(str(e))
+
+
+def batch_submit(handle, entries):
+    """Upload [(custom_id, request)] as a JSONL file and start a batch on it; returns its name (batches/...). RunError when it is refused."""
+    data = "".join(json.dumps({"key": c, "request": b}) + "\n" for c, b in entries).encode()
+    hdr = _auth()
+    try:
+        _, got = cloud.send(
+            HOST + "/upload/v1beta/files",
+            json.dumps({"file": {"display_name": "strata-models-batch"}}).encode(),
+            {
+                **hdr,
+                "content-type": "application/json",
+                "x-goog-upload-protocol": "resumable",
+                "x-goog-upload-command": "start",
+                "x-goog-upload-header-content-length": str(len(data)),
+                "x-goog-upload-header-content-type": "application/jsonl",
+            },
+        )
+        url = got.get("x-goog-upload-url") or ""
+        if urllib.parse.urlsplit(url).netloc != urllib.parse.urlsplit(HOST).netloc:  # the key goes with the upload
+            raise RunError("Google AI Studio gave no upload address for the batch file")
+        up, _ = cloud.send(url, data, {**hdr, "x-goog-upload-offset": "0", "x-goog-upload-command": "upload, finalize"})
+        name = json.loads(up)["file"]["name"]
+        made = cloud.post(
+            BASE + handle["model"] + ":batchGenerateContent",
+            {"batch": {"display_name": "strata-models", "input_config": {"file_name": name}}},
+            hdr,
+        )
+        return made["name"]
+    except cloud.HttpError as e:
+        raise RunError(f"Google AI Studio {e.status} refused the batch: {e.body[:300]}")
+    except (KeyError, TypeError, ValueError) as e:
+        raise RunError(f"Google AI Studio's answer to the batch could not be read: {type(e).__name__}: {e}")
+
+
+def _get_batch(vendor_id):
+    got, _ = cloud.send(f"{HOST}/v1beta/{vendor_id}", headers=_auth(), method="GET")
+    return json.loads(got)
+
+
+def batch_poll(handle, vendor_id):
+    """(in_progress | ended, {processing, succeeded, errored, canceled, expired}). Lets an error through: the next poll tries again."""
+    b = _get_batch(vendor_id)
+    meta = b.get("metadata") or {}
+    state, stats = meta.get("state"), meta.get("batchStats") or {}
+    ended = bool(b.get("done")) or state in ENDED
+    total, ok, bad = (int(stats.get(k) or 0) for k in ("requestCount", "successfulRequestCount", "failedRequestCount"))
+    counts = dict(processing=0, succeeded=ok, errored=bad, canceled=0, expired=0)
+    rest = max(total - ok - bad, 0)
+    counts[ENDED.get(state, "errored") if ended else "processing"] += rest
+    return "ended" if ended else "in_progress", counts
+
+
+def batch_results(handle, vendor_id):
+    """(custom_id, outcome) of an ended batch, in any order: an outcome is its line of the results file, with `response` or `error`. A batch
+    that failed or expired as a whole has no file, and yields nothing (batches.py fails its jobs)."""
+    b = _get_batch(vendor_id)
+    name = (b.get("response") or {}).get("responsesFile") or ((b.get("metadata") or {}).get("output") or {}).get(
+        "responsesFile"
+    )
+    if not name:
+        return
+    got, _ = cloud.send(f"{HOST}/download/v1beta/{name}:download?alt=media", headers=_auth(), method="GET")
+    for line in got.decode().splitlines():
+        if line.strip():
+            r = json.loads(line)
+            yield str(r.get("key") or ""), r
+
+
+def batch_answer(handle, log, outcome, ticket, vendor_id, seconds):
+    """A job's result from its line of the results, recorded against its ticket; RunError for one that failed (recorded too, at no cost)."""
+    log = dict(log, batch=vendor_id)
+    r = outcome.get("response")
+    if outcome.get("error") or not r:
+        err = outcome.get("error") or {}
+        why = keys.redact(f"error {err.get('code', '')}: {err.get('message', 'no response')}")
+        spend.record(
+            ticket,
+            handle["model"],
+            ok=False,
+            error=why[:2000],
+            seconds=seconds,
+            model_key=handle["key"],
+            request=log,
+            batch=vendor_id,
+        )
+        raise RunError(f"Gemini batch {vendor_id}: {why}")
+    job = dict(schema=log.get("schema"), messages=log.get("messages"))
+    return _finish(handle, job, log, r, ticket, seconds, PROVIDER, batch=vendor_id)
 
 
 def unload(handle):

@@ -7,6 +7,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 **Sonnet before Spark in the medium group (branch `sonnet-before-spark`)**
 Jonathan: Sonnet should come before Muse Spark. `catalogue.toml`: `agy-claude-sonnet-5-5` priority 20 → 3 (the plan's allowance, no cost) and `claude-sonnet-5-5` 110 → 4 (the API, paid), Spark stays 5.
 
+**Gemini Batch API, automatic for bulk jobs (half price; branch `claude/gemini-batch`)**
+Jonathan: batch mode for the Gemini and Muse APIs, used the same way as Claude's.
+- `runtimes/gemini.py`: `batch_*` (a JSONL file through the Files API, the paid key only), priced at half in the ledger, same result as a call made at once plus `batch`.
+- Which jobs: a model whose keys name the paid key (Argon, Neon, Carbon, and 3.8 Flash, 3.6 Flash, Hydrogen, which try the free key first) as Claude: all but a single high priority job; free only (3.5 Flash-Lite) never. Jonathan, 2026-12-09: the free tier is about 20 calls a day, so these were mostly paid at full price.
+- Muse: no change. Meta documents no batch API and `POST /v1/batches` answers "batch API not enabled" for our key.
+
 **Model calls are streamed, and a quiet one is cancelled (branch `stream-by-default`)**
 Meta's Muse went silent on about 1 call in 50 and the job sat for 600 s and failed. Jonathan: stream by default on all models, with a
 parameter that cancels a stream after X seconds without data, and keep what had arrived when it is still usable.

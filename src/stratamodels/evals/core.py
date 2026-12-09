@@ -1483,7 +1483,7 @@ def _batchable(role, model):
         eng = settings.engine()
         reg = registry.Registry.from_db(eng) if eng is not None else registry.Registry.load()
         m = reg.resolve(role, model)
-        if m.served and callable(getattr(runtimes.get(m.runtime), "batch_submit", None)):
+        if m.served and batches.batch_min(runtimes.get(m.runtime), m.options) is not None:
             return True
         return batches.asks_batched(
             m, reg.models, runtimes.get

@@ -285,17 +285,21 @@ class HttpError(Exception):
         self.status, self.body, self.retry_after = status, body, retry_after
 
 
-def post(url, body, headers, timeout=600):
-    """POST JSON, return the parsed reply; HttpError on a non-2xx answer (its text redacted of every key)."""
-    req = urllib.request.Request(
-        url, data=json.dumps(body).encode(), headers={"content-type": "application/json", **headers}, method="POST"
-    )
+def send(url, data=None, headers=None, method="POST", timeout=600):
+    """One HTTP request with its body as bytes: (the reply's bytes, its headers). HttpError on a non-2xx answer (redacted of every key)."""
+    req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read())
+            return r.read(), getattr(r, "headers", {})
     except urllib.error.HTTPError as e:
         text = keys.redact(e.read().decode("utf8", "replace"))
         ra = e.headers.get("retry-after") if e.headers else None
         raise HttpError(e.code, text, float(ra) if ra and ra.replace(".", "", 1).isdigit() else None)
     except (urllib.error.URLError, OSError) as e:
         raise RunError(keys.redact(f"could not reach {url.split('?')[0]}: {e}"))
+
+
+def post(url, body, headers, timeout=600):
+    """POST JSON, return the parsed reply; HttpError on a non-2xx answer (its text redacted of every key)."""
+    data, _ = send(url, json.dumps(body).encode(), {"content-type": "application/json", **headers}, timeout=timeout)
+    return json.loads(data)
