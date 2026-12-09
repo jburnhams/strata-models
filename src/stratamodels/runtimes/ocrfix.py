@@ -179,7 +179,11 @@ def run(handle, params):
             ans = r.get("json") if isinstance(r.get("json"), dict) else _answer(str(r.get("text") or ""))
             out, changed = apply(ocr, corrections(ans))
             info = dict(
-                model=fixer, seconds=round(time.monotonic() - t1, 2), cost_usd=r.get("cost_usd"), changed=changed
+                model=fixer,
+                seconds=round(time.monotonic() - t1, 2),
+                cost_usd=r.get("cost_usd"),
+                list_cost_usd=r.get("list_cost_usd"),
+                changed=changed,
             )
         except Exception as e:  # budget, network, a bad answer: the reader's text as it is
             out, info = (
@@ -192,6 +196,8 @@ def run(handle, params):
         fixer=info,
         engine=f"{ocr.get('engine')} + {fixer}",
         cost_usd=info.get("cost_usd") or 0.0,
+        list_cost_usd=(info.get("list_cost_usd") if info.get("list_cost_usd") is not None else info.get("cost_usd"))
+        or 0.0,
         seconds=round(time.monotonic() - t0, 3),
         model=handle["key"],
     )

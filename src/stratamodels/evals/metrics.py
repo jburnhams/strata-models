@@ -1722,6 +1722,9 @@ def own_list_cost(o):
     """`own_cost` at the list price: the answer's `list_cost_usd` (what the call costs once a freebie or discount ends), else what it cost."""
     if isinstance(o.get("list_cost_usd"), (int, float)):
         return float(o["list_cost_usd"])
+    p = o.get("proposer")  # a runtime that asked a cloud model on the way (font-match's proposer)
+    if isinstance(p, dict) and isinstance(p.get("list_cost_usd"), (int, float)):
+        return float(p["list_cost_usd"])
     return own_cost(o)
 
 

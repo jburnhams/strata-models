@@ -1,5 +1,6 @@
 """stratamodels.evals.metrics: scoring outputs against references, and summaries and comparisons with the right direction."""
 
+import datetime
 import json
 import math
 
@@ -329,6 +330,31 @@ def test_cost_per_item():
     assert c.score({}, dict(cost_usd=1.0), "failed") is None and c.score({}, "text", None) is None
     assert c.score({}, dict(recorded=True), None) is None and c.score({}, dict(cli="agy"), None) is None
     assert (c.shape, c.better) == ("mean", "lower")
+
+
+def test_list_cost_per_item_prices_a_free_answer_at_its_list_price():
+    lc = M.METRICS["list_cost_usd"]
+    assert lc.score({}, dict(cost_usd=0.0, list_cost_usd=0.003), None) == 0.003  # free now, 0.003 at the list price
+    assert lc.score({}, dict(cost_usd=0.0012), None) == 0.0012  # no list price given: what it cost
+    assert lc.score({}, dict(cost_usd=0.0, proposer=dict(cost_usd=0.0, list_cost_usd=0.004)), None) == 0.004
+    assert lc.score({}, dict(list_cost_usd=1.0), "failed") is None
+    assert lc.score({}, dict(recorded=True), None) is None
+    assert (lc.shape, lc.better) == ("mean", "lower")
+
+
+def test_the_real_muse_ember_price_is_free_now_and_listed_for_after_the_freebie():
+    import tomllib
+    from pathlib import Path
+
+    import stratamodels
+    from stratamodels import spend
+
+    models = tomllib.loads((Path(stratamodels.__file__).parent / "models.toml").read_text())["models"]
+    price = models["muse-ember-1.1-api"]["options"]["price"]
+    day = datetime.datetime(2026, 12, 9, 12, tzinfo=datetime.UTC).timestamp()
+    use = dict(tokens_in=1_000_000, tokens_out=1_000_000, now=day)
+    assert spend.cost(price, **use) == 0.0
+    assert spend.list_cost(price, **use) == pytest.approx(0.07 + 0.35)
 
 
 def test_description_fields_read_the_flat_fields_preset_too():

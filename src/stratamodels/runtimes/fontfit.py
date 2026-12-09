@@ -790,7 +790,10 @@ def _propose(handle, path, box):
         ):  # an answer naming no face or class (an unreadable block): screen every face instead
             raise RunError(f"no catalogue face in the proposer's answer: {r['text'][:200]}")
         return r["text"], dict(
-            model=handle["propose"], seconds=round(time.monotonic() - t0, 2), cost_usd=r.get("cost_usd")
+            model=handle["propose"],
+            seconds=round(time.monotonic() - t0, 2),
+            cost_usd=r.get("cost_usd"),
+            list_cost_usd=r.get("list_cost_usd"),
         )
     except Exception as e:  # a refused or failed call (budget, network) costs the fit its shortlist, never the job
         return None, dict(

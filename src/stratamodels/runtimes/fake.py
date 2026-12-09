@@ -62,6 +62,7 @@ def run(handle, params):
             **(
                 {"cost_usd": float(params["cost_usd"])} if "cost_usd" in params else {}
             ),  # a cloud text model's price, for cost tests
+            **({"list_cost_usd": float(params["list_cost_usd"])} if "list_cost_usd" in params else {}),
         )
     if "say" in params:  # a fake transcriber for eval tests: says the text, dropping every `drop`-th word
         words = str(params["say"]).split()

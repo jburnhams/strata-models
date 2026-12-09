@@ -238,4 +238,5 @@ def _vlm(h: dict[str, Any], path: str, params: Mapping[str, Any]) -> dict[str, A
     out = dict(kind_of(str(ans.get("kind", ""))), colour=bool(ans.get("colour")), why=str(ans.get("why", ""))[:500])
     if r.get("cost_usd") is not None:
         out["cost_usd"] = r.get("cost_usd")
+        out["list_cost_usd"] = r.get("list_cost_usd", r.get("cost_usd"))
     return out
