@@ -313,6 +313,14 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path, monkeypat
             assert bad.status_code == 400
             assert why in bad.json()["detail"]
             assert "chat models:" in bad.json()["detail"]
+
+        # A size group is passed on to the scheduler, not refused as an unknown model: this service has no groups set up, so the
+        # scheduler's own refusal comes back (a service with them runs the job on the group's first chat model).
+        grp = client.post(
+            "/v1/chat/completions", json={"model": "small", "messages": [{"role": "user", "content": "hi"}]}
+        )
+        assert grp.status_code == 400
+        assert "not set up" in grp.json()["detail"]
     finally:
         t.join(timeout=5)
 
