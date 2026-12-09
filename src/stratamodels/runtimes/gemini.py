@@ -22,9 +22,10 @@ Params and result: runtimes/cloud.py; effort sets thinkingLevel. Uses no GPU.
 
 Bulk work goes through the Batch API on the paid key at half price (batch_* below, driven by batches.py; the free key never sends a batch).
 Which jobs, by the model's `keys` (batch_min):
-  the paid key first (["gemini"])   as Claude: every job but a single high priority one
-  the free key then the paid one    only a bulk call of FREE_BULK (20) or more: the free tier allows about 20 calls a day on these models,
-                                    so such a call was mostly billed on the paid key at the full price. Smaller ones stay free first.
+  the paid key in them (["gemini"], or ["gemini-free", "gemini"])   as Claude: every job but a single high priority one (Jonathan,
+                                    2026-12-09). The free tier allows about 20 calls a day on the models that name both, so their calls
+                                    were mostly billed on the paid key at the full price; a batch is half. A single high priority job
+                                    still tries the free key first.
   no paid key (the default)         never batched"""
 
 import json
@@ -41,7 +42,6 @@ DEFAULT_KEYS = ("gemini-free",)  # the paid key only where a model names it
 FREE_WAITS = 3  # times a free-tier call is tried again after the wait it names
 MAX_WAIT_S = 65.0  # a longer wait is a daily quota, not a per-minute one: fail instead
 PROVIDER = "gemini"  # the key a batch spends
-FREE_BULK = 20  # a bulk call this size is batched on the paid key even where the free key comes first
 
 
 _day_spent_until = {}  # Gemini model id -> epoch seconds when its free daily quota comes back
@@ -402,11 +402,8 @@ ENDED = {
 
 
 def batch_min(options):
-    """The fewest jobs in one call that are batched on a model with these options (see above), or None: never."""
-    order = list(options.get("keys") or DEFAULT_KEYS)
-    if "gemini" not in order:
-        return None
-    return 1 if order[0] == "gemini" else FREE_BULK
+    """The fewest jobs in one call that are batched on a model with these options (1: as Claude), or None: never (no paid key)."""
+    return 1 if "gemini" in list(options.get("keys") or DEFAULT_KEYS) else None
 
 
 def _bound(b):

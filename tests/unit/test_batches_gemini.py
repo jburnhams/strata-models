@@ -95,11 +95,11 @@ def marked(jobs):
 
 
 def test_which_jobs_are_batched_depends_on_the_models_keys(sch):
-    assert marked(caption(sch, 1)) == {True}  # paid first: as Claude
+    assert marked(caption(sch, 1)) == {True}  # as Claude
     assert marked(caption(sch, 1, priority="high")) == {False}
     assert marked(caption(sch, 2, priority="high")) == {True}
-    assert marked(caption(sch, 19, model="mixed")) == {False}  # the free key first
-    assert marked(caption(sch, 20, model="mixed")) == {True}
+    assert marked(caption(sch, 1, model="mixed")) == {True}  # the free key first: still batched
+    assert marked(caption(sch, 1, model="mixed", priority="high")) == {False}
     assert marked(caption(sch, 25, model="free")) == {False}  # never on the free key
     models = sch.registry.models
     assert [sch.batcher.one_lot(models[k]) for k in ("paid", "mixed", "free")] == [True, True, False]
@@ -110,12 +110,12 @@ def test_batch_min_of_each_runtime():
     assert batches.batch_min(meta, {}) is None  # Meta has no batch API
     assert batches.batch_min(gemini, {}) is None
     assert batches.batch_min(gemini, dict(keys=["gemini", "gemini-free"])) == 1
-    assert batches.batch_min(gemini, dict(keys=["gemini-free", "gemini"])) == gemini.FREE_BULK
+    assert batches.batch_min(gemini, dict(keys=["gemini-free", "gemini"])) == 1
 
 
 def test_only_a_model_whose_single_calls_are_batched_is_asked_through_the_service(sch, monkeypatch):
     monkeypatch.setattr(delegate, "_registry", lambda: sch.registry)
-    assert [delegate._as_job(k) for k in ("paid", "mixed", "free")] == [True, False, False]
+    assert [delegate._as_job(k) for k in ("paid", "mixed", "free")] == [True, True, False]
 
 
 def test_a_batch_is_uploaded_with_the_paid_key_and_collected_at_half_price(sch, clock):
@@ -214,11 +214,10 @@ def test_without_the_paid_key_a_batch_is_not_sent(sch, tmp_path, monkeypatch):
 
 
 def test_the_jobs_own_options_decide_whether_it_is_batched(sch):
-    mixed = dict(keys=["gemini-free", "gemini"])
-    j = sch.submit("caption", dict(prompt="p"), "app", priority="low", model="paid", options=mixed)
+    j = sch.submit("caption", dict(prompt="p"), "app", priority="low", model="paid", options=dict(keys=["gemini-free"]))
     assert not batches.wants(j["params"])
     (i,) = sch.submit_many(
-        "caption", [dict(prompt="p")], "app", priority="low", model="mixed", options=dict(keys=["gemini"])
+        "caption", [dict(prompt="p")], "app", priority="low", model="free", options=dict(keys=["gemini"])
     )
     assert batches.wants(sch.store.get(i)["params"])
 

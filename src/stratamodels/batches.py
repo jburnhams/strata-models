@@ -6,7 +6,7 @@ priority (POST /api/jobs, someone waiting on it now) is sent at once (Jonathan, 
 thing allow single run is individual high priority calls"; a batch usually answers within minutes). A bulk call's `batch` flag and an item's
 own `batch` key are accepted and not read: the priority and the count decide. On a model without a batch API nothing changes.
 A runtime may narrow this per model with `batch_min(options)`, the fewest jobs in one call that are batched, or None for never: gemini-api
-batches a model whose keys start with the free one only for bulk calls (runtimes/gemini.py). Meta offers no batch API (checked 2026-12-09:
+never batches a model without the paid key (runtimes/gemini.py). Meta offers no batch API (checked 2026-12-09:
 its docs list none, and POST /v1/batches answers "batch API not enabled"), so meta-api jobs run at once.
 Submit and submit_many mark each such job (`batch = true` in its params); the batcher sends the marked jobs of each model at its next step. Nothing
 else changes for the app: it waits for each job as it always does, and each ends done or failed with the same result as a call made at once
