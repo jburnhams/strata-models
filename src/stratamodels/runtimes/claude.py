@@ -6,14 +6,16 @@ options (models.toml):
   model   the Claude model id (claude-haiku-5-5)
   price   USD per million tokens (spend.py): a model without one is never loaded, so nothing runs unpriced
   effort  the default effort when a job gives none
-Params and result: runtimes/cloud.py. A refusal (stop_reason "refusal") fails the job; what it cost is still counted. Uses no GPU.
+  idle_timeout  seconds without data before a call is cancelled, when the job does not say
+Params and result: runtimes/cloud.py. Calls are streamed, with the idle limit of runtimes/sse.py. A refusal (stop_reason "refusal") fails the job; what it cost is still counted. Uses no GPU.
 A job with `batch` in its params goes through the Message Batches API instead (batch_* below, driven by batches.py): half the price, an
 answer within a day."""
 
 import time
+from types import SimpleNamespace
 
 from stratamodels import keys, spend
-from stratamodels.runtimes import RunError, cloud
+from stratamodels.runtimes import RunError, cloud, sse
 
 PROVIDER = "claude"
 
@@ -32,7 +34,14 @@ def load(model, models_dir, client=None):
         except keys.MissingKey as e:
             raise RunError(str(e))
         client = anthropic.Anthropic(api_key=key, max_retries=2, timeout=600.0)
-    return dict(key=model.key, model=o["model"], price=o["price"], effort=o.get("effort"), client=client)
+    return dict(
+        key=model.key,
+        model=o["model"],
+        price=o["price"],
+        effort=o.get("effort"),
+        client=client,
+        idle_timeout=o.get("idle_timeout"),
+    )
 
 
 def _content(job):
@@ -208,12 +217,14 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
     ]
     refused = r.stop_reason == "refusal"
     resolved = r.model or handle["model"]
+    cut = getattr(r, "cut", None)
+    lost = cut is not None and not sse.usable(text, tool_calls, job["schema"])
     spend.record(
         ticket,
         resolved,
         usd,
-        ok=not refused,
-        error="refused" if refused else None,
+        ok=not refused and not lost,
+        error="refused" if refused else f"stalled: {cut} (tokens estimated)" if cut else None,
         seconds=seconds,
         model_key=handle["key"],
         finish=r.stop_reason,
@@ -225,6 +236,8 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
     if refused:
         cat = getattr(getattr(r, "stop_details", None), "category", None)
         raise RunError(f"Claude declined this request (refusal{', ' + cat if cat else ''})")
+    if lost:
+        raise sse.Stalled(f"the Claude API stalled with nothing usable: {cut}")
     is_chat = bool(job.get("messages") or log.get("messages"))
     base = dict(text=text) if tool_calls else cloud.answer(job, text, r.stop_reason)
     out = dict(
@@ -237,6 +250,7 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
         provider=PROVIDER,
         finish=r.stop_reason,
         **({"batch": batch} if batch is not None else {}),
+        **({"partial": True} if cut else {}),
     )
     if is_chat:
         out.update(
@@ -257,10 +271,80 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
     return out
 
 
-def run(handle, params):
+def _partial(snapshot, whole, why, req):
+    """What a cut stream had: its text, and the tool calls whose block closed (a half-written one is dropped, not guessed)."""
+    content = [
+        b
+        for i, b in enumerate(snapshot.content if snapshot else [])
+        if getattr(b, "type", None) == "text" or i in whole
+    ]
+    u = getattr(snapshot, "usage", None)
+    tin, tout = sse.estimate(req, "".join(getattr(b, "text", "") for b in content))
+    return SimpleNamespace(
+        model=getattr(snapshot, "model", None),
+        stop_reason=sse.CUT_FINISH,
+        stop_details=None,
+        content=content,
+        cut=why,
+        usage=SimpleNamespace(
+            input_tokens=getattr(u, "input_tokens", None) or tin,
+            output_tokens=max(tout, getattr(u, "output_tokens", 0) or 0),
+            cache_read_input_tokens=getattr(u, "cache_read_input_tokens", 0),
+            cache_creation_input_tokens=getattr(u, "cache_creation_input_tokens", 0),
+        ),
+    )
+
+
+def _hang_up(stream):
+    response = getattr(stream, "response", None)
+    net = getattr(response, "extensions", {}).get("network_stream")
+    sse.hang_up(net.get_extra_info("socket") if net else None)
+
+
+def _stream(client, request, idle_s):
+    """The Message of a streamed call; cut short (quiet for `idle_s`, broken, over sse.TOTAL_S), what had arrived of it. The SDK's own
+    errors for a refused or unreachable request are raised as they are."""
     import anthropic
 
+    read = idle_s or sse.TOTAL_S
+    if hasattr(client, "with_options"):
+        client = client.with_options(timeout=anthropic.Timeout(600.0, read=read))
+    snapshot, whole, why, over = None, set(), None, None
+    try:
+        # the deadline hangs the connection up: pings keep a read alive and the SDK never shows them to this loop
+        with client.messages.stream(**request) as stream, sse.deadline(sse.TOTAL_S, lambda: _hang_up(stream)) as over:
+            for event in stream:
+                snapshot = stream.current_message_snapshot
+                if event.type == "content_block_stop":
+                    whole.add(event.index)
+    except anthropic.APITimeoutError:
+        why = f"no data for {read:g} s"
+    except anthropic.APIConnectionError as e:  # once the stream has begun, the SDK reports a broken connection as this
+        if snapshot is None:
+            raise
+        why = f"the stream broke: {e}"
+    except anthropic.APIError:
+        raise
+    except Exception as e:  # the HTTP library's own errors come through unwrapped once the stream has begun
+        if not type(e).__module__.startswith(("httpx", "httpcore")):
+            raise
+        why = f"no data for {read:g} s" if "Timeout" in type(e).__name__ else f"the stream broke: {e}"
+    if snapshot is not None and getattr(snapshot, "stop_reason", None):
+        return snapshot  # whole, even if the stream's end was lost
+    if over is not None and over.is_set():
+        why = f"still unfinished after {sse.TOTAL_S:g} s"
+    return _partial(snapshot, whole, keys.redact(why or "the stream ended without a stop reason"), request)
+
+
+def run(handle, params):
     job = cloud.parse(params)
+    idle = sse.idle_timeout(job["idle_timeout"], handle.get("idle_timeout"))
+    return sse.retrying(lambda: _call(handle, job, idle))
+
+
+def _call(handle, job, idle):
+    import anthropic
+
     client = handle["client"]
     req, oc, log = _request(handle, job)
     try:
@@ -272,7 +356,7 @@ def run(handle, params):
     ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], reserve_in, job["max_tokens"]))
     t0 = time.perf_counter()
     try:
-        r = client.messages.create(max_tokens=job["max_tokens"], **req, **({"output_config": oc} if oc else {}))
+        r = _stream(client, dict(max_tokens=job["max_tokens"], **req, **({"output_config": oc} if oc else {})), idle)
     except anthropic.APIStatusError as e:  # a refused request (400, 401, 429, 5xx) is not billed
         _failed(ticket, handle, e, t0, log)
         raise RunError(keys.redact(f"Claude API {e.status_code}: {e.message}"))

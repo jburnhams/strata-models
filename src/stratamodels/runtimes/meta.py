@@ -6,8 +6,9 @@ options (models.toml):
   model     the Meta model id (muse-spark-1.3). A *-contributor id is far cheaper because Meta trains on what it is sent.
   price     USD per million tokens (spend.py)
   effort    how hard it thinks when the job does not say (low | medium | high)
+  idle_timeout  seconds without data before a call is cancelled, when the job does not say
   base_url  another endpoint (default the one above)
-Params and result: runtimes/cloud.py. Uses no GPU here.
+Params and result: runtimes/cloud.py. Calls are streamed (runtimes/sse.py). Uses no GPU here.
 
 Meta's limit counts thinking as well as the answer, and at `high` the cloud default of 2048 came back empty (finish `length`,
 2026-12-08), so ROOM for the effort is added on top of the job's max_tokens.
@@ -15,11 +16,12 @@ Meta's limit counts thinking as well as the answer, and at `high` the cloud defa
 Meta has no free token count, so the budget reserves an upper bound before the call: a token per byte of the text sent, plus
 IMAGE_TOKENS a picture."""
 
+import functools
 import json
 import time
 
 from stratamodels import keys, spend
-from stratamodels.runtimes import RunError, cloud
+from stratamodels.runtimes import RunError, cloud, sse
 
 PROVIDER = "meta"
 BASE = "https://api.meta.ai/v1"
@@ -49,6 +51,7 @@ def load(model, models_dir):
         model=o["model"],
         price=o["price"],
         effort=o.get("effort"),
+        idle_timeout=o.get("idle_timeout"),
         url=(o.get("base_url") or BASE).rstrip("/") + "/chat/completions",
     )
 
@@ -117,17 +120,24 @@ def _usage(r):
     )
 
 
-def run(handle, params, post=cloud.post, sleep=time.sleep):
+def run(handle, params, post=None, sleep=time.sleep):
     job = cloud.parse(params)
     b = body(handle, job)
     log = cloud.logged(job)
-    ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), b["max_completion_tokens"]))
-    try:
-        return _call(handle, job, b, log, ticket, post, sleep)
-    finally:
-        spend.release(
-            ticket
-        )  # a reply that cannot be read must not keep its hold on the budget; recorded calls hold none
+    if post is None:
+        idle = sse.idle_timeout(job["idle_timeout"], handle.get("idle_timeout"), sse.THINKING_IDLE_S)
+        post = functools.partial(sse.openai_chat, idle_s=idle)
+
+    def once():
+        ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), b["max_completion_tokens"]))
+        try:
+            return _call(handle, job, b, log, ticket, post, sleep)
+        finally:
+            spend.release(
+                ticket
+            )  # a reply that cannot be read must not keep its hold on the budget; recorded calls hold none
+
+    return sse.retrying(once)
 
 
 def _call(handle, job, b, log, ticket, post, sleep):
@@ -165,11 +175,18 @@ def _call(handle, job, b, log, ticket, post, sleep):
     finish = ch.get("finish_reason")
     resolved = r.get("model") or handle["model"]
     u = _usage(r)
+    cut = r.get("cut")
+    if not r.get("usage"):  # cut before the vendor said what it used: count an estimate rather than nothing
+        tin, tout = sse.estimate(b, text)
+        u = dict(tokens_in=tin, tokens_out=tout, cache_read=0)
     usd = spend.cost(handle["price"], **u)
+    lost = cut is not None and not sse.usable(text, tool_calls, job["schema"])
     spend.record(
         ticket,
         resolved,
         usd,
+        ok=not lost,
+        error=f"stalled: {cut} (tokens estimated)" if cut else None,
         seconds=seconds,
         model_key=handle["key"],
         finish=finish,
@@ -177,6 +194,8 @@ def _call(handle, job, b, log, ticket, post, sleep):
         response=text,
         **u,
     )
+    if lost:
+        raise sse.Stalled(f"Meta Model API stalled with nothing usable: {cut}")
     out = dict(
         dict(text=text) if tool_calls else cloud.answer(job, text, finish),
         tokens_in=u["tokens_in"] + u["cache_read"],
@@ -186,6 +205,7 @@ def _call(handle, job, b, log, ticket, post, sleep):
         model=handle["key"],
         provider=PROVIDER,
         finish=finish,
+        **({"partial": True} if cut else {}),
     )
     if job.get("messages"):  # what the Claude and Gemini runtimes return, so the chat endpoint reads all alike
         out.update(

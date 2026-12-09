@@ -18,14 +18,16 @@ options (models.toml):
   price   USD per million tokens on the paid key (spend.py; a list with `from` dates when Google has announced a change)
   keys    which keys to try, in order: "gemini-free" (the default, alone), "gemini" (the paid key)
   effort  how hard it thinks when the job does not say (low | medium | high)
-Params and result: runtimes/cloud.py; effort sets thinkingLevel. Uses no GPU."""
+  idle_timeout  seconds without data before a call is cancelled, when the job does not say
+Params and result: runtimes/cloud.py; effort sets thinkingLevel. Calls are streamed (runtimes/sse.py). Uses no GPU."""
 
+import functools
 import json
 import re
 import time
 
 from stratamodels import keys, spend
-from stratamodels.runtimes import RunError, cloud
+from stratamodels.runtimes import RunError, cloud, sse
 
 BASE = "https://generativelanguage.googleapis.com/v1beta/models/"
 KEYS = ("gemini-free", "gemini")
@@ -88,7 +90,14 @@ def load(model, models_dir):
         raise RunError(
             f"no Google AI Studio key: put {' or '.join(keys.NAMES[k] for k in order)} in {keys.path()} (chmod 600)"
         )
-    return dict(key=model.key, model=o["model"], price=o.get("price"), keys=order, effort=o.get("effort"))
+    return dict(
+        key=model.key,
+        model=o["model"],
+        price=o.get("price"),
+        keys=order,
+        effort=o.get("effort"),
+        idle_timeout=o.get("idle_timeout"),
+    )
 
 
 def body(job):
@@ -248,11 +257,21 @@ def _usage(r):
     )
 
 
-def run(handle, params, post=cloud.post, sleep=time.sleep):
+def run(handle, params, post=None, sleep=time.sleep):
     job = cloud.parse(params)
     job["effort"] = job["effort"] or handle.get("effort")
     b = body(job)
     log = cloud.logged(job)
+    generate = post
+    if post is None:
+        post = cloud.post  # countTokens, which is not a stream
+        generate = functools.partial(
+            sse.gemini, idle_s=sse.idle_timeout(job["idle_timeout"], handle.get("idle_timeout"))
+        )
+    return sse.retrying(lambda: _call(handle, job, b, log, post, generate, sleep))
+
+
+def _call(handle, job, b, log, post, generate, sleep):
     url = BASE + handle["model"]
     errors = []
     waits = 0
@@ -284,7 +303,7 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
         ticket = spend.reserve(provider, worst)
         t0 = time.perf_counter()
         try:
-            r = post(url + ":generateContent", b, hdr)
+            r = generate(url + ":generateContent", b, hdr)
         except (cloud.HttpError, RunError) as e:
             status = getattr(e, "status", None)
             spend.record(
@@ -316,19 +335,24 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
             raise RunError(f"Google AI Studio ({provider}): {str(e)[:500]}")
         seconds = round(time.perf_counter() - t0, 2)
         u = _usage(r)
+        cut = r.get("cut")
         price = handle["price"] if spend.PROVIDERS[provider]["budgeted"] else None
-        usd = spend.cost(price, **u)
         cand = (r.get("candidates") or [{}])[0]
         text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []) if not p.get("thought"))
         finish = cand.get("finishReason") or (r.get("promptFeedback") or {}).get("blockReason")
         calls = tool_calls(cand)
+        if cut and not r.get("usageMetadata"):
+            tin, tout = sse.estimate(b, text)
+            u = dict(tokens_in=tin, tokens_out=tout, cache_read=0)
+        usd = spend.cost(price, **u)
+        lost = cut is not None and not sse.usable(text, calls, job["schema"])
         blocked = not cand or finish in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION")
         spend.record(
             ticket,
             r.get("modelVersion") or handle["model"],
             usd,
-            ok=not blocked,
-            error="blocked" if blocked else None,
+            ok=not blocked and not lost,
+            error="blocked" if blocked else f"stalled: {cut}" if cut else None,
             seconds=seconds,
             model_key=handle["key"],
             finish=finish,
@@ -338,6 +362,8 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
         )
         if blocked:
             raise RunError(f"Gemini declined this request ({finish})")
+        if lost:
+            raise sse.Stalled(f"Google AI Studio stalled with nothing usable: {cut}")
         out = dict(
             dict(text=text) if calls else cloud.answer(job, text, finish),
             tokens_in=u["tokens_in"] + u["cache_read"],
@@ -347,6 +373,7 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
             model=handle["key"],
             provider=provider,
             finish=finish,
+            **({"partial": True} if cut else {}),
         )
         if job.get("messages"):  # a chat answer: what the Claude runtime returns, so the chat endpoint reads both alike
             # The chat endpoint answers in OpenAI's words: Gemini's STOP and MAX_TOKENS become stop and length (any other reason, lower-cased,
