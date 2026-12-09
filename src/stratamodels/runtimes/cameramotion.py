@@ -148,9 +148,8 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
             cap.set(cv2.CAP_PROP_POS_FRAMES, first)
         wanted = int(seconds * rate) + 1
         steps: list[tuple[float, float, float, float] | None] = []
-        prev: NDArray[np.uint8] | None = (
-            None  # only the last frame is kept: a clip's worth of pictures would be gigabytes
-        )
+        # only the last frame is kept: a clip's worth of pictures would be gigabytes (Any: OpenCV's stubs say MatLike)
+        prev: Any = None
         taken = 0
         index = 0  # frames read from `first`
         next_at = 0.0  # the file-frame number the next sample is taken at
