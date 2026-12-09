@@ -1718,6 +1718,31 @@ def own_cost(o):
     return None
 
 
+def own_list_cost(o):
+    """`own_cost` at the list price: the answer's `list_cost_usd` (what the call costs once a freebie or discount ends), else what it cost."""
+    if isinstance(o.get("list_cost_usd"), (int, float)):
+        return float(o["list_cost_usd"])
+    p = o.get("proposer")  # a runtime that asked a cloud model on the way (font-match's proposer)
+    if isinstance(p, dict) and isinstance(p.get("list_cost_usd"), (int, float)):
+        return float(p["list_cost_usd"])
+    return own_cost(o)
+
+
+def _list_cost(item, output, error):
+    """`_cost` at the list price: the dollars the item would cost without a freebie or discount (the same as `cost_usd` for a model that has none)."""
+    if error or not isinstance(output, dict):
+        return None
+    steps = [t for t in output.get("pipeline") or [] if isinstance(t, dict)][:-1]
+    total = 0.0
+    for o in [*steps, output]:
+        c = own_list_cost(o)
+        if c is not None:
+            total += c
+        elif o.get("recorded") or o.get("cli"):
+            return None
+    return total
+
+
 def _cost(item, output, error):
     """US dollars the item cost: a cloud API model's `cost_usd` (from the ledger's price, runtimes/cloud.py), 0 for a model run here (its cost
     is GPU time: latency_s), none for outputs recorded through a subscription CLI (paid in quota, not dollars) or a failed item. A pipeline adds
@@ -2872,6 +2897,14 @@ METRICS = {
             "US dollars per item on a cloud API (Claude, Google AI Studio's paid key), priced from the call's tokens; 0 for a model run here, none for a subscription CLI's recordings",
             "$",
             _cost,
+        ),
+        Metric(
+            "list_cost_usd",
+            "mean",
+            "lower",
+            "US dollars per item at the list price (what a model costs once a freebie or discount ends); equal to cost_usd for a model with none. Judge a free-for-now model by this",
+            "$",
+            _list_cost,
         ),
     ]
 }

@@ -37,7 +37,7 @@ def handle(answers=None, **options):
         def call(p):
             asked.append(p)
             a = answers.pop(0)
-            return a if isinstance(a, dict) else {"text": a, "cost_usd": 0.01}
+            return a if isinstance(a, dict) else {"text": a, "cost_usd": 0.01, "list_cost_usd": 0.03}
 
         h["llm"] = call
     return h, asked
@@ -130,6 +130,7 @@ def test_llm_draws_and_refines(tmp_path):
         and "Your SVG" in asked[1]["context"]
         and asked[1]["image"].endswith("compare.png")
     )
+    assert out["list_cost_usd"] == 0.06  # two calls, 0.03 each at the list price
     assert (
         'r="55"' in out["svg"] and out["cost_usd"] == 0.02 and [s["step"] for s in out["steps"]] == ["draw", "refine 1"]
     )

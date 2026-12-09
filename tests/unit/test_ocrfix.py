@@ -99,7 +99,9 @@ def models(monkeypatch):
     def fixer_run(h, params):
         calls.append(("fixer", params))
         if params["context"].startswith("1 b1 [100,100,500,120] SIGNOR BUOITZ"):
-            return dict(text='```json\n{"lines": [{"n": 1, "text": "SIGNOR BLITZ"}]}\n```', cost_usd=0.002)
+            return dict(
+                text='```json\n{"lines": [{"n": 1, "text": "SIGNOR BLITZ"}]}\n```', cost_usd=0.0, list_cost_usd=0.002
+            )
         raise RuntimeError("budget spent")
 
     fake = {
@@ -118,7 +120,9 @@ def test_run_reads_with_the_reader_then_corrects_with_the_fixer(models, tmp_path
     pic = tmp_path / "p.png"
     pic.write_bytes(b"x")
     r = X.run(handle(), dict(image=str(pic), straight=False))
-    assert r["text"].startswith("SIGNOR BLITZ\n") and r["cost_usd"] == 0.002 and r["fixer"]["changed"] == 1
+    assert r["list_cost_usd"] == 0.002  # free now, 0.002 at the list price: the fixer's list cost is carried on
+    assert r["fixer"]["list_cost_usd"] == 0.002
+    assert r["text"].startswith("SIGNOR BLITZ\n") and r["cost_usd"] == 0.0 and r["fixer"]["changed"] == 1
     assert (
         r["reader"] == "doctr db_resnet50+parseq"
         and r["engine"] == "doctr db_resnet50+parseq + fixer"

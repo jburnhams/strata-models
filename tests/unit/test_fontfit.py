@@ -306,12 +306,16 @@ def test_without_candidates_the_proposer_gives_the_shortlist(tmp_path, ttf, mode
 
     def proposer(params):
         asked.append(dict(params, size=Image.open(params["image"]).size))
-        return {"text": '{"class": "modern", "faces": ["old-standard"]}', "cost_usd": 0.01}
+        return {"text": '{"class": "modern", "faces": ["old-standard"]}', "cost_usd": 0.01, "list_cost_usd": 0.04}
 
     h = dict(handle(models), propose="claude-sonnet-5-5-api", proposer=proposer)
     r = F.run(h, dict(image=p, lines=lines, box=[0, 0, 700, 120], out=str(tmp_path / "p.png")))
     assert r["proposed"][0] == "old-standard" and r["face"] in ("old-standard", "tinos")
-    assert r["proposer"]["model"] == "claude-sonnet-5-5-api" and r["proposer"]["cost_usd"] == 0.01
+    assert (
+        r["proposer"]["model"] == "claude-sonnet-5-5-api"
+        and r["proposer"]["cost_usd"] == 0.01
+        and r["proposer"]["list_cost_usd"] == 0.04
+    )
     assert asked[0]["system_preset"] == "font-propose-v1" and asked[0]["size"] == (700, 120)  # the block, cut out
     assert not os.path.exists(asked[0]["image"])  # and removed after
     # candidates given, or propose = false: no call

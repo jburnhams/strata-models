@@ -366,3 +366,32 @@ def test_without_leaves_item_fields_out_of_the_candidates_job_and_its_key(pipe, 
         stop.set()
     with pytest.raises(C.EvalError, match="without"):
         C.parse_spec(dict(C.load_spec("fake-pipe").to_json(), candidates=[dict(name="x", model="m", without="ocr")]))
+
+
+def test_list_cost_usd_follows_a_free_stage_through_the_pipeline_trace(pipe, scheduler):
+    """A stage on a model that is free for now charges 0 but has a list cost: the trace keeps both, so the list_cost_usd metric prices the item
+    as it will cost once the freebie ends, not as the free spell charged."""
+    from stratamodels.evals import metrics as M
+
+    engine = scheduler.store.engine
+    stop = scheduler.start()
+    try:
+        d = C.load_spec("fake-pipe").to_json()
+        d["metrics"] = ["cost_usd", "list_cost_usd", "failed"]
+        d["candidates"] = [
+            dict(
+                name="free-for-now",
+                model="small",
+                stages=[dict(role="echo", model="big", send="expand", params=dict(cost_usd=0.0, list_cost_usd=0.02))],
+            ),
+        ]
+        s = C.parse_spec(d)
+        C.run(s, engine, C.SchedulerExecutor(scheduler))
+        _, outs, _ = C.outputs_for(s, engine)
+        step = outs["free-for-now"][0][0]["pipeline"][0]
+        assert (step["cost_usd"], step["list_cost_usd"]) == (0.0, 0.02)
+        per = lambda m: M.summarise(m, [{}] * 6, outs["free-for-now"])["value"]
+        assert per("cost_usd") == pytest.approx(0.0)
+        assert per("list_cost_usd") == pytest.approx(0.02)
+    finally:
+        stop.set()

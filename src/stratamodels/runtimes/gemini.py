@@ -361,12 +361,14 @@ def _call(handle, job, b, log, post, generate, sleep):
             tin, tout = sse.estimate(b, text)
             u = dict(tokens_in=tin, tokens_out=tout, cache_read=0)
         usd = spend.cost(price, **u)
+        list_usd = spend.list_cost(price, **u)
         lost = cut is not None and not sse.usable(text, calls, job["schema"])
         blocked = not cand or finish in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION")
         spend.record(
             ticket,
             r.get("modelVersion") or handle["model"],
             usd,
+            list_cost_usd=list_usd,
             ok=not blocked and not lost,
             error="blocked" if blocked else f"stalled: {cut}" if cut else None,
             seconds=seconds,
@@ -385,6 +387,7 @@ def _call(handle, job, b, log, post, generate, sleep):
             tokens_in=u["tokens_in"] + u["cache_read"],
             tokens_out=u["tokens_out"],
             cost_usd=round(usd, 6),
+            list_cost_usd=round(list_usd, 6),
             seconds=seconds,
             model=handle["key"],
             provider=provider,
@@ -415,6 +418,7 @@ def _finish(handle, job, log, r, ticket, seconds, provider, batch=None):
     u = _usage(r)
     price = handle["price"] if spend.PROVIDERS[provider]["budgeted"] else None
     usd = spend.cost(price, **u, batch=batch is not None)
+    list_usd = spend.list_cost(price, **u, batch=batch is not None)
     cand = (r.get("candidates") or [{}])[0]
     text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []) if not p.get("thought"))
     finish = cand.get("finishReason") or (r.get("promptFeedback") or {}).get("blockReason")
@@ -424,6 +428,7 @@ def _finish(handle, job, log, r, ticket, seconds, provider, batch=None):
         ticket,
         r.get("modelVersion") or handle["model"],
         usd,
+        list_cost_usd=list_usd,
         ok=not blocked,
         error="blocked" if blocked else None,
         seconds=seconds,
@@ -441,6 +446,7 @@ def _finish(handle, job, log, r, ticket, seconds, provider, batch=None):
         tokens_in=u["tokens_in"] + u["cache_read"],
         tokens_out=u["tokens_out"],
         cost_usd=round(usd, 6),
+        list_cost_usd=round(list_usd, 6),
         seconds=seconds,
         model=handle["key"],
         provider=provider,

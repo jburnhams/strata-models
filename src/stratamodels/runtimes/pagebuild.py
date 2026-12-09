@@ -132,7 +132,10 @@ def group_lines(
         if not isinstance(groups, Mapping) or not cast("Mapping[str, Any]", groups).get("blocks"):
             raise RunError("the layout model gave no blocks")
         return cast("Mapping[str, Any]", groups), dict(
-            model=model, seconds=round(time.monotonic() - t0, 2), cost_usd=r.get("cost_usd")
+            model=model,
+            seconds=round(time.monotonic() - t0, 2),
+            cost_usd=r.get("cost_usd"),
+            list_cost_usd=r.get("list_cost_usd"),
         )
     except Exception as e:  # budget, network, a bad answer: Tesseract's blocks instead
         return None, dict(model=model, seconds=round(time.monotonic() - t0, 2), error=f"{type(e).__name__}: {e}"[:500])
@@ -1120,4 +1123,9 @@ def run(handle: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         grouper=grouper,
         scan_figures=list(range(readers, len(page.figures))),
         **({"cost_usd": grouper["cost_usd"]} if grouper and isinstance(grouper.get("cost_usd"), (int, float)) else {}),
+        **(
+            {"list_cost_usd": grouper["list_cost_usd"]}
+            if grouper and isinstance(grouper.get("list_cost_usd"), (int, float))
+            else {}
+        ),
     )

@@ -1050,8 +1050,12 @@ def _stage_cost(output):
     subscription CLI or a recording (paid in quota, not dollars)."""
     o = output if isinstance(output, dict) else {}
     c = M.own_cost(o)
+    lc = M.own_list_cost(o)
     return {
         **({"cost_usd": c} if c is not None else {}),
+        **(
+            {"list_cost_usd": lc} if lc is not None and lc != c else {}
+        ),  # only where a freebie or discount made them differ
         **{k: o[k] for k in ("cli", "recorded") if o.get(k) is not None},
     }
 
