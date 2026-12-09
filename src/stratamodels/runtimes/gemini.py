@@ -18,7 +18,8 @@ options (models.toml):
   price   USD per million tokens on the paid key (spend.py; a list with `from` dates when Google has announced a change)
   keys    which keys to try, in order: "gemini-free" (the default, alone), "gemini" (the paid key)
   effort  how hard it thinks when the job does not say (low | medium | high)
-Params and result: runtimes/cloud.py; effort sets thinkingLevel. Uses no GPU.
+  idle_timeout  seconds without data before a call is cancelled, when the job does not say
+Params and result: runtimes/cloud.py; effort sets thinkingLevel. Calls are streamed (runtimes/sse.py). Uses no GPU.
 
 Bulk work goes through the Batch API on the paid key at half price (batch_* below, driven by batches.py; the free key never sends a batch).
 Which jobs, by the model's `keys` (batch_min):
@@ -28,20 +29,21 @@ Which jobs, by the model's `keys` (batch_min):
                                     still tries the free key first.
   no paid key (the default)         never batched"""
 
+import functools
 import json
 import re
 import time
 import urllib.parse
 
 from stratamodels import keys, spend
-from stratamodels.runtimes import RunError, cloud
+from stratamodels.runtimes import RunError, cloud, sse
 
 BASE = "https://generativelanguage.googleapis.com/v1beta/models/"
 KEYS = ("gemini-free", "gemini")
 DEFAULT_KEYS = ("gemini-free",)  # the paid key only where a model names it
 FREE_WAITS = 3  # times a free-tier call is tried again after the wait it names
-MAX_WAIT_S = 65.0  # a longer wait is a daily quota, not a per-minute one: fail instead
 PROVIDER = "gemini"  # the key a batch spends
+MAX_WAIT_S = 65.0  # a longer wait is a daily quota, not a per-minute one: fail instead
 
 
 _day_spent_until = {}  # Gemini model id -> epoch seconds when its free daily quota comes back
@@ -98,7 +100,14 @@ def load(model, models_dir):
         raise RunError(
             f"no Google AI Studio key: put {' or '.join(keys.NAMES[k] for k in order)} in {keys.path()} (chmod 600)"
         )
-    return dict(key=model.key, model=o["model"], price=o.get("price"), keys=order, effort=o.get("effort"))
+    return dict(
+        key=model.key,
+        model=o["model"],
+        price=o.get("price"),
+        keys=order,
+        effort=o.get("effort"),
+        idle_timeout=o.get("idle_timeout"),
+    )
 
 
 def body(job):
@@ -258,6 +267,142 @@ def _usage(r):
     )
 
 
+def run(handle, params, post=None, sleep=time.sleep):
+    job = cloud.parse(params)
+    job["effort"] = job["effort"] or handle.get("effort")
+    b = body(job)
+    log = cloud.logged(job)
+    generate = post
+    if post is None:
+        post = cloud.post  # countTokens, which is not a stream
+        generate = functools.partial(
+            sse.gemini, idle_s=sse.idle_timeout(job["idle_timeout"], handle.get("idle_timeout"))
+        )
+    return sse.retrying(lambda: _call(handle, job, b, log, post, generate, sleep))
+
+
+def _call(handle, job, b, log, post, generate, sleep):
+    url = BASE + handle["model"]
+    errors = []
+    waits = 0
+    queue = [k for k in handle["keys"] if keys.have(k)]
+    while queue:
+        provider = queue.pop(0)
+        if provider == "gemini-free" and _day_spent(handle["model"]):
+            if "gemini" in queue:
+                continue
+            raise RunError(
+                f"Google AI Studio free tier: {handle['model']}'s daily quota is spent (until midnight Pacific). The paid key is not "
+                f"tried for {handle['key']}: use agy (the same model as gemini-3.8-flash-agy), or a model whose keys name the paid key"
+            )
+        hdr = {"x-goog-api-key": keys.get(provider)}
+        worst = 0.0
+        if spend.PROVIDERS[provider]["budgeted"]:
+            try:
+                n_in = int(
+                    post(
+                        url + ":countTokens",
+                        {"generateContentRequest": dict(model="models/" + handle["model"], **b)},
+                        hdr,
+                    ).get("totalTokens")
+                    or 0
+                )
+            except cloud.HttpError as e:
+                raise RunError(f"Google AI Studio refused to count the request ({e.status}): {e.body[:300]}")
+            worst = spend.worst(handle["price"], n_in, job["max_tokens"])
+        ticket = spend.reserve(provider, worst)
+        t0 = time.perf_counter()
+        try:
+            r = generate(url + ":generateContent", b, hdr)
+        except (cloud.HttpError, RunError) as e:
+            status = getattr(e, "status", None)
+            spend.record(
+                ticket,
+                handle["model"],
+                ok=False,
+                error=str(e)[:2000],
+                seconds=round(time.perf_counter() - t0, 2),
+                model_key=handle["key"],
+                request=log,
+            )
+            errors.append(f"{provider}: {str(e)[:300]}")
+            if provider == "gemini-free" and status in (429, 500, 503):
+                wait = free_wait(e)
+                daily = status == 429 and _per_day(e)
+                if daily:
+                    _mark_day_spent(handle["model"])  # its next calls skip the free key until Google's day ends
+                elif waits < FREE_WAITS and wait is not None and wait <= MAX_WAIT_S:
+                    waits += 1
+                    sleep(wait + 1.0)  # a per-minute limit or a short overload: the free key again, not the paid one
+                    queue.insert(0, provider)
+                    continue
+                if "gemini" in queue:
+                    continue  # this model names the paid key after the free one (models.toml)
+                raise RunError(
+                    f"Google AI Studio free tier ({status}): {str(e)[:400]}. The paid key is not tried for {handle['key']}: "
+                    "use agy (the same model as gemini-3.8-flash-agy, or gemini-4-argon-agy), or a model whose keys name the paid key"
+                )
+            raise RunError(f"Google AI Studio ({provider}): {str(e)[:500]}")
+        seconds = round(time.perf_counter() - t0, 2)
+        u = _usage(r)
+        cut = r.get("cut")
+        price = handle["price"] if spend.PROVIDERS[provider]["budgeted"] else None
+        cand = (r.get("candidates") or [{}])[0]
+        text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []) if not p.get("thought"))
+        finish = cand.get("finishReason") or (r.get("promptFeedback") or {}).get("blockReason")
+        calls = tool_calls(cand)
+        if cut and not r.get("usageMetadata"):
+            tin, tout = sse.estimate(b, text)
+            u = dict(tokens_in=tin, tokens_out=tout, cache_read=0)
+        usd = spend.cost(price, **u)
+        lost = cut is not None and not sse.usable(text, calls, job["schema"])
+        blocked = not cand or finish in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION")
+        spend.record(
+            ticket,
+            r.get("modelVersion") or handle["model"],
+            usd,
+            ok=not blocked and not lost,
+            error="blocked" if blocked else f"stalled: {cut}" if cut else None,
+            seconds=seconds,
+            model_key=handle["key"],
+            finish=finish,
+            request=log,
+            response=text,
+            **u,
+        )
+        if blocked:
+            raise RunError(f"Gemini declined this request ({finish})")
+        if lost:
+            raise sse.Stalled(f"Google AI Studio stalled with nothing usable: {cut}")
+        out = dict(
+            dict(text=text) if calls else cloud.answer(job, text, finish),
+            tokens_in=u["tokens_in"] + u["cache_read"],
+            tokens_out=u["tokens_out"],
+            cost_usd=round(usd, 6),
+            seconds=seconds,
+            model=handle["key"],
+            provider=provider,
+            finish=finish,
+            **({"partial": True} if cut else {}),
+        )
+        if job.get("messages"):  # a chat answer: what the Claude runtime returns, so the chat endpoint reads both alike
+            # The chat endpoint answers in OpenAI's words: Gemini's STOP and MAX_TOKENS become stop and length (any other reason, lower-cased,
+            # is still told apart), and the cached-token count is where the endpoint reads it, as for Claude.
+            chat_finish = {"STOP": "stop", "MAX_TOKENS": "length"}.get(
+                str(finish), str(finish).lower() if finish else None
+            )
+            out.update(
+                finish=chat_finish,
+                cache_read=u["cache_read"],
+                tool_calls=calls,
+                stop_reason=chat_finish,
+                resolved_model=r.get("modelVersion") or handle["model"],
+                usage=dict(tokens_in=u["tokens_in"], tokens_out=u["tokens_out"], cache_read=u["cache_read"]),
+            )
+        return out
+    raise RunError("no Google AI Studio key could take this call: " + ("; ".join(errors) or "none is set"))
+
+
 def _finish(handle, job, log, r, ticket, seconds, provider, batch=None):
     """Record a call's answer `r` (a GenerateContentResponse) against its ticket and return the job's result; a refusal or an answer that is
     not one raises RunError, after the row is written. `batch`: the batch it came in, priced at the batch discount."""
@@ -310,76 +455,6 @@ def _finish(handle, job, log, r, ticket, seconds, provider, batch=None):
             **({"batch_id": batch} if batch is not None else {}),
         )
     return out
-
-
-def run(handle, params, post=cloud.post, sleep=time.sleep):
-    job = cloud.parse(params)
-    job["effort"] = job["effort"] or handle.get("effort")
-    b = body(job)
-    log = cloud.logged(job)
-    url = BASE + handle["model"]
-    errors = []
-    waits = 0
-    queue = [k for k in handle["keys"] if keys.have(k)]
-    while queue:
-        provider = queue.pop(0)
-        if provider == "gemini-free" and _day_spent(handle["model"]):
-            if "gemini" in queue:
-                continue
-            raise RunError(
-                f"Google AI Studio free tier: {handle['model']}'s daily quota is spent (until midnight Pacific). The paid key is not "
-                f"tried for {handle['key']}: use agy (the same model as gemini-3.8-flash-agy), or a model whose keys name the paid key"
-            )
-        hdr = {"x-goog-api-key": keys.get(provider)}
-        worst = 0.0
-        if spend.PROVIDERS[provider]["budgeted"]:
-            try:
-                n_in = int(
-                    post(
-                        url + ":countTokens",
-                        {"generateContentRequest": dict(model="models/" + handle["model"], **b)},
-                        hdr,
-                    ).get("totalTokens")
-                    or 0
-                )
-            except cloud.HttpError as e:
-                raise RunError(f"Google AI Studio refused to count the request ({e.status}): {e.body[:300]}")
-            worst = spend.worst(handle["price"], n_in, job["max_tokens"])
-        ticket = spend.reserve(provider, worst)
-        t0 = time.perf_counter()
-        try:
-            r = post(url + ":generateContent", b, hdr)
-        except (cloud.HttpError, RunError) as e:
-            status = getattr(e, "status", None)
-            spend.record(
-                ticket,
-                handle["model"],
-                ok=False,
-                error=str(e)[:2000],
-                seconds=round(time.perf_counter() - t0, 2),
-                model_key=handle["key"],
-                request=log,
-            )
-            errors.append(f"{provider}: {str(e)[:300]}")
-            if provider == "gemini-free" and status in (429, 500, 503):
-                wait = free_wait(e)
-                daily = status == 429 and _per_day(e)
-                if daily:
-                    _mark_day_spent(handle["model"])  # its next calls skip the free key until Google's day ends
-                elif waits < FREE_WAITS and wait is not None and wait <= MAX_WAIT_S:
-                    waits += 1
-                    sleep(wait + 1.0)  # a per-minute limit or a short overload: the free key again, not the paid one
-                    queue.insert(0, provider)
-                    continue
-                if "gemini" in queue:
-                    continue  # this model names the paid key after the free one (models.toml)
-                raise RunError(
-                    f"Google AI Studio free tier ({status}): {str(e)[:400]}. The paid key is not tried for {handle['key']}: "
-                    "use agy (the same model as gemini-3.8-flash-agy, or gemini-4-argon-agy), or a model whose keys name the paid key"
-                )
-            raise RunError(f"Google AI Studio ({provider}): {str(e)[:500]}")
-        return _finish(handle, job, log, r, ticket, round(time.perf_counter() - t0, 2), provider)
-    raise RunError("no Google AI Studio key could take this call: " + ("; ".join(errors) or "none is set"))
 
 
 # ---- the Batch API (batches.py drives these) ------------------------------------------------------------------------------------------------

@@ -6,12 +6,14 @@ options (models.toml):
   model     the NIM model id (nvidia/nemotron-3.5-super-vl-120b-a12b)
   base_url  another OpenAI-compatible endpoint (default the one above)
   extra     fields added to every request body (e.g. {chat_template_kwargs = {enable_thinking = false}})
-Params and result: runtimes/cloud.py. Uses no GPU here."""
+  idle_timeout  seconds without data before a call is cancelled, when the job does not say
+Params and result: runtimes/cloud.py. Calls are streamed (runtimes/sse.py). Uses no GPU here."""
 
+import functools
 import time
 
 from stratamodels import keys, spend
-from stratamodels.runtimes import RunError, cloud
+from stratamodels.runtimes import RunError, cloud, sse
 
 PROVIDER = "nim"
 BASE = "https://integrate.api.nvidia.com/v1"
@@ -33,6 +35,7 @@ def load(model, models_dir):
         model=o["model"],
         url=(o.get("base_url") or BASE).rstrip("/") + "/chat/completions",
         extra=dict(o.get("extra") or {}),
+        idle_timeout=o.get("idle_timeout"),
     )
 
 
@@ -71,10 +74,18 @@ def body(handle, job):
     return b
 
 
-def run(handle, params, post=cloud.post, sleep=time.sleep):
+def run(handle, params, post=None, sleep=time.sleep):
     job = cloud.parse(params)
     b = body(handle, job)
     log = cloud.logged(job)
+    if post is None:
+        post = functools.partial(
+            sse.openai_chat, idle_s=sse.idle_timeout(job["idle_timeout"], handle.get("idle_timeout"))
+        )
+    return sse.retrying(lambda: _call(handle, job, b, log, post, sleep))
+
+
+def _call(handle, job, b, log, post, sleep):
     ticket = spend.reserve(PROVIDER, 0.0)
     t0 = time.perf_counter()
     for attempt in range(TRIES):
@@ -113,18 +124,26 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
     tool_calls = cloud.openai_tool_calls(msg)
     u = r.get("usage") or {}
     tin, tout = int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
+    cut = r.get("cut")
+    if not u and cut:
+        tin, tout = sse.estimate(b, text)
+    lost = cut is not None and not sse.usable(text, tool_calls, job["schema"])
     spend.record(
         ticket,
         r.get("model") or handle["model"],
         0.0,
         tokens_in=tin,
         tokens_out=tout,
+        ok=not lost,
+        error=f"stalled: {cut}" if cut else None,
         seconds=seconds,
         model_key=handle["key"],
         finish=ch.get("finish_reason"),
         request=log,
         response=text,
     )
+    if lost:
+        raise sse.Stalled(f"NVIDIA NIM stalled with nothing usable: {cut}")
     chat = {}
     if job.get("messages"):
         chat = dict(
@@ -140,6 +159,7 @@ def run(handle, params, post=cloud.post, sleep=time.sleep):
         model=handle["key"],
         provider=PROVIDER,
         finish=ch.get("finish_reason"),
+        **({"partial": True} if cut else {}),
     )
 
 

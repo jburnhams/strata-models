@@ -101,6 +101,7 @@ _FINISH = {
     "stop_sequence": "stop",
     "length": "length",
     "max_tokens": "length",
+    "idle_timeout": "length",  # a stalled call's partial answer was kept (runtimes/sse.py)
     "tool_calls": "tool_calls",
     "tool_use": "tool_calls",
     "content_filter": "content_filter",
@@ -158,6 +159,7 @@ class ChatCompletionIn(BaseModel):
         None  # how hard the model thinks: minimal, low, medium, high (none = the model's own)
     )
     temperature: float | None = None
+    idle_timeout: float | None = None  # seconds without data before the model call is cancelled (runtimes/sse.py)
     timeout: float | None = None  # seconds to wait for the answer (default 300; X-Strata-Timeout header)
     priority: str | None = (
         None  # high (default: answered at once), normal or low (on a Claude model: its batch API, half price; X-Strata-Priority header)
@@ -420,6 +422,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             params["effort"] = effort
         if b.temperature is not None:
             params["temperature"] = b.temperature
+        if b.idle_timeout is not None:
+            params["idle_timeout"] = b.idle_timeout
         if b.allowLarge is not None:
             params["allowLarge"] = b.allowLarge
         # A model the caller names must be a registry model with the chat role: answering a request for one model with

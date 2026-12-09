@@ -27,6 +27,7 @@ Result: {text, json (when a schema was used and the answer parses), tokens_in, t
 
 import atexit
 import base64
+import functools
 import glob
 import json
 import mimetypes
@@ -40,7 +41,7 @@ import urllib.error
 import urllib.request
 
 from stratamodels import gpu, settings
-from stratamodels.runtimes import RunError
+from stratamodels.runtimes import RunError, cloud, sse
 
 PRESETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "presets")
 LIVE = (
@@ -55,6 +56,7 @@ PARAMS = {
     "preset",
     "context",
     "schema",
+    "idle_timeout",
     "system",
     "system_preset",
     "max_tokens",
@@ -193,7 +195,9 @@ def load(model, models_dir, popen=subprocess.Popen, wait_s=600):
             log.close()
             raise RunError(f"llama-server did not answer within {wait_s} s")
         time.sleep(0.5)
-    return dict(key=model.key, proc=p, url=url, log=log, vision=bool(files.get("mmproj")))
+    return dict(
+        key=model.key, proc=p, url=url, log=log, vision=bool(files.get("mmproj")), idle_timeout=o.get("idle_timeout")
+    )
 
 
 def preset(name):
@@ -388,6 +392,12 @@ def run(handle, params, probe=gpu.query, post=None):
         raise RunError(
             f"model {handle['key']} has no projector (mmproj) in models.toml: it cannot see pictures or hear recordings"
         )
+    idle = sse.idle_timeout(params.get("idle_timeout"), handle.get("idle_timeout"), sse.LOCAL_IDLE_S)
+    send = post or functools.partial(_post, idle_s=idle)
+    return sse.retrying(lambda: _answer(handle, params, body, schema, probe, send))
+
+
+def _answer(handle, params, body, schema, probe, send):
     peak = [0.0]
     stop = threading.Event()
     pid = handle["proc"].pid
@@ -401,7 +411,7 @@ def run(handle, params, probe=gpu.query, post=None):
     threading.Thread(target=watch, daemon=True).start()
     t0 = time.perf_counter()
     try:
-        r = (post or _post)(handle["url"] + "/v1/chat/completions", body)
+        r = send(handle["url"] + "/v1/chat/completions", body)
     finally:
         stop.set()
     msg = r["choices"][0]["message"]
@@ -416,6 +426,11 @@ def run(handle, params, probe=gpu.query, post=None):
         model=handle["key"],
         finish=r["choices"][0].get("finish_reason"),
     )
+    cut = r.get("cut")
+    if cut:
+        if not sse.usable(text, msg.get("tool_calls"), schema):
+            raise sse.Stalled(f"llama-server stalled with nothing usable: {cut}")
+        out["partial"] = True
     if params.get("messages") is not None:
         out.update(tool_calls=_tool_calls(msg), stop_reason=out["finish"], resolved_model=handle["key"])
     if schema and not out.get(
@@ -434,13 +449,11 @@ def run(handle, params, probe=gpu.query, post=None):
     return out
 
 
-def _post(url, body, timeout=1800):
-    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+def _post(url, body, idle_s=sse.LOCAL_IDLE_S):
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise RunError(f"llama-server refused the request ({e.code}): {e.read().decode(errors='replace')[:500]}")
+        return sse.openai_chat(url, body, {}, idle_s=idle_s)
+    except cloud.HttpError as e:
+        raise RunError(f"llama-server refused the request ({e.status}): {e.body[:500]}")
 
 
 def _stop(p, wait_s=30):
