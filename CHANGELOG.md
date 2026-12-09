@@ -4,6 +4,9 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-09
 
+**Sonnet before Spark in the medium group (branch `sonnet-before-spark`)**
+Jonathan: Sonnet should come before Muse Spark. `catalogue.toml`: `agy-claude-sonnet-5-5` priority 20 → 3 (the plan's allowance, no cost) and `claude-sonnet-5-5` 110 → 4 (the API, paid), Spark stays 5.
+
 **Model calls are streamed, and a quiet one is cancelled (branch `stream-by-default`)**
 Meta's Muse went silent on about 1 call in 50 and the job sat for 600 s and failed. Jonathan: stream by default on all models, with a
 parameter that cancels a stream after X seconds without data, and keep what had arrived when it is still usable.

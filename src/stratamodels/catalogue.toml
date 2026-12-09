@@ -344,7 +344,7 @@ family = "claude-sonnet-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision"]
 tier = 4
 group = "medium"
-priority = 20
+priority = 3
 images = true
 quota = { bucket = "Claude and GPT models", per_call = 0.014 }
 evals = ["claude-sonnet-5.5-agy-photos-v1"]
@@ -502,7 +502,7 @@ family = "claude-sonnet-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
-priority = 110
+priority = 4
 capabilities = ["tools"]
 images = true
 price = { in = 2.00, out = 10.00 }
