@@ -54,6 +54,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from stratamodels import settings
+from stratamodels.faces.propose import HINT_RUN_MIN_PURITY, HINT_RUN_MIN_SEEDS
 from stratamodels.faces.store import FaceStore, NotFound
 
 ROLE = "faces"
@@ -883,9 +884,15 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.post("/api/faces/propose")
     def post_propose(b: ProposeIn):
         model = b.model or role_model(None, b.app)[0]
-        params = b.model_dump(
-            include={"min_seeds", "min_purity", "max_distance", "margin", "min_score", "group_share", "group_min"}
-        )
+        params = {
+            k: v
+            for k, v in b.model_dump(
+                include={"min_seeds", "min_purity", "max_distance", "margin", "min_score", "group_share", "group_min"}
+            ).items()
+            if v is not None
+        }
+        params.setdefault("min_seeds", HINT_RUN_MIN_SEEDS)
+        params.setdefault("min_purity", HINT_RUN_MIN_PURITY)
         try:
             return fs.propose(
                 b.app,

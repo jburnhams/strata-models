@@ -84,7 +84,7 @@ One face store for every app (design, survey and decisions: the face database pr
   decisions for a person to confirm: seeds are the faces that can only be one person (a face hint; the one face of a picture whose only
   hinted person is them; faces already confirmed for the global person their app_ref maps to), faces the detector scored under 0.7
   left out of everything; a person qualifies with 10+ seeds, 85 %+ of
-  them within 0.5 of their centroid; in each of their hinted pictures the clearly closest face (within 0.5, 0.05 ahead of the next face and
+  them within 0.5 of their centroid (the propose endpoint starts at 1 seed and no purity minimum, so every name with a seed is proposed for approval); in each of their hinted pictures the clearly closest face (within 0.5, 0.05 ahead of the next face and
   of any other hinted person) is suggested; with `groups`, an unnamed group mostly in one person's pictures is suggested whole. A person
   with no global person yet gets a new one named from the hint, mapped by app_ref. A dry run (the default) only counts; a real run is one
   `assign` batch (source `hint`), undone as one. Faces anyone already decided about are left alone, so a second run adds only what is new.
