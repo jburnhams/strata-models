@@ -1,14 +1,13 @@
 """Google AI Studio (runtime `gemini-api`): Gemini through the Generative Language API (generateContent) on GEMINI_FREE_API_KEY, the free
 tier (rate-limited, no budget), or GEMINI_API_KEY, the paid key (a small monthly budget, spend.py), as the model's `keys` say.
 
-The paid key is a deliberate last resort (Jonathan, 2026-11-15: after the free key and agy): a model uses it only when its `keys` name it.
+The paid key is a deliberate fallback after the free key: a model uses it only when its `keys` name it.
 Until then the free tier's 429 or 503 was a silent fall-over to the paid key inside the same call, and a burst of calls (an eval on the CPU
 lane, four at once) ran into the free tier's per-minute limit and spent on the paid key almost every time (62 of 64 calls on 2026-11-15).
 Now a free-tier 429 or 503 that names a short wait (RetryInfo's retryDelay, or Retry-After) is waited out and tried again on the free key,
 a few times; after that, or for a daily quota, the call fails and says so. A model that does list both keys (keys = ["gemini-free",
 "gemini"]) still moves on to the paid key, and that choice is in models.toml for everyone to see. The paid key's call is counted first
-(countTokens, free) and refused if its worst case does not fit the budget. For Gemini work the subscription CLI (agy,
-runtimes/subscription.py: the *-agy models) comes before either key.
+(countTokens, free) and refused if its worst case does not fit the budget.
 
 Note: Google may use what is sent on the free tier to improve its products (AI Studio terms): give private pictures a model with
 keys = ["gemini"] only.
@@ -145,8 +144,32 @@ def body(job):
     return b
 
 
+def _encode_audios(params):
+    import base64
+    import mimetypes
+    import os
+
+    raw = params.get("audios") or ([params["audio"]] if params.get("audio") else [])
+    if not isinstance(raw, list):
+        raise RunError("audios is a list of paths")
+    out = []
+    for p in raw:
+        p = str(p)
+        if not os.path.isfile(p):
+            raise RunError(f"audio file does not exist: {p}")
+        with open(p, "rb") as f:
+            data = f.read()
+        mime = mimetypes.guess_type(p)[0] or "audio/wav"
+        out.append((p, mime, base64.b64encode(data).decode()))
+    return out
+
+
 def _parts(job):
-    return [{"inline_data": {"mime_type": m, "data": b}} for _, m, b in job["images"]] + [{"text": job["text"]}]
+    return (
+        [{"inline_data": {"mime_type": m, "data": b}} for _, m, b in job["images"]]
+        + [{"inline_data": {"mime_type": m, "data": b}} for _, m, b in job.get("audios", ())]
+        + [{"text": job["text"]}]
+    )
 
 
 def _data_url(url):
@@ -274,10 +297,14 @@ def _usage(r):
 
 
 def run(handle, params, post=None, sleep=time.sleep):
-    job = cloud.parse(params)
+    audios = _encode_audios(params)
+    job = cloud.parse({k: v for k, v in params.items() if k not in ("audio", "audios")})
+    job["audios"] = audios
     job["effort"] = job["effort"] or handle.get("effort")
     b = body(job)
     log = cloud.logged(job)
+    if job["audios"]:
+        log["audios"] = [p for p, _, _ in job["audios"]]
     generate = post
     if post is None:
         post = cloud.post  # countTokens, which is not a stream
@@ -299,7 +326,7 @@ def _call(handle, job, b, log, post, generate, sleep):
                 continue
             raise RunError(
                 f"Google AI Studio free tier: {handle['model']}'s daily quota is spent (until midnight Pacific). The paid key is not "
-                f"tried for {handle['key']}: use agy (the same model as gemini-3.8-flash-agy), or a model whose keys name the paid key"
+                f"tried for {handle['key']}: use a model whose keys name the paid key"
             )
         hdr = {"x-goog-api-key": keys.get(provider)}
         worst = 0.0
@@ -346,7 +373,7 @@ def _call(handle, job, b, log, post, generate, sleep):
                     continue  # this model names the paid key after the free one (models.toml)
                 raise RunError(
                     f"Google AI Studio free tier ({status}): {str(e)[:400]}. The paid key is not tried for {handle['key']}: "
-                    "use agy (the same model as gemini-3.8-flash-agy, or gemini-4-argon-agy), or a model whose keys name the paid key"
+                    "use a model whose keys name the paid key"
                 )
             raise RunError(f"Google AI Studio ({provider}): {str(e)[:500]}")
         seconds = round(time.perf_counter() - t0, 2)

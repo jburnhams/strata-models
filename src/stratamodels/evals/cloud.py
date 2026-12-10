@@ -1,14 +1,12 @@
-"""Calling a cloud model on a subscription plan through its vendor's own agent CLI, run headless: `codex exec` (ChatGPT plans), `agy -p`
-(Antigravity, Google AI plans; Gemini CLI no longer serves consumer plans since 2026-06-18) and `opencode run` (OpenCode's free models and
-Go plan). The plans have no API credits, so the official binaries are the only sanctioned way in: never route their sign-in tokens through
-anything else (Google disables accounts for it). API keys are removed from the CLI's environment so a call is always billed to the plan.
+"""Calling a cloud model on a subscription plan through its vendor's own agent CLI, run headless: `codex exec` (ChatGPT plans) and
+`opencode run` (OpenCode's free models and Go plan). Gemini uses the AI Studio API directly (`runtimes/gemini.py`), never a CLI. API keys
+are removed from the CLI's environment so a call is always billed to the plan.
 
 Used by scripts/evals/record_cloud.py (record a cloud model's outputs for the `recorded` runtime) and evals.judges (a cloud model as a judge).
 Each call function takes (system, text, images, schema, model=, effort=, timeout=, run=) and returns {text, usage}; QuotaError means the
 plan's allowance is spent for now (stop, rerun later), CallError that this one call failed."""
 
 import datetime
-import glob
 import json
 import os
 import re
@@ -16,14 +14,11 @@ import shutil
 import subprocess
 import tempfile
 import threading
-import time
 
 QUOTA = re.compile(
     r"usage limit|rate limit|quota|resource[_ ]exhausted|too many requests|\b429\b|try again (later|in)", re.I
 )
 TEMPFAIL = 75
-# Gemini's safety-filter notice, which agy can splice into an otherwise good answer (4 of 100 LibriSpeech transcripts, 2026-11-12): a failure
-FILTERED = re.compile(r"request was blocked by Gemini's filters", re.I)
 
 
 class QuotaError(RuntimeError):
@@ -132,49 +127,6 @@ def call_codex(system, text, images, schema, model=None, effort=None, timeout=60
         return dict(text=text.strip(), usage=None)
 
 
-def _agy(prompt, d, model=None, effort=None, timeout=600, run=subprocess.run, schema=None):
-    """One headless agy turn in workspace `d`: its JSON envelope (conversation_id, response, structured_output, usage)."""
-    cmd = [
-        "agy",
-        "-p",
-        prompt,
-        "--output-format",
-        "json",
-        "--print-timeout",
-        f"{int(timeout)}s",
-        "--disable-slash-commands",
-    ]
-    if model:
-        cmd += ["--model", model]
-    if effort:
-        cmd += ["--effort", effort]
-    if schema:
-        sp = os.path.join(d, "schema.json")
-        json.dump(schema, open(sp, "w"))
-        cmd += ["--json-schema", sp]
-    p = run(cmd, capture_output=True, text=True, timeout=timeout + 60, cwd=d, env=clean_env())
-    env = parse_json(p.stdout) or {}
-    status = str(env.get("status") or "")
-    err = env.get("error")
-    if p.returncode != 0 or (status and status != "SUCCESS"):
-        msg = json.dumps(err) if err else (p.stderr or p.stdout or "")
-        if QUOTA.search(msg) or QUOTA.search(p.stderr or ""):
-            raise QuotaError(f"agy: {msg.strip()[-400:]}")
-        raise CallError(f"agy exited {p.returncode} ({status or 'no status'}): {msg.strip()[-400:]}")
-    if FILTERED.search(str(env.get("response") or "")):
-        raise CallError("agy: the answer was blocked by Gemini's filters (rerun to try again)")
-    return env
-
-
-def call_agy(system, text, images, schema, model=None, effort=None, timeout=600, run=subprocess.run):
-    """agy -p has no attachment flag: the pictures are copied into a fresh workspace (its working directory) and the prompt names them."""
-    with tempfile.TemporaryDirectory(prefix="strata-cloud-") as d:
-        env = _agy(prompt_of(system, text, stage_images(images, d), schema), d, model, effort, timeout, run, schema)
-        so = env.get("structured_output")
-        text = json.dumps(so) if so is not None and not isinstance(so, str) else (so or env.get("response") or "")
-        return dict(text=str(text).strip(), usage=env.get("usage"))
-
-
 def call_opencode(system, text, images, schema, model=None, effort=None, timeout=600, run=subprocess.run):
     """opencode run: its JSON event stream carries the answer text and the token usage; pictures go in with --file. The plan's free and Go
     models are reached through the CLI's own sign-in, so no API key is needed (and the free tier is only served inside OpenCode). `effort`
@@ -248,7 +200,7 @@ def call_opencode(system, text, images, schema, model=None, effort=None, timeout
         return dict(text=text.strip(), usage=usage)
 
 
-CLIS = {"codex": call_codex, "agy": call_agy, "opencode": call_opencode}
+CLIS = {"codex": call_codex, "opencode": call_opencode}
 
 
 def stage_images(images, d):
@@ -298,37 +250,6 @@ def image_codex(prompt, dest, width=1024, height=1024, model=None, effort=None, 
         return _keep(max(made, key=os.path.getmtime), dest)
 
 
-def agy_brain():
-    return os.environ.get("AGY_BRAIN") or os.path.expanduser("~/.gemini/antigravity-cli/brain")
-
-
-def image_agy(
-    prompt, dest, width=1024, height=1024, model=None, effort=None, timeout=900, run=subprocess.run, brain=None
-):
-    """A picture from Antigravity's generate_image tool. Headless mode denies the shell, so it cannot copy the file into the workspace: the
-    picture is taken from the conversation's own folder (<brain>/<conversation_id>/), else from the workspace."""
-    t0 = time.time()
-    with tempfile.TemporaryDirectory(prefix="strata-cloud-") as d:
-        env = _agy(image_prompt(prompt, width, height), d, model, effort, timeout, run)
-        made = [os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(IMAGE_EXT)]
-        cid = env.get("conversation_id")
-        if cid:
-            made += [
-                f
-                for f in glob.glob(os.path.join(brain or agy_brain(), str(cid), "**", "*"), recursive=True)
-                if f.lower().endswith(IMAGE_EXT)
-            ]
-        made = [f for f in made if os.path.getmtime(f) >= t0 - 1]
-        if not made:
-            said = str(env.get("response") or "")
-            if QUOTA.search(
-                said
-            ):  # the image model has its own quota, which /usage does not show (about 14 pictures per 5 h on AI Pro)
-                raise QuotaError(f"agy image model: {said.strip()[-300:]}")
-            raise CallError(f"agy made no picture: {said[-300:]}")
-        return _keep(max(made, key=os.path.getmtime), dest)
-
-
 def _keep(src, dest):
     """Copy a made picture to dest (keeping its own extension); its path and size."""
     dest = os.path.splitext(dest)[0] + os.path.splitext(src)[1].lower()
@@ -368,55 +289,9 @@ LANGS = {
 }
 
 
-def transcribe_agy(
-    path, clip=None, language=None, model=None, effort=None, timeout=600, run=subprocess.run, cut=cut_audio
-):
-    """Speech to plain text by a Gemini model through agy: the audio goes into the workspace and the agent is told to open it with its file
-    viewer (headless mode denies the shell, and an agent that tries one answers nothing). No word timings: they drift (probed), so this is
-    text only; Whisper keeps alignment."""
-    with tempfile.TemporaryDirectory(prefix="strata-cloud-") as d:
-        cut(path, clip, os.path.join(d, "clip.wav"))
-        lang = f" It is in {LANGS.get(language, language)}." if language else ""
-        prompt = (
-            "Open clip.wav in your working directory with your file viewing tool (do not run any shell commands) and transcribe the speech "
-            f"in it verbatim.{lang} Output only the words that are spoken, nothing else."
-        )
-        env = _agy(prompt, d, model, effort, timeout, run)
-        return dict(text=str(env.get("response") or "").strip(), usage=env.get("usage"))
-
-
-# ---- remaining allowance: stop before a plan runs dry (Jonathan: stop at 10 % left) ---------------------------------------------------------
+# ---- remaining allowance: stop before a plan runs dry --------------------------------------------------------------------------------------
 class UsageError(RuntimeError):
     """The CLI would not say how much allowance is left."""
-
-
-def agy_group(model):
-    """The Antigravity quota group a model draws from (agy -p /usage): Argon has its own on Pro, other Gemini models share one, and the
-    third-party models (Claude, GPT-OSS) another."""
-    m = (model or "").lower()
-    if "argon" in m:
-        return "Gemini 4 Argon"
-    if m.startswith(("claude", "gpt")):
-        return "Claude and GPT models"
-    return "Gemini Models"  # the default model is a Gemini
-
-
-def usage_agy(model=None, run=subprocess.run):
-    """[(bucket, remaining 0-1, reset time)] of the model's group, from `agy -p /usage` (costs nothing: no model call)."""
-    p = run(
-        ["agy", "-p", "/usage", "--output-format", "json"], capture_output=True, text=True, timeout=120, env=clean_env()
-    )
-    try:
-        groups = json.loads(p.stdout)["command"]["data"]["groups"]
-    except (ValueError, KeyError, TypeError):
-        raise UsageError(f"agy /usage gave no usage: {(p.stderr or p.stdout or '').strip()[-300:]}")
-    want = agy_group(model)
-    g = next((g for g in groups if g.get("name") == want), None)
-    if g is None:
-        raise UsageError(f"agy /usage has no group {want!r} (has {[g.get('name') for g in groups]})")
-    return [
-        (f"{want} {b.get('window')}", float(b["remaining_fraction"]), b.get("reset_time")) for b in g.get("buckets", [])
-    ]
 
 
 def usage_codex(model=None, popen=subprocess.Popen, timeout=60):
@@ -516,7 +391,7 @@ def usage_opencode(model=None, run=subprocess.run):
     return out
 
 
-USAGE = {"codex": usage_codex, "agy": usage_agy, "opencode": usage_opencode}
+USAGE = {"codex": usage_codex, "opencode": usage_opencode}
 
 
 def low_bucket(cli, model, min_left, usage=None):

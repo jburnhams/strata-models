@@ -157,8 +157,7 @@ criteria = "Picture 1 is a block of old printed type. X and Y are the same words
 
 [[judges]]
 name = "gemini-flash"
-cli = "agy"
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 kind = "vision"
 pairs = "baseline"
 reference = false

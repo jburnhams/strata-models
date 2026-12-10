@@ -1,32 +1,26 @@
-"""The subscription CLIs as live runtimes (`agy-cli`, `codex-cli`, `opencode-cli`): a job goes to Google AI Pro through Antigravity
-(`agy -p`), to ChatGPT Plus through Codex (`codex exec`) or to OpenCode's free models and Go plan through `opencode run`, so an app calls
-the plans' strong models (Gemini 4 Argon, Claude Opus 5.5 on agy; GPT-6.1 Sol on codex; DeepSeek V4.1 Flash and Nemotron 3.5 Super VL on
-OpenCode) by role or model key exactly as it calls a Claude API or Gemini API model: same params, same result.
+"""The subscription CLIs as live runtimes (`codex-cli`, `opencode-cli`): a job goes to ChatGPT Plus through Codex (`codex exec`) or to
+OpenCode's free models and Go plan through `opencode run`, so an app calls the plans' strong models (GPT-6.1 Sol on codex; DeepSeek V4.1
+Flash and Nemotron 3.5 Super VL on OpenCode) by role or model key exactly as it calls a Claude API or Gemini API model: same params, same
+result. (Gemini uses the API directly — `gemini-api` — never a CLI.)
 
-Why (Jonathan, 2026-11-30): the plans' allowances are far larger than the free Gemini key (gemini-3.8-flash: about 20 calls a day, which an
-LLM judge of the written-voice corpus ran out of), and they cost nothing more than the plan. Until now the CLIs were reachable only from
-scripts/evals/record_cloud.py and the eval judges (stratamodels.evals.cloud); this runtime puts the same calls behind the queue, so every
-app gets them through the client. The calls themselves stay in evals.cloud: the official binaries only, never their sign-in tokens routed
-anywhere else (Google disables accounts for it), API keys removed from the CLI's environment so a call is always billed to the plan.
-
-Before each call the plan's remaining allowance is read through the CLI itself (agy -p /usage; codex's app-server), at no cost and at most
-every ALLOWANCE_TTL_S per CLI and quota group, and the call is refused once a window the model draws on has `min_left` or less left:
-Jonathan's rule (10 % for agy, catalogue.toml's 30 % reserve for codex, which he wants used sparingly). OpenCode's Go windows are read
-through its own server (`opencode api GET /api/experimental/usage/limits`); its free models are outside Go and cost nothing, so they keep
-min_left 0 and a Go model sets its own reserve. A quota answer from any CLI fails the job with the reset it names. None of the plans reports tokens reliably or costs per call, so cost_usd is 0
-and nothing is written to the API keys' spend ledger (spend.py is money on keys; these jobs are in the job history like any CPU-lane job).
+Before each call the plan's remaining allowance is read through the CLI itself (codex's app-server; OpenCode's Go windows via
+`opencode api GET /api/experimental/usage/limits`), at no cost and at most every ALLOWANCE_TTL_S per CLI, and the call is refused once a
+window the model draws on has `min_left` or less left (catalogue.toml's 30 % reserve for codex; OpenCode's free models keep min_left 0 and
+Go models set their own reserve). A quota answer from any CLI fails the job with the reset it names. None of the plans reports tokens
+reliably or costs per call, so cost_usd is 0 and nothing is written to the API keys' spend ledger (spend.py is money on keys; these jobs
+are in the job history like any CPU-lane job).
 
 options (models.toml):
-  model      the CLI's model slug (agy: `agy models`, e.g. gemini-4-argon-medium; codex: e.g. gpt-6.1-sol; opencode: `provider/model`, e.g.
-             opencode/deepseek-v4.1-flash-free); catalogue.toml's offer of the same backend and slug gives routing its tier, quota and evals
+  model      the CLI's model slug (codex: e.g. gpt-6.1-sol; opencode: `provider/model`, e.g. opencode/deepseek-v4.1-flash-free);
+             catalogue.toml's offer of the same backend and slug gives routing its tier, quota and evals
   effort     the default reasoning effort (low | medium | high) when a job gives none
   timeout    seconds one call may take (default 600; agent CLIs are slow: a strong model's answer takes 20-120 s)
   min_left   refuse calls once a window has this share or less left (default MIN_LEFT for the CLI; 0 turns the check off)
   parallel   how many calls of this CLI run at once across its models (default 2; the CPU lane allows cpu_jobs, the plan's 5 h window
              is shared, and neither vendor says how many headless sessions it takes at once: unmeasured)
 Params: runtimes/cloud.py (prompt or preset, system, images, schema, effort; max_tokens, temperature, seed and think are accepted and
-ignored: the CLIs set none of them). No multi-turn `messages` or `tools`: an agent CLI takes one prompt. Audio is not taken here (agy
-hears files, codex does not; transcription stays on Whisper, which keeps timings). Uses no GPU."""
+ignored: the CLIs set none of them). No multi-turn `messages` or `tools`: an agent CLI takes one prompt. Audio is not taken here (codex
+does not hear audio; transcription stays on Whisper, which keeps timings). Uses no GPU."""
 
 import contextlib
 import subprocess
@@ -36,16 +30,14 @@ import time
 from stratamodels.runtimes import RunError, cloud
 
 CLIS = {
-    "agy-cli": "agy",
     "codex-cli": "codex",
     "opencode-cli": "opencode",
 }  # runtime -> binary and catalogue.toml backend
 MIN_LEFT = {
-    "agy": 0.10,
     "codex": 0.30,
     "opencode": 0.0,
 }  # catalogue.toml's backends' min_left; a model's options.min_left wins
-ALLOWANCE_TTL_S = 120.0  # agy /usage takes seconds: read it at most this often per quota group, not before every call
+ALLOWANCE_TTL_S = 120.0  # read plan usage at most this often, not before every call
 PARALLEL = 2
 
 _gates = {}  # cli -> _Gate
@@ -86,11 +78,9 @@ def _gate(cli):
 
 
 def _group(cli, model):
-    from stratamodels.evals import cloud as clis
-
     if cli == "opencode":
         return "opencode"  # Go: one plan-wide allowance (usage_opencode reads its three windows)
-    return clis.agy_group(model) if cli == "agy" else "codex"  # codex: one plan-wide 5 h and weekly window
+    return "codex"  # codex: one plan-wide 5 h and weekly window
 
 
 def buckets(cli, model, usage=None, clock=time.time):
@@ -198,7 +188,7 @@ def run(handle, params, call=None, usage=None, clock=time.perf_counter, now=time
     if job["schema"]:
         parsed = clis.parse_json(
             text
-        )  # agy's structured output is exact; codex enforces the schema; a fence or prose is tolerated
+        )  # codex enforces the schema; opencode asks for JSON; a fence or prose is tolerated
         if parsed is None:
             raise RunError(f"{handle['cli']} gave no JSON answer ({len(text)} characters of text): {text[:200]!r}")
         out["json"] = parsed

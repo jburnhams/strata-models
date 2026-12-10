@@ -9,11 +9,11 @@
 # Backends:
 #   kind        local | subscription | api
 #   order       which to spend first when quality is equal (lower first). Jonathan, 2026-11-14: the GPU first, then the free but limited ones
-#               (agy, NIM, the free Gemini key) "as much as you like", then codex "fairly sparingly", then the paid keys (Gemini paid only as a
-#               fallback after agy; Claude has $100 until 2026-12-08).
+#               (NIM, the free Gemini key, OpenCode) "as much as you like", then codex "fairly sparingly", then the paid keys (Gemini paid as a
+#               fallback after the free key; Claude has $100 until 2026-12-08).
 #   use         freely | sparingly | fallback | budget: Jonathan's words for it, shown with every option
 #   min_left    keep this share of the allowance in reserve: below it the backend is not picked (subscriptions: Jonathan's 10 % rule)
-#   allowance   how much is left is read from: agy | codex (their own CLIs, evals.cloud.USAGE) or spend:<provider> (stratamodels.spend, the
+#   allowance   how much is left is read from: codex | opencode (their own CLIs, evals.cloud.USAGE) or spend:<provider> (stratamodels.spend, the
 #               API keys' own tracking); none: not tracked
 #   leaves      true: the inputs (photos, audio) leave this machine. A private job never goes there.
 #   plan_usd_month  what the plan costs, to price a call's share of it (usd_equiv): a subscription's marginal cost is nothing until it runs out
@@ -21,7 +21,7 @@
 #   fallback_for  only picked when no option of the same family is left on that backend
 #
 # Offers (cloud models; keyed by anything, matched to a registry model of the same backend by `model`, the vendor's id, once one exists):
-#   backend, model, roles, family (the same model on two backends: claude-sonnet-5-5 on agy and on the API), tier, price (USD per million
+#   backend, model, roles, family (the same model on two backends: gemini-3.8-flash on free and paid keys), tier, price (USD per million
 #   tokens {in, out}; the registry's options.price wins), quota (share of a bucket per call, measured), evals (registry keys whose eval
 #   results stand for this model: the recorded outputs), images/audio (takes them as input), note.
 #
@@ -55,16 +55,6 @@ leaves = false
 watts = 65
 usd_per_kwh = 0.30
 
-[backends.agy]
-kind = "subscription"
-name = "Google AI Pro through Antigravity CLI (agy -p)"
-order = 1
-use = "freely"
-allowance = "agy"
-leaves = true
-plan_usd_month = 20.0
-note = "Official binary only, never proxy its sign-in (Google bans accounts for it). Buckets: Gemini models, Gemini 4 Argon (its own), Claude and GPT models; each a 5 h and a weekly window. Its picture model has a hidden quota (~14 per 5 h) that /usage does not show."
-
 [backends.nvidia-nim]
 kind = "api"
 name = "NVIDIA NIM API key (integrate.api.nvidia.com)"
@@ -81,8 +71,7 @@ order = 1
 use = "freely"
 allowance = "spend:gemini-free"
 leaves = true
-fallback_for = "agy"
-note = "Free but rate limited; agy first for the same model, then this, then the paid key. On the free tier Google may use the inputs to improve its models: keep private material off it."
+note = "Free but rate limited; free key first for Gemini, then the paid key. On the free tier Google may use the inputs to improve its models: keep private material off it."
 
 [backends.codex]
 kind = "subscription"
@@ -93,7 +82,7 @@ allowance = "codex"
 min_left = 0.30
 leaves = true
 plan_usd_month = 20.0
-note = "Limited (Jonathan, 2026-11-14: fairly sparingly for now): a larger reserve than agy. Windows: 5 h and weekly."
+note = "Limited (Jonathan, 2026-11-14: fairly sparingly for now): 30 % reserve. Windows: 5 h and weekly."
 
 [backends.opencode]
 kind = "subscription"
@@ -112,7 +101,7 @@ order = 3
 use = "fallback"
 allowance = "spend:gemini"
 leaves = true
-fallback_for = "agy"
+fallback_for = "gemini-free"
 
 [backends.audd]
 kind = "api"
@@ -139,7 +128,7 @@ order = 3
 use = "budget"
 allowance = "spend:claude"
 leaves = true
-note = "Watched closely (Jonathan): the cheapest Claude that passes the eval, and agy's Claude buckets first."
+note = "Watched closely (Jonathan): the cheapest Claude that passes the eval."
 
 [backends.meta-api]
 kind = "api"
@@ -312,81 +301,6 @@ note = "Meta trains on what a *-contributor model is sent (Jonathan, 2026-12-08:
 "ip-adapter-faceid-sd15" = { group = "small" }
 "photomaker-v2" = { group = "small" }
 "instantid-sdxl" = { group = "small" }
-
-# ---- agy (Google AI Pro) ------------------------------------------------------------------------------------------------------------------
-# Measured 2026-11-12 (record_cloud.py, the describe-photos and media evals): quota is the share of the bucket's weekly window one call takes.
-[offers."agy-gemini-3.8-flash"]
-backend = "agy"
-model = "gemini-3.8-flash-low"
-family = "gemini-3.8-flash"
-roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr", "transcribe"]
-tier = 4
-group = "medium"
-priority = 40
-images = true
-audio = true
-quota = { bucket = "Gemini Models", per_call = 0.002 }
-evals = ["gemini-3.8-flash-photos-v1", "gemini-3.8-flash-transcribe-en-v1", "gemini-3.8-flash-transcribe-race-v1"]
-note = "describe-photos: adopt over qwen3.5-9b (+3.3 desc_fields, 2026-11-12). Transcription rejected (slow, ~57 % WER on race audio)."
-
-[offers."agy-gemini-4-argon"]
-backend = "agy"
-model = "gemini-4-argon-medium"
-family = "gemini-4-argon"
-roles = ["text", "vision-language", "judge-text", "judge-vision"]
-tier = 5
-group = "large"
-priority = 20
-images = true
-quota = { bucket = "Gemini 4 Argon", per_call = 0.003 }
-evals = ["gemini-4-argon-photos-v1"]
-
-[offers."agy-claude-sonnet-5-5"]
-backend = "agy"
-model = "claude-sonnet-5-5-medium"
-family = "claude-sonnet-5-5"
-roles = ["text", "vision-language", "judge-text", "judge-vision"]
-tier = 4
-group = "medium"
-priority = 3
-images = true
-quota = { bucket = "Claude and GPT models", per_call = 0.014 }
-evals = ["claude-sonnet-5.5-agy-photos-v1"]
-note = "2.9 % of the 5 h window per picture (measured at low effort; now medium)."
-
-[offers."agy-claude-opus-5-5"]
-backend = "agy"
-model = "claude-opus-5-5-low"
-family = "claude-opus-5-5"
-roles = ["text", "vision-language", "judge-text", "judge-vision"]
-tier = 5
-group = "large"
-priority = 10
-images = true
-quota = { bucket = "Claude and GPT models", per_call = 0.05 }
-evals = ["claude-opus-5.5-agy-photos-v1"]
-note = "per_call is a guess (\"far more than Sonnet\", 2026-11-12): measure it."
-
-[offers."agy-gpt-oss-120b"]
-backend = "agy"
-model = "gpt-oss-120b"
-family = "gpt-oss-120b"
-roles = ["text", "judge-text"]
-tier = 3
-group = "small"
-quota = { bucket = "Claude and GPT models", per_call = 0.005 }
-note = "Cannot see pictures. per_call unmeasured."
-
-[offers."agy-gemini-flash-image"]
-backend = "agy"
-model = "gemini-3.1-flash-image"
-family = "gemini-3.1-flash-image"
-roles = ["image-generate"]
-tier = 4
-group = "medium"
-quota = { bucket = "image (hidden)", per_call = 0.07, window = "5h" }
-evals = ["gemini-3.8-flash-image-v1"]
-note = "~14 pictures per 5 h, not shown by /usage: routing cannot see what is left."
 
 # ---- codex (ChatGPT Plus) -------------------------------------------------------------------------------------------------------------------
 [offers."codex-gpt-6.1-sol"]

@@ -1,4 +1,4 @@
-"""runtimes/subscription.py: agy-cli and codex-cli, the subscription CLIs behind the queue. The CLI calls themselves (evals.cloud) are tested
+"""runtimes/subscription.py: codex-cli and opencode-cli, the subscription CLIs behind the queue. The CLI calls themselves (evals.cloud) are tested
 in test_record_cloud.py; here the call and the allowance reading are faked (a true external: a paid plan), and one integration test runs a
 fake binary as a real subprocess (tests/integration/test_subscription_cli.py)."""
 
@@ -20,19 +20,17 @@ def fresh(monkeypatch):
     subscription.forget_allowance()
 
 
-def model(runtime="agy-cli", key="m", **options):
-    return SimpleNamespace(key=key, runtime=runtime, options=dict(dict(model="gemini-4-argon-medium"), **options))
+def model(runtime="codex-cli", key="m", **options):
+    return SimpleNamespace(key=key, runtime=runtime, options=dict(dict(model="gpt-6.1-sol"), **options))
 
 
 def roomy(_model):
-    return [("Gemini 4 Argon 5h", 0.8, "2026-11-30T12:00:00Z"), ("Gemini 4 Argon weekly", 0.6, None)]
+    return [("codex 5h", 0.8, "2026-11-30T12:00:00Z"), ("codex weekly", 0.6, None)]
 
 
 def test_load_reads_the_options_and_refuses_what_cannot_run(monkeypatch):
     h = subscription.load(model(effort="high", timeout=300, parallel=3), "/m")
-    assert h == dict(
-        key="m", cli="agy", model="gemini-4-argon-medium", effort="high", timeout=300, min_left=0.10, parallel=3
-    )
+    assert h == dict(key="m", cli="codex", model="gpt-6.1-sol", effort="high", timeout=300, min_left=0.30, parallel=3)
     c = subscription.load(model("codex-cli", model="gpt-6.1-sol"), "/m")
     assert (c["cli"], c["min_left"], c["timeout"], c["parallel"]) == (
         "codex",
@@ -50,13 +48,14 @@ def test_load_reads_the_options_and_refuses_what_cannot_run(monkeypatch):
     assert subscription.load(model(min_left=0), "/m")["min_left"] == 0.0
     for bad, msg in (
         (model("claude-api"), "not a subscription CLI"),
-        (SimpleNamespace(key="m", runtime="agy-cli", options={}), "names no agy model slug"),
+        (model("agy-cli"), "not a subscription CLI"),
+        (SimpleNamespace(key="m", runtime="codex-cli", options={}), "names no codex model slug"),
         (model(effort="max"), "effort is one of"),
     ):
         with pytest.raises(RunError, match=msg):
             subscription.load(bad, "/m")
     monkeypatch.setattr(subscription, "binary", lambda cli: None)
-    with pytest.raises(RunError, match="no agy command on this machine"):
+    with pytest.raises(RunError, match="no codex command on this machine"):
         subscription.load(model(), "/m")
 
 
@@ -83,7 +82,7 @@ def test_run_sends_the_cloud_params_and_answers_like_an_api_model(tmp_path):
         text="judge",
         images=[str(img)],
         schema={"type": "object"},
-        model="gemini-4-argon-medium",
+        model="gpt-6.1-sol",
         effort="medium",  # the model's default; a job's effort wins (below)
         timeout=600,
     )
@@ -95,7 +94,7 @@ def test_run_sends_the_cloud_params_and_answers_like_an_api_model(tmp_path):
         cost_usd=0.0,
         seconds=2.5,
         model="m",
-        provider="agy",
+        provider="codex",
         finish=None,
     )
     r = subscription.run(
@@ -167,39 +166,36 @@ def test_cli_failures_become_job_failures_and_a_quota_answer_rereads_the_allowan
 
         return call
 
-    with pytest.raises(RunError, match="allowance is spent for now: agy: RESOURCE_EXHAUSTED"):
-        subscription.run(h, dict(prompt="x"), call=raises(clis.QuotaError("agy: RESOURCE_EXHAUSTED")), usage=usage)
-    with pytest.raises(RunError, match="agy exited 1"):
-        subscription.run(h, dict(prompt="x"), call=raises(clis.CallError("agy exited 1 (ERROR)")), usage=usage)
+    with pytest.raises(RunError, match="allowance is spent for now: codex: RESOURCE_EXHAUSTED"):
+        subscription.run(h, dict(prompt="x"), call=raises(clis.QuotaError("codex: RESOURCE_EXHAUSTED")), usage=usage)
+    with pytest.raises(RunError, match="codex exited 1"):
+        subscription.run(h, dict(prompt="x"), call=raises(clis.CallError("codex exited 1 (ERROR)")), usage=usage)
     with pytest.raises(RunError, match="longer than 600 s"):
-        subscription.run(h, dict(prompt="x"), call=raises(subprocess.TimeoutExpired("agy", 600)), usage=usage)
+        subscription.run(h, dict(prompt="x"), call=raises(subprocess.TimeoutExpired("codex", 600)), usage=usage)
     assert len(reads) == 2  # read, quota (forgotten), read again, then cached for the timeout
 
 
-def test_the_allowance_is_read_per_quota_group_at_most_every_ttl_and_a_low_one_stops_the_call(monkeypatch):
+def test_the_allowance_is_read_at_most_every_ttl_and_a_low_one_stops_the_call(monkeypatch):
     reads = []
 
     def usage(m):
         reads.append(m)
-        return [("Gemini Models 5h", 0.05 if m.startswith("gemini-3.8") else 0.5, "2026-11-30T12:00:00Z")]
+        return [("codex 5h", 0.05, "2026-11-30T12:00:00Z")]
 
     now = [1000.0]
     clock = lambda: now[0]
-    assert subscription.buckets("agy", "gemini-3.8-flash-low", usage, clock)[0][1] == 0.05
-    assert subscription.buckets("agy", "gemini-3.8-flash-high", usage, clock)[0][1] == 0.05  # same group: cached
-    assert subscription.buckets("agy", "gemini-4-argon-medium", usage, clock)[0][1] == 0.5  # Argon has its own
+    assert subscription.buckets("codex", "gpt-6.1-sol", usage, clock)[0][1] == 0.05
+    assert subscription.buckets("codex", "gpt-6.1-terra", usage, clock)[0][1] == 0.05  # same plan: cached
     now[0] += subscription.ALLOWANCE_TTL_S + 1
-    subscription.buckets("agy", "gemini-3.8-flash-high", usage, clock)
-    assert reads == ["gemini-3.8-flash-low", "gemini-4-argon-medium", "gemini-3.8-flash-high"]
+    subscription.buckets("codex", "gpt-6.1-terra", usage, clock)
+    assert reads == ["gpt-6.1-sol", "gpt-6.1-terra"]
 
     called = []
-    h = subscription.load(model(model="gemini-3.8-flash-low"), "/m")
-    with pytest.raises(
-        RunError, match=r"Gemini Models 5h has 5% left \(the reserve is 10%\), resets 2026-11-30T12:00:00Z"
-    ):
+    h = subscription.load(model(model="gpt-6.1-sol"), "/m")
+    with pytest.raises(RunError, match=r"codex 5h has 5% left \(the reserve is 30%\), resets 2026-11-30T12:00:00Z"):
         subscription.run(h, dict(prompt="x"), call=lambda *a, **k: called.append(1), usage=usage, now=clock)
     assert not called  # nothing is sent once the reserve is reached
-    off = subscription.load(model(model="gemini-3.8-flash-low", min_left=0), "/m")
+    off = subscription.load(model(model="gpt-6.1-sol", min_left=0), "/m")
     assert subscription.run(off, dict(prompt="x"), call=lambda *a, **k: dict(text="ok"), usage=usage)["text"] == "ok"
 
 
@@ -221,8 +217,8 @@ def test_an_unreadable_allowance_is_not_spent_blind():
 def test_calls_of_one_cli_share_one_count_whatever_their_parallel():
     import threading
 
-    g = subscription._gate("agy")
-    assert subscription._gate("agy") is g and subscription._gate("codex") is not g
+    g = subscription._gate("codex")
+    assert subscription._gate("codex") is g and subscription._gate("opencode") is not g
     started, release = threading.Event(), threading.Event()
 
     def hold():
@@ -257,7 +253,7 @@ def test_calls_of_one_cli_share_one_count_whatever_their_parallel():
 def test_a_job_that_waited_at_the_gate_reads_the_allowance_after_it():
     order = []
     h = subscription.load(model(), "/m")
-    gate = subscription._gate("agy")
+    gate = subscription._gate("codex")
 
     def usage(m):
         order.append(("usage", gate.active))
@@ -270,22 +266,22 @@ def test_a_job_that_waited_at_the_gate_reads_the_allowance_after_it():
 def test_the_shipped_models_load_route_to_their_backends_and_match_their_offers():
     reg = registry.Registry.from_dict(registry.file_dict())
     live = [m for m in reg.models.values() if m.runtime in subscription.CLIS]
-    assert {m.runtime for m in live} == {"agy-cli", "codex-cli", "opencode-cli"} and all(m.vram_gb == 0 for m in live)
+    assert {m.runtime for m in live} == {"codex-cli", "opencode-cli"} and all(m.vram_gb == 0 for m in live)
     cat = routing.Catalogue.load()
     offers = {(o.backend, o.model) for o in cat.offers.values()}
     for m in live:
         assert m.served and runtimes.get(m.runtime) is subscription
         b = routing._backend_of(cat, m)
-        assert b == {"agy-cli": "agy", "codex-cli": "codex", "opencode-cli": "opencode"}[m.runtime]
+        assert b == {"codex-cli": "codex", "opencode-cli": "opencode"}[m.runtime]
         assert (b, m.options["model"]) in offers, f"{m.key}: no catalogue offer for {m.options['model']} on {b}"
         subscription.load(m, "/m")  # its options are valid
 
 
 def test_available_names_a_missing_cli(monkeypatch):
-    monkeypatch.setattr(subscription, "binary", lambda cli: None if cli == "codex" else "/usr/bin/agy")
+    monkeypatch.setattr(subscription, "binary", lambda cli: None if cli == "codex" else "/usr/bin/opencode")
     got = runtimes.available()
     assert (
-        got["agy-cli"] == []
+        "agy-cli" not in got
         and got["codex-cli"] == ["the codex command, signed in to the plan"]
         and got["opencode-cli"] == []
     )

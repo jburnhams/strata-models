@@ -127,8 +127,7 @@ auto = true                  # also judges each new pair right after a person do
 
 [[judges]]
 name = "gemini-flash"
-cli = "agy"                  # Google AI Pro via Antigravity, about 0.2 % of the Gemini week per call; asked both ways round
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 kind = "vision"
 criteria = "Judge which picture better shows the prompt: everything it asks for, nothing it rules out, then how good the picture is (no artefacts, distorted hands or faces, garbled text). A plainer picture that follows the prompt beats a prettier one that does not."
 limit = 30                   # pairs per run: run again for the rest

@@ -206,52 +206,6 @@ def test_opencode_usage_refuses_a_signed_out_or_no_go_plan():
         R.usage_opencode(run=lambda *a, **k: done(stdout=json.dumps(dict(data=dict(budgets=[])))))
 
 
-def test_agy_copies_pictures_into_its_workspace_and_reads_the_structured_output(tmp_path, monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "g-test")
-    img = tmp_path / "Photo.JPG"
-    img.write_bytes(b"jpeg")
-    seen = {}
-
-    def run(cmd, cwd, env, **kw):
-        seen.update(cmd=cmd, files=sorted(os.listdir(cwd)), env=env)
-        return done(
-            stdout=json.dumps(
-                dict(
-                    status="SUCCESS",
-                    response="ignored",
-                    structured_output={"caption": "c"},
-                    usage=dict(input_tokens=5, output_tokens=7),
-                )
-            )
-        )
-
-    r = R.call_agy("SYS", "go", [str(img)], {"type": "object"}, model="gem", run=run)
-    assert json.loads(r["text"]) == {"caption": "c"} and r["usage"]["output_tokens"] == 7
-    c = seen["cmd"]
-    assert (
-        c[:2] == ["agy", "-p"]
-        and "img0.jpg" in c[2]
-        and c[c.index("--output-format") + 1] == "json"
-        and c[c.index("--model") + 1] == "gem"
-    )
-    assert seen["files"] == ["img0.jpg", "schema.json"] and "GEMINI_API_KEY" not in seen["env"]
-
-
-def test_agy_error_status_is_a_failure_and_exhausted_is_a_quota_stop():
-    with pytest.raises(R.CallError, match="ERROR"):
-        R.call_agy(None, "go", [], None, run=lambda *a, **k: done(stdout=json.dumps(dict(status="ERROR", error="bad"))))
-    with pytest.raises(R.QuotaError):
-        R.call_agy(
-            None,
-            "go",
-            [],
-            None,
-            run=lambda *a, **k: done(
-                stdout=json.dumps(dict(status="ERROR", error="RESOURCE_EXHAUSTED: quota")), code=1
-            ),
-        )
-
-
 def test_record_one_builds_the_same_job_as_llama_server_and_times_it(tmp_path):
     img = tmp_path / "p.jpg"
     img.write_bytes(b"x")
@@ -349,24 +303,6 @@ AGY_USAGE = dict(
 )
 
 
-def test_agy_usage_reads_the_models_own_group():
-    run = lambda *a, **k: done(stdout=json.dumps(AGY_USAGE))
-    assert R.usage_agy("gemini-3.8-flash-low", run=run) == [
-        ("Gemini Models weekly", 0.95, "w"),
-        ("Gemini Models 5h", 0.08, "h"),
-    ]
-    assert R.usage_agy("gemini-4-argon-medium", run=run) == [("Gemini 4 Argon weekly", 0.84, "a")]
-    assert R.usage_agy("claude-opus-5-5-low", run=run)[0][1] == 0.5
-    assert R.low_bucket("agy", "gemini-3.8-flash-low", 0.10, usage=lambda m: R.usage_agy(m, run=run)) == (
-        "Gemini Models 5h",
-        0.08,
-        "h",
-    )
-    assert R.low_bucket("agy", "gemini-4-argon-low", 0.10, usage=lambda m: R.usage_agy(m, run=run)) is None
-    with pytest.raises(R.UsageError):
-        R.usage_agy("x", run=lambda *a, **k: done(stdout="not json"))
-
-
 class FakeAppServer:
     """codex app-server --stdio: answers initialize and account/rateLimits/read."""
 
@@ -438,10 +374,7 @@ def test_a_silent_app_server_is_killed_at_the_deadline_not_waited_on_forever():
 
 def test_no_readable_bucket_stops_the_recorder_rather_than_spending_blind():
     with pytest.raises(R.UsageError, match="no readable allowance"):
-        R.low_bucket("agy", "gemini-3.8-flash-low", 0.10, usage=lambda m: [])
-    empty = json.dumps(dict(command=dict(data=dict(groups=[dict(name="Gemini Models", buckets=[])]))))
-    with pytest.raises(R.UsageError):
-        R.low_bucket("agy", None, 0.10, usage=lambda m: R.usage_agy(m, run=lambda *a, **k: done(empty)))
+        R.low_bucket("codex", "gpt-6.1-sol", 0.10, usage=lambda m: [])
 
 
 def test_main_stops_before_the_allowance_runs_dry(tmp_path, monkeypatch):
@@ -455,11 +388,11 @@ def test_main_stops_before_the_allowance_runs_dry(tmp_path, monkeypatch):
         lambda n: types.SimpleNamespace(name="d", role="vision-language", dataset="ds", candidate=lambda n: cand),
     )
     monkeypatch.setattr(C, "load_dataset", lambda n: types.SimpleNamespace(items=items))
-    left = iter([None, ("Gemini Models 5h", 0.09, "h")])
+    left = iter([None, ("codex 5h", 0.09, "h")])
     monkeypatch.setattr(R, "low_bucket", lambda *a: next(left))
     monkeypatch.setattr(R, "record_one", lambda *a: dict(text="{}", json={}, seconds=1.0))
     out, log = tmp_path / "r.jsonl", []
-    assert R.main(["d", "--like", "local", "--cli", "agy", "--out", str(out)], log=log.append) == R.TEMPFAIL
+    assert R.main(["d", "--like", "local", "--cli", "codex", "--out", str(out)], log=log.append) == R.TEMPFAIL
     assert len(out.read_text().splitlines()) == 1 and "9% left" in log[-1]
 
     def broken(*a):
@@ -467,11 +400,11 @@ def test_main_stops_before_the_allowance_runs_dry(tmp_path, monkeypatch):
 
     monkeypatch.setattr(R, "low_bucket", broken)
     assert (
-        R.main(["d", "--like", "local", "--cli", "agy", "--out", str(out)], log=log.append) == 1
+        R.main(["d", "--like", "local", "--cli", "codex", "--out", str(out)], log=log.append) == 1
         and "cannot read" in log[-1]
     )
     monkeypatch.setattr(R, "low_bucket", lambda *a: pytest.fail("checked with --min-left 0"))
-    assert R.main(["d", "--like", "local", "--cli", "agy", "--out", str(out), "--min-left", "0"], log=log.append) == 0
+    assert R.main(["d", "--like", "local", "--cli", "codex", "--out", str(out), "--min-left", "0"], log=log.append) == 0
 
 
 # ---- pictures and speech ---------------------------------------------------------------------------------------------------------------------
@@ -498,44 +431,9 @@ def test_codex_makes_a_picture_in_its_writable_workspace_and_it_is_kept(tmp_path
         R.image_codex("x", str(tmp_path / "k2"), run=lambda *a, **k: done("sorry"))
 
 
-def test_agy_picture_is_found_in_the_conversations_own_folder(tmp_path):
-    brain = tmp_path / "brain"
-
-    def run(cmd, cwd=None, **k):
-        (brain / "conv1" / "artifacts").mkdir(parents=True)
-        png(brain / "conv1" / "artifacts" / "fox.jpg", 4, 4)
-        return done(json.dumps(dict(status="SUCCESS", conversation_id="conv1", response="made it")))
-
-    r = R.image_agy("a fox", str(tmp_path / "out" / "k"), run=run, brain=str(brain))
-    assert r["path"].endswith("k.jpg") and (r["width"], r["height"]) == (4, 4)
-    with pytest.raises(R.CallError, match="made no picture"):  # an old picture of another turn is not this one's
-        R.image_agy(
-            "a fox",
-            str(tmp_path / "out" / "k2"),
-            run=lambda *a, **k: done(json.dumps(dict(status="SUCCESS", conversation_id="none"))),
-            brain=str(brain),
-        )
-
-
 def test_keep_reads_no_size_from_a_file_that_is_not_a_picture(tmp_path):
     (tmp_path / "x.png").write_text("not a png")
     assert cloud._keep(str(tmp_path / "x.png"), str(tmp_path / "o" / "y"))["width"] is None
-
-
-def test_agy_transcribes_a_clip_it_reads_from_its_workspace(tmp_path):
-    cuts, seen = [], {}
-
-    def cut(path, clip, out):
-        cuts.append((path, clip))
-        open(out, "wb").close()
-
-    def run(cmd, cwd=None, **k):
-        seen.update(prompt=cmd[cmd.index("-p") + 1], files=os.listdir(cwd))
-        return done(json.dumps(dict(status="SUCCESS", response=" bonjour à tous \n", usage=dict(input_tokens=9))))
-
-    r = R.transcribe_agy("/a/race.mp3", [3, 9.5], "fr", run=run, cut=cut)
-    assert r == dict(text="bonjour à tous", usage=dict(input_tokens=9)) and cuts == [("/a/race.mp3", [3, 9.5])]
-    assert "clip.wav" in seen["files"] and "in French" in seen["prompt"] and "shell" in seen["prompt"]
 
 
 def test_cut_audio_asks_ffmpeg_for_16k_mono_of_the_clip():
@@ -587,40 +485,19 @@ def test_main_picks_the_job_and_the_key_from_the_specs_role(tmp_path, monkeypatc
     monkeypatch.setattr(
         R, "record_image", lambda p, cli, dest, *a: dests.append(dest) or dict(path=dest + ".png", seconds=1.0)
     )
-    out = tmp_path / "evals" / "recorded" / "flash-img.jsonl"
-    assert R.main(["img", "--like", "local", "--cli", "agy", "--out", str(out)], log=lambda m: None) == 0
+    out = tmp_path / "evals" / "recorded" / "codex-img.jsonl"
+    assert R.main(["img", "--like", "local", "--cli", "codex", "--out", str(out)], log=lambda m: None) == 0
     assert (
-        json.loads(out.read_text())["key"] == "a fox" and os.path.join("generated", "recorded", "flash-img") in dests[0]
+        json.loads(out.read_text())["key"] == "a fox" and os.path.join("generated", "recorded", "codex-img") in dests[0]
     )
 
     sp.role, cand.params = "transcribe", {}
     monkeypatch.setattr(
         C, "load_dataset", lambda n: types.SimpleNamespace(items=[dict(id="a", input=dict(path="/a.wav", clip=[1, 2]))])
     )
-    monkeypatch.setattr(R, "record_speech", lambda p, *a: dict(text="hi", segments=[dict(text="hi")], seconds=1.0))
     out = tmp_path / "speech.jsonl"
-    assert R.main(["t", "--like", "local", "--cli", "agy", "--out", str(out)], log=lambda m: None) == 0
-    assert json.loads(out.read_text())["key"] == json.dumps(["/a.wav", [1, 2]])
     log = []
     assert (
         R.main(["t", "--like", "local", "--cli", "codex", "--out", str(out)], log=log.append) == 2
         and "cannot hear" in log[-1]
     )
-
-
-def test_a_filter_notice_inside_an_answer_is_a_failure_and_an_image_quota_a_stop(tmp_path):
-    blocked = "She rose This request was blocked by Gemini's filters. They can occasionally trigger by mistake."
-    with pytest.raises(R.CallError, match="filters"):
-        R.transcribe_agy(
-            "/a.wav",
-            run=lambda *a, **k: done(json.dumps(dict(status="SUCCESS", response=blocked))),
-            cut=lambda p, c, o: o,
-        )
-    full = "429 RESOURCE_EXHAUSTED (Capacity exhausted on `gemini-3.1-flash-image`; quota resets in ~4 hours)"
-    with pytest.raises(R.QuotaError):  # the image model's own quota, which /usage does not show
-        R.image_agy(
-            "fox",
-            str(tmp_path / "k"),
-            run=lambda *a, **k: done(json.dumps(dict(status="SUCCESS", response=full))),
-            brain=str(tmp_path),
-        )

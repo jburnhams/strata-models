@@ -26,8 +26,7 @@ params = { language = "en", word_timestamps = false, beam_size = 5 }
 [[judges]]
 name = "gemini-flash"
 kind = "audio"
-cli = "agy"
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 pairs = "baseline"
 reference = false
 limit = 40

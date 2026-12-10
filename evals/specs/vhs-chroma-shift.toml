@@ -61,8 +61,7 @@ auto = true
 
 [[judges]]
 name = "gemini-flash"
-cli = "agy"                  # Google AI Pro via Antigravity; asked both ways round
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 kind = "vision"
 criteria = "The pictures are crops of the same moment of a VHS home video: the tape (when shown), then two versions X and Y whose colour may have been shifted against the detail. Prefer the one whose colour sits on its objects: colour edges aligned with the outlines (a red book's red stops at the book's edge, skin colour fills the face), no coloured fringe on one side of edges."
 limit = 20                   # pairs per run: run again for the rest

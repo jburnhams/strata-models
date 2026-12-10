@@ -6,7 +6,7 @@ Judges come in kinds, by what they must read, and each kind is a registry role w
   vision   judge-vision: photo descriptions, generated pictures; sees the item's pictures and pictures the candidates made
   audio    judge-audio: recordings (cleaned sound, speech): hears the item's own recording, then X's and Y's, each as 16 kHz mono WAV (what
            the models hear anyway: hiss above 8 kHz is lost on them, people judge that); a local model whose mmproj hears (Qwen3-Omni,
-           Gemma 4 E4B), or Gemini through agy (codex has no audio)
+           Gemma 4 E4B), or Gemini via the API (`gemini-3.8-flash-api`; codex has no audio)
 Which model a kind uses is decided like any model choice: by an eval, here on agreement with people (the `judges` part of the analysis).
 
 A spec names its judges in `[[judges]]`:
@@ -18,9 +18,9 @@ A spec names its judges in `[[judges]]`:
     params = { think = false }        # added to the judging job (temperature defaults to 0)
 
     [[judges]]
-    name = "gemini-flash"
-    cli = "agy"                       # a cloud model on a plan: codex (ChatGPT) | agy (Antigravity); `model` is then the CLI's model slug
-    model = "gemini-3.8-flash-low"
+    name = "gpt-codex"
+    cli = "codex"                     # a cloud model on a plan: codex (ChatGPT); `model` is then the CLI's model slug
+    model = "gpt-6.1-sol"
     effort = "low"
     pairs = "judged"                  # judged (default): only pairs people judged, the ones agreement is measured on | all: every pair the Judge tab offers
                                       # | baseline: every candidate against the baseline (a scored eval with many candidates: n-1 pairs an item, not n(n-1)/2)
@@ -121,15 +121,15 @@ def parse_judge(d):
     if kind not in KINDS:
         raise ValueError(f"judge {d['name']!r}: kind is {', '.join(KINDS[:-1])} or {KINDS[-1]}")
     if kind == "audio" and d.get("cli") == "codex":
-        raise ValueError(f"judge {d['name']!r}: codex cannot hear recordings (an audio judge in the cloud is agy)")
+        raise ValueError(f"judge {d['name']!r}: codex cannot hear recordings (use a Gemini API or local audio judge)")
     extra = set(d) - JUDGE_KEYS
     if extra:
         raise ValueError(
             f"judge {d['name']!r} has unknown fields {sorted(extra)} (known: {', '.join(sorted(JUDGE_KEYS))})"
         )
     cli = str(d["cli"]) if d.get("cli") else None
-    if cli and cli not in ("codex", "agy"):
-        raise ValueError(f"judge {d['name']!r}: cli is codex or agy")
+    if cli and cli not in ("codex",):
+        raise ValueError(f"judge {d['name']!r}: cli is codex")
     pairs = str(d.get("pairs", "judged"))
     if pairs not in ("judged", "all", "baseline"):
         raise ValueError(f"judge {d['name']!r}: pairs is judged, all or baseline")

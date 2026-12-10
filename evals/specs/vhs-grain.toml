@@ -74,8 +74,7 @@ auto = true
 
 [[judges]]
 name = "gemini-flash"
-cli = "agy"                  # Google AI Pro via Antigravity; asked both ways round
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 kind = "vision"
 criteria = "The pictures are crops of the same moment of a VHS home video: the tape (when shown), then two versions X and Y with its grain removed in different ways. Prefer the one with less grain on flat areas and skin while keeping fine detail (hair, text, fabric, stripes) sharp: a smeared, waxy or blurred picture is worse than a little grain. No smearing of moving parts."
 limit = 20                   # pairs per run: run again for the rest

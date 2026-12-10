@@ -85,9 +85,8 @@ more later (pairs nobody has time for, or a first pass before people).
   item's pictures and the candidates'). Each kind is a registry role (`judge-text`, `judge-vision`) with its chosen model, picked like any model:
   by an eval, here on agreement with people. A judge may name another model serving the role to trial it. `audio` (`judge-audio`: cleaned
   sound, speech) hears the item's own recording, then X's and Y's, each as 16 kHz mono WAV (made once into `<data>/judges/audio/`): a local
-  model whose projector hears (Qwen3-Omni-30B-A3B, Gemma 4 E4B, through llama-server's `input_audio`) or Gemini through agy, which opens the
-  files with its file viewer (codex has no audio). 16 kHz is what these models hear anyway, so hiss above 8 kHz is for people to judge.
-- **Cloud judges** (`cli = "codex" | "agy"`, `model` the CLI's slug) call the vendor's own CLI on the plan, never its sign-in token
+  model whose projector hears (Qwen3-Omni-30B-A3B, Gemma 4 E4B, through llama-server's `input_audio`) or Gemini via the API (`gemini-3.8-flash-api`, inline audio; codex has no audio). 16 kHz is what these models hear anyway, so hiss above 8 kHz is for people to judge.
+- **Cloud judges** (`cli = "codex"`, `model` the CLI's slug) call the vendor's own CLI on the plan, never its sign-in token
   elsewhere. Give a dear one a `limit`, like a sampled candidate. A judge that is also a candidate tends to prefer its own answers.
 - `leave_out = ["name", ...]`: candidates a judge never judges. For a judge shown the reference when one candidate *is* the reference
   (the person's real reply in `writing-pilot-like`'s `closest` judge), which it would always pick.

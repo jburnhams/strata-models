@@ -339,8 +339,26 @@ def test_gemini_free_only_runs_out(ledger, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(gemini, "_day_spent_until", {})
     key_file(tmp_path, monkeypatch, GEMINI_FREE_API_KEY="free-0123456789")
     h = gemini.load(model(model="g", keys=["gemini-free"]), "/m")
-    with pytest.raises(RunError, match=r"free tier \(503\): HTTP 503: busy. The paid key is not tried for m: use agy"):
+    with pytest.raises(
+        RunError, match=r"free tier \(503\): HTTP 503: busy. The paid key is not tried for m: use a model"
+    ):
         gemini.run(h, dict(prompt="hi", image=None), post=Post(cloud.HttpError(503, "busy")))
+
+
+def test_gemini_sends_inline_audio(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, GEMINI_FREE_API_KEY="free-0123456789")
+    wav = tmp_path / "clip.wav"
+    wav.write_bytes(b"RIFFdemo")
+    h = gemini.load(model(model="gemini-3.8-flash", keys=["gemini-free"]), "/m")
+    post = Post(reply("ok"))
+    r = gemini.run(h, dict(prompt="listen", audios=[str(wav)]), post=post)
+    assert r["text"] == "ok"
+    parts = post.calls[0][1]["contents"][0]["parts"]
+    assert any(
+        p.get("inline_data", {}).get("mime_type") == "audio/x-wav"
+        or p.get("inline_data", {}).get("mime_type") == "audio/wav"
+        for p in parts
+    )
 
 
 def per_minute(delay="7s"):

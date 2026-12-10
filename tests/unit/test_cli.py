@@ -225,7 +225,7 @@ def test_eval_judge_command(capsys, monkeypatch, tmp_path, setup):
         cli.main(["eval", "judge", "fake-asr"])
     spec = open(os.path.join(os.environ["STRATAMODELS_DATA"], "evals", "specs", "fake-asr.toml")).read()
     spec = spec.replace('name = "fake-asr"', 'name = "fake-asr-j"') + (
-        '[[judges]]\nname = "local"\nkind = "text"\n\n[[judges]]\nname = "flash"\ncli = "agy"\nmodel = "gemini-3.8-flash-low"\n'
+        '[[judges]]\nname = "local"\nkind = "text"\n\n[[judges]]\nname = "flash"\ncli = "codex"\nmodel = "gpt-6.1-sol"\n'
     )
     open(os.path.join(os.environ["STRATAMODELS_DATA"], "evals", "specs", "fake-asr-j.toml"), "w").write(spec)
     with pytest.raises(SystemExit, match="no judge 'nope'"):
@@ -246,10 +246,10 @@ def test_catalogue_lists_backends_and_their_models(capsys, tmp_path, monkeypatch
     assert cli.main(["catalogue"]) == 0
     out = capsys.readouterr().out
     assert (
-        "agy (subscription, order 1, use freely)" in out
+        "codex (subscription, order 2, use sparingly)" in out
         and "claude-opus-5-5" in out
         and "$4/$20 per Mtok" in out
-        and "0.2% of Gemini Models a call" in out
+        and "gemini-free (api, order 1, use freely)" in out
     )
     assert (
         cli.main(["catalogue", "--json"]) == 0 and json.loads(capsys.readouterr().out)["backends"][0]["kind"] == "local"
