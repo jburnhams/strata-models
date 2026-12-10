@@ -222,18 +222,32 @@ class FaceStore:
             FaceAssignment.batch_id.is_(None),
             FaceAssignment.batch_id.in_(sa.select(FaceBatch.id).where(FaceBatch.undone_at.is_(None))),
         )
-        newest = sa.select(sa.func.max(FaceAssignment.id)).where(live).group_by(FaceAssignment.face_id)
+        newest_stmt = (
+            sa.select(sa.func.max(FaceAssignment.id).label("max_id")).where(live).group_by(FaceAssignment.face_id)
+        )
         if face_ids is not None:
             if not face_ids:
                 return {}
-            newest = newest.where(FaceAssignment.face_id.in_(list(face_ids)))
+            newest_stmt = newest_stmt.where(FaceAssignment.face_id.in_(list(face_ids)))
+        newest = newest_stmt.subquery()
+        parent_of, _ = self._merge_graph(s)
         out = {}
         roots = {}
-        for a in s.scalars(sa.select(FaceAssignment).where(FaceAssignment.id.in_(newest))):
-            who = a.identity_id
+        rows = s.execute(
+            sa.select(
+                FaceAssignment.face_id,
+                FaceAssignment.status,
+                FaceAssignment.identity_id,
+                FaceAssignment.app,
+                FaceAssignment.source,
+                FaceAssignment.confidence,
+                FaceAssignment.at,
+            ).join(newest, FaceAssignment.id == newest.c.max_id)
+        )
+        for face_id, status, who, app, source, confidence, at in rows:
             if who is not None:  # read through merges (a copy: the row itself is never changed)
-                who = roots[who] if who in roots else roots.setdefault(who, self._root(s, who))
-            out[a.face_id] = State(a.face_id, a.status, who, a.app, a.source, a.confidence, a.at)
+                who = roots[who] if who in roots else roots.setdefault(who, self._resolve_root(parent_of, who))
+            out[face_id] = State(face_id, status, who, app, source, confidence, at)
         return out
 
     def _image_dict(self, s, img):
@@ -852,6 +866,40 @@ class FaceStore:
             )
 
     # ---- people ----------------------------------------------------------------------------------------------------------------------------
+    def _merge_graph(self, s):
+        """(parent_of, children_of) for merged identities, loaded in one query."""
+        parent_of = {}
+        children_of = defaultdict(list)
+        for mid, target in s.execute(
+            sa.select(Identity.id, Identity.merged_into).where(Identity.merged_into.is_not(None))
+        ):
+            parent_of[mid] = target
+            children_of[target].append(mid)
+        return parent_of, children_of
+
+    @staticmethod
+    def _resolve_root(parent_of, identity_id):
+        seen = set()
+        i = int(identity_id)
+        while i in parent_of and i not in seen:
+            seen.add(i)
+            i = parent_of[i]
+        return i
+
+    @staticmethod
+    def _members_from(children_of, root_id):
+        out, todo, seen = [root_id], [root_id], {root_id}
+        while todo:
+            nxt = []
+            for p in todo:
+                for k in children_of.get(p, ()):
+                    if k not in seen:
+                        seen.add(k)
+                        nxt.append(k)
+            todo = nxt
+            out += todo
+        return out
+
     def _root(self, s, identity_id):
         """The identity a merged one now lives in (following merges; a loop is impossible, merge refuses one)."""
         seen = set()
@@ -873,15 +921,15 @@ class FaceStore:
             out += todo
         return out
 
-    def _identity_dict(self, s, row, app=None, counts=None):
+    def _identity_dict(self, s, row, app=None, counts=None, *, members=None, merged=None, metas=None):
         # An app's fields and id for a merged person stay on the merged row (so an unmerge gives them back) and are read
         # through the survivor; the survivor's own win where both have them.
-        members = self._members(s, row.id)
+        if members is None:
+            members = self._members(s, row.id)
         rank = {m: i for i, m in enumerate(members)}
-        metas = sorted(
-            s.scalars(sa.select(IdentityAppMetadata).where(IdentityAppMetadata.identity_id.in_(members))),
-            key=lambda m: -rank[m.identity_id],
-        )
+        if metas is None:
+            metas = list(s.scalars(sa.select(IdentityAppMetadata).where(IdentityAppMetadata.identity_id.in_(members))))
+        metas = sorted(metas, key=lambda m: -rank[m.identity_id])
         apps = {}
         for m in metas:
             had = apps.get(m.app, dict(app_ref=None, fields={}))
@@ -892,6 +940,8 @@ class FaceStore:
             fields.update(apps[app]["fields"])
         if counts is None:
             counts = self._face_counts(s, [row.id])
+        if merged is None:
+            merged = sorted(s.scalars(sa.select(Identity.id).where(Identity.merged_into == row.id)))
         return dict(
             id=row.id,
             name=fields.get("name"),
@@ -899,7 +949,7 @@ class FaceStore:
             global_fields=glob,
             apps=apps,
             merged_into=row.merged_into,
-            merged=sorted(s.scalars(sa.select(Identity.id).where(Identity.merged_into == row.id))),
+            merged=merged,
             faces=counts.get(row.id, (0, 0))[0],
             suggested=counts.get(row.id, (0, 0))[1],
             created_at=row.created_at,
@@ -919,17 +969,43 @@ class FaceStore:
             )
         return out
 
-    def _face_counts(self, s, identity_ids=None, tag=None):
+    def _face_counts(self, s, identity_ids=None, tag=None, *, merge_graph=None):
         """identity id -> [confirmed, suggested] faces, counting the faces of identities merged into it; with `tag`, only faces of pictures
         carrying it."""
         out = defaultdict(lambda: [0, 0])
-        state = self._current(s)
+        parent_of, children_of = merge_graph if merge_graph is not None else self._merge_graph(s)
+        live = sa.or_(
+            FaceAssignment.batch_id.is_(None),
+            FaceAssignment.batch_id.in_(sa.select(FaceBatch.id).where(FaceBatch.undone_at.is_(None))),
+        )
+        newest = (
+            sa.select(sa.func.max(FaceAssignment.id).label("max_id"))
+            .where(live)
+            .group_by(FaceAssignment.face_id)
+            .subquery()
+        )
+        stmt = (
+            sa.select(FaceAssignment.identity_id, FaceAssignment.status, sa.func.count())
+            .join(newest, FaceAssignment.id == newest.c.max_id)
+            .where(FaceAssignment.identity_id.is_not(None), FaceAssignment.status.in_(("confirmed", "suggested")))
+            .group_by(FaceAssignment.identity_id, FaceAssignment.status)
+        )
         if tag:
-            keep = self._tagged(s, [f for f, a in state.items() if a.identity_id is not None], tag)
-            state = {f: a for f, a in state.items() if f in keep}
-        for a in state.values():
-            if a.identity_id is not None and a.status in ("confirmed", "suggested"):
-                out[a.identity_id][0 if a.status == "confirmed" else 1] += 1
+            stmt = (
+                stmt.join(Face, Face.id == FaceAssignment.face_id)
+                .join(FaceImageTag, FaceImageTag.image_id == Face.image_id)
+                .where(FaceImageTag.tag == str(tag))
+            )
+        if identity_ids is not None:
+            expanded = set()
+            for ident_id in identity_ids:
+                expanded.update(self._members_from(children_of, self._resolve_root(parent_of, ident_id)))
+            if not expanded:
+                return out
+            stmt = stmt.where(FaceAssignment.identity_id.in_(expanded))
+        for ident_id, status, n in s.execute(stmt):
+            root = self._resolve_root(parent_of, ident_id)
+            out[root][0 if status == "confirmed" else 1] += int(n)
         return out
 
     def identity(self, identity_id, app=None):
@@ -943,6 +1019,8 @@ class FaceStore:
         """People, as `app` sees them. With `tag` (a source), only people with a face in pictures carrying it, their counts of those faces."""
         with self.session() as s:
             limit = max(1, min(int(limit), 2000))
+            merge_graph = self._merge_graph(s)
+            parent_of, children_of = merge_graph
             stmt = sa.select(Identity).where(Identity.merged_into.is_(None)).order_by(Identity.id)
             if app_ref is not None:  # the app's id may sit on a person since merged into another: answer the survivor
                 owners = s.scalars(
@@ -950,16 +1028,33 @@ class FaceStore:
                         IdentityAppMetadata.app == app, IdentityAppMetadata.app_ref == str(app_ref)
                     )
                 )
-                stmt = stmt.where(Identity.id.in_({self._root(s, o) for o in owners}))
+                stmt = stmt.where(Identity.id.in_({self._resolve_root(parent_of, o) for o in owners}))
             if (
                 not q
             ):  # a text search reads every person and limits after matching, so a match past the first `limit` is found
                 stmt = stmt.limit(limit)
-            counts = self._face_counts(s, tag=tag)
+            counts = self._face_counts(s, tag=tag, merge_graph=merge_graph)
             if tag:  # a source's people: every one with a face there, however far down the list
                 stmt = stmt.where(Identity.id.in_([i for i, c in counts.items() if c[0] or c[1]]))
             rows = list(s.scalars(stmt))
-            out = [self._identity_dict(s, r, app, counts) for r in rows]
+            members_by_id = {r.id: self._members_from(children_of, r.id) for r in rows}
+            all_members = sorted({m for ms in members_by_id.values() for m in ms})
+            metas_by_member = defaultdict(list)
+            for part in _chunks(all_members):
+                for m in s.scalars(sa.select(IdentityAppMetadata).where(IdentityAppMetadata.identity_id.in_(part))):
+                    metas_by_member[m.identity_id].append(m)
+            out = [
+                self._identity_dict(
+                    s,
+                    r,
+                    app,
+                    counts,
+                    members=members_by_id[r.id],
+                    merged=sorted(children_of.get(r.id, ())),
+                    metas=[m for mid in members_by_id[r.id] for m in metas_by_member.get(mid, ())],
+                )
+                for r in rows
+            ]
             if q:
                 needle = str(q).lower()
                 out = [

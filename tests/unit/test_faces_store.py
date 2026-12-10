@@ -719,3 +719,44 @@ def test_capture_metadata_geometry_embedding_norm_and_identity_profile(fs):
 
     with pytest.raises(ValueError, match="out of range"):
         fs.update_identity(p["id"], fields=dict(birth_date="1985-02-29"))
+
+
+def test_identities_query_count_is_bounded_and_rolls_up_merges(fs):
+    import sqlalchemy as sa
+
+    people = [fs.create_identity(name=f"Person {i}", app="bh", app_ref=f"p{i}") for i in range(15)]
+    img_a = fs.save_image(app="bh", ref="a", tags=["trip"], faces=[face(1), face(2), face(3)], model="buffalo_l")
+    img_b = fs.save_image(app="other", ref="b", faces=[face(4)], model="buffalo_l")
+    f1, f2, f3 = [f["id"] for f in img_a["faces"]]
+    f4 = img_b["faces"][0]["id"]
+
+    # Assign across three people, then merge p2 -> p1 -> p0 (2-hop merge chain)
+    fs.assign([f1], people[0]["id"], app="bh", status="confirmed")
+    fs.assign([f2], people[1]["id"], app="bh", status="confirmed")
+    fs.assign([f3], people[2]["id"], app="bh", status="suggested")
+    fs.assign([f4], people[2]["id"], app="other", status="confirmed")
+    fs.merge(people[2]["id"], people[1]["id"], app="bh")
+    fs.merge(people[1]["id"], people[0]["id"], app="bh")
+
+    queries = []
+
+    def record(*args):
+        queries.append(args[2])
+
+    sa.event.listen(fs.engine, "before_cursor_execute", record)
+    try:
+        listed = fs.identities(limit=500)
+    finally:
+        sa.event.remove(fs.engine, "before_cursor_execute", record)
+
+    assert len(queries) <= 8  # constant query count regardless of identity count (no N+1)
+    by_id = {p["id"]: p for p in listed}
+    root = by_id[people[0]["id"]]
+    assert (root["faces"], root["suggested"]) == (3, 1)
+    assert root["merged"] == [people[1]["id"]]
+
+    # Single-identity lookup and tag-filtered list agree with the rolled-up counts
+    single = fs.identity(people[0]["id"])
+    assert (single["faces"], single["suggested"]) == (3, 1)
+    tagged = {p["id"]: p for p in fs.identities(limit=500, tag="trip")}
+    assert (tagged[people[0]["id"]]["faces"], tagged[people[0]["id"]]["suggested"]) == (2, 1)
