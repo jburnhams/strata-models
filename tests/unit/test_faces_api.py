@@ -671,3 +671,12 @@ def test_estimate_ages_route_dry_run_and_live(client, scheduler, tmp_path):
         json=dict(face_ids=[fid], role="faces", model="fakeface", include_dated=True, force=True, dry_run=True),
     )
     assert forced.json()["pending"] == 1
+
+
+def test_propose_endpoint_proposes_names_with_one_seed(client, scheduler, tmp_path):
+    solo = index(client, scheduler, picture(tmp_path, "solo.jpg"), "solo")
+    hint = dict(image_id=solo["id"], app_ref="bob", name="Bob", face_id=solo["faces"][0]["id"])
+    assert client.post("/api/faces/hints", json=dict(app="takeout", hints=[hint], note="one photo")).status_code == 201
+    assert client.post("/api/faces/propose", json=dict(app="takeout")).json()["qualifying"] == 1
+    strict = client.post("/api/faces/propose", json=dict(app="takeout", min_seeds=10, min_purity=0.85)).json()
+    assert strict["qualifying"] == 0

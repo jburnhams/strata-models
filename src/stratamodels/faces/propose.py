@@ -6,8 +6,8 @@ of the app's people (`app_ref`):
      confirmed for the global person their app_ref points at;
   2. a centroid of the seeds: the centre of their densest bunch (`centroid`), so a name that is half someone else's faces does not
      average two people into a third;
-  3. they qualify when they have `min_seeds` seeds and at least `min_purity` of them lie within `max_distance` of the centroid (an app's name
-     on mixed-up faces, or too few photos, is not proposed);
+  3. they qualify when they have `min_seeds` seeds and at least `min_purity` of them lie within `max_distance` of the centroid (the propose endpoint
+     starts at `HINT_RUN_MIN_SEEDS`/`HINT_RUN_MIN_PURITY`, so only a name with no seeds at all is left out; the suggest path keeps the stricter gate);
   4. in every picture hinted with a qualifying person, the face clearly closest to their centroid is suggested: within `max_distance`,
      and at least `margin` closer than the picture's next face and than any other person hinted on it (one face, one person; one person,
      one face per picture);
@@ -27,6 +27,9 @@ import numpy as np
 
 MIN_SEEDS = 10
 MIN_PURITY = 0.85
+# POST /api/faces/propose (a hint run that people approve) starts looser: any name with a seed is proposed. The suggest path keeps MIN_SEEDS/MIN_PURITY.
+HINT_RUN_MIN_SEEDS = 1
+HINT_RUN_MIN_PURITY = 0.0
 MAX_DISTANCE = 0.5  # cosine distance on ArcFace embeddings
 MARGIN = 0.05
 MIN_SCORE = 0.7  # below it, toddlers' and blurred faces matched the wrong person (0.75 % of faces; 0.05 % at 0.7: docs/progress.md)
