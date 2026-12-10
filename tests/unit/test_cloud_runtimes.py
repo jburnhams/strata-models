@@ -883,3 +883,126 @@ def test_gemini_explicit_context_cache_and_auto_cache(ledger, tmp_path, monkeypa
     assert all(
         req.get("cachedContent") == "cachedContents/auto1" and "systemInstruction" not in req for req in gen_reqs
     )
+
+
+def test_gemini_image_and_cache_edge_cases_and_validation(ledger, tmp_path, monkeypatch):  # noqa: F811
+    import os
+
+    from PIL import Image
+
+    key_file(tmp_path, monkeypatch, GEMINI_API_KEY="paid-0123456789")
+    settings.save(dict(gemini_budget_usd=10.0))
+    monkeypatch.setattr(gemini, "_caches", {})
+
+    # load() option validation
+    with pytest.raises(RunError, match="mode"):
+        gemini.load(model(model="g", mode="video", keys=["gemini"], price=dict(input=1, output=1)), "/m")
+    with pytest.raises(RunError, match="max_image_size"):
+        gemini.load(
+            model(model="g", mode="image", max_image_size="16K", keys=["gemini"], price=dict(input=1, output=1)), "/m"
+        )
+
+    # _size_from_dims caps at max_size
+    assert gemini._size_from_dims(8192, 8192, "4K") == "4K"
+    assert gemini._size_from_dims(8192, 8192, "8K") == "8K"
+
+    h = gemini.load(
+        model(
+            key="gemini-nb3",
+            model="gemini-nano-banana-3",
+            mode="image",
+            max_image_size="8K",
+            keys=["gemini"],
+            price=dict(input=1.50, output=7.50, image_output=30.00),
+        ),
+        "/m",
+    )
+
+    # _prepare() param validation errors
+    for bad, msg in (
+        (dict(prompt="x", audios="not-a-list"), "audios is a list"),
+        (dict(prompt="x", audios=[str(tmp_path / "missing.wav")]), "audio file does not exist"),
+        (dict(prompt="x", seed="nope"), "seed is a whole number"),
+        (dict(prompt="x", cached_content="bad-prefix"), "cachedContents/"),
+        (dict(prompt="x", cache_ttl="nope"), "cache_ttl is a whole number"),
+        (dict(prompt="x", cache_ttl=10), "at least 60"),
+        (dict(prompt="x", response_modalities=[]), "response_modalities"),
+        (dict(prompt="x", aspect_ratio="99:1"), "aspect_ratio"),
+        (dict(prompt="x", width="bad", height=100), "width and height"),
+        (dict(prompt="x", image_size="16K"), "image_size is one of"),
+    ):
+        with pytest.raises(RunError, match=msg):
+            gemini.run(h, bad, post=Post(reply()))
+
+    # Image mode with no candidatesTokensDetails falls back to billing candidatesTokenCount as image_tokens_out,
+    # and returning no image raises RunError on live and batch _finish
+    no_img_resp = dict(
+        candidates=[dict(finishReason="STOP", content=dict(parts=[dict(text="sorry")]))],
+        usageMetadata=dict(promptTokenCount=10, candidatesTokenCount=1120, thoughtsTokenCount=5),
+    )
+    assert gemini._usage(no_img_resp, image_mode=True)["image_tokens_out"] == 1120
+    with pytest.raises(RunError, match="returned no image"):
+        gemini.run(h, dict(prompt="a fox"), post=Post(dict(totalTokens=10), no_img_resp))
+
+    # Batch _finish saves generated image and refuses missing image
+    img_b64 = _tiny_png_b64(12, 10)
+    batch_img_resp = dict(
+        candidates=[
+            dict(
+                finishReason="STOP",
+                content=dict(parts=[dict(inlineData=dict(mimeType="image/png", data=img_b64))]),
+            )
+        ],
+        usageMetadata=dict(
+            promptTokenCount=100,
+            candidatesTokenCount=1120,
+            candidatesTokensDetails=[dict(modality="IMAGE", tokenCount=1120)],
+        ),
+    )
+    job, log = gemini._prepare(h, dict(prompt="a fox", out_dir=str(tmp_path / "bout")))
+    ticket = spend.reserve("gemini", 0.1)
+    bout = gemini._finish(h, job, log, batch_img_resp, ticket, 1.0, "gemini", batch=7)
+    assert os.path.isfile(bout["path"]) and (bout["width"], bout["height"]) == (12, 10) and bout["batch"] == 7
+
+    ticket2 = spend.reserve("gemini", 0.1)
+    with pytest.raises(RunError, match="returned no image"):
+        gemini._finish(h, job, log, no_img_resp, ticket2, 1.0, "gemini", batch=7)
+
+    # create_cache with tools, messages, images, audios, and error paths; delete_cache validation & error
+    h_txt = gemini.load(
+        model(model="gemini-3.8-flash", keys=["gemini"], price=dict(input=0.75, output=3.75, cache_read=0.075)), "/m"
+    )
+    with pytest.raises(RunError, match="at least 60"):
+        gemini.create_cache(h_txt, system="x", ttl_s=10)
+    img = tmp_path / "c.png"
+    Image.new("RGB", (8, 8)).save(img)
+    wav = tmp_path / "c.wav"
+    wav.write_bytes(b"RIFFdemo")
+    tools = [dict(type="function", function=dict(name="ping", description="p", parameters=dict(type="object")))]
+    p_media = Post(dict(name="cachedContents/media1"))
+    gemini.create_cache(
+        h_txt, text="hi", images=[str(img)], audios=[str(wav)], tools=tools, tool_choice="auto", post=p_media
+    )
+    assert len(p_media.calls[0][1]["contents"][0]["parts"]) == 3 and "tools" in p_media.calls[0][1]
+    p_msgs = Post(dict(name="cachedContents/msgs1"))
+    gemini.create_cache(h_txt, messages=[dict(role="system", content="s"), dict(role="user", content="u")], post=p_msgs)
+    assert p_msgs.calls[0][1]["systemInstruction"]["parts"][0]["text"] == "s"
+    with pytest.raises(RunError, match="refused cachedContents"):
+        gemini.create_cache(h_txt, system="x", post=Post(cloud.HttpError(400, "too small")))
+    with pytest.raises(RunError, match="cachedContents/"):
+        gemini.delete_cache("bad")
+    with pytest.raises(RunError, match="refused delete cache"):
+        gemini.delete_cache(
+            "cachedContents/x", send=lambda *a, **k: (_ for _ in ()).throw(cloud.HttpError(404, "gone"))
+        )
+
+    # _maybe_auto_cache gracefully falls back on RunError
+    def fail_cache(url, data, headers):
+        if url == gemini.CACHES_URL:
+            raise cloud.HttpError(400, "too small")
+        if url.endswith(":countTokens"):
+            return dict(totalTokens=10)
+        return reply("fallback-ok")
+
+    r_fb = gemini.run(h_txt, dict(prompt="q", system="tiny", cache_ttl=600), post=fail_cache)
+    assert r_fb["text"] == "fallback-ok"
