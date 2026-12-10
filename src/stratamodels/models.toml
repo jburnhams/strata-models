@@ -1694,7 +1694,7 @@ vram_gb = 0.0
 licence = "Google AI Studio terms (paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
 used_by = []
-options = { model = "gemini-3.1-flash-image", mode = "image", max_image_size = "4K", keys = ["gemini"], price = { input = 0.50, output = 3.00, image_output = 60.00 } }
+options = { model = "gemini-3.1-flash-image", mode = "image", min_image_size = "512", max_image_size = "4K", keys = ["gemini"], price = { input = 0.50, output = 3.00, image_output = 60.00 } }
 
 [models."gemini-3-pro-image-api"]
 runtime = "gemini-api"

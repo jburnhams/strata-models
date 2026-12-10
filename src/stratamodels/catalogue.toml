@@ -648,7 +648,7 @@ group = "medium"
 priority = 30
 images = true
 evals = ["gemini-3.8-flash-image-v1"]
-note = "Nano Banana 2: native image generation & editing up to 4K ($0.045/1K; half in batch)."
+note = "Nano Banana 2: native image generation & editing up to 4K (~$0.067/1K, $0.045/512px; half in batch)."
 
 [offers."gemini-api-3-pro-image"]
 backend = "gemini-api"

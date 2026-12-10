@@ -54,6 +54,11 @@ MAX_WAIT_S = 65.0  # a longer wait is a daily quota, not a per-minute one: fail 
 
 IMAGE_SIZES = ("512", "1K", "2K", "4K", "8K")
 IMAGE_OUT_TOKENS = {"512": 560, "1K": 1120, "2K": 1680, "4K": 3780, "8K": 11340}
+MODEL_IMAGE_OUT_TOKENS = {
+    "gemini-3-pro-image": {"1K": 1120, "2K": 1120, "4K": 2000},
+    "gemini-3.1-flash-image": {"512": 747, "1K": 1120, "2K": 1680, "4K": 2520},
+}
+CACHE_STORAGE_USD_PER_M_HR = 1.0  # Google AI Studio explicit context cache storage rate ($/1M tokens/hour)
 ASPECT_RATIOS = (
     ("1:1", 1.0),
     ("3:2", 1.5),
@@ -155,9 +160,14 @@ def load(model, models_dir):
     mode = o.get("mode")
     if mode is not None and mode not in ("image",):
         raise RunError(f"mode is 'image' or omitted (got {mode!r})")
-    max_image_size = str(o.get("max_image_size") or "4K")
+    min_image_size = str(o.get("min_image_size") or "1K").upper()
+    max_image_size = str(o.get("max_image_size") or "4K").upper()
+    if min_image_size not in IMAGE_SIZES:
+        raise RunError(f"min_image_size is one of {list(IMAGE_SIZES)}")
     if max_image_size not in IMAGE_SIZES:
         raise RunError(f"max_image_size is one of {list(IMAGE_SIZES)}")
+    if IMAGE_SIZES.index(min_image_size) > IMAGE_SIZES.index(max_image_size):
+        raise RunError(f"min_image_size ({min_image_size}) cannot exceed max_image_size ({max_image_size})")
     return dict(
         key=model.key,
         model=o["model"],
@@ -166,8 +176,16 @@ def load(model, models_dir):
         effort=o.get("effort"),
         idle_timeout=o.get("idle_timeout"),
         mode=mode,
+        min_image_size=min_image_size,
         max_image_size=max_image_size,
     )
+
+
+def _image_out_tokens(model_name, size):
+    for prefix, table in MODEL_IMAGE_OUT_TOKENS.items():
+        if str(model_name).startswith(prefix):
+            return table.get(size, IMAGE_OUT_TOKENS.get(size, 1120))
+    return IMAGE_OUT_TOKENS.get(size, 1120)
 
 
 def _nearest_ratio(w, h):
@@ -175,12 +193,13 @@ def _nearest_ratio(w, h):
     return min(ASPECT_RATIOS, key=lambda pair: abs(pair[1] - target))[0]
 
 
-def _size_from_dims(w, h, max_size="4K"):
+def _size_from_dims(w, h, max_size="4K", min_size="1K"):
     side = max(int(w), int(h))
     want = "512" if side <= 512 else "1K" if side <= 1280 else "2K" if side <= 2560 else "4K" if side <= 4608 else "8K"
-    if IMAGE_SIZES.index(want) > IMAGE_SIZES.index(max_size):
-        return max_size
-    return want
+    idx = IMAGE_SIZES.index(want)
+    lo = IMAGE_SIZES.index(min_size)
+    hi = IMAGE_SIZES.index(max_size)
+    return IMAGE_SIZES[min(max(idx, lo), hi)]
 
 
 def body(job):
@@ -458,6 +477,15 @@ def _prepare(handle, params):
     elif image_mode:
         job["response_modalities"] = ["TEXT", "IMAGE"]
 
+    dims = None
+    if params.get("width") is not None and params.get("height") is not None:
+        try:
+            dims = (int(params["width"]), int(params["height"]))
+        except (TypeError, ValueError):
+            raise RunError("width and height are whole numbers") from None
+        if dims[0] <= 0 or dims[1] <= 0:
+            raise RunError("width and height must be positive")
+
     img_cfg = {}
     ar = params.get("aspect_ratio")
     if ar is not None:
@@ -465,30 +493,28 @@ def _prepare(handle, params):
         if ar not in VALID_RATIOS:
             raise RunError(f"aspect_ratio is one of {sorted(VALID_RATIOS)}")
         img_cfg["aspectRatio"] = ar
-    elif params.get("width") and params.get("height"):
-        try:
-            img_cfg["aspectRatio"] = _nearest_ratio(int(params["width"]), int(params["height"]))
-        except (TypeError, ValueError):
-            raise RunError("width and height are whole numbers") from None
+    elif dims is not None:
+        img_cfg["aspectRatio"] = _nearest_ratio(*dims)
 
+    min_sz = handle.get("min_image_size", "1K")
     max_sz = handle.get("max_image_size", "4K")
     sz = params.get("image_size")
     if sz is not None:
         sz = str(sz).upper()
         if sz not in IMAGE_SIZES:
             raise RunError(f"image_size is one of {list(IMAGE_SIZES)}")
-        if IMAGE_SIZES.index(sz) > IMAGE_SIZES.index(max_sz):
-            raise RunError(f"{handle['key']} supports image_size up to {max_sz} (got {sz})")
+        if IMAGE_SIZES.index(sz) < IMAGE_SIZES.index(min_sz) or IMAGE_SIZES.index(sz) > IMAGE_SIZES.index(max_sz):
+            raise RunError(f"{handle['key']} supports image_size from {min_sz} to {max_sz} (got {sz})")
         img_cfg["imageSize"] = sz
-    elif image_mode and params.get("width") and params.get("height"):
-        img_cfg["imageSize"] = _size_from_dims(int(params["width"]), int(params["height"]), max_sz)
+    elif image_mode and dims is not None:
+        img_cfg["imageSize"] = _size_from_dims(dims[0], dims[1], max_size=max_sz, min_size=min_sz)
     elif image_mode:
         img_cfg["imageSize"] = "1K"
 
     if img_cfg:
         job["image_config"] = img_cfg
     if image_mode or "IMAGE" in (job.get("response_modalities") or ()):
-        job["expected_image_tokens"] = IMAGE_OUT_TOKENS.get(img_cfg.get("imageSize", "1K"), 1120)
+        job["expected_image_tokens"] = _image_out_tokens(handle["model"], img_cfg.get("imageSize", "1K"))
     else:
         job["expected_image_tokens"] = 0
 
@@ -499,6 +525,8 @@ def _prepare(handle, params):
         log["image_config"] = job["image_config"]
     if job.get("cached_content"):
         log["cached_content"] = job["cached_content"]
+    if job.get("out_dir"):
+        log["out_dir"] = str(job["out_dir"])
     return job, log
 
 
@@ -564,21 +592,45 @@ def delete_cache(name, send=None):
 
 def _maybe_auto_cache(handle, job, post):
     """When `cache_ttl` is set with system/tools on a paid-key model, reuse or create an explicit cachedContents entry; silently falls back
-    to normal uncached generation if the model doesn't support explicit caching or the prefix is below Gemini's minimum token threshold."""
+    to normal uncached generation if the model doesn't support explicit caching, the prefix is below Gemini's minimum token threshold, or
+    the budget cannot cover cache storage."""
     ttl = job.get("cache_ttl")
     if not ttl or job.get("cached_content") or "gemini" not in handle["keys"] or not keys.have("gemini"):
         return job
-    sys_text = job.get("system")
+    sys_parts = [str(job["system"])] if job.get("system") else []
+    msgs = job.get("messages")
+    stripped_msgs = None
+    if msgs:
+        stripped_msgs = []
+        for m in msgs:
+            if m.get("role") == "system":
+                if m.get("content"):
+                    sys_parts.append(str(m["content"]))
+            else:
+                stripped_msgs.append(m)
+    sys_text = "\n\n".join(sys_parts) or None
     tools = job.get("tools")
     if not sys_text and not tools:
         return job
     key_blob = json.dumps({"s": sys_text, "t": tools, "tc": job.get("tool_choice")}, sort_keys=True).encode()
     ckey = (handle["model"], hashlib.sha256(key_blob).hexdigest()[:24])
+    cached_fields = dict(
+        system=None,
+        tools=None,
+        tool_choice=None,
+        **({"messages": stripped_msgs} if stripped_msgs is not None else {}),
+    )
     now = time.time()
     with _cache_lock:
         hit = _caches.get(ckey)
         if hit and hit[1] > now + 30:
-            return dict(job, cached_content=hit[0], system=None, tools=None, tool_choice=None)
+            return dict(job, cached_content=hit[0], **cached_fields)
+    est_tokens = max(len(key_blob) // 4, 1)
+    est_usd = (est_tokens / 1_000_000) * (ttl / 3600.0) * CACHE_STORAGE_USD_PER_M_HR
+    try:
+        ticket = spend.reserve(PROVIDER, est_usd)
+    except spend.OverBudget:
+        return job  # refuse cache creation when budget is exhausted; _call will raise OverBudget normally
     try:
         created = create_cache(
             handle,
@@ -589,13 +641,25 @@ def _maybe_auto_cache(handle, job, post):
             post=post,
         )
     except RunError:
+        spend.release(ticket)
         return job  # model may not support createCachedContent or prefix below min tokens: fall back cleanly
     name = created.get("name")
     if not name:
+        spend.release(ticket)
         return job
+    total_tokens = int(((created.get("usageMetadata") or {}).get("totalTokenCount")) or est_tokens)
+    actual_usd = (total_tokens / 1_000_000) * (ttl / 3600.0) * CACHE_STORAGE_USD_PER_M_HR
+    spend.record(
+        ticket,
+        handle["model"],
+        actual_usd,
+        ok=True,
+        model_key=handle["key"],
+        cache_write=total_tokens,
+    )
     with _cache_lock:
         _caches[ckey] = (name, now + ttl)
-    return dict(job, cached_content=name, system=None, tools=None, tool_choice=None)
+    return dict(job, cached_content=name, **cached_fields)
 
 
 def run(handle, params, post=None, sleep=time.sleep):
@@ -986,7 +1050,7 @@ def batch_answer(handle, log, outcome, ticket, vendor_id, seconds):
             batch=vendor_id,
         )
         raise RunError(f"Gemini batch {vendor_id}: {why}")
-    job = dict(schema=log.get("schema"), messages=log.get("messages"))
+    job = dict(schema=log.get("schema"), messages=log.get("messages"), out_dir=log.get("out_dir"))
     return _finish(handle, job, log, r, ticket, seconds, PROVIDER, batch=vendor_id)
 
 

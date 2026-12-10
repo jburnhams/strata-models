@@ -824,7 +824,7 @@ def test_gemini_image_generation_saves_image_and_bills_image_output(ledger, tmp_
         ),
         "/m",
     )
-    with pytest.raises(RunError, match="up to 4K"):
+    with pytest.raises(RunError, match="from 1K to 4K"):
         gemini.run(h4, dict(prompt="a fox", image_size="8K"), post=post)
 
     # Shipped models.toml registers all four Nano Banana API models on image-generate
@@ -897,14 +897,35 @@ def test_gemini_image_and_cache_edge_cases_and_validation(ledger, tmp_path, monk
     # load() option validation
     with pytest.raises(RunError, match="mode"):
         gemini.load(model(model="g", mode="video", keys=["gemini"], price=dict(input=1, output=1)), "/m")
+    with pytest.raises(RunError, match="min_image_size"):
+        gemini.load(
+            model(model="g", mode="image", min_image_size="16K", keys=["gemini"], price=dict(input=1, output=1)), "/m"
+        )
     with pytest.raises(RunError, match="max_image_size"):
         gemini.load(
             model(model="g", mode="image", max_image_size="16K", keys=["gemini"], price=dict(input=1, output=1)), "/m"
         )
+    with pytest.raises(RunError, match="cannot exceed"):
+        gemini.load(
+            model(
+                model="g",
+                mode="image",
+                min_image_size="4K",
+                max_image_size="1K",
+                keys=["gemini"],
+                price=dict(input=1, output=1),
+            ),
+            "/m",
+        )
 
-    # _size_from_dims caps at max_size
+    # _size_from_dims clamps to [min_size, max_size] and _image_out_tokens is model-specific
     assert gemini._size_from_dims(8192, 8192, "4K") == "4K"
     assert gemini._size_from_dims(8192, 8192, "8K") == "8K"
+    assert gemini._size_from_dims(512, 512, "8K", "1K") == "1K"
+    assert gemini._size_from_dims(512, 512, "4K", "512") == "512"
+    assert gemini._image_out_tokens("gemini-3-pro-image", "4K") == 2000
+    assert gemini._image_out_tokens("gemini-3.1-flash-image", "512") == 747
+    assert gemini._image_out_tokens("gemini-nano-banana-3", "4K") == 3780
 
     h = gemini.load(
         model(
@@ -918,7 +939,7 @@ def test_gemini_image_and_cache_edge_cases_and_validation(ledger, tmp_path, monk
         "/m",
     )
 
-    # _prepare() param validation errors
+    # _prepare() param validation errors (including invalid width with explicit aspect_ratio and below-min image_size)
     for bad, msg in (
         (dict(prompt="x", audios="not-a-list"), "audios is a list"),
         (dict(prompt="x", audios=[str(tmp_path / "missing.wav")]), "audio file does not exist"),
@@ -929,7 +950,10 @@ def test_gemini_image_and_cache_edge_cases_and_validation(ledger, tmp_path, monk
         (dict(prompt="x", response_modalities=[]), "response_modalities"),
         (dict(prompt="x", aspect_ratio="99:1"), "aspect_ratio"),
         (dict(prompt="x", width="bad", height=100), "width and height"),
+        (dict(prompt="x", aspect_ratio="1:1", width="bad", height=100), "width and height"),
+        (dict(prompt="x", width=0, height=100), "must be positive"),
         (dict(prompt="x", image_size="16K"), "image_size is one of"),
+        (dict(prompt="x", image_size="512"), "supports image_size from 1K to 8K"),
     ):
         with pytest.raises(RunError, match=msg):
             gemini.run(h, bad, post=Post(reply()))
@@ -944,7 +968,7 @@ def test_gemini_image_and_cache_edge_cases_and_validation(ledger, tmp_path, monk
     with pytest.raises(RunError, match="returned no image"):
         gemini.run(h, dict(prompt="a fox"), post=Post(dict(totalTokens=10), no_img_resp))
 
-    # Batch _finish saves generated image and refuses missing image
+    # Batch round-trip through batch_request -> batch_answer preserves out_dir and refuses missing image
     img_b64 = _tiny_png_b64(12, 10)
     batch_img_resp = dict(
         candidates=[
@@ -959,14 +983,21 @@ def test_gemini_image_and_cache_edge_cases_and_validation(ledger, tmp_path, monk
             candidatesTokensDetails=[dict(modality="IMAGE", tokenCount=1120)],
         ),
     )
-    job, log = gemini._prepare(h, dict(prompt="a fox", out_dir=str(tmp_path / "bout")))
+    bout_dir = tmp_path / "bout"
+    _, _, blog = gemini.batch_request(h, dict(prompt="a fox", out_dir=str(bout_dir)))
+    assert blog["out_dir"] == str(bout_dir)
     ticket = spend.reserve("gemini", 0.1)
-    bout = gemini._finish(h, job, log, batch_img_resp, ticket, 1.0, "gemini", batch=7)
-    assert os.path.isfile(bout["path"]) and (bout["width"], bout["height"]) == (12, 10) and bout["batch"] == 7
+    bout = gemini.batch_answer(h, blog, dict(response=batch_img_resp), ticket, "batches/7", 1.0)
+    assert (
+        os.path.isfile(bout["path"])
+        and os.path.dirname(bout["path"]) == str(bout_dir)
+        and (bout["width"], bout["height"]) == (12, 10)
+        and bout["batch"] == "batches/7"
+    )
 
     ticket2 = spend.reserve("gemini", 0.1)
     with pytest.raises(RunError, match="returned no image"):
-        gemini._finish(h, job, log, no_img_resp, ticket2, 1.0, "gemini", batch=7)
+        gemini.batch_answer(h, blog, dict(response=no_img_resp), ticket2, "batches/7", 1.0)
 
     # create_cache with tools, messages, images, audios, and error paths; delete_cache validation & error
     h_txt = gemini.load(
@@ -1006,3 +1037,38 @@ def test_gemini_image_and_cache_edge_cases_and_validation(ledger, tmp_path, monk
 
     r_fb = gemini.run(h_txt, dict(prompt="q", system="tiny", cache_ttl=600), post=fail_cache)
     assert r_fb["text"] == "fallback-ok"
+
+    # _maybe_auto_cache merges top-level + message-level system instructions and strips them on both miss and hit
+    cache_posts = []
+
+    def ok_cache(url, data, headers):
+        if url == gemini.CACHES_URL:
+            cache_posts.append(data)
+            return dict(name="cachedContents/merged1", usageMetadata=dict(totalTokenCount=2048))
+        if url.endswith(":countTokens"):
+            return dict(totalTokens=10)
+        assert data["cachedContent"] == "cachedContents/merged1"
+        assert "systemInstruction" not in data
+        return reply("merged-ok")
+
+    chat_params = dict(
+        system="top sys",
+        messages=[dict(role="system", content="msg sys"), dict(role="user", content="hello")],
+        cache_ttl=600,
+    )
+    assert gemini.run(h_txt, chat_params, post=ok_cache)["text"] == "merged-ok"
+    assert gemini.run(h_txt, chat_params, post=ok_cache)["text"] == "merged-ok"
+    assert len(cache_posts) == 1
+    assert cache_posts[0]["systemInstruction"]["parts"][0]["text"] == "top sys\n\nmsg sys"
+
+    # Exhausted budget refuses auto-cache POST (no billable cache created before OverBudget)
+    settings.save(dict(gemini_budget_usd=0.0))
+    posted_urls = []
+
+    def spy_post(url, data, headers):
+        posted_urls.append(url)
+        return dict(totalTokens=10)
+
+    with pytest.raises(RunError, match="no budget"):
+        gemini.run(h_txt, dict(prompt="q", system="brand new prefix", cache_ttl=600), post=spy_post)
+    assert gemini.CACHES_URL not in posted_urls
