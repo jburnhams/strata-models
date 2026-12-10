@@ -44,19 +44,14 @@ from stratamodels.evals.cloud import (  # the CLI calls live in the package: eva
     CallError,
     QuotaError,
     UsageError,
-    agy_group,
-    call_agy,
     call_codex,
     call_opencode,
     clean_env,
-    image_agy,
     image_codex,
     low_bucket,
     parse_json,
     prompt_of,
     stage_images,
-    transcribe_agy,
-    usage_agy,
     usage_codex,
     usage_opencode,
 )
@@ -69,25 +64,20 @@ __all__ = [
     "CallError",
     "QuotaError",
     "UsageError",
-    "agy_group",
-    "call_agy",
     "call_codex",
     "call_opencode",
     "clean_env",
-    "image_agy",
     "image_codex",
     "low_bucket",
     "parse_json",
     "prompt_of",
     "stage_images",
-    "transcribe_agy",
-    "usage_agy",
     "usage_codex",
     "usage_opencode",
 ]
 
-IMAGERS = {"codex": image_codex, "agy": image_agy}
-TRANSCRIBERS = {"agy": transcribe_agy}  # codex has no audio input (probed 2026-11-12)
+IMAGERS = {"codex": image_codex}
+TRANSCRIBERS: dict[str, object] = {}  # codex has no audio input (probed 2026-11-12)
 
 
 def job(params):
@@ -143,7 +133,7 @@ def record_image(params, cli, dest, model=None, effort=None, timeout=900, make=N
 def record_speech(params, cli, model=None, effort=None, timeout=600, hear=None, clock=time.perf_counter):
     """One transcript for a transcribe job, shaped like Whisper's (segments[].text, which the WER metric joins), without timings."""
     if hear is None and cli not in TRANSCRIBERS:
-        raise SystemExit(f"{cli} cannot hear audio; use --cli agy")
+        raise SystemExit(f"{cli} cannot hear audio")
     t0 = clock()
     r = (hear or TRANSCRIBERS[cli])(
         params["path"], params.get("clip"), params.get("language"), model=model, effort=effort, timeout=timeout
@@ -178,7 +168,7 @@ def main(argv=None, log=None):
     ap.add_argument("--cli", required=True, choices=sorted(CLIS))
     ap.add_argument(
         "--model",
-        help="the CLI's model slug (codex: e.g. gpt-6.1-sol; agy: see `agy models`; opencode: provider/model, e.g. opencode/deepseek-v4.1-flash-free); default: the CLI's own",
+        help="the CLI's model slug (codex: e.g. gpt-6.1-sol; opencode: provider/model, e.g. opencode/deepseek-v4.1-flash-free); default: the CLI's own",
     )
     ap.add_argument("--effort", help="reasoning effort (low, medium, high)")
     ap.add_argument(

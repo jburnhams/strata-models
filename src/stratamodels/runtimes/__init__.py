@@ -36,7 +36,6 @@ RUNTIMES = {
     "nsfw": "stratamodels.runtimes.nsfw",
     "vectorise": "stratamodels.runtimes.vectorise",
     "music-recognise": "stratamodels.runtimes.musicrecognise",
-    "agy-cli": "stratamodels.runtimes.subscription",
     "codex-cli": "stratamodels.runtimes.subscription",
     "opencode-cli": "stratamodels.runtimes.subscription",
     "pangram-mcp": "stratamodels.runtimes.pangram",
@@ -71,7 +70,6 @@ NEEDS = {
     "music-recognise": (
         "numpy",
     ),  # ffmpeg is checked in available(); the audd key and the shazamio venv when a job loads
-    "agy-cli": (),
     "codex-cli": (),
     "opencode-cli": (),
     "pangram-mcp": (),

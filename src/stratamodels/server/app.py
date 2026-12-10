@@ -665,11 +665,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             if b.kind == "local":
                 continue
             models = sorted({o.model for o in cat.offers.values() if o.backend == b.key})
-            out[b.key] = (
-                {m: app.state.allowances.left(b.key, m) for m in models}
-                if b.allowance == "agy"
-                else app.state.allowances.left(b.key, models[0] if models else None)
-            )
+            out[b.key] = app.state.allowances.left(b.key, models[0] if models else None)
         return out
 
     @app.get("/api/route/{role}")

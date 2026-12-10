@@ -49,8 +49,7 @@ auto = true
 
 [[judges]]
 name = "gemini-flash"
-cli = "agy"
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 kind = "vision"
 criteria = "The pictures are crops of the same moment of a VHS home video: the tape (when shown), then two cleaned versions X and Y. Prefer the one without a bright smear or streak to the right of dark marks (letters, outlines), while keeping the marks as dark and crisp and adding no new lines, rings or noise."
 limit = 20

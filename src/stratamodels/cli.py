@@ -285,7 +285,7 @@ def _local_executor(engine):
 
 def _eval_judge(spec, engine, args):
     """Model judges judge what they have still to judge: a local one through the running service's queue, a cloud one by calling its CLI here
-    (on the plan: this machine's codex or agy must be signed in). Exit 75 when a plan's allowance ran out (run again later to go on)."""
+    (on the plan: this machine's codex must be signed in). Exit 75 when a plan's allowance ran out (run again later to go on)."""
     import os
 
     from stratamodels.evals import core as C
@@ -530,7 +530,9 @@ def main(argv=None):
     c.add_argument("--private", action="store_true", help="the inputs must not leave this machine")
     c.add_argument("--min-tier", type=int, help="at least this tier (default: the role's current model's)")
     c.add_argument(
-        "--no-allowance", action="store_true", help="do not read what is left of each allowance (it runs agy and codex)"
+        "--no-allowance",
+        action="store_true",
+        help="do not read what is left of each allowance (it runs codex and opencode)",
     )
     c.add_argument("--url", default="http://127.0.0.1:8366")
     c.add_argument("--json", action="store_true")

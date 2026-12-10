@@ -124,8 +124,7 @@ criteria = "The picture is a page of an old printed book; X and Y are two transc
 
 [[judges]]
 name = "gemini-flash"
-cli = "agy"                      # Google AI Pro via Antigravity; asked both ways round
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 kind = "vision"
 pairs = "baseline"
 reference = false

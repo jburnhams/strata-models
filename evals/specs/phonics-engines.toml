@@ -22,8 +22,7 @@ guards = { failed = 1.0 }
 [[judges]]
 name = "gemini-flash"
 kind = "audio"
-cli = "agy"                      # Google AI Pro via Antigravity: hears the files (the only audio judge that passed its test, see denoise-audio)
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 pairs = "baseline"               # every candidate against the baseline, not every pair
 reference = false
 limit = 40

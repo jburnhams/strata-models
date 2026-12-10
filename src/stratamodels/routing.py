@@ -49,7 +49,7 @@ class Backend:
     order: int = 9
     use: str = ""
     min_left: float = 0.10
-    allowance: str = ""  # agy | codex | spend:<provider> | ""
+    allowance: str = ""  # codex | opencode | spend:<provider> | ""
     leaves: bool = True
     plan_usd_month: float | None = None
     watts: float | None = None
@@ -297,7 +297,7 @@ class Allowances:
         src = b.allowance
         if not src:
             return dict(left=None, detail="not tracked")
-        if src in ("agy", "codex"):
+        if src == "codex":
 
             def read_cli():
                 buckets = self._usage()[src](model)
@@ -310,12 +310,7 @@ class Allowances:
                     resets=low[2],
                 )
 
-            group = model
-            if src == "agy":
-                from stratamodels.evals import cloud
-
-                group = cloud.agy_group(model)
-            return self._cached((src, group), read_cli)
+            return self._cached((src, src), read_cli)
         if src.startswith("spend:"):
             provider = src.split(":", 1)[1]
 
@@ -345,7 +340,6 @@ class Allowances:
 
 # ---- the options for a role -------------------------------------------------------------------------------------------------------------
 SUBSCRIPTION_RUNTIMES = {
-    "agy-cli": "agy",
     "codex-cli": "codex",
     "opencode-cli": "opencode",
 }  # runtimes/subscription.py: a live CLI model spends its backend's allowance
@@ -353,7 +347,7 @@ SUBSCRIPTION_RUNTIMES = {
 
 def _backend_of(cat, m):
     """A registry model's backend: the one its options name (`backend`), else the first of its keys (`keys`: a gemini-api model uses the free key
-    alone unless its keys name the paid one, and spends as its first), else its runtime (claude-api, nvidia-nim, gemini-api, meta-api; agy-cli and codex-cli are the agy and codex backends);
+    alone unless its keys name the paid one, and spends as its first), else its runtime (claude-api, nvidia-nim, gemini-api, meta-api; codex-cli and opencode-cli are the codex and opencode backends);
     everything else runs here, on the GPU or, with no VRAM, the CPU."""
     opts = m.options or {}
     keys = opts.get("keys") or (["gemini-free"] if m.runtime == "gemini-api" else [])

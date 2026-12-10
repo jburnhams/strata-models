@@ -6,7 +6,7 @@ Every way a role can be served, local and cloud, mapped to power and cost, ranke
 strata-models catalogue                         # every backend and cloud model: order, use, tier, price or quota a call
 strata-models route vision-language --goal best # ask the running service: options ranked, the pick, and what it would pick if every backend could be called
 curl 'http://omarchy:8366/api/route/text?goal=cheapest&private=true'
-curl http://omarchy:8366/api/allowances         # what is left on agy, codex and the API keys (cached 5 min)
+curl http://omarchy:8366/api/allowances         # what is left on codex, opencode and the API keys (cached 5 min)
 ```
 
 ## What it compares
@@ -20,7 +20,7 @@ curl http://omarchy:8366/api/allowances         # what is left on agy, codex and
 | job history (`model_stats`) | a local model's mean run seconds per call |
 | eval summaries (`eval_summaries`) | per role and model: better (adopted over the baseline), worse (rejected, worse on the primary metric), same, or baseline. A recorded cloud model's verdict counts for its offer, and for the same model on another backend (`family`) |
 | `stratamodels.spend.per_task()` | what an API job really cost per role and model (the ledger, PR #57): replaces the tokens-times-price estimate once a model has jobs |
-| `evals.cloud.USAGE` / `stratamodels.spend.summary()` | what is left: agy and codex from their own CLIs (no model call), the API keys from their spend tracking |
+| `evals.cloud.USAGE` / `stratamodels.spend.summary()` | what is left: codex and opencode from their own CLIs (no model call), the API keys from their spend tracking |
 
 A `gemini-api` model spends as its first key (`options.keys`, default the free key alone), so it ranks as the free offer; `keys = ["gemini"]` (Argon) ranks as the paid one. The paid key is never a silent fall-over: a model reaches it only when its `keys` name it (2026-11-15).
 
@@ -33,9 +33,9 @@ Jonathan, 2026-11-14:
 | Order | Backend | Use |
 |---|---|---|
 | 0 | local GPU and CPU | free (one card: VRAM and the queue) |
-| 1 | agy (Google AI Pro), NVIDIA NIM, the free Gemini key | free but limited: as much as the limits allow; agy before a Gemini key for the same model |
+| 1 | NVIDIA NIM, the free Gemini key, OpenCode | free but limited: as much as the limits allow |
 | 2 | codex (ChatGPT Plus) | fairly sparingly: keeps 30 % in reserve |
-| 3 | Gemini paid key ($10 a month, from the 1st) | only as a fallback after agy |
+| 3 | Gemini paid key ($10 a month, from the 1st) | fallback after the free Gemini key |
 | 3 | Claude API ($100 until 2026-12-08, then monthly) | watched closely |
 
 An option is left out when it cannot be called here, the job is `private` and the inputs would leave the machine, it takes no pictures (or audio) and the role needs them, an eval found it worse than the baseline, its tier is under the floor (by default the role's current model's tier; an eval winner passes anyway), its allowance is at or under the reserve (or one call would take it there), the paid key has less than a call costs, or it is a fallback whose primary has the same model.
@@ -48,30 +48,26 @@ Model choices still come from evals with the current model as baseline: routing 
 
 ## The subscription CLIs
 
-Since 2026-11-30 agy (Google AI Pro) and codex (ChatGPT Plus) are live runtimes, `agy-cli` and `codex-cli` ([`runtimes/subscription.py`](../src/stratamodels/runtimes/subscription.py)), not only `recorded` outputs for evals; `opencode-cli` (OpenCode's free models and Go plan) joined them on 2026-12-03. A model of any of them is called like an API model, by key or through a role, with the same params (prompt or preset, system, images, schema) and the same result — except that OpenCode neither enforces the schema (the model is asked for JSON and the answer parsed) nor takes an effort setting, and only its Go windows are readable (`usage_opencode`, through OpenCode's own server): a free-model call carries no readable allowance, so it fails on the CLI's own quota answer instead of a pre-check.
+Codex (ChatGPT Plus, `codex-cli`) and OpenCode (free models and Go plan, `opencode-cli`) are live runtimes ([`runtimes/subscription.py`](../src/stratamodels/runtimes/subscription.py)), not only `recorded` outputs for evals. Gemini uses the AI Studio API directly (`gemini-api`), never a CLI. A model of either CLI is called like an API model, by key or through a role, with the same params (prompt or preset, system, images, schema) and the same result — except that OpenCode neither enforces the schema (the model is asked for JSON and the answer parsed) nor takes an effort setting, and only its Go windows are readable (`usage_opencode`, through OpenCode's own server): a free-model call carries no readable allowance, so it fails on the CLI's own quota answer instead of a pre-check.
 
 ```python
 from strata_python.clients import models as sm
 
-sm.run("judge-text", {"prompt": "...", "schema": {...}}, app="strata-voice", model="gemini-4-argon-agy")
+sm.run("judge-text", {"prompt": "...", "schema": {...}}, app="strata-voice", model="gpt-6.1-sol-codex")
 ```
 
 | Model key | CLI slug | Tier | Draws on |
 | --- | --- | --- | --- |
-| `gemini-3.8-flash-agy` | `gemini-3.8-flash-low` | 4 | agy's Gemini Models window: the free key's model without its ~20 calls a day |
-| `gemini-4-argon-agy` | `gemini-4-argon-medium` | 5 | agy's own Gemini 4 Argon window |
-| `claude-sonnet-5.5-agy` | `claude-sonnet-5-5-low` | 4 | agy's Claude and GPT window |
-| `claude-opus-5.5-agy` | `claude-opus-5-5-low` | 5 | agy's Claude and GPT window (far more per call) |
 | `gpt-6.1-sol-codex` | `gpt-6.1-sol` | 5 | codex's 5 h and weekly windows (slow) |
 | `gpt-6.1-terra-codex` | `gpt-6.1-terra` | 4 | codex's 5 h and weekly windows |
 | `deepseek-v4.1-flash-free-opencode` | `opencode/deepseek-v4.1-flash-free` | 4 | OpenCode's free model (limited time, text only) |
 | `nemotron-3.5-super-vl-free-opencode` | `opencode/nemotron-3.5-super-vl-free` | 3 | OpenCode's free NVIDIA trial (pictures; no personal material) |
 | `glm-5.3-opencode-go` | `opencode-go/glm-5.3` | 5 | OpenCode Go's windows (rolling 5 h, weekly, monthly; 10 % reserve) |
 
-Between them they serve `text`, `summarise`, `write`, `vision-language`, `judge-text` and `judge-vision`; DeepSeek and GLM-5.3 are text only (GLM-5.3 itself declines image input), and the free Nemotron also takes `ocr` as an eval candidate. None is any role's chosen model (an eval decides that). The roles' slugs match `catalogue.toml`'s offers, so `route` now counts them as callable here. Adding another is a `models.toml` entry: `runtime = "agy-cli"`, `"codex-cli"` or `"opencode-cli"`, `vram_gb = 0.0` (the CPU lane) and `options.model` = the CLI's slug (`agy models`; codex's `-m`; OpenCode's `provider/model`, e.g. `opencode/deepseek-v4.1-flash-free` or a Go model's `opencode-go/kimi-k3`), with `effort`, `timeout` (default 600 s), `min_left` and `parallel` (calls of one CLI at once, default 2) if the defaults do not fit; add a catalogue offer for its tier and quota.
+Between them they serve `text`, `summarise`, `write`, `vision-language`, `judge-text` and `judge-vision`; DeepSeek and GLM-5.3 are text only (GLM-5.3 itself declines image input), and the free Nemotron also takes `ocr` as an eval candidate. None is any role's chosen model (an eval decides that). The roles' slugs match `catalogue.toml`'s offers, so `route` now counts them as callable here. Adding another is a `models.toml` entry: `runtime = "codex-cli"` or `"opencode-cli"`, `vram_gb = 0.0` (the CPU lane) and `options.model` = the CLI's slug (codex's `-m`; OpenCode's `provider/model`, e.g. `opencode/deepseek-v4.1-flash-free` or a Go model's `opencode-go/kimi-k3`), with `effort`, `timeout` (default 600 s), `min_left` and `parallel` (calls of one CLI at once, default 2) if the defaults do not fit; add a catalogue offer for its tier and quota.
 
-- What the machine needs: `agy`, `codex` and `opencode` on the service's PATH, signed in to the plans as the user the service runs as (`strata-models doctor` lists a missing binary; a signed-out CLI fails the call with the CLI's message). The calls are `evals.cloud`'s: the official binaries only, never their sign-in tokens routed anywhere else, and API keys removed from their environment so a call is always billed to the plan.
-- Before each call the plan's allowance is read through the CLI (no model call, cached 2 minutes per quota group) and the call is refused at the backend's reserve: 10 % left on agy, 30 % on codex. An unreadable allowance refuses the call too (it does not spend blind); `min_left = 0` turns the check off. OpenCode's Go windows (rolling 5 h, weekly, monthly) are read through its own server, `opencode api GET /api/experimental/usage/limits`, with no model call and no API key (`opencode stats` is local token history, not the plan). Its free models are outside Go and cost nothing, so the backend keeps `min_left = 0`; a Go model sets its own reserve (e.g. `min_left = 0.10`). The free models have their own usage limit too (not in that endpoint, seen 2026-12-03: reset in about an hour): its quota answer fails the call until it resets.
+- What the machine needs: `codex` and `opencode` on the service's PATH, signed in to the plans as the user the service runs as (`strata-models doctor` lists a missing binary; a signed-out CLI fails the call with the CLI's message). The calls are `evals.cloud`'s: the official binaries only, never their sign-in tokens routed anywhere else, and API keys removed from their environment so a call is always billed to the plan.
+- Before each call the plan's allowance is read through the CLI (no model call, cached 2 minutes) and the call is refused at the backend's reserve: 30 % on codex. An unreadable allowance refuses the call too (it does not spend blind); `min_left = 0` turns the check off. OpenCode's Go windows (rolling 5 h, weekly, monthly) are read through its own server, `opencode api GET /api/experimental/usage/limits`, with no model call and no API key (`opencode stats` is local token history, not the plan). Its free models are outside Go and cost nothing, so the backend keeps `min_left = 0`; a Go model sets its own reserve (e.g. `min_left = 0.10`). The free models have their own usage limit too (not in that endpoint, seen 2026-12-03: reset in about an hour): its quota answer fails the call until it resets.
 - None of the plans reports a price, so a call's `cost_usd` is 0 and it is not in the API keys' spend ledger (`api_calls`); it is a job in the job history like any other.
 - One prompt per call: no multi-turn `messages` or `tools` (the `chat` role stays on the Claude API), and no audio here (transcription stays on Whisper). OpenCode runs as the `plan` agent in a temporary folder (edits denied) and the prompt tells it not to run commands or edit files; its JSON event stream gives the answer and the token usage, and a schema call spells the schema out in the prompt (it has no `--output-schema`).
 

@@ -67,8 +67,7 @@ auto = true
 
 [[judges]]
 name = "gemini-flash"
-cli = "agy"                  # Google AI Pro via Antigravity; asked both ways round
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 kind = "vision"
 criteria = "The pictures are crops of the same moment of a digitised VHS home video, enlarged without smoothing: the tape itself (when shown), then two enhanced versions X and Y. Prefer the one with more real detail and fewer artefacts: sharper edges and text that match the tape, natural faces and skin (not waxy, painted or plastic), no invented texture or patterns that are not in the tape, no halos or ringing, colours true to the tape. Real detail a little soft beats crisp invented detail."
 limit = 20                   # pairs per run: run again for the rest

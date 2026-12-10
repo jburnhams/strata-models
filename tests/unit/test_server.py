@@ -358,7 +358,8 @@ def test_catalogue_route_and_allowances(client):
     from stratamodels import routing
 
     cat = client.get("/api/catalogue").json()
-    assert "agy" in {b["key"] for b in cat["backends"]} and any(o["key"] == "claude-opus-5-5" for o in cat["offers"])
+    assert "codex" in {b["key"] for b in cat["backends"]} and "agy" not in {b["key"] for b in cat["backends"]}
+    assert any(o["key"] == "claude-opus-5-5" for o in cat["offers"])
     r = client.get("/api/route/echo", params=dict(allowance="false")).json()
     assert r["pick"] == "small" and r["goal"] == "cheapest" and {o["key"] for o in r["options"]} == {"small", "big"}
     assert all(o["cost"]["lane"] == "gpu" for o in r["options"])
@@ -380,7 +381,5 @@ def test_catalogue_route_and_allowances(client):
 
     client.app.state.allowances = Fixed(client.app.state.catalogue)
     a = client.get("/api/allowances").json()
-    assert "local-gpu" not in a and a["agy"]["gemini-3.8-flash-low"] == dict(
-        left=0.5, detail="agy gemini-3.8-flash-low"
-    )
+    assert "local-gpu" not in a and "agy" not in a and a["codex"]["left"] == 0.5
     assert a["claude-api"]["detail"] == "claude-api claude-haiku-5-5" and a["gemini-free"]["left"] == 0.5

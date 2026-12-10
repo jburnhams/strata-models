@@ -1589,18 +1589,17 @@ used_by = []
 options = { model = "claude-opus-5-5", effort = "low", price = { input = 4.00, output = 20.00, cache_read = 0.20 } }
 
 # Google AI Studio (runtimes/gemini.py): the free-tier key alone unless `keys` names the paid one ("gemini"), which is a deliberate last
-# resort (Jonathan, 2026-11-15). For Gemini work agy (the AI Pro subscription: the *-agy models below) comes before both. The free
-# tier allows few calls a day on the bigger models (gemini-3.8-flash: 20). Free-tier prompts may be used by Google: private pictures want keys = ["gemini"].
+# resort (Jonathan, 2026-11-15). The free tier allows few calls a day on the bigger models (gemini-3.8-flash: 20). Free-tier prompts may be used by Google: private pictures want keys = ["gemini"].
 [models."gemini-3.8-flash-api"]
 runtime = "gemini-api"
 name = "Gemini 3.8 Flash (AI Studio API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "judge-audio", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
 used_by = []
 # The paid key after the free one (Jonathan, 2026-11-30: "you can also use gemini paid api keys as a last resort"): the free tier allows about
-# 20 calls a day and answered 503s through the written-voice pilot's judging. agy (gemini-3.8-flash-agy) still comes first where a caller can choose.
+# 20 calls a day and answered 503s through the written-voice pilot's judging.
 options = { model = "gemini-3.8-flash", keys = ["gemini-free", "gemini"], price = [{ input = 0.75, output = 3.75, cache_read = 0.075 }, { from = "2027-01-01", input = 1.50, output = 7.50, cache_read = 0.15 }] }
 
 [models."gemini-3.5-flash-lite-api"]
@@ -1758,50 +1757,10 @@ used_by = []
 options = { model = "google/gemma-4-31b-it" }
 
 
-# The subscription CLIs, live (runtimes/subscription.py; Jonathan, 2026-11-30: "strong models and higher limits"): Google AI Pro through agy
-# and ChatGPT Plus through codex, called by role or by key like the API models above, with the same params and result. Each call first
-# reads what is left of the plan (agy keeps 10 %, codex 30 %: catalogue.toml) and costs nothing more than the plan. options.model is the
-# CLI's slug and matches catalogue.toml's offer, so routing sees its tier, quota and recorded evals. The machine's CLIs must be signed in.
-# For Gemini work these come before the AI Studio keys: gemini-3.8-flash-agy is the free key's model without its ~20 calls a day.
-[models."gemini-3.8-flash-agy"]
-runtime = "agy-cli"
-name = "Gemini 3.8 Flash (low) through Antigravity CLI, Google AI Pro"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
-vram_gb = 0.0
-licence = "Google AI Pro plan terms (agy, the official binary only)"
-source = "https://antigravity.google"
-used_by = []
-options = { model = "gemini-3.8-flash-low" }
-
-[models."gemini-4-argon-agy"]
-runtime = "agy-cli"
-name = "Gemini 4 Argon (medium) through Antigravity CLI, Google AI Pro"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
-vram_gb = 0.0
-licence = "Google AI Pro plan terms (agy, the official binary only)"
-source = "https://antigravity.google"
-used_by = []
-options = { model = "gemini-4-argon-medium", timeout = 900 }    # its own quota group on AI Pro
-
-[models."claude-sonnet-5.5-agy"]
-runtime = "agy-cli"
-name = "Claude Sonnet 5.5 (low) through Antigravity CLI, Google AI Pro"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
-vram_gb = 0.0
-licence = "Google AI Pro plan terms (agy, the official binary only)"
-source = "https://antigravity.google"
-used_by = []
-options = { model = "claude-sonnet-5-5-medium" }    # ~1.4 % of the Claude-and-GPT week per picture (catalogue.toml): before the Claude API key
-
-[models."claude-opus-5.5-agy"]
-runtime = "agy-cli"
-name = "Claude Opus 5.5 (low) through Antigravity CLI, Google AI Pro"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
-vram_gb = 0.0
-licence = "Google AI Pro plan terms (agy, the official binary only)"
-source = "https://antigravity.google"
-used_by = []
-options = { model = "claude-opus-5-5-low", timeout = 900 }    # shares the Claude-and-GPT window with Sonnet and takes far more of it
+# The subscription CLIs, live (runtimes/subscription.py): ChatGPT Plus through codex and OpenCode through opencode, called by role or by key
+# like the API models above, with the same params and result. Each call first reads what is left of the plan (codex keeps 30 %: catalogue.toml)
+# and costs nothing more than the plan. options.model is the CLI's slug and matches catalogue.toml's offer, so routing sees its tier, quota and
+# recorded evals. The machine's CLIs must be signed in. Gemini uses the AI Studio API directly (gemini-api), never a CLI.
 
 [models."gpt-6.1-sol-codex"]
 runtime = "codex-cli"

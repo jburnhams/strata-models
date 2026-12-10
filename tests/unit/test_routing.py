@@ -85,12 +85,24 @@ def by_key(r):
 # ---- the catalogue ----------------------------------------------------------------------------------------------------------------------------
 def test_builtin_catalogue_loads_and_every_offer_names_a_known_backend():
     c = Catalogue.load()
-    assert {"local-gpu", "local-cpu", "agy", "codex", "claude-api", "nvidia-nim", "gemini-free", "gemini-api"} <= set(
-        c.backends
+    assert {
+        "local-gpu",
+        "local-cpu",
+        "codex",
+        "opencode",
+        "claude-api",
+        "nvidia-nim",
+        "gemini-free",
+        "gemini-api",
+    } <= set(c.backends)
+    assert "agy" not in c.backends
+    assert c.backends["gemini-free"].order < c.backends["codex"].order < c.backends["claude-api"].order
+    assert c.backends["gemini-api"].fallback_for == "gemini-free" and c.backends["codex"].min_left == 0.30
+    assert (
+        c.offers["claude-sonnet-5-5"].price == {"in": 2.0, "out": 10.0}
+        and "codex-gpt-6.1-sol" in c.offers
+        and "agy-gemini-3.8-flash" not in c.offers
     )
-    assert c.backends["agy"].order < c.backends["codex"].order < c.backends["claude-api"].order
-    assert c.backends["gemini-api"].fallback_for == "agy" and c.backends["codex"].min_left == 0.30
-    assert c.offers["claude-sonnet-5-5"].price == {"in": 2.0, "out": 10.0} and "agy-gemini-3.8-flash" in c.offers
     j = c.to_json()
     assert [b["key"] for b in j["backends"]][:2] == ["local-cpu", "local-gpu"] and json.dumps(j)
     assert c.tokens("vision-language") == {"in": 2500, "out": 500} and c.tokens("unknown") == {"in": 2000, "out": 500}
@@ -467,27 +479,23 @@ def test_plan_uses_the_job_history_and_refuses_an_unknown_role(scheduler):
 
 
 # ---- allowances -------------------------------------------------------------------------------------------------------------------------------
-def test_allowances_read_the_clis_once_per_ttl_and_by_agy_group(clock):
+def test_allowances_read_the_clis_once_per_ttl(clock):
     calls = []
-
-    def agy(model):
-        calls.append(("agy", model))
-        return [("Gemini Models 5h", 0.7, "soon"), ("Gemini Models week", 0.4, "monday")]
 
     def codex(model):
         calls.append(("codex", model))
-        return []
+        return [("codex 5h", 0.7, "soon"), ("codex week", 0.4, "monday")]
 
-    a = Allowances(cat(), usage=dict(agy=agy, codex=codex), spend=lambda: [], ttl_s=60, clock=clock)
-    got = a.left("agy", "gemini-3.8-flash-low")
-    assert got == dict(left=0.4, detail="Gemini Models 5h 70% left, Gemini Models week 40% left", resets="monday")
-    assert a.left("agy", "gemini-3.1-pro") is got and len(calls) == 1  # same group: one reading
-    a.left("agy", "gemini-4-argon-medium")
-    assert len(calls) == 2
+    a = Allowances(cat(), usage=dict(codex=codex), spend=lambda: [], ttl_s=60, clock=clock)
+    got = a.left("codex", "gpt-6.1-sol")
+    assert got == dict(left=0.4, detail="codex 5h 70% left, codex week 40% left", resets="monday")
+    assert a.left("codex", "gpt-6.1-terra") is got and len(calls) == 1  # cached within TTL
     clock.t += 61
-    a.left("agy", "gemini-3.8-flash-low")
-    assert len(calls) == 3
-    assert a.left("codex", "sol") == dict(left=None, detail="", error="codex gave no readable allowance")
+    a.left("codex", "gpt-6.1-sol")
+    assert len(calls) == 2
+    assert Allowances(cat(), usage=dict(codex=lambda m: []), clock=clock).left("codex", "sol") == dict(
+        left=None, detail="", error="codex gave no readable allowance"
+    )
     assert a.left("local-gpu") == dict(left=None, detail="not tracked")
 
 
@@ -505,10 +513,10 @@ def test_allowances_from_the_spend_tracking(clock):
 
 def test_an_allowance_that_cannot_be_read_is_unknown_not_empty(clock, monkeypatch):
     def broken(model):
-        raise RuntimeError("agy is signed out")
+        raise RuntimeError("codex is signed out")
 
-    a = Allowances(cat(), usage=dict(agy=broken), clock=clock)
-    assert a.left("agy", "x") == dict(left=None, detail="", error="RuntimeError: agy is signed out")
+    a = Allowances(cat(), usage=dict(codex=broken), clock=clock)
+    assert a.left("codex", "x") == dict(left=None, detail="", error="RuntimeError: codex is signed out")
     c = Catalogue.from_dict(dict(backends=dict(odd=dict(kind="api", allowance="ledger"))))
     assert Allowances(c).left("odd") == dict(left=None, detail="unknown allowance source 'ledger'")
     import builtins

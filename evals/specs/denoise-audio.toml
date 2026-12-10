@@ -27,8 +27,7 @@ params = { metrics = ["dnsmos", "squim"] }
 [[judges]]
 name = "gemini-flash"
 kind = "audio"
-cli = "agy"                      # Google AI Pro via Antigravity: Gemini hears the files through its file viewer
-model = "gemini-3.8-flash-low"
+model = "gemini-3.8-flash-api"
 pairs = "all"
 limit = 40                       # per run; asked both ways round, so ~80 calls
 criteria = "The recordings will be heard in a home film. Better: the speech is clear and natural (no robotic, watery, lisping or muffled artefacts, no words or syllables lost, the voice still sounds like the same person); steady noise (hiss, hum, buzz, wind, rumble) is gone or much reduced; the sense of place (a crowd, a room, music, birds) is kept rather than stripped to silence. Artefacts in the speech count more than leftover noise. Recording 1 is the original."

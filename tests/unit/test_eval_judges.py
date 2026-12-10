@@ -73,14 +73,15 @@ def test_judge_defaults_kinds_and_errors():
         None,
     )
     assert J.parse_judge(dict(name="t", kind="text"))["role"] == "judge-text"
-    c = J.parse_judge(dict(name="c", cli="agy", model="gemini-3.8-flash-low", effort="low", limit=5))
-    assert c["role"] is None and c["cli"] == "agy" and c["limit"] == 5
+    c = J.parse_judge(dict(name="c", cli="codex", model="gpt-6.1-sol", effort="low", limit=5))
+    assert c["role"] is None and c["cli"] == "codex" and c["limit"] == 5
     for bad, msg in [
         (dict(), "needs a name"),
-        (dict(name="c", cli="agy"), "names its model"),
+        (dict(name="c", cli="codex"), "names its model"),
         (dict(name="a", kind="smell"), "text, vision or audio"),
         (dict(name="a", kind="audio", cli="codex", model="gpt"), "cannot hear"),
-        (dict(name="a", cli="gemini", model="m"), "codex or agy"),
+        (dict(name="a", cli="agy", model="m"), "cli is codex"),
+        (dict(name="a", cli="gemini", model="m"), "cli is codex"),
         (dict(name="a", pairs="some"), "judged, all or baseline"),
         (dict(name="a", orders=3), "1 or 2"),
         (dict(name="a", limit=0), "limit"),
@@ -206,7 +207,7 @@ def test_an_audio_judge_hears_the_original_then_x_and_y_as_16k_wav(tmp_path, mon
     j = J.parse_judge(dict(name="ear", kind="audio"))
     assert (
         j["role"] == "judge-audio"
-        and J.parse_judge(dict(name="g", kind="audio", cli="agy", model="gemini"))["cli"] == "agy"
+        and J.parse_judge(dict(name="g", kind="audio", model="gemini-3.8-flash-api"))["role"] == "judge-audio"
     )
     item = dict(id="i", input=dict(path=str(src), clip=[1.0, 3.0], note="tape"))
     _, text, files = J.prompt(sp, j, item, dict(path=str(x), model="secret"), dict(path=str(y)), cut=cut)
