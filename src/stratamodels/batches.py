@@ -2,7 +2,7 @@
 once, answered within 24 hours, most within one), for bulk work that can wait: an archive of photos to caption, an eval's candidate run.
 
 Every job on a model whose runtime has a batch API (claude-api; gemini-api on the paid key) is batched, however it was queued, with one exception: a single job at high
-priority (POST /api/jobs, someone waiting on it now) is sent at once (Jonathan, 2026-11-28: "fix so all models and evals use batch. only
+priority (POST /api/jobs, someone waiting on it now) is sent at once — except image-generation models, which are always batched even at high priority for the half-price batch rate (Jonathan, 2026-11-28: "fix so all models and evals use batch. only
 thing allow single run is individual high priority calls"; a batch usually answers within minutes). A bulk call's `batch` flag and an item's
 own `batch` key are accepted and not read: the priority and the count decide. On a model without a batch API nothing changes.
 A runtime may narrow this per model with `batch_min(options)`, the fewest jobs in one call that are batched, or None for never: gemini-api
@@ -49,6 +49,13 @@ def clean(params):
     from stratamodels.scheduler import AFTER, OPTIONS
 
     return {k: v for k, v in (params or {}).items() if k not in (BATCH, OPTIONS, AFTER, *SCHEDULER_ONLY)}
+
+
+def always_batch(model):
+    """Whether `model` is an image-generation model that always uses the batch API when batchable (even at high priority or in a group)."""
+    return model is not None and (
+        "image-generate" in (model.roles or ()) or (model.options or {}).get("mode") == "image"
+    )
 
 
 def batch_min(rt, options):
@@ -113,8 +120,13 @@ class Batcher:
 
     def decide(self, model, n, priority):
         """Whether `n` jobs queued together on `model` at `priority` are batched: always on a model with a batch API, except one job at high
-        priority (someone waiting on that one answer), and a call smaller than the model's `batch_min`."""
-        return self.batchable(model) and n >= self._min(model) and not (priority == "high" and n == 1)
+        priority (someone waiting on that one answer) — image-generation models are always batched even at high priority (half price) — and
+        a call smaller than the model's `batch_min`."""
+        if not self.batchable(model) or n < self._min(model):
+            return False
+        if always_batch(model):
+            return True
+        return not (priority == "high" and n == 1)
 
     def _runtime(self, model):
         try:

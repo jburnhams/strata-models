@@ -105,6 +105,92 @@ def test_which_jobs_are_batched_depends_on_the_models_keys(sch):
     assert [sch.batcher.one_lot(models[k]) for k in ("paid", "mixed", "free")] == [True, True, False]
 
 
+def test_image_generation_models_are_always_batched_even_at_high_priority(clock, tmp_path, monkeypatch):
+    reg = Registry.from_dict(
+        dict(
+            roles={"image-generate": dict(model="nb3"), "custom-img": dict(model="mode_only")},
+            models=dict(
+                nb3=dict(
+                    runtime="gemini-api",
+                    roles=["image-generate"],
+                    vram_gb=0,
+                    options=dict(
+                        model="gemini-nano-banana-3",
+                        mode="image",
+                        max_image_size="8K",
+                        price=dict(input=1.5, output=7.5, image_output=30.0),
+                        keys=["gemini"],
+                    ),
+                ),
+                role_only=dict(
+                    runtime="gemini-api",
+                    roles=["image-generate"],
+                    vram_gb=0,
+                    options=dict(model="gemini-x", price=PRICE, keys=["gemini"]),
+                ),
+                mode_only=dict(
+                    runtime="gemini-api",
+                    roles=["custom-img"],
+                    vram_gb=0,
+                    options=dict(model="gemini-x", mode="image", price=PRICE, keys=["gemini"]),
+                ),
+                local_img=dict(
+                    runtime="venv-worker",
+                    roles=["image-generate"],
+                    vram_gb=8,
+                    options=dict(worker="flux"),
+                ),
+            ),
+        )
+    )
+    st = memory_store(clock)
+    settings.bind(st.engine)
+    spend.bind(st)
+    monkeypatch.setattr(spend, "_reserved", {})
+    key_file(tmp_path, monkeypatch, GEMINI_API_KEY="paid-key")
+    s = Scheduler(st, reg, str(tmp_path / "models"), probe=lambda: None, clock=clock)
+    google = Google()
+    monkeypatch.setattr(cloud, "send", google)
+    settings.save(dict(gemini_budget_usd=10.0))
+    try:
+        # Both signals tested independently: role-only (no mode="image") and mode-only (no image-generate role)
+        j_role = s.submit("image-generate", dict(prompt="a fox"), "web", priority="high", model="role_only")
+        j_mode = s.submit("custom-img", dict(prompt="a fox"), "web", priority="high", model="mode_only")
+        assert batches.wants(j_role["params"]) is True
+        assert batches.wants(j_mode["params"]) is True
+
+        # Single high-priority submit and single-item submit_many are both batched on nb3
+        j_single = s.submit("image-generate", dict(prompt="a fox"), "web", priority="high", model="nb3")
+        (j_bulk_id,) = s.submit_many("image-generate", [dict(prompt="a fox")], "web", priority="high", model="nb3")
+        assert batches.wants(j_single["params"]) is True
+        assert batches.wants(s.store.get(j_bulk_id)["params"]) is True
+
+        # Size-group requests resolving to a batchable image model are also batched (with GROUP stripped)
+        monkeypatch.setattr(s, "_resolve", lambda role, model, app, params, options: (reg.models["nb3"], ["role_only"]))
+        monkeypatch.setattr(s, "_grouped", lambda model, m: model == "medium")
+        j_grp = s.submit("image-generate", dict(prompt="a fox"), "web", priority="high", model="medium")
+        (j_grp_bulk_id,) = s.submit_many(
+            "image-generate", [dict(prompt="a fox")], "web", priority="high", model="medium"
+        )
+        assert batches.wants(j_grp["params"]) is True and "_group" not in j_grp["params"]
+        assert batches.wants(s.store.get(j_grp_bulk_id)["params"]) is True
+        assert "_group" not in s.store.get(j_grp_bulk_id)["params"]
+
+        # End-to-end: stepping the batcher actually uploads and submits the batched high-priority image jobs
+        sent_batches = s.batcher.step()
+        nb3_batch = next(b for b in sent_batches if b["model_key"] == "nb3")
+        assert nb3_batch["vendor_id"].startswith("batches/") and len(nb3_batch["jobs"]) == 4
+
+        # Local non-batchable image models are unaffected
+        monkeypatch.undo()
+        key_file(tmp_path, monkeypatch, GEMINI_API_KEY="paid-key")
+        j_local = s.submit("image-generate", dict(prompt="a fox"), "web", priority="high", model="local_img")
+        assert batches.wants(j_local["params"]) is False
+    finally:
+        spend.bind(None)
+        settings.bind(None)
+
+
 def test_batch_min_of_each_runtime():
     assert batches.batch_min(claude, {}) == 1
     assert batches.batch_min(meta, {}) is None  # Meta has no batch API

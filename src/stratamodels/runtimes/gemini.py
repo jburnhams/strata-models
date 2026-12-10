@@ -22,10 +22,10 @@ Params and result: runtimes/cloud.py; effort sets thinkingLevel. Calls are strea
 
 Bulk work goes through the Batch API on the paid key at half price (batch_* below, driven by batches.py; the free key never sends a batch).
 Which jobs, by the model's `keys` (batch_min):
-  the paid key in them (["gemini"], or ["gemini-free", "gemini"])   as Claude: every job but a single high priority one (Jonathan,
-                                    2026-12-09). The free tier allows about 20 calls a day on the models that name both, so their calls
-                                    were mostly billed on the paid key at the full price; a batch is half. A single high priority job
-                                    still tries the free key first.
+  the paid key in them (["gemini"], or ["gemini-free", "gemini"])   as Claude: every job but a single high priority one (image-generation
+                                    models are always batched, even at high priority or via a size group; see batches.py). The free tier
+                                    allows about 20 calls a day on the models that name both, so their calls were mostly billed on the paid
+                                    key at the full price; a batch is half. A single high priority text job still tries the free key first.
   no paid key (the default)         never batched"""
 
 import base64

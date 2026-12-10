@@ -15,11 +15,11 @@ API (JSON), for apps (through the client in client/) and for the web app:
   GET  /api/files?path=|job=             which jobs read or wrote a file, or the files a job touched (paths only)
   POST /api/models/{key}/load|unload     ask the worker to load or free a model
   POST /api/jobs                         {role, params, app, model?, options?} (model: a name, or small|medium|large, see docs/routing.md) queue one high priority job (someone is waiting on it): the only
-                                         call a Claude model answers at once
+                                         call a Claude/Gemini text model answers at once (image-generation models always batch; see batches.py)
   POST /api/jobs/bulk                    {role, items: [params, ...], app, priority?, model?, options?} queue work, one job per item: {ids}. On a
-                                         Claude model every job goes through its batch API (half price, usually minutes), except one job at high
-                                         priority (batches.py; `batch` is accepted and not read)
-  POST /api/run/{role}                   {params, app, model?, timeout?} queue one high priority job and wait for the result (504 with the job if it takes longer)
+                                         batchable model every job goes through its batch API (half price, usually minutes), except one job at high
+                                         priority on non-image models (batches.py; `batch` is accepted and not read)
+  POST /api/run/{role}                   {params, app, model?, timeout?} queue one high priority job and wait for the result (504 with the job if it takes longer; batched image jobs may exceed 300s and require polling)
   GET  /api/jobs?status=&role=&app=&kind=&before=&limit=   history, newest first, cursor `before` = the last id shown
   GET  /api/jobs/{id}?wait=              one job with its result; waits up to `wait` seconds for it to finish
   DELETE /api/jobs/{id}                  withdraw a queued job or give back a lease
