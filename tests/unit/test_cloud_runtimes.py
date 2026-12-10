@@ -354,10 +354,12 @@ def test_gemini_sends_inline_audio(ledger, tmp_path, monkeypatch):  # noqa: F811
     r = gemini.run(h, dict(prompt="listen", audios=[str(wav)]), post=post)
     assert r["text"] == "ok"
     parts = post.calls[0][1]["contents"][0]["parts"]
+    assert any(p.get("inline_data", {}).get("mime_type") in ("audio/x-wav", "audio/wav") for p in parts)
+    # Batch API path also accepts inline audio
+    b, _, log = gemini.batch_request(h, dict(prompt="listen", audios=[str(wav)]))
+    assert log["audios"] == [str(wav)]
     assert any(
-        p.get("inline_data", {}).get("mime_type") == "audio/x-wav"
-        or p.get("inline_data", {}).get("mime_type") == "audio/wav"
-        for p in parts
+        p.get("inline_data", {}).get("mime_type") in ("audio/x-wav", "audio/wav") for p in b["contents"][0]["parts"]
     )
 
 

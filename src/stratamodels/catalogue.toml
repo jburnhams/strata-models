@@ -424,6 +424,7 @@ priority = 4
 capabilities = ["tools"]
 images = true
 price = { in = 2.00, out = 10.00 }
+evals = ["claude-sonnet-5.5-agy-photos-v1"]
 
 [offers."claude-opus-5-5"]
 backend = "claude-api"
@@ -436,6 +437,7 @@ priority = 40
 capabilities = ["tools"]
 images = true
 price = { in = 4.00, out = 20.00 }
+evals = ["claude-opus-5.5-agy-photos-v1"]
 
 # ---- NVIDIA NIM ---------------------------------------------------------------------------------------------------------------------------
 # Ids from the public model list (GET integrate.api.nvidia.com/v1/models, 2026-11-14: 83 models); roles and tiers guessed from the names and
@@ -522,6 +524,7 @@ capabilities = ["tools"]
 images = true
 audio = true
 price = { in = 0.0, out = 0.0 }
+evals = ["gemini-3.8-flash-photos-v1", "gemini-3.8-flash-transcribe-en-v1", "gemini-3.8-flash-transcribe-race-v1"]
 
 [offers."gemini-api-3.8-flash"]
 backend = "gemini-api"
@@ -544,6 +547,7 @@ tier = 5
 group = "large"
 priority = 50
 images = true
+evals = ["gemini-4-argon-photos-v1"]
 note = "Paid key only, no free tier. Tagged large (Jonathan, 2026-12-07) so a request needs allowLarge=<reason>: before this the API model had no offer, so no group, and the gate in scheduler._allow_large never fired for it."
 
 [offers."gemini-free-3.6-flash"]

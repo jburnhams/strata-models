@@ -297,7 +297,7 @@ class Allowances:
         src = b.allowance
         if not src:
             return dict(left=None, detail="not tracked")
-        if src in ("codex", "opencode"):
+        if src == "codex":
 
             def read_cli():
                 buckets = self._usage()[src](model)

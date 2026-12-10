@@ -486,26 +486,16 @@ def test_allowances_read_the_clis_once_per_ttl(clock):
         calls.append(("codex", model))
         return [("codex 5h", 0.7, "soon"), ("codex week", 0.4, "monday")]
 
-    def opencode(model):
-        calls.append(("opencode", model))
-        return []
-
-    c = Catalogue.from_dict(
-        dict(
-            backends=dict(
-                **BACKENDS,
-                opencode=dict(kind="subscription", order=1, allowance="opencode"),
-            )
-        )
-    )
-    a = Allowances(c, usage=dict(codex=codex, opencode=opencode), spend=lambda: [], ttl_s=60, clock=clock)
+    a = Allowances(cat(), usage=dict(codex=codex), spend=lambda: [], ttl_s=60, clock=clock)
     got = a.left("codex", "gpt-6.1-sol")
     assert got == dict(left=0.4, detail="codex 5h 70% left, codex week 40% left", resets="monday")
     assert a.left("codex", "gpt-6.1-terra") is got and len(calls) == 1  # cached within TTL
     clock.t += 61
     a.left("codex", "gpt-6.1-sol")
     assert len(calls) == 2
-    assert a.left("opencode", "kimi") == dict(left=None, detail="", error="opencode gave no readable allowance")
+    assert Allowances(cat(), usage=dict(codex=lambda m: []), clock=clock).left("codex", "sol") == dict(
+        left=None, detail="", error="codex gave no readable allowance"
+    )
     assert a.left("local-gpu") == dict(left=None, detail="not tracked")
 
 

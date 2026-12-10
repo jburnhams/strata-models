@@ -296,15 +296,20 @@ def _usage(r):
     )
 
 
-def run(handle, params, post=None, sleep=time.sleep):
+def _prepare(handle, params):
     audios = _encode_audios(params)
     job = cloud.parse({k: v for k, v in params.items() if k not in ("audio", "audios")})
     job["audios"] = audios
     job["effort"] = job["effort"] or handle.get("effort")
-    b = body(job)
     log = cloud.logged(job)
-    if job["audios"]:
-        log["audios"] = [p for p, _, _ in job["audios"]]
+    if audios:
+        log["audios"] = [p for p, _, _ in audios]
+    return job, log
+
+
+def run(handle, params, post=None, sleep=time.sleep):
+    job, log = _prepare(handle, params)
+    b = body(job)
     generate = post
     if post is None:
         post = cloud.post  # countTokens, which is not a stream
@@ -330,6 +335,7 @@ def _call(handle, job, b, log, post, generate, sleep):
             )
         hdr = {"x-goog-api-key": keys.get(provider)}
         worst = 0.0
+        counted_in = None
         if spend.PROVIDERS[provider]["budgeted"]:
             try:
                 n_in = int(
@@ -342,6 +348,7 @@ def _call(handle, job, b, log, post, generate, sleep):
                 )
             except cloud.HttpError as e:
                 raise RunError(f"Google AI Studio refused to count the request ({e.status}): {e.body[:300]}")
+            counted_in = n_in
             worst = spend.worst(handle["price"], n_in, job["max_tokens"])
         ticket = spend.reserve(provider, worst)
         t0 = time.perf_counter()
@@ -386,7 +393,7 @@ def _call(handle, job, b, log, post, generate, sleep):
         calls = tool_calls(cand)
         if cut and not r.get("usageMetadata"):
             tin, tout = sse.estimate(b, text)
-            u = dict(tokens_in=tin, tokens_out=tout, cache_read=0)
+            u = dict(tokens_in=counted_in if counted_in is not None else tin, tokens_out=tout, cache_read=0)
         usd = spend.cost(price, **u)
         list_usd = spend.list_cost(price, **u)
         lost = cut is not None and not sse.usable(text, calls, job["schema"])
@@ -538,15 +545,14 @@ def _bound(b):
 
 def batch_request(handle, params):
     """(the entry's request, its worst case in USD at the batch price, the request as the ledger logs it) for one job."""
-    job = cloud.parse(params)
-    job["effort"] = job["effort"] or handle.get("effort")
+    job, log = _prepare(handle, params)
     b = body(job)
     # a batch is billed when it is read, up to two days on: a price that changes in between must be held for
     worst = max(
         spend.worst(handle["price"], _bound(b), job["max_tokens"], now=spend.clock() + ahead, batch=True)
         for ahead in (0, EXPIRES_S)
     )
-    return b, worst, cloud.logged(job)
+    return b, worst, log
 
 
 def _auth():
