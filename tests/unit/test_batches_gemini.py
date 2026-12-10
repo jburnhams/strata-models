@@ -105,6 +105,52 @@ def test_which_jobs_are_batched_depends_on_the_models_keys(sch):
     assert [sch.batcher.one_lot(models[k]) for k in ("paid", "mixed", "free")] == [True, True, False]
 
 
+def test_image_generation_models_are_always_batched_even_at_high_priority(clock, tmp_path, monkeypatch):
+    reg = Registry.from_dict(
+        dict(
+            roles={"image-generate": dict(model="nb3")},
+            models=dict(
+                nb3=dict(
+                    runtime="gemini-api",
+                    roles=["image-generate"],
+                    vram_gb=0,
+                    options=dict(
+                        model="gemini-nano-banana-3",
+                        mode="image",
+                        max_image_size="8K",
+                        price=dict(input=1.5, output=7.5, image_output=30.0),
+                        keys=["gemini"],
+                    ),
+                ),
+                local_img=dict(
+                    runtime="venv-worker",
+                    roles=["image-generate"],
+                    vram_gb=8,
+                    options=dict(worker="flux"),
+                ),
+            ),
+        )
+    )
+    st = memory_store(clock)
+    settings.bind(st.engine)
+    spend.bind(st)
+    monkeypatch.setattr(spend, "_reserved", {})
+    key_file(tmp_path, monkeypatch, GEMINI_API_KEY="paid-key")
+    s = Scheduler(st, reg, str(tmp_path / "models"), probe=lambda: None, clock=clock)
+    try:
+        # Single high-priority submit and single-item submit_many are both batched on a batchable image model
+        j_single = s.submit("image-generate", dict(prompt="a fox"), "web", priority="high", model="nb3")
+        (j_bulk_id,) = s.submit_many("image-generate", [dict(prompt="a fox")], "web", priority="high", model="nb3")
+        assert batches.wants(j_single["params"]) is True
+        assert batches.wants(s.store.get(j_bulk_id)["params"]) is True
+        # Local non-batchable image models are unaffected
+        j_local = s.submit("image-generate", dict(prompt="a fox"), "web", priority="high", model="local_img")
+        assert batches.wants(j_local["params"]) is False
+    finally:
+        spend.bind(None)
+        settings.bind(None)
+
+
 def test_batch_min_of_each_runtime():
     assert batches.batch_min(claude, {}) == 1
     assert batches.batch_min(meta, {}) is None  # Meta has no batch API
