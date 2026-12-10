@@ -1664,6 +1664,48 @@ source = "https://aistudio.google.com/docs/pricing"
 used_by = []
 options = { model = "gemini-4-carbon", keys = ["gemini"], price = { input = 4.00, output = 20.00, cache_read = 0.20 } }
 
+# Gemini native image generation (Nano Banana family, AI Studio paid key): generateContent with responseModalities=["TEXT","IMAGE"]
+# and imageConfig ({aspectRatio, imageSize}). Supports text-to-image and multi-reference editing (images / refs).
+[models."gemini-nano-banana-3-api"]
+runtime = "gemini-api"
+name = "Nano Banana 3 (AI Studio API, up to 8K)"
+roles = ["image-generate"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-nano-banana-3", mode = "image", max_image_size = "8K", keys = ["gemini"], price = { input = 1.50, output = 7.50, image_output = 30.00 } }
+
+[models."gemini-nano-banana-2.1-api"]
+runtime = "gemini-api"
+name = "Nano Banana 2.1 (AI Studio API, up to 4K)"
+roles = ["image-generate"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-nano-banana-2.1", mode = "image", max_image_size = "4K", keys = ["gemini"], price = { input = 1.50, output = 7.50, image_output = 30.00 } }
+
+[models."gemini-3.1-flash-image-api"]
+runtime = "gemini-api"
+name = "Nano Banana 2 — Gemini 3.1 Flash Image (AI Studio API, up to 4K)"
+roles = ["image-generate"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-3.1-flash-image", mode = "image", max_image_size = "4K", keys = ["gemini"], price = { input = 0.50, output = 3.00, image_output = 60.00 } }
+
+[models."gemini-3-pro-image-api"]
+runtime = "gemini-api"
+name = "Nano Banana Pro — Gemini 3 Pro Image (AI Studio API, up to 4K)"
+roles = ["image-generate"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (paid per token)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-3-pro-image", mode = "image", max_image_size = "4K", keys = ["gemini"], price = { input = 2.00, output = 12.00, image_output = 120.00 } }
+
 # Meta Model API (runtimes/meta.py): paid per token against meta_budget_usd; eval candidates, no role's default. Ids and list prices from
 # dev.meta.ai/docs/pricing-rate-limits, 2026-12-08 (Ember 1.1 is free to 2026-12-15; the ledger counts the list price all the same).
 # `effort`: Ember thinks `high` (Jonathan, 2026-12-08), Spark `medium` (2026-12-09; the contributor ids stay `high`); Wonder `low`, as left alone it

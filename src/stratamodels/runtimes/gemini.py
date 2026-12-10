@@ -28,21 +28,68 @@ Which jobs, by the model's `keys` (batch_min):
                                     still tries the free key first.
   no paid key (the default)         never batched"""
 
+import base64
+import datetime
 import functools
+import hashlib
 import json
+import mimetypes
+import os
 import re
+import threading
 import time
 import urllib.parse
+import uuid
 
-from stratamodels import keys, spend
+from stratamodels import keys, settings, spend
 from stratamodels.runtimes import RunError, cloud, sse
 
 BASE = "https://generativelanguage.googleapis.com/v1beta/models/"
+CACHES_URL = "https://generativelanguage.googleapis.com/v1beta/cachedContents"
 KEYS = ("gemini-free", "gemini")
 DEFAULT_KEYS = ("gemini-free",)  # the paid key only where a model names it
 FREE_WAITS = 3  # times a free-tier call is tried again after the wait it names
 PROVIDER = "gemini"  # the key a batch spends
 MAX_WAIT_S = 65.0  # a longer wait is a daily quota, not a per-minute one: fail instead
+
+IMAGE_SIZES = ("512", "1K", "2K", "4K", "8K")
+IMAGE_OUT_TOKENS = {"512": 560, "1K": 1120, "2K": 1680, "4K": 3780, "8K": 11340}
+ASPECT_RATIOS = (
+    ("1:1", 1.0),
+    ("3:2", 1.5),
+    ("2:3", 2 / 3),
+    ("4:3", 4 / 3),
+    ("3:4", 0.75),
+    ("5:4", 1.25),
+    ("4:5", 0.8),
+    ("16:9", 16 / 9),
+    ("9:16", 9 / 16),
+    ("21:9", 21 / 9),
+)
+VALID_RATIOS = {r for r, _ in ASPECT_RATIOS}
+IMAGE_EXTS = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
+EXTRA_PARAMS = frozenset(
+    {
+        "audio",
+        "audios",
+        "cached_content",
+        "cache_ttl",
+        "response_modalities",
+        "aspect_ratio",
+        "image_size",
+        "width",
+        "height",
+        "seed",
+        "out_dir",
+        "refs",
+        "steps",
+        "guidance",
+        "expand",
+    }
+)
+
+_cache_lock = threading.Lock()
+_caches: dict[tuple[str, str], tuple[str, float]] = {}  # (model, prefix_hash) -> (cachedContents/..., expires_at)
 
 
 _day_spent_until = {}  # Gemini model id -> epoch seconds when its free daily quota comes back
@@ -105,6 +152,12 @@ def load(model, models_dir):
         raise RunError(
             f"no Google AI Studio key: put {' or '.join(keys.NAMES[k] for k in order)} in {keys.path()} (chmod 600)"
         )
+    mode = o.get("mode")
+    if mode is not None and mode not in ("image",):
+        raise RunError(f"mode is 'image' or omitted (got {mode!r})")
+    max_image_size = str(o.get("max_image_size") or "4K")
+    if max_image_size not in IMAGE_SIZES:
+        raise RunError(f"max_image_size is one of {list(IMAGE_SIZES)}")
     return dict(
         key=model.key,
         model=o["model"],
@@ -112,7 +165,22 @@ def load(model, models_dir):
         keys=order,
         effort=o.get("effort"),
         idle_timeout=o.get("idle_timeout"),
+        mode=mode,
+        max_image_size=max_image_size,
     )
+
+
+def _nearest_ratio(w, h):
+    target = float(w) / max(float(h), 1.0)
+    return min(ASPECT_RATIOS, key=lambda pair: abs(pair[1] - target))[0]
+
+
+def _size_from_dims(w, h, max_size="4K"):
+    side = max(int(w), int(h))
+    want = "512" if side <= 512 else "1K" if side <= 1280 else "2K" if side <= 2560 else "4K" if side <= 4608 else "8K"
+    if IMAGE_SIZES.index(want) > IMAGE_SIZES.index(max_size):
+        return max_size
+    return want
 
 
 def body(job):
@@ -126,29 +194,37 @@ def body(job):
         gc["thinkingConfig"] = {"thinkingLevel": job["effort"]}
     if job.get("temperature") is not None:
         gc["temperature"] = job["temperature"]
+    if job.get("seed") is not None:
+        gc["seed"] = job["seed"]
     if job["schema"]:
         gc.update(responseMimeType="application/json", responseJsonSchema=cloud.portable(job["schema"]))
+    if job.get("response_modalities"):
+        gc["responseModalities"] = list(job["response_modalities"])
+    if job.get("image_config"):
+        gc["imageConfig"] = dict(job["image_config"])
     if job.get("messages"):
         contents, merged_sys = _contents(job["messages"], job["system"])
     else:
         contents = [{"role": "user", "parts": _parts(job)}]
         merged_sys = job["system"]
     b = dict(contents=contents, generationConfig=gc)
-    if merged_sys:
-        b["systemInstruction"] = {"parts": [{"text": merged_sys}]}
-    if job.get("tools"):
-        b["tools"] = [{"functionDeclarations": _declarations(job["tools"])}]
-        cfg = _function_config(job.get("tool_choice"))
-        if cfg is not None:
-            b["toolConfig"] = {"functionCallingConfig": cfg}
+    cached = job.get("cached_content")
+    if cached:
+        if merged_sys or job.get("tools"):
+            raise RunError("cached_content cannot be combined with system or tools (they belong on the cached content)")
+        b["cachedContent"] = cached
+    else:
+        if merged_sys:
+            b["systemInstruction"] = {"parts": [{"text": merged_sys}]}
+        if job.get("tools"):
+            b["tools"] = [{"functionDeclarations": _declarations(job["tools"])}]
+            cfg = _function_config(job.get("tool_choice"))
+            if cfg is not None:
+                b["toolConfig"] = {"functionCallingConfig": cfg}
     return b
 
 
 def _encode_audios(params):
-    import base64
-    import mimetypes
-    import os
-
     raw = params.get("audios") or ([params["audio"]] if params.get("audio") else [])
     if not isinstance(raw, list):
         raise RunError("audios is a list of paths")
@@ -285,30 +361,246 @@ def tool_calls(cand):
     return out
 
 
-def _usage(r):
+def _usage(r, image_mode=False):
     u = r.get("usageMetadata") or {}
     cached = int(u.get("cachedContentTokenCount") or 0)
+    cand_tokens = int(u.get("candidatesTokenCount") or 0)
+    thought_tokens = int(u.get("thoughtsTokenCount") or 0)
+    img_tokens = 0
+    details = u.get("candidatesTokensDetails") or []
+    for d in details:
+        if isinstance(d, dict) and str(d.get("modality") or "").upper() == "IMAGE":
+            img_tokens += int(d.get("tokenCount") or 0)
+    if image_mode and img_tokens == 0 and not details and cand_tokens > 0:
+        img_tokens = cand_tokens
+        text_out = thought_tokens
+    else:
+        text_out = max(cand_tokens - img_tokens, 0) + thought_tokens  # thinking is billed at text output rate
     return dict(
         tokens_in=max(int(u.get("promptTokenCount") or 0) - cached, 0),
-        tokens_out=int(u.get("candidatesTokenCount") or 0)
-        + int(u.get("thoughtsTokenCount") or 0),  # thinking is billed as output
+        tokens_out=text_out,
+        image_tokens_out=img_tokens,
         cache_read=cached,
     )
 
 
+def _extract_images(cand):
+    """Non-thought inline image parts from a candidate as [(mime_type, base64_data)]."""
+    out = []
+    for p in (cand.get("content") or {}).get("parts") or []:
+        if not isinstance(p, dict) or p.get("thought"):
+            continue
+        blob = p.get("inlineData") or p.get("inline_data")
+        if not isinstance(blob, dict):
+            continue
+        mime = str(blob.get("mimeType") or blob.get("mime_type") or "")
+        data = blob.get("data")
+        if mime.startswith("image/") and data:
+            out.append((mime, str(data)))
+    return out
+
+
+def _save_images(raw_imgs, out_dir=None):
+    """Decode [(mime, b64)] and write them under <data>/generated/<YYYY-MM-DD>/ (or `out_dir`), returning [{path, width, height, mime_type}]."""
+    from PIL import Image
+
+    day = datetime.date.today().isoformat()
+    folder = str(out_dir) if out_dir else os.path.join(settings.data_dir(), "generated", day)
+    os.makedirs(folder, exist_ok=True)
+    saved = []
+    for mime, data in raw_imgs:
+        ext = IMAGE_EXTS.get(mime, mimetypes.guess_extension(mime) or ".png")
+        path = os.path.join(folder, f"{uuid.uuid4().hex[:12]}{ext}")
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(data))
+        with Image.open(path) as im:
+            w, h = im.size
+        saved.append(dict(path=path, width=w, height=h, mime_type=mime))
+    return saved
+
+
 def _prepare(handle, params):
     audios = _encode_audios(params)
-    job = cloud.parse({k: v for k, v in params.items() if k not in ("audio", "audios")})
+    cleaned = {k: v for k, v in params.items() if k not in EXTRA_PARAMS}
+    if params.get("refs") and "images" not in cleaned and "image" not in cleaned:
+        cleaned["images"] = params["refs"]
+    job = cloud.parse(cleaned)
     job["audios"] = audios
     job["effort"] = job["effort"] or handle.get("effort")
+    job["out_dir"] = params.get("out_dir")
+    if params.get("seed") is not None:
+        try:
+            job["seed"] = int(params["seed"])
+        except (TypeError, ValueError):
+            raise RunError("seed is a whole number") from None
+    cached = params.get("cached_content")
+    if cached is not None:
+        cached = str(cached).strip()
+        if not cached.startswith("cachedContents/"):
+            raise RunError("cached_content must start with 'cachedContents/'")
+        job["cached_content"] = cached
+    cache_ttl = params.get("cache_ttl")
+    if cache_ttl is not None:
+        try:
+            ttl = int(cache_ttl)
+        except (TypeError, ValueError):
+            raise RunError("cache_ttl is a whole number of seconds") from None
+        if ttl < 60:
+            raise RunError("cache_ttl must be at least 60 seconds")
+        job["cache_ttl"] = ttl
+
+    image_mode = handle.get("mode") == "image"
+    modalities = params.get("response_modalities")
+    if modalities is not None:
+        if not isinstance(modalities, list) or not modalities:
+            raise RunError("response_modalities is a non-empty list (e.g. ['TEXT', 'IMAGE'])")
+        job["response_modalities"] = [str(m).upper() for m in modalities]
+    elif image_mode:
+        job["response_modalities"] = ["TEXT", "IMAGE"]
+
+    img_cfg = {}
+    ar = params.get("aspect_ratio")
+    if ar is not None:
+        ar = str(ar)
+        if ar not in VALID_RATIOS:
+            raise RunError(f"aspect_ratio is one of {sorted(VALID_RATIOS)}")
+        img_cfg["aspectRatio"] = ar
+    elif params.get("width") and params.get("height"):
+        try:
+            img_cfg["aspectRatio"] = _nearest_ratio(int(params["width"]), int(params["height"]))
+        except (TypeError, ValueError):
+            raise RunError("width and height are whole numbers") from None
+
+    max_sz = handle.get("max_image_size", "4K")
+    sz = params.get("image_size")
+    if sz is not None:
+        sz = str(sz).upper()
+        if sz not in IMAGE_SIZES:
+            raise RunError(f"image_size is one of {list(IMAGE_SIZES)}")
+        if IMAGE_SIZES.index(sz) > IMAGE_SIZES.index(max_sz):
+            raise RunError(f"{handle['key']} supports image_size up to {max_sz} (got {sz})")
+        img_cfg["imageSize"] = sz
+    elif image_mode and params.get("width") and params.get("height"):
+        img_cfg["imageSize"] = _size_from_dims(int(params["width"]), int(params["height"]), max_sz)
+    elif image_mode:
+        img_cfg["imageSize"] = "1K"
+
+    if img_cfg:
+        job["image_config"] = img_cfg
+    if image_mode or "IMAGE" in (job.get("response_modalities") or ()):
+        job["expected_image_tokens"] = IMAGE_OUT_TOKENS.get(img_cfg.get("imageSize", "1K"), 1120)
+    else:
+        job["expected_image_tokens"] = 0
+
     log = cloud.logged(job)
     if audios:
         log["audios"] = [p for p, _, _ in audios]
+    if job.get("image_config"):
+        log["image_config"] = job["image_config"]
+    if job.get("cached_content"):
+        log["cached_content"] = job["cached_content"]
     return job, log
+
+
+def create_cache(
+    handle,
+    *,
+    system=None,
+    text=None,
+    messages=None,
+    images=None,
+    audios=None,
+    tools=None,
+    tool_choice=None,
+    ttl_s=3600,
+    display_name=None,
+    post=None,
+):
+    """Create an explicit Gemini context cache (`POST /v1beta/cachedContents`) on the paid key; returns the API's CachedContent dict."""
+    if int(ttl_s) < 60:
+        raise RunError("ttl_s must be at least 60 seconds")
+    req: dict[str, object] = {"model": "models/" + handle["model"], "ttl": f"{int(ttl_s)}s"}
+    if display_name:
+        req["displayName"] = str(display_name)
+    if system:
+        req["systemInstruction"] = {"parts": [{"text": str(system)}]}
+    if tools:
+        req["tools"] = [{"functionDeclarations": _declarations(tools)}]
+        cfg = _function_config(tool_choice)
+        if cfg is not None:
+            req["toolConfig"] = {"functionCallingConfig": cfg}
+    if messages:
+        contents, merged_sys = _contents(messages, system)
+        req["contents"] = contents
+        if merged_sys:
+            req["systemInstruction"] = {"parts": [{"text": merged_sys}]}
+    elif text or images or audios:
+        parts = []
+        for p in images or []:
+            mime, data = cloud.encode(str(p))
+            parts.append({"inline_data": {"mime_type": mime, "data": data}})
+        for _, mime, data in _encode_audios({"audios": list(audios or [])}):
+            parts.append({"inline_data": {"mime_type": mime, "data": data}})
+        if text:
+            parts.append({"text": str(text)})
+        req["contents"] = [{"role": "user", "parts": parts}]
+    hdr = _auth()
+    try:
+        return (post or cloud.post)(CACHES_URL, req, hdr)
+    except cloud.HttpError as e:
+        raise RunError(f"Google AI Studio refused cachedContents ({e.status}): {e.body[:300]}")
+
+
+def delete_cache(name, send=None):
+    """Delete an explicit Gemini context cache (`DELETE /v1beta/cachedContents/...`)."""
+    name = str(name).strip()
+    if not name.startswith("cachedContents/"):
+        raise RunError("cache name must start with 'cachedContents/'")
+    try:
+        (send or cloud.send)(f"{HOST}/v1beta/{name}", headers=_auth(), method="DELETE")
+    except cloud.HttpError as e:
+        raise RunError(f"Google AI Studio refused delete cache ({e.status}): {e.body[:300]}")
+
+
+def _maybe_auto_cache(handle, job, post):
+    """When `cache_ttl` is set with system/tools on a paid-key model, reuse or create an explicit cachedContents entry; silently falls back
+    to normal uncached generation if the model doesn't support explicit caching or the prefix is below Gemini's minimum token threshold."""
+    ttl = job.get("cache_ttl")
+    if not ttl or job.get("cached_content") or "gemini" not in handle["keys"] or not keys.have("gemini"):
+        return job
+    sys_text = job.get("system")
+    tools = job.get("tools")
+    if not sys_text and not tools:
+        return job
+    key_blob = json.dumps({"s": sys_text, "t": tools, "tc": job.get("tool_choice")}, sort_keys=True).encode()
+    ckey = (handle["model"], hashlib.sha256(key_blob).hexdigest()[:24])
+    now = time.time()
+    with _cache_lock:
+        hit = _caches.get(ckey)
+        if hit and hit[1] > now + 30:
+            return dict(job, cached_content=hit[0], system=None, tools=None, tool_choice=None)
+    try:
+        created = create_cache(
+            handle,
+            system=sys_text,
+            tools=tools,
+            tool_choice=job.get("tool_choice"),
+            ttl_s=ttl,
+            post=post,
+        )
+    except RunError:
+        return job  # model may not support createCachedContent or prefix below min tokens: fall back cleanly
+    name = created.get("name")
+    if not name:
+        return job
+    with _cache_lock:
+        _caches[ckey] = (name, now + ttl)
+    return dict(job, cached_content=name, system=None, tools=None, tool_choice=None)
 
 
 def run(handle, params, post=None, sleep=time.sleep):
     job, log = _prepare(handle, params)
+    job = _maybe_auto_cache(handle, job, post)
     b = body(job)
     generate = post
     if post is None:
@@ -349,7 +641,9 @@ def _call(handle, job, b, log, post, generate, sleep):
             except cloud.HttpError as e:
                 raise RunError(f"Google AI Studio refused to count the request ({e.status}): {e.body[:300]}")
             counted_in = n_in
-            worst = spend.worst(handle["price"], n_in, job["max_tokens"])
+            worst = spend.worst(
+                handle["price"], n_in, job["max_tokens"], image_tokens_out=job.get("expected_image_tokens", 0)
+            )
         ticket = spend.reserve(provider, worst)
         t0 = time.perf_counter()
         try:
@@ -384,19 +678,26 @@ def _call(handle, job, b, log, post, generate, sleep):
                 )
             raise RunError(f"Google AI Studio ({provider}): {str(e)[:500]}")
         seconds = round(time.perf_counter() - t0, 2)
-        u = _usage(r)
+        image_mode = handle.get("mode") == "image"
+        u = _usage(r, image_mode=image_mode)
         cut = r.get("cut")
         price = handle["price"] if spend.PROVIDERS[provider]["budgeted"] else None
         cand = (r.get("candidates") or [{}])[0]
         text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []) if not p.get("thought"))
+        raw_imgs = _extract_images(cand)
         finish = cand.get("finishReason") or (r.get("promptFeedback") or {}).get("blockReason")
         calls = tool_calls(cand)
         if cut and not r.get("usageMetadata"):
             tin, tout = sse.estimate(b, text)
-            u = dict(tokens_in=counted_in if counted_in is not None else tin, tokens_out=tout, cache_read=0)
+            u = dict(
+                tokens_in=counted_in if counted_in is not None else tin,
+                tokens_out=tout,
+                image_tokens_out=job.get("expected_image_tokens", 0) if raw_imgs else 0,
+                cache_read=0,
+            )
         usd = spend.cost(price, **u)
         list_usd = spend.list_cost(price, **u)
-        lost = cut is not None and not sse.usable(text, calls, job["schema"])
+        lost = cut is not None and not sse.usable(text, calls, job["schema"], images=raw_imgs)
         blocked = not cand or finish in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION")
         spend.record(
             ticket,
@@ -410,16 +711,22 @@ def _call(handle, job, b, log, post, generate, sleep):
             finish=finish,
             request=log,
             response=text,
-            **u,
+            tokens_in=u["tokens_in"],
+            tokens_out=u["tokens_out"] + u["image_tokens_out"],
+            cache_read=u["cache_read"],
         )
         if blocked:
             raise RunError(f"Gemini declined this request ({finish})")
         if lost:
             raise sse.Stalled(f"Google AI Studio stalled with nothing usable: {cut}")
+        saved_imgs = _save_images(raw_imgs, job.get("out_dir")) if raw_imgs else []
+        if image_mode and not saved_imgs:
+            raise RunError(f"Gemini returned no image ({finish or 'no image part'}): {text[:300]}")
+        base_ans = dict(text=text) if (calls or saved_imgs) else cloud.answer(job, text, finish)
         out = dict(
-            dict(text=text) if calls else cloud.answer(job, text, finish),
+            base_ans,
             tokens_in=u["tokens_in"] + u["cache_read"],
-            tokens_out=u["tokens_out"],
+            tokens_out=u["tokens_out"] + u["image_tokens_out"],
             cost_usd=round(usd, 6),
             list_cost_usd=round(list_usd, 6),
             seconds=seconds,
@@ -428,6 +735,14 @@ def _call(handle, job, b, log, post, generate, sleep):
             finish=finish,
             **({"partial": True} if cut else {}),
         )
+        if saved_imgs:
+            out.update(
+                path=saved_imgs[0]["path"],
+                width=saved_imgs[0]["width"],
+                height=saved_imgs[0]["height"],
+                images=saved_imgs,
+                image_tokens_out=u["image_tokens_out"],
+            )
         if job.get("messages"):  # a chat answer: what the Claude runtime returns, so the chat endpoint reads both alike
             # The chat endpoint answers in OpenAI's words: Gemini's STOP and MAX_TOKENS become stop and length (any other reason, lower-cased,
             # is still told apart), and the cached-token count is where the endpoint reads it, as for Claude.
@@ -449,12 +764,14 @@ def _call(handle, job, b, log, post, generate, sleep):
 def _finish(handle, job, log, r, ticket, seconds, provider, batch=None):
     """Record a call's answer `r` (a GenerateContentResponse) against its ticket and return the job's result; a refusal or an answer that is
     not one raises RunError, after the row is written. `batch`: the batch it came in, priced at the batch discount."""
-    u = _usage(r)
+    image_mode = handle.get("mode") == "image"
+    u = _usage(r, image_mode=image_mode)
     price = handle["price"] if spend.PROVIDERS[provider]["budgeted"] else None
     usd = spend.cost(price, **u, batch=batch is not None)
     list_usd = spend.list_cost(price, **u, batch=batch is not None)
     cand = (r.get("candidates") or [{}])[0]
     text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []) if not p.get("thought"))
+    raw_imgs = _extract_images(cand)
     finish = cand.get("finishReason") or (r.get("promptFeedback") or {}).get("blockReason")
     calls = tool_calls(cand)
     blocked = not cand or finish in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION")
@@ -471,14 +788,20 @@ def _finish(handle, job, log, r, ticket, seconds, provider, batch=None):
         request=log,
         response=text,
         batch=batch,
-        **u,
+        tokens_in=u["tokens_in"],
+        tokens_out=u["tokens_out"] + u["image_tokens_out"],
+        cache_read=u["cache_read"],
     )
     if blocked:
         raise RunError(f"Gemini declined this request ({finish})")
+    saved_imgs = _save_images(raw_imgs, job.get("out_dir")) if raw_imgs else []
+    if image_mode and not saved_imgs:
+        raise RunError(f"Gemini returned no image ({finish or 'no image part'}): {text[:300]}")
+    base_ans = dict(text=text) if (calls or saved_imgs) else cloud.answer(job, text, finish)
     out = dict(
-        dict(text=text) if calls else cloud.answer(job, text, finish),
+        base_ans,
         tokens_in=u["tokens_in"] + u["cache_read"],
-        tokens_out=u["tokens_out"],
+        tokens_out=u["tokens_out"] + u["image_tokens_out"],
         cost_usd=round(usd, 6),
         list_cost_usd=round(list_usd, 6),
         seconds=seconds,
@@ -487,6 +810,14 @@ def _finish(handle, job, log, r, ticket, seconds, provider, batch=None):
         finish=finish,
         **({"batch": batch} if batch is not None else {}),
     )
+    if saved_imgs:
+        out.update(
+            path=saved_imgs[0]["path"],
+            width=saved_imgs[0]["width"],
+            height=saved_imgs[0]["height"],
+            images=saved_imgs,
+            image_tokens_out=u["image_tokens_out"],
+        )
     if job.get("messages"):  # a chat answer: what the Claude runtime returns, so the chat endpoint reads both alike
         # The chat endpoint answers in OpenAI's words: Gemini's STOP and MAX_TOKENS become stop and length (any other reason, lower-cased,
         # is still told apart), and the cached-token count is where the endpoint reads it, as for Claude.
@@ -549,7 +880,14 @@ def batch_request(handle, params):
     b = body(job)
     # a batch is billed when it is read, up to two days on: a price that changes in between must be held for
     worst = max(
-        spend.worst(handle["price"], _bound(b), job["max_tokens"], now=spend.clock() + ahead, batch=True)
+        spend.worst(
+            handle["price"],
+            _bound(b),
+            job["max_tokens"],
+            now=spend.clock() + ahead,
+            batch=True,
+            image_tokens_out=job.get("expected_image_tokens", 0),
+        )
         for ahead in (0, EXPIRES_S)
     )
     return b, worst, log

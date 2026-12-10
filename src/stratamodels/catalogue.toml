@@ -616,6 +616,51 @@ priority = 60
 capabilities = ["tools"]
 images = true
 
+[offers."gemini-api-nano-banana-3"]
+backend = "gemini-api"
+model = "gemini-nano-banana-3"
+family = "gemini-nano-banana-3"
+roles = ["image-generate"]
+tier = 5
+group = "large"
+priority = 10
+images = true
+note = "Nano Banana 3: native image generation & editing up to 8K ($0.034/1K, $0.050/2K, $0.113/4K, $0.340/8K; half in batch)."
+
+[offers."gemini-api-nano-banana-2.1"]
+backend = "gemini-api"
+model = "gemini-nano-banana-2.1"
+family = "gemini-nano-banana-2.1"
+roles = ["image-generate"]
+tier = 4
+group = "medium"
+priority = 20
+images = true
+note = "Nano Banana 2.1: native image generation & editing up to 4K ($0.034/1K; half in batch)."
+
+[offers."gemini-api-3.1-flash-image"]
+backend = "gemini-api"
+model = "gemini-3.1-flash-image"
+family = "gemini-3.1-flash-image"
+roles = ["image-generate"]
+tier = 4
+group = "medium"
+priority = 30
+images = true
+evals = ["gemini-3.8-flash-image-v1"]
+note = "Nano Banana 2: native image generation & editing up to 4K ($0.045/1K; half in batch)."
+
+[offers."gemini-api-3-pro-image"]
+backend = "gemini-api"
+model = "gemini-3-pro-image"
+family = "gemini-3-pro-image"
+roles = ["image-generate"]
+tier = 5
+group = "large"
+priority = 40
+images = true
+note = "Nano Banana Pro: native image generation & editing up to 4K ($0.134/1K; half in batch)."
+
 # ---- Meta Model API: tiers and sizes guessed from Meta's pricing, not measured -------------------------------------------------------------
 [offers."meta-muse-ember-1.1"]
 backend = "meta-api"

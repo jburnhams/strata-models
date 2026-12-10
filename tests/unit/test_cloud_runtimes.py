@@ -722,3 +722,164 @@ def test_a_gemini_model_can_name_its_default_effort(ledger, tmp_path, monkeypatc
         post = Post(reply())
         gemini.run(h, params, post=post)
         assert post.calls[0][1]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": level}
+
+
+def _tiny_png_b64(w=16, h=12):
+    import base64
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), (180, 90, 40)).save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def test_gemini_image_generation_saves_image_and_bills_image_output(ledger, tmp_path, monkeypatch):  # noqa: F811
+    import os
+
+    from stratamodels import registry
+
+    key_file(tmp_path, monkeypatch, GEMINI_API_KEY="paid-0123456789")
+    settings.save(dict(gemini_budget_usd=10.0))
+    h = gemini.load(
+        model(
+            key="gemini-nano-banana-3-api",
+            model="gemini-nano-banana-3",
+            mode="image",
+            max_image_size="8K",
+            keys=["gemini"],
+            price=dict(input=1.50, output=7.50, image_output=30.00),
+        ),
+        "/m",
+    )
+    ref = tmp_path / "ref.png"
+    from PIL import Image
+
+    Image.new("RGB", (8, 8), (10, 20, 30)).save(ref)
+    img_b64 = _tiny_png_b64(24, 16)
+    resp = dict(
+        candidates=[
+            dict(
+                finishReason="STOP",
+                content=dict(
+                    parts=[
+                        dict(thought=True, inlineData=dict(mimeType="image/png", data=_tiny_png_b64(4, 4))),
+                        dict(text="Here is your fox."),
+                        dict(inlineData=dict(mimeType="image/png", data=img_b64)),
+                    ]
+                ),
+            )
+        ],
+        usageMetadata=dict(
+            promptTokenCount=1000,
+            candidatesTokenCount=1690,
+            thoughtsTokenCount=10,
+            candidatesTokensDetails=[
+                dict(modality="TEXT", tokenCount=10),
+                dict(modality="IMAGE", tokenCount=1680),
+            ],
+        ),
+    )
+    post = Post(dict(totalTokens=1000), resp)
+    out = gemini.run(
+        h,
+        dict(
+            prompt="a red fox",
+            width=1920,
+            height=1080,
+            refs=[str(ref)],
+            steps=4,
+            guidance=3.5,
+            expand=True,
+            seed=42,
+            out_dir=str(tmp_path / "out"),
+        ),
+        post=post,
+    )
+    req = post.calls[1][1]
+    assert req["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"]
+    assert req["generationConfig"]["imageConfig"] == {"aspectRatio": "16:9", "imageSize": "2K"}
+    assert req["generationConfig"]["seed"] == 42
+    assert os.path.isfile(out["path"]) and (out["width"], out["height"]) == (24, 16)
+    assert out["image_tokens_out"] == 1680 and len(out["images"]) == 1
+    # 1000 * 1.50 + (10 + 10) * 7.50 + 1680 * 30.00 = 1500 + 150 + 50400 = 52050 / 1e6 = 0.05205
+    assert out["cost_usd"] == pytest.approx(0.05205, abs=1e-6)
+
+    # Batch request includes imageConfig and image_output worst-case reserve
+    b, worst, log = gemini.batch_request(h, dict(prompt="a fox", aspect_ratio="1:1", image_size="8K"))
+    assert b["generationConfig"]["imageConfig"] == {"aspectRatio": "1:1", "imageSize": "8K"}
+    assert log["image_config"] == {"aspectRatio": "1:1", "imageSize": "8K"}
+    assert worst >= 0.17  # 11340 * 30 / 1e6 * 0.5 = 0.1701
+
+    # max_image_size cap is enforced
+    h4 = gemini.load(
+        model(
+            key="gemini-nano-banana-2.1-api",
+            model="gemini-nano-banana-2.1",
+            mode="image",
+            max_image_size="4K",
+            keys=["gemini"],
+            price=dict(input=1.50, output=7.50, image_output=30.00),
+        ),
+        "/m",
+    )
+    with pytest.raises(RunError, match="up to 4K"):
+        gemini.run(h4, dict(prompt="a fox", image_size="8K"), post=post)
+
+    # Shipped models.toml registers all four Nano Banana API models on image-generate
+    reg = registry.Registry.from_dict(registry.file_dict())
+    for k in (
+        "gemini-nano-banana-3-api",
+        "gemini-nano-banana-2.1-api",
+        "gemini-3.1-flash-image-api",
+        "gemini-3-pro-image-api",
+    ):
+        assert "image-generate" in reg.models[k].roles
+
+
+def test_gemini_explicit_context_cache_and_auto_cache(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, GEMINI_API_KEY="paid-0123456789")
+    settings.save(dict(gemini_budget_usd=10.0))
+    monkeypatch.setattr(gemini, "_caches", {})
+    h = gemini.load(
+        model(model="gemini-3.8-flash", keys=["gemini"], price=dict(input=0.75, output=3.75, cache_read=0.075)), "/m"
+    )
+
+    # Direct create_cache + delete_cache
+    post = Post(dict(name="cachedContents/abc123", expireTime="2026-12-10T11:00:00Z"))
+    created = gemini.create_cache(h, system="long instructions", ttl_s=1800, display_name="sys", post=post)
+    assert created["name"] == "cachedContents/abc123"
+    assert post.calls[0][0] == gemini.CACHES_URL
+    assert post.calls[0][1]["model"] == "models/gemini-3.8-flash" and post.calls[0][1]["ttl"] == "1800s"
+
+    deleted = []
+    gemini.delete_cache(
+        "cachedContents/abc123", send=lambda url, **kw: deleted.append((url, kw["method"])) or (200, b"")
+    )
+    assert deleted == [(f"{gemini.HOST}/v1beta/cachedContents/abc123", "DELETE")]
+
+    # Direct cached_content pass-through refuses redundant system/tools
+    with pytest.raises(RunError, match="cached_content cannot be combined"):
+        gemini.run(h, dict(prompt="hi", system="sys", cached_content="cachedContents/abc123"), post=Post(reply()))
+
+    # cache_ttl creates once and reuses on second call
+    calls = []
+
+    def multi_post(url, data, headers):
+        calls.append((url, data))
+        if url == gemini.CACHES_URL:
+            return dict(name="cachedContents/auto1")
+        if url.endswith(":countTokens"):
+            return dict(totalTokens=50)
+        return reply("cached-ok", prompt=50, cached=40)
+
+    r1 = gemini.run(h, dict(prompt="q1", system="big system prompt", cache_ttl=600), post=multi_post)
+    r2 = gemini.run(h, dict(prompt="q2", system="big system prompt", cache_ttl=600), post=multi_post)
+    assert r1["text"] == "cached-ok" and r2["text"] == "cached-ok"
+    cache_creates = [c for c in calls if c[0] == gemini.CACHES_URL]
+    assert len(cache_creates) == 1  # second call reused the cachedContents resource
+    gen_reqs = [c[1] for c in calls if c[0].endswith(":generateContent")]
+    assert all(
+        req.get("cachedContent") == "cachedContents/auto1" and "systemInstruction" not in req for req in gen_reqs
+    )
