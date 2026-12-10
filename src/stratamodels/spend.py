@@ -111,34 +111,39 @@ def list_price(price, now=None):
     return min(real, key=lambda p: str(p.get("from", "")))
 
 
-def _cost_at(p, tokens_in, tokens_out, cache_read, cache_write, batch):
+def _cost_at(p, tokens_in, tokens_out, cache_read, cache_write, batch, image_tokens_out=0):
     if not p:
         return 0.0
     prompt = tokens_in + cache_read + cache_write
     over = p.get("over") and prompt > float(p["over"])
     pin = float(p.get("input_over", p["input"]) if over else p["input"])
     pout = float(p.get("output_over", p["output"]) if over else p["output"])
+    pimg = float(p.get("image_output", pout))
     pread = float(p.get("cache_read", pin / 10))
     pwrite = float(p.get("cache_write", pin * 1.25))
-    usd = (tokens_in * pin + tokens_out * pout + cache_read * pread + cache_write * pwrite) / 1e6
+    usd = (
+        tokens_in * pin + tokens_out * pout + image_tokens_out * pimg + cache_read * pread + cache_write * pwrite
+    ) / 1e6
     return usd * float(p.get("batch", BATCH)) if batch else usd
 
 
-def cost(price, tokens_in=0, tokens_out=0, cache_read=0, cache_write=0, now=None, batch=False):
+def cost(price, tokens_in=0, tokens_out=0, cache_read=0, cache_write=0, now=None, batch=False, image_tokens_out=0):
     """USD for a call's usage at a model's price (tokens_in: uncached input). 0 for a model with no price (a free provider). `batch`: sent
     through the vendor's batch API, at its discount."""
-    return _cost_at(price_now(price, now), tokens_in, tokens_out, cache_read, cache_write, batch)
+    return _cost_at(price_now(price, now), tokens_in, tokens_out, cache_read, cache_write, batch, image_tokens_out)
 
 
-def list_cost(price, tokens_in=0, tokens_out=0, cache_read=0, cache_write=0, now=None, batch=False):
+def list_cost(price, tokens_in=0, tokens_out=0, cache_read=0, cache_write=0, now=None, batch=False, image_tokens_out=0):
     """What the same usage costs at the list price (`list_price`): the figure to judge a model by while a freebie or discount lasts, next to
     `cost`, which is what is charged now."""
-    return _cost_at(list_price(price, now), tokens_in, tokens_out, cache_read, cache_write, batch)
+    return _cost_at(list_price(price, now), tokens_in, tokens_out, cache_read, cache_write, batch, image_tokens_out)
 
 
-def worst(price, tokens_in, max_tokens, now=None, batch=False):
-    """The most a call can cost: all of its input uncached and every one of max_tokens produced."""
-    return cost(price, tokens_in=tokens_in, tokens_out=max_tokens, now=now, batch=batch)
+def worst(price, tokens_in, max_tokens, now=None, batch=False, image_tokens_out=0):
+    """The most a call can cost: all of its input uncached and every one of max_tokens (and any image output tokens) produced."""
+    return cost(
+        price, tokens_in=tokens_in, tokens_out=max_tokens, now=now, batch=batch, image_tokens_out=image_tokens_out
+    )
 
 
 # ---- periods -----------------------------------------------------------------------------------------------------------------------------

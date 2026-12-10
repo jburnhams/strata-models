@@ -64,9 +64,9 @@ def retrying(once):
         return once()
 
 
-def usable(text, tool_calls=None, schema=None):
-    """Whether a cut answer can still stand as the answer: a whole tool call, or text, which must parse when a schema asked for JSON."""
-    if tool_calls:
+def usable(text, tool_calls=None, schema=None, images=None):
+    """Whether a cut answer can still stand as the answer: a generated image, a whole tool call, or text (which must parse when a schema asked for JSON)."""
+    if images or tool_calls:
         return True
     if not (text or "").strip():
         return False
