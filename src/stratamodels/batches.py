@@ -51,6 +51,13 @@ def clean(params):
     return {k: v for k, v in (params or {}).items() if k not in (BATCH, OPTIONS, AFTER, *SCHEDULER_ONLY)}
 
 
+def always_batch(model):
+    """Whether `model` is an image-generation model that always uses the batch API when batchable (even at high priority or in a group)."""
+    return model is not None and (
+        "image-generate" in (model.roles or ()) or (model.options or {}).get("mode") == "image"
+    )
+
+
 def batch_min(rt, options):
     """The fewest jobs in one call that are batched on a model of runtime `rt` with these options, or None: it has no batch API."""
     if not callable(getattr(rt, "batch_submit", None)):
@@ -117,7 +124,7 @@ class Batcher:
         a call smaller than the model's `batch_min`."""
         if not self.batchable(model) or n < self._min(model):
             return False
-        if "image-generate" in (model.roles or ()) or (model.options or {}).get("mode") == "image":
+        if always_batch(model):
             return True
         return not (priority == "high" and n == 1)
 

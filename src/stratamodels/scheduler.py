@@ -171,7 +171,7 @@ class Scheduler:
     def submit(self, role, params, app, priority="normal", model=None, options=None, _batch=None):
         """Queue a model job; returns its row. `options` changes the model's load options (a variant, see Registry.variant). Raises RegistryError
         for an unknown role or a model that does not serve it. On a model with a batch API it is marked for the batcher unless it is high
-        priority (batches.py; `batch` in its params is not read). `_batch`: submit_many's decision for the lot it belongs to."""
+        priority (image-generation models are always batched; see batches.py; `batch` in its params is not read). `_batch`: submit_many's decision for the lot it belongs to."""
         app = str(app or "unknown")[:64]
         pref = self.registry.preference(app, role)
         params = {
@@ -192,10 +192,13 @@ class Scheduler:
             params[OPTIONS] = dict(options)  # kept with the job, so a restart can rebuild the variant
         if _batch is None:
             _batch = (
-                False if grouped else self.batcher.decide(m, 1, self._priority(priority))
-            )  # a group job must be able to move on
+                self.batcher.decide(m, 1, self._priority(priority))
+                if (not grouped or batches.always_batch(m))
+                else False
+            )  # a group job must be able to move on, except image-generation models which always batch
         if _batch:
             params[batches.BATCH] = True
+            params.pop(GROUP, None)  # a batched job cannot fall back to the group's next model
         step = self._upsample_step(m, params, app, priority)
         if step is not None:
             params[AFTER] = step["id"]
@@ -208,7 +211,7 @@ class Scheduler:
     def submit_many(self, role, items, app, priority="normal", model=None, options=None, batch=None):
         """Queue one job per params dict in `items` (all on the same role, model and priority); returns their ids, in order. The role and model
         are checked before any is queued, so a refused call queues nothing. On a model with a batch API every job is marked (`batch = true`)
-        and sent at the batcher's next step, unless the call is one job at high priority (batches.py). `batch`, the call's old flag, and an
+        and sent at the batcher's next step, unless the call is one job at high priority (image-generation models are always batched; see batches.py). `batch`, the call's old flag, and an
         item's own `batch` key are accepted and not read."""
         if not isinstance(items, list) or not all(isinstance(p, dict) for p in items):
             raise QueueError("items is a list of params objects")
@@ -231,7 +234,9 @@ class Scheduler:
         for p in items:  # a large model takes every job in the call only with that job's own reason
             self._allow_large(m.key, p.get(ALLOW_LARGE))
         asked = self.registry.variant(m.key, options) if options else m  # its options can change the decision
-        mark = False if grouped else self.batcher.decide(asked, len(items), priority)
+        mark = (
+            self.batcher.decide(asked, len(items), priority) if (not grouped or batches.always_batch(asked)) else False
+        )
         extra = {batches.BATCH: True} if mark else {}
         if isinstance(m.options.get("upsample"), dict):  # each job may need its own upsampling step: one at a time
             ids = [self.submit(role, p, app, priority, model, options, _batch=mark)["id"] for p in items]
@@ -239,7 +244,7 @@ class Scheduler:
             if options:
                 m = self.registry.variant(m.key, options)
                 base[OPTIONS] = dict(options)
-            if left:
+            if left and not mark:
                 base[GROUP] = {"next": left, "tried": [], "group": model}
             rows = [
                 dict(
