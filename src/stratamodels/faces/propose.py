@@ -25,8 +25,8 @@ from collections import defaultdict
 
 import numpy as np
 
-MIN_SEEDS = 10
-MIN_PURITY = 0.85
+MIN_SEEDS = 1
+MIN_PURITY = 0.0
 MAX_DISTANCE = 0.5  # cosine distance on ArcFace embeddings
 MARGIN = 0.05
 MIN_SCORE = 0.7  # below it, toddlers' and blurred faces matched the wrong person (0.75 % of faces; 0.05 % at 0.7: docs/progress.md)
