@@ -730,6 +730,11 @@ def test_identities_query_count_is_bounded_and_rolls_up_merges(fs):
     f1, f2, f3 = [f["id"] for f in img_a["faces"]]
     f4 = img_b["faces"][0]["id"]
 
+    # App metadata on both survivor and merged members: survivor's fields win, merged-only apps still roll up
+    fs.set_app_fields(people[0]["id"], "bh", dict(role="survivor"), app_ref="p0")
+    fs.set_app_fields(people[2]["id"], "bh", dict(role="merged", extra="from_p2"), app_ref="p2")
+    fs.set_app_fields(people[2]["id"], "other", dict(tag="t2"), app_ref="o2")
+
     # Assign across three people, then merge p2 -> p1 -> p0 (2-hop merge chain)
     fs.assign([f1], people[0]["id"], app="bh", status="confirmed")
     fs.assign([f2], people[1]["id"], app="bh", status="confirmed")
@@ -754,6 +759,9 @@ def test_identities_query_count_is_bounded_and_rolls_up_merges(fs):
     root = by_id[people[0]["id"]]
     assert (root["faces"], root["suggested"]) == (3, 1)
     assert root["merged"] == [people[1]["id"]]
+    assert root["apps"]["bh"]["app_ref"] == "p0"
+    assert root["apps"]["bh"]["fields"] == dict(role="survivor", extra="from_p2")
+    assert root["apps"]["other"] == dict(app_ref="o2", fields=dict(tag="t2"))
 
     # Single-identity lookup and tag-filtered list agree with the rolled-up counts
     single = fs.identity(people[0]["id"])

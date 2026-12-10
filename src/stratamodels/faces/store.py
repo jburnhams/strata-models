@@ -230,7 +230,8 @@ class FaceStore:
                 return {}
             newest_stmt = newest_stmt.where(FaceAssignment.face_id.in_(list(face_ids)))
         newest = newest_stmt.subquery()
-        parent_of, _ = self._merge_graph(s)
+        # Full-table scans resolve merges via one merge-graph query; small per-image/per-face lookups use _root (session identity map).
+        parent_of = self._merge_graph(s)[0] if face_ids is None else None
         out = {}
         roots = {}
         rows = s.execute(
@@ -246,7 +247,11 @@ class FaceStore:
         )
         for face_id, status, who, app, source, confidence, at in rows:
             if who is not None:  # read through merges (a copy: the row itself is never changed)
-                who = roots[who] if who in roots else roots.setdefault(who, self._resolve_root(parent_of, who))
+                if who in roots:
+                    who = roots[who]
+                else:
+                    resolved = self._resolve_root(parent_of, who) if parent_of is not None else self._root(s, who)
+                    who = roots.setdefault(who, resolved)
             out[face_id] = State(face_id, status, who, app, source, confidence, at)
         return out
 
