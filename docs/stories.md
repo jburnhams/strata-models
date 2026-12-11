@@ -14,6 +14,8 @@ The verdict is derived in code, never taken from the model: a story passes when 
 
 ## Scoring (`src/stratamodels/story_scoring.toml`, code in `stratamodels/stories.py`)
 
+The checks, score, patch validation and best-of-N loop are strata-python's `strata_python.stories` (0.7.4), vendored into `stratamodels/stories.py` until strata-models moves from strata-python 0.5 to 0.7; the eval-only parts (a candidate's output, planted faults) are here. Apps use the strata-python module directly.
+
 One composite in 0..1 from two halves, weights in the config file only:
 
 - **Computed (0.50):** key facts and required phrases present (0.20), sentence/paragraph/choice length limits (0.08), word-list coverage (0.07),

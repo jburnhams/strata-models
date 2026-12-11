@@ -194,7 +194,7 @@ def test_apply_patch_and_its_validation():
         "removed without a reviewer issue": dict(where="story", before="It was a good day.", after="", because="b"),
         "bad where": dict(where="q9.prompt", before="a", after="b", because="b"),
         "not present": dict(where="q1.choices", before="green", after="x", because="b"),
-        "key fact f1": dict(where="story", before="red ", after="", because="b"),
+        "required wording": dict(where="story", before="red ", after="", because="b"),
         "American form": dict(where="story", before="good day", after="cookie day", because="b"),
     }
     for needle, ch in cases.items():
@@ -364,3 +364,22 @@ def test_score_pass_params_for_stories():
     assert C.score_params(spec, None, item) is None
     plain = type("S", (), dict(score=dict(role="audio-quality")))()
     assert C.score_params(plain, dict(path="/x.wav"), None)["path"] == "/x.wav"
+
+
+def test_review_cases_vendored_from_strata_python():
+    assert stories.sentences(["Pip ran. Then he"]) == ["Pip ran.", "Then he"]
+    assert not stories.stem_ok("dogs", {"do"}) and stories.stem_ok("liked", {"like"})
+    assert not stories._has("a redwood tree", {"must_say": ["red"]})
+    zero = stories.composite({"key_facts": 0.0, "length": 1.0}, None)[0]
+    assert zero < stories.composite({"key_facts": 1.0, "length": 1.0}, None)[0] - 0.19
+    assert "_x" not in stories.public_spec({"a": {"_x": 1, "b": 2}, "_y": 3})["a"]
+    assert (
+        stories.judged_scores(STORY, {"answers": [], "reading_level": None, "scores": None, "key_facts": []})[
+            "evidence_stated"
+        ]
+        is None
+    )
+    assert stories.DEFAULT_SCORING["targets"]["reception_word_score"] == 0.85  # the toml is the one config
+    # an American-English or long-sentence blocker on another question is not a catch for a planted story-level fault
+    judge = {"issues": [{"where": "q2", "severity": "blocker", "type": "american-english"}]}
+    assert stories.faults_caught([{"kind": "american", "where": "story"}], judge) == (0, 1)
