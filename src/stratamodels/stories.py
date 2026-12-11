@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 import tomllib
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from strata_python.stories import (
@@ -43,9 +43,10 @@ from strata_python.stories import weakest as _weakest
 from strata_python.stories import word_score as _word_score
 
 __all__ = [
-    "AMERICAN", "SCAFFOLD", "BestOfN", "Candidate", "apply_patch", "best_of_n", "blind_context", "blockers", "composite", "edit_context",
-    "exempt_words", "judged_scores", "norm", "normseq", "numbered", "public_spec", "same_answer", "score_candidate", "sentences",
-    "sounds_alike", "stem_ok", "tokens", "weakest",
+    "ACCEPT", "AMERICAN", "DEFAULT_SCORING", "SCAFFOLD", "BestOfN", "Candidate", "apply_patch", "best_of_n", "blind_context", "blockers",
+    "code_checks", "composite", "computed_scores", "config", "edit_context", "exempt_words", "false_alarm", "faults_caught", "judge_params",
+    "judged_scores", "known_words", "norm", "normseq", "numbered", "public_spec", "same_answer", "score_candidate", "score_output",
+    "sentences", "sounds_alike", "stem_ok", "story_of_output", "tokens", "weakest", "word_score",
 ]  # fmt: skip
 
 Json = dict[str, Any]
@@ -63,29 +64,46 @@ DEFAULT_SCORING: Json = config()  # story_scoring.toml: the weights, the gate an
 
 # The library's functions take the weights as `cfg` and fall back to their own built-in copy; here the fallback is story_scoring.toml, so editing
 # that file changes every score and ranking in the evals (the two are the same values today; a test keeps them so).
-def composite(computed, judged, cfg=None):
+def composite(
+    computed: Mapping[str, float | None] | None,
+    judged: Mapping[str, float | None] | None,
+    cfg: Mapping[str, Any] | None = None,
+) -> tuple[float, dict[str, float]]:
     return _composite(computed, judged, DEFAULT_SCORING if cfg is None else cfg)
 
 
-def judged_scores(story, judge, cfg=None):
+def judged_scores(
+    story: Mapping[str, Any], judge: Mapping[str, Any] | None, cfg: Mapping[str, Any] | None = None
+) -> dict[str, float | None]:
     return _judged_scores(story, judge, DEFAULT_SCORING if cfg is None else cfg)
 
 
-def weakest(computed, judged, cfg=None, k=3):
+def weakest(
+    computed: Mapping[str, float | None],
+    judged: Mapping[str, float | None] | None,
+    cfg: Mapping[str, Any] | None = None,
+    k: int = 3,
+) -> list[str]:
     return _weakest(computed, judged, DEFAULT_SCORING if cfg is None else cfg, k)
 
 
-def score_candidate(spec, story, judge_reading, **kw):
+def score_candidate(spec: Mapping[str, Any], story: Json, judge_reading: Json | None, **kw: Any) -> Candidate:
     kw["cfg"] = DEFAULT_SCORING if kw.get("cfg") is None else kw["cfg"]
     return _score_candidate(spec, story, judge_reading, **kw)
 
 
-def best_of_n(spec, draft, judge, edit, **kw):
+def best_of_n(
+    spec: Mapping[str, Any],
+    draft: Json,
+    judge: Callable[[Json], Json | None],
+    edit: Callable[[Json, list[Json], list[str]], Json | None],
+    **kw: Any,
+) -> BestOfN:
     kw["cfg"] = DEFAULT_SCORING if kw.get("cfg") is None else kw["cfg"]
     return _best_of_n(spec, draft, judge, edit, **kw)
 
 
-# ---- strata-models' defaults over the vendored functions: the early-years word list from <data>/story/words.txt ------------------------------
+# ---- strata-models' defaults over the library's functions: the early-years word list from <data>/story/words.txt ------------------------------
 _KNOWN: dict[str, set[str]] = {}
 
 

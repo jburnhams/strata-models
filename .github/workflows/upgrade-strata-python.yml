@@ -1,6 +1,6 @@
 name: Upgrade strata-python
 
-# strata-python comes from PyPI within the range in pyproject.toml (>=0.2,<0.3); uv.lock pins the release. This moves the pin to the newest
+# strata-python comes from PyPI within the range in pyproject.toml (>=0.7.4,<0.8); uv.lock pins the release. This moves the pin to the newest
 # release in that range weekly (and on demand; a new 0.N minor is a deliberate edit of the range): it runs the whole gate and the integration tests on it, and only if they pass opens a PR with the lockfile change. The gate runs here because a PR
 # opened with the default token does not start the other workflows. Needs Settings > Actions > "Allow GitHub Actions to create pull requests".
 
