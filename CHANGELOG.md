@@ -4,9 +4,19 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-11
 
+**Libraries brought up to date, vendored stories code removed (`claude/project-thread-bdlcvn`)**
+
+Jonathan asked for the latest libraries and for the vendored copy to go. strata-python moves from 0.5 to 0.7.4 (the range is `>=0.7.4,<0.8`), so `stratamodels/stories.py` now imports strata-python's `stories` module instead of carrying a copy.
+
+- `pyproject.toml`, `uv.lock`, `client/uv.lock`: strata-python range and every Python dependency upgraded; ty 1.1 renamed two rules (`call-non-callable`, `unresolved-attribute`) and adds four more, which are off beside the others for the same reason (pyright still warns).
+- `src/stratamodels/stories.py`: the vendored checks, scoring, patch and loop code deleted; the names are imported from `strata_python.stories`. What stays is the weights file, the word list from the data folder and the eval-only parts.
+- `tests/unit/test_stories.py`: the vendored-code test now goes through the public `code_checks`.
+- `web/package.json`, `web/package-lock.json`, `src/stratamodels/server/static/`: strata-react 2.4.6 and the other npm updates; web rebuilt.
+- `docs/stories.md`: no longer says vendored.
+
 **New roles `write-story`, `edit-story`, `judge-story` with evals (branch `claude/project-thread-bdlcvn`)**
 Jonathan, 2026-12-11: roles for short early-years read-aloud stories with listening questions, evaluated on small models (free Muse Ember first). See `docs/stories.md`.
-- `src/stratamodels/stories.py`, `story_scoring.toml` (**new**): the strata-python 0.7.4 `stories` module vendored (strata-models is still on 0.5) plus the eval-only parts; code checks (key-fact phrases, lengths, sound-alike and form of choices, British English), the composite (computed 0.50 + fixed judge reading 0.50, gate for a missing key fact), patch validation, planted-fault scoring. Word lists are a score only.
+- `src/stratamodels/stories.py`, `story_scoring.toml` (**new**): the eval-only parts over strata-python's `stories` module (re-exported, no vendored copy); code checks (key-fact phrases, lengths, sound-alike and form of choices, British English), the composite (computed 0.50 + fixed judge reading 0.50, gate for a missing key fact), patch validation, planted-fault scoring. Word lists are a score only.
 - `runtimes/presets/story-{write,edit,judge}-v1..v3` (+ schemas); `models.toml`, `catalogue.toml`: the three roles on the 20 models that can write and judge text; defaults stay `claude-sonnet-5-5-api`, preset v1.
 - `evals/core.py`, `evals/metrics.py`: `[score] story = true`, metrics `story_total`, `story_computed`, `patch_valid`, `fault_catch`, `false_alarm`.
 - `evals/specs/story-{write,edit,judge}.toml`, `scripts/evals/story_*.py`: 12 candidates each (Ember, Spark, Haiku, Sonnet x 3 prompts). The fixed judge of the write and edit evals is Muse Ember (free), re-run from the Sonnet-judged first pass with the same decision. Result: nothing beat Sonnet by the minimum effect; Ember (free until 2026-12-15) is level on write and edit. Reports in the docs repo, `tech/code/strata-models/evals/2026-12-11-story-*.md`.
