@@ -567,3 +567,19 @@ def test_a_model_with_a_zero_price_today_is_free_until_the_price_starts(monkeypa
     assert routing.model_free(cat, reg.models["subq-savant-1.4-api"])  # free to 2026-12-13
     monkeypatch.setattr(spend, "clock", lambda: 1797400000.0)
     assert not routing.model_free(cat, reg.models["subq-savant-1.4-api"])
+
+
+def test_a_size_group_tries_its_free_models_first_whatever_their_priority():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    opts = {o["key"]: o for o in routing.options(cat, reg, "text", missing={})}
+    for size in routing.SIZES:
+        members = routing.group_members(cat, reg, "text", size, missing={})
+        flags = [bool(opts[k]["free"]) for k in members]
+        assert flags == sorted(flags, reverse=True), (size, members)  # every free model before any other
+    assert any(opts[k]["free"] for k in routing.group_members(cat, reg, "text", "medium", missing={}))
+
+
+def test_a_large_group_whose_first_model_is_free_needs_no_reason(large):
+    large.groups = lambda role, group, need: {"large": ["c"], "free": ["a"]}.get(group, [])
+    large.free_of = lambda key: key == "c"
+    assert large.submit("text", {}, "app", model="large")["model"] == "c"

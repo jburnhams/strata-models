@@ -12,6 +12,7 @@ Jonathan: opencode has an API we could use instead of the CLI; it also serves fr
 - `models.toml`, `catalogue.toml`: `iceman-contributor-free-opencode-api`, tier and group guessed (medium), priority 1, no role's default until an eval says otherwise.
 - Free groups: a job may name `free`, `free-small`, `free-medium` or `free-large` instead of a model (routing.GROUPS, `Offer.free`, tagged in `catalogue.toml`): the free hosted models that take what the job needs, strongest tier first, equal tiers in turn, capacity failures move to the next (docs/routing.md).
 - A model also counts as free while its own price in `models.toml` is zero (`routing.zero_priced`: a promotional spell such as SubQ Savant's, or free for good); it leaves the free groups the day the price starts.
+- The size groups (small, medium, large) try the group's free models first, then the rest in priority order; so a free model of the tier a job needs is used before a paid one. A `large` request with no reason that already starts on a free model needs none.
 - Free models are exempt from `allowLarge` (`Scheduler.free_of`, `routing.model_free`); a `large` group request with no reason goes to the `free` group before it is refused. A named large model with no reason is still refused (no silent swap).
 - Tests: `tests/unit/test_opencode_api.py` (load, request body, headers, ledger), faked gateway.
 

@@ -570,7 +570,8 @@ def model_groups(cat, reg):
 
 
 def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None, turn=0, load=None):
-    """The served models in size `group` that can serve `role` and take every capability in `needs`, in the order they are tried: by
+    """The served models in size `group` that can serve `role` and take every capability in `needs`, in the order they are tried: free models
+    of the group first (so a free model of the tier a job needs is used before any paid one; see `free`), then by
     `priority` (lower first; catalogue.toml, or the Model config page), then, between equal numbers and for a model with none (after every
     numbered one), cheapest first: the backend's `order` (the GPU, then the free but limited ones, codex, the paid keys), then the price of
     a call. A subscription's call costs nothing until its allowance runs out, so it sorts first in its order; a paid API call with no known
@@ -602,13 +603,14 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, c
         first = math.inf if o["priority"] is None else o["priority"]
         if free:  # the strongest free model first; equal tiers share the work (round robin below)
             first = -(o.get("tier") or 0)
-        picks.append(((first, cost["order"], price, o["key"]), o["key"]))
+        lead = 0 if o.get("free") else 1  # a free model of the group is tried before the others (Jonathan, 2026-12-11)
+        picks.append(((lead, first, cost["order"], price, o["key"]), o["key"]))
     picks.sort()
     out, i = [], 0
     while i < len(picks):
         j = i + 1
-        numbered = picks[i][0][0] != math.inf
-        while numbered and j < len(picks) and picks[j][0][0] == picks[i][0][0]:
+        numbered = picks[i][0][1] != math.inf
+        while numbered and j < len(picks) and picks[j][0][:2] == picks[i][0][:2]:
             j += 1
         run = [k for _, k in picks[i:j]]
         r = turn % len(run)

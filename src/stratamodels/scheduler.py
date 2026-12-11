@@ -288,7 +288,13 @@ class Scheduler:
             return model
         if model in self.registry.models:  # a model registered under the group's name keeps its name
             return model
-        return "free" if self.groups(role, "free", groups.needs(role, params)) else model
+        need = groups.needs(role, params)
+        own = self.groups(role, model, need)
+        if (
+            own and self.free_of is not None and self.free_of(own[0])
+        ):  # the group's own first model is free: no reason needed
+            return model
+        return "free" if self.groups(role, "free", need) else model
 
     def _allow_large(self, key, reason):
         """Refuses a request for a large-class model (group `large`) that names no reason. Jonathan, 2026-12-07: a large model is sent a
