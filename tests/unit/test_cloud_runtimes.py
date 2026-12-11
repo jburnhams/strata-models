@@ -586,6 +586,11 @@ def test_schemas_sent_to_a_vendor_lose_their_bounds_but_keep_their_shape():
     ctx_portable = cloud.portable(ctx_schema)
     assert set(ctx_portable["required"]) == {"side", "era", "medium", "lighting", "setting", "issues"}
     assert ctx_portable["additionalProperties"] is False
+    cor_prompt, cor_schema = llama.preset("photo-corners-v1")
+    assert "tl" in cor_prompt and cor_schema is not None
+    cor_portable = cloud.portable(cor_schema)
+    assert set(cor_portable["required"]) == {"tl", "tr", "br", "bl"}
+    assert cor_portable["additionalProperties"] is False
 
 
 def test_a_picture_is_sent_as_the_type_its_bytes_are_not_its_name(tmp_path):
