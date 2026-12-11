@@ -386,3 +386,15 @@ def test_review_cases_from_strata_python():
     # an American-English or long-sentence blocker on another question is not a catch for a planted story-level fault
     judge = {"issues": [{"where": "q2", "severity": "blocker", "type": "american-english"}]}
     assert stories.faults_caught([{"kind": "american", "where": "story"}], judge) == (0, 1)
+
+
+def test_weights_come_from_the_toml_and_match_the_library():
+    from strata_python import stories as lib
+
+    assert stories.DEFAULT_SCORING == lib.DEFAULT_SCORING
+    heavy = {**stories.DEFAULT_SCORING, "computed": {"length": 1.0}, "judged": {}}
+    assert stories.composite({"key_facts": 1.0, "length": 0.5}, None, heavy)[0] == 0.5
+    assert (
+        stories.composite({"key_facts": 1.0, "length": 0.0}, None)[0]
+        == lib.composite({"key_facts": 1.0, "length": 0.0}, None)[0]
+    )

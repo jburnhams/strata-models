@@ -19,27 +19,27 @@ from strata_python.stories import (
     BestOfN,
     Candidate,
     apply_patch,
-    best_of_n,
     blind_context,
     blockers,
-    composite,
     edit_context,
     exempt_words,
-    judged_scores,
     norm,
     normseq,
     numbered,
     public_spec,
     same_answer,
-    score_candidate,
     sentences,
     sounds_alike,
     stem_ok,
     tokens,
-    weakest,
 )
+from strata_python.stories import best_of_n as _best_of_n
 from strata_python.stories import code_checks as _code_checks
+from strata_python.stories import composite as _composite
 from strata_python.stories import computed_scores as _computed_scores
+from strata_python.stories import judged_scores as _judged_scores
+from strata_python.stories import score_candidate as _score_candidate
+from strata_python.stories import weakest as _weakest
 from strata_python.stories import word_score as _word_score
 
 __all__ = [
@@ -59,6 +59,31 @@ def config() -> Json:
 
 
 DEFAULT_SCORING: Json = config()  # story_scoring.toml: the weights, the gate and the targets
+
+
+# The library's functions take the weights as `cfg` and fall back to their own built-in copy; here the fallback is story_scoring.toml, so editing
+# that file changes every score and ranking in the evals (the two are the same values today; a test keeps them so).
+def composite(computed, judged, cfg=None):
+    return _composite(computed, judged, DEFAULT_SCORING if cfg is None else cfg)
+
+
+def judged_scores(story, judge, cfg=None):
+    return _judged_scores(story, judge, DEFAULT_SCORING if cfg is None else cfg)
+
+
+def weakest(computed, judged, cfg=None, k=3):
+    return _weakest(computed, judged, DEFAULT_SCORING if cfg is None else cfg, k)
+
+
+def score_candidate(spec, story, judge_reading, **kw):
+    kw["cfg"] = DEFAULT_SCORING if kw.get("cfg") is None else kw["cfg"]
+    return _score_candidate(spec, story, judge_reading, **kw)
+
+
+def best_of_n(spec, draft, judge, edit, **kw):
+    kw["cfg"] = DEFAULT_SCORING if kw.get("cfg") is None else kw["cfg"]
+    return _best_of_n(spec, draft, judge, edit, **kw)
+
 
 # ---- strata-models' defaults over the vendored functions: the early-years word list from <data>/story/words.txt ------------------------------
 _KNOWN: dict[str, set[str]] = {}
@@ -98,7 +123,9 @@ def computed_scores(
     known: Iterable[str] | None = None,
     cfg: Mapping[str, Any] | None = None,
 ) -> dict[str, float | None]:
-    return _computed_scores(spec, story, known_words() if known is None else known, cfg)
+    return _computed_scores(
+        spec, story, known_words() if known is None else known, DEFAULT_SCORING if cfg is None else cfg
+    )
 
 
 # ---- evals: what a candidate's output stands for, and planted faults -----------------------------------------------------------------------
