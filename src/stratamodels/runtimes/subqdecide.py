@@ -4,7 +4,8 @@ Key SUBQ_API_KEY (keys.py), budget `subq_budget_usd` (spend.py), like runtimes/s
 
 options (models.toml):
   model     the decision model id (subq-snap-1.3; `subq-snap-latest` follows SubQ's default)
-  price     USD per million input tokens (spend.py; a list with `from` dates for a free spell)
+  price     USD per million tokens (spend.py; a list with `from` dates for a free spell): `input` for text, `image_input` for a call that
+            sends pictures (every input token of such a call at that rate), `output` (always free: Snap writes none)
   limits    rate limits, as for subq-api (runtimes/cloud.py); SubQ's defaults for Snap: 1,200 a minute, 100 at once (`parallel`)
   base_url  another endpoint (default https://api.subq.ai/v1)
 Params:
@@ -108,8 +109,18 @@ def input_bound(b):
     return len(text.encode()) + len(b.get("images") or []) * IMAGE_TOKENS
 
 
+def price_for(price, pictures):
+    """The price table(s) for a call: with pictures, every input token at `image_input` (SubQ prices a picture's tokens apart, and the reply gives
+    one count, so the dearer rate is the safe one); the tables keep their dates."""
+    if not pictures:
+        return price
+    one = lambda t: {**t, "input": t.get("image_input", t["input"])}
+    return [one(t) for t in price] if isinstance(price, list) else one(price)
+
+
 def run(handle, params, post=None, sleep=time.sleep):
     b = body(handle, params)
+    handle = {**handle, "price": price_for(handle["price"], b.get("images"))}
     post = post or cloud.post
     log = dict(state=b["state"], questions=b["questions"], images=len(b.get("images") or []))
     ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), 0))

@@ -1338,3 +1338,16 @@ def test_the_limit_counts_again_from_the_ledger_after_a_restart(ledger, monkeypa
         RunError, match="rate limit"
     ):  # the day's cap is reached, 3,600 s in: the oldest leaves in about 82,800 s
         cloud.wait_turn(key, limits, lambda s: None, fetch)
+
+
+def test_decide_prices_a_call_with_pictures_at_the_image_rate(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=1.0))
+    png = tmp_path / "a.png"
+    png.write_bytes(b"\x89PNG")
+    price = dict(input=0.04, image_input=0.08, output=0.0)
+    h = subqdecide.load(model("snap", model="subq-snap-1.3", price=price), "/m")
+    reply = dict(answers={"q": {"type": "noul", "noul": 0.5}}, usage=dict(input_tokens=1_000_000, output_tokens=0))
+    text = subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=Post(reply))
+    pic = subqdecide.run(h, dict(state="x", questions=QUESTIONS, images=[str(png)]), post=Post(reply))
+    assert (text["cost_usd"], pic["cost_usd"]) == (0.04, 0.08)
