@@ -350,7 +350,7 @@ def test_metrics_on_stories():
     assert M.METRICS["fault_catch"].score(dict(reference=dict(planted=[])), jout, None) is None
     assert M.METRICS["false_alarm"].score(dict(reference=dict(planted=[])), jout, None) is True
     assert (
-        M.METRICS["false_alarm"].score(dict(reference=dict(planted=[])), jout, "e") is False
+        M.METRICS["false_alarm"].score(dict(reference=dict(planted=[])), jout, "e") is None
         and M.METRICS["false_alarm"].score(fi, jout, None) is None
     )
 

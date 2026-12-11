@@ -2147,7 +2147,9 @@ def _false_alarm(item, output, error):
 
     if (item.get("reference") or {}).get("planted"):
         return None
-    return False if error else stories.false_alarm(_judge_json(output))
+    return (
+        None if error else stories.false_alarm(_judge_json(output))
+    )  # a failed run is not a clean one: left out here, counted by `failed`
 
 
 METRICS = {

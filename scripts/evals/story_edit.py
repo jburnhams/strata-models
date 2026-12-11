@@ -52,6 +52,8 @@ def main(paths):
                     tags=dict(story=sid, round=n + 1, level=st["level"]),
                 )
             )
+    if not items:
+        raise SystemExit("no edit rounds found in the run records: not overwriting the dataset")
     for i, it in enumerate(items):
         it["tags"]["held_out"] = i % 4 == 3
     ds = C.write_dataset(

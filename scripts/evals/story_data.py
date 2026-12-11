@@ -38,7 +38,7 @@ HELD_OUT = {
             F("k1", "Kit's kite is stuck in a tree.", ["tree"]),
             F("k2", "A bird sits on the kite.", ["bird"]),
             F("k3", "Kit waves a stick.", ["stick"]),
-            F("k4", "The bird flies away.", ["fly", "flew"]),
+            F("k4", "The bird flies away.", ["fly", "flew", "flies"]),
             F("k5", "The kite falls down.", ["fell", "falls"]),
         ],
         mix="5 questions: a cause question (why the bird flew away), detail, gap, order, sequence of 3 cards",
@@ -127,7 +127,8 @@ def all_specs():
 def ref_spec(m, st):
     """The spec as a program sees it (the model's spec plus the checks' own settings)."""
     spec = m.spec_for(st, False)
-    spec["required_kinds"] = ["detail", "gap", "order", "sequence"]
-    spec["story_words"] = sorted(set(st.get("words", [])))
-    spec["word_score_target"] = m.LEVELS[st["level"]]["score_target"]
+    # underscore names are the checks' own settings: stories.public_spec keeps them from every model
+    spec["_required_kinds"] = ["detail", "gap", "order", "sequence"]
+    spec["_story_words"] = sorted(set(st.get("words", [])))
+    spec["_word_score_target"] = m.LEVELS[st["level"]]["score_target"]
     return spec

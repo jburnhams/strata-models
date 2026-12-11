@@ -10,7 +10,7 @@ primary = "fault_catch"
 primary = "fault_catch"
 baseline = "sonnet-v1"
 min_effect = 0.05
-guards = { failed = 1.0 }
+guards = { failed = 1.0, false_alarm = 2.0 }   # false alarms may not more than double the baseline's
 
 
 [[candidates]]

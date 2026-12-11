@@ -47,7 +47,8 @@
       "type": "array",
       "items": {
        "type": "integer"
-      }
+      },
+      "minItems": 1
      },
      "skill": {
       "type": "string",

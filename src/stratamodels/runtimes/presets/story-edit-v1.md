@@ -18,7 +18,7 @@ Rules:
 The spec, the story, the questions and the issues: {context}
 
 {
- "changes": [{"where": "story | q1.prompt | q1.key | q1.choices", "before": "<exact old text>", "after": "<new text>", "because": "<the issue it cures>"}],
+ "changes": [{"where": "story | qN.prompt | qN.key | qN.choices", "before": "<exact old text>", "after": "<new text>", "because": "<the issue it cures>"}],
  "evidence_updates": [{"id": "q3", "evidence": [<sentence numbers>]}],
  "declined": [{"issue": "<the issue>", "because": "<why it was left>"}]
 }

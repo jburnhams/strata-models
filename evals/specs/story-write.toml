@@ -1,5 +1,5 @@
 # Which model and prompt write the best short read-aloud story to a spec (role write-story)? Score = computed half + fixed Sonnet judge pass (stories.composite).
-# Jonathan, 2026-12-11: small models only as candidates (Sonnet is the baseline and the fixed judge); Ember is free until 2026-12-15.
+# Jonathan, 2026-12-11: small models only as candidates (the fixed judge is Ember; Sonnet 5.5 is the baseline and its prompt variants are kept to separate model from prompt); Ember is free until 2026-12-15.
 name = "story-write"
 question = "Which small model and prompt write the best story to a spec (brief, key facts in required wording, level, British English, item types): the computed score plus a fixed Sonnet judge reading, against Claude Sonnet 5.5 with the full spec?"
 role = "write-story"
