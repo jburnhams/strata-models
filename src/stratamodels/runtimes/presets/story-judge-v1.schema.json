@@ -1,0 +1,178 @@
+{
+ "type": "object",
+ "properties": {
+  "answers": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "choice": {
+      "type": "string"
+     },
+     "sentence": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "needs_inference": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "choice",
+     "sentence",
+     "needs_inference"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "scores": {
+   "type": "object",
+   "properties": {
+    "answerable": {
+     "type": "integer"
+    },
+    "distractors": {
+     "type": "integer"
+    },
+    "vocabulary": {
+     "type": "integer"
+    },
+    "brevity": {
+     "type": "integer"
+    },
+    "listening_only": {
+     "type": "integer"
+    },
+    "brief_fidelity": {
+     "type": "integer"
+    },
+    "narrative": {
+     "type": "integer"
+    },
+    "subject_hook": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "answerable",
+    "distractors",
+    "vocabulary",
+    "brevity",
+    "listening_only",
+    "brief_fidelity",
+    "narrative",
+    "subject_hook"
+   ],
+   "additionalProperties": false
+  },
+  "issues": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "where": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "ambiguous",
+       "distractor-grammar",
+       "distractor-also-true",
+       "sound-alike",
+       "hard-word",
+       "long-sentence",
+       "needs-picture",
+       "memory-load",
+       "missing-key-fact",
+       "off-brief",
+       "reading-level",
+       "american-english",
+       "other"
+      ]
+     },
+     "detail": {
+      "type": "string"
+     },
+     "fix": {
+      "type": "string"
+     },
+     "severity": {
+      "type": "string",
+      "enum": [
+       "blocker",
+       "minor"
+      ]
+     }
+    },
+    "required": [
+     "where",
+     "severity",
+     "type",
+     "detail",
+     "fix"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "key_facts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "stated": {
+      "type": "boolean"
+     },
+     "sentence": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "stated",
+     "sentence"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "reading_level": {
+   "type": "object",
+   "properties": {
+    "estimate": {
+     "type": "string"
+    },
+    "fits": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "estimate",
+    "fits"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "required": [
+  "answers",
+  "scores",
+  "issues",
+  "key_facts",
+  "reading_level"
+ ],
+ "additionalProperties": false
+}

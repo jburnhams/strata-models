@@ -1,0 +1,28 @@
+# How a short read-aloud story and its questions are scored (stratamodels.stories). One config: the weights, the gate and the targets.
+# Half of the total is computed here (no model), half is a fixed judge's reading (the judge-story role on a fixed model, see the evals).
+# Chosen by Jonathan, 2026-12-11. Weights of a category that cannot be measured (no word list found) are left out and the rest rescaled.
+
+[computed]            # share 0.50
+key_facts = 0.20      # the story states every key fact in its required wording (a program, not a model)
+length = 0.08         # sentences and choices within the level's limits
+word_list = 0.07      # share of words on the early-years lists, as a SCORE only (never a limit, never shown to the model)
+skills = 0.08         # the required question kinds and skills are present
+distractor_form = 0.05  # choices alike in form, none sounding like another
+british = 0.02        # no American spelling or word
+
+[judged]              # share 0.50, from the fixed judge's reading
+blind_answers = 0.10      # the judge, not shown the keys, picks the key (computed from its answers)
+evidence_stated = 0.07    # each answer is stated outright, no inference unless the skill is inference
+reading_level = 0.06      # the judge's fit of the story to the named level
+brief_fidelity = 0.07     # the story keeps to the brief and adds no main event
+narrative = 0.05          # reads as a small, natural story
+distractor_quality = 0.06 # wrong choices fit, none also true
+listening_only = 0.05     # nothing needs a picture or a replay
+subject_hook = 0.04       # a hook (maths, science) is woven in, when the brief names one; left out when not
+
+[gate]
+missing_key_fact_penalty = 0.20   # a candidate missing a key fact cannot beat one that has them all: this much is taken off its total
+
+[targets]
+reception_word_score = 0.85
+year1_word_score = 0.80

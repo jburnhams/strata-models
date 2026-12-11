@@ -1,0 +1,88 @@
+{
+ "type": "object",
+ "properties": {
+  "title": {
+   "type": "string"
+  },
+  "paragraphs": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 1,
+   "maxItems": 4
+  },
+  "questions": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "detail",
+       "gap",
+       "order",
+       "sequence"
+      ]
+     },
+     "prompt": {
+      "type": "string"
+     },
+     "choices": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 4
+     },
+     "key": {
+      "type": "string"
+     },
+     "evidence": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      }
+     },
+     "skill": {
+      "type": "string",
+      "enum": [
+       "detail",
+       "cause",
+       "missing-word",
+       "order",
+       "sequence",
+       "vocabulary",
+       "inference"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "prompt",
+     "choices",
+     "key",
+     "evidence",
+     "skill"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "reading_level_used": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "title",
+  "paragraphs",
+  "questions",
+  "reading_level_used"
+ ],
+ "additionalProperties": false
+}
