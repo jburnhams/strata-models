@@ -1,4 +1,4 @@
-"""API keys for the cloud backends (Claude API, NVIDIA NIM, Google AI Studio, Meta Model API, SubQ), kept out of the repository, the database and the logs.
+"""API keys for the cloud backends (Claude API, NVIDIA NIM, Google AI Studio, Meta Model API, SubQ, OpenRouter), kept out of the repository, the database and the logs.
 
 A key comes from its environment variable, else from the secrets file: `~/.config/strata-models/secrets.env` (STRATAMODELS_SECRETS moves it),
 lines of NAME=value, `#` comments. On Linux and macOS the file must be readable by its owner only (chmod 600): a key in a file anyone on the
@@ -10,6 +10,7 @@ machine can read is refused, not used. Nothing here prints a key; `redact` takes
   GEMINI_API_KEY      gemini-api, the paid key (after the free tier)
   META_MODEL_API_KEY  meta-api (Meta Model API; Meta's docs call it MODEL_API_KEY, a name too general to keep here)
   SUBQ_API_KEY        subq-api (SubQ Savant, api.subq.ai)
+  OPENROUTER_API_KEY  openrouter-api (openrouter.ai: many vendors' models behind one key)
   AUDD_API_TOKEN      music-recognise, backend audd (AudD's api_token)"""
 
 import os
@@ -22,6 +23,7 @@ NAMES = {
     "gemini-free": "GEMINI_FREE_API_KEY",
     "meta": "META_MODEL_API_KEY",
     "subq": "SUBQ_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
     "audd": "AUDD_API_TOKEN",
 }
 
@@ -59,7 +61,7 @@ def _file():
 
 
 def get(provider):
-    """The key for a provider ("claude", "nim", "gemini", "gemini-free", "meta", "subq"); raises MissingKey naming where to put it."""
+    """The key for a provider ("claude", "nim", "gemini", "gemini-free", "meta", "subq", "openrouter"); raises MissingKey naming where to put it."""
     name = NAMES[provider]
     v = os.environ.get(name) or _file().get(name)
     if not v:

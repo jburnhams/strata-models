@@ -4,6 +4,17 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-11
 
+**OpenRouter provider (branch `claude/openrouter-provider`)**
+
+Jonathan: add OpenRouter as a cloud provider. One key and one OpenAI-compatible endpoint (openrouter.ai/api/v1) that routes to many vendors, so the new thing here is recording which vendor answered.
+- `src/stratamodels/runtimes/openrouter.py`: runtime `openrouter-api` (text, pictures as data URIs, schemas, tools, effort sent as `reasoning.effort`), streamed through `sse.openai_chat`, with `limits`/`parallel` like Meta and SubQ.
+- Key `OPENROUTER_API_KEY` (secrets file, chmod 600); provider `openrouter` with its own budget (`openrouter_budget_usd`, `openrouter_rollover`; $0 until set, so every call is refused), in `/api/settings`, the Cloud page and the CLI.
+- Routing is bounded: each call sends `provider.data_collection = "deny"` (only vendors that do not keep or train on the prompt; a model option `provider` overrides, e.g. `order`, `only`, `zdr`) and `provider.max_price` at `max_price_factor` (default 2) times the model's listed price. The budget reserves at that ceiling, so a dearer vendor cannot take the key past its budget. A schema job adds `require_parameters` so a vendor that would ignore it is skipped.
+- Cost is what OpenRouter reports (`usage: {include: true}` gives `usage.cost`); the price table prices a call whose response has none, and gives `list_cost_usd`.
+- Which vendor served: `api_calls.served_by` (migration `5b7d9e1f3a46`, run at the next restart), `served_by` in the job result, `strata.served_by` in the chat answer, and "Served by" on a call in the Cloud page. `sse.openai_chat` keeps the `provider` field of a stream.
+- Catalogue: backend `openrouter-api` (ordered last) and three late-fallback entries, none a role's default: DeepSeek V4.1 Flash (small, 175), DeepSeek V4 Pro 0813 (medium, 150) and Qwen3.8 27B (small, 180: the model the local IQ3_XXS qwen3.8-27b-vl approximates). Perplexity routes for the `decide` evals are left to that work.
+- Not served: the Responses endpoint, web-search plugins, `models` fallbacks, OpenRouter's own account endpoints (credit balance); the ledger and budget are the only count.
+
 **SubQ API: Savant 1.4 as an eval candidate (branch `claude/subq-provider`)**
 
 Jonathan: add subq as a provider. SubQ (Subquadratic) hosts Savant 1.4, a 4M-token always-reasoning model, behind an OpenAI-compatible API (api.subq.ai/v1, docs.subq.ai).

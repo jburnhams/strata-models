@@ -1818,6 +1818,41 @@ options = { model = "subq-snap-1.3", backend = "subq-api", parallel = 50, limits
   { from = "2026-12-14", input = 0.04, image_input = 0.08, output = 0.0 },
 ] }
 
+# OpenRouter (runtimes/openrouter.py): one key, many vendors' models; paid against openrouter_budget_usd. Eval candidates and late fallbacks, no
+# role's default. Ids and rates are from https://openrouter.ai/api/v1/models, 2026-12-11 (USD per million tokens; OpenRouter passes the serving
+# vendor's rate through and the listing shows the cheapest, so a call may cost up to `max_price_factor` (2) times it; the ledger records what
+# OpenRouter says it charged). Calls ask only for vendors that do not store or train on the prompt (provider.data_collection = deny). A reasoning
+# model counts its thinking in max_tokens: name `effort` on one that does.
+[models."openrouter-deepseek-v4.1-flash-api"]
+runtime = "openrouter-api"
+name = "DeepSeek V4.1 Flash (OpenRouter)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+vram_gb = 0.0
+licence = "OpenRouter terms; the model's own licence applies (hosted)"
+source = "https://openrouter.ai/deepseek/deepseek-v4.1-flash"
+used_by = []
+options = { model = "deepseek/deepseek-v4.1-flash", parallel = 8, price = { input = 0.05, output = 0.48 } }
+
+[models."openrouter-deepseek-v4-pro-0813-api"]
+runtime = "openrouter-api"
+name = "DeepSeek V4 Pro 0813 (OpenRouter)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenRouter terms; the model's own licence applies (hosted)"
+source = "https://openrouter.ai/deepseek/deepseek-v4-pro-0813"
+used_by = []
+options = { model = "deepseek/deepseek-v4-pro-0813", parallel = 8, price = { input = 0.55, output = 2.0 } }
+
+[models."openrouter-qwen3.8-27b-api"]
+runtime = "openrouter-api"
+name = "Qwen3.8 27B (OpenRouter)"
+roles = ["text", "summarise", "vision-language", "judge-text"]
+vram_gb = 0.0
+licence = "OpenRouter terms; the model's own licence applies (hosted)"
+source = "https://openrouter.ai/qwen/qwen3.8-27b"
+used_by = []
+options = { model = "qwen/qwen3.8-27b", parallel = 8, price = { input = 0.06, output = 1.96 } }
+
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
 [models."nim-nemotron-3.5-super-vl"]
