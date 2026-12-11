@@ -12,9 +12,7 @@ options (models.toml): as for llama-server (model, mmproj, ctx, args, build), pl
 Params: state, questions, images (as for subq-decide, up to 16 pictures; needs an mmproj), shuffle (int seed, optional).
 Result: as subq-decide, with cost 0 and tokens_in summed over the questions' prompts."""
 
-import base64
 import json
-import os
 import random
 import string
 import time
@@ -54,8 +52,16 @@ def _token_probs(top, labels):
 
 def _ask(handle, prefix, question, post):
     body = dict(
-        messages=[{"role": "system", "content": handle["system"]}, {"role": "user", "content": prefix + [{"type": "text", "text": question}]}],
-        max_tokens=1, temperature=0.0, seed=0, logprobs=True, top_logprobs=TOP, cache_prompt=True,
+        messages=[
+            {"role": "system", "content": handle["system"]},
+            {"role": "user", "content": prefix + [{"type": "text", "text": question}]},
+        ],
+        max_tokens=1,
+        temperature=0.0,
+        seed=0,
+        logprobs=True,
+        top_logprobs=TOP,
+        cache_prompt=True,
         chat_template_kwargs=dict(enable_thinking=False),
     )
     r = post(handle["url"] + "/v1/chat/completions", body)
@@ -77,11 +83,19 @@ def _post(url, body):
 
 def _prompt_noul(name, q):
     c = q.get("criteria") or {}
-    extra = "".join(f"\nYes means: {c['true']}" for _ in [0] if c.get("true")) + "".join(f"\nNo means: {c['false']}" for _ in [0] if c.get("false"))
+    extra = "".join(f"\nYes means: {c['true']}" for _ in [0] if c.get("true")) + "".join(
+        f"\nNo means: {c['false']}" for _ in [0] if c.get("false")
+    )
     return f"Question: {q['instructions']}{extra}\nAnswer Yes or No."
 
 
 def run(handle, params, post=None):
+    """The universal decide request (runtimes/decide.py) answered from one token's logits per question."""
+    caps = dict(image=bool(handle.get("vision")), audio=False, video=False, document=False)
+    return decide.serve(lambda p: native_run(handle, p, post), params, caps, handle["key"], "local")
+
+
+def native_run(handle, params, post=None):
     post = post or _post
     unknown = set(params) - PARAMS
     if unknown:
@@ -111,9 +125,20 @@ def run(handle, params, post=None):
             order = list(range(len(names)))
             if rng:
                 rng.shuffle(order)
-            lines = "\n".join(f"{LABELS[i]}: {names[j]}" + (f" - {c[names[j]]}" if c[names[j]] else "") for i, j in enumerate(order))
-            top, n = _ask(handle, prefix, f"Question: {q['instructions']}\nOptions:\n{lines}\nAnswer with the letter or digit of one option only.", post)
-            p = _token_probs(top, {LABELS[i]: names[j] for i, j in enumerate(order)} | {LABELS[i].lower(): names[j] for i, j in enumerate(order) if LABELS[i].isalpha()})
+            lines = "\n".join(
+                f"{LABELS[i]}: {names[j]}" + (f" - {c[names[j]]}" if c[names[j]] else "") for i, j in enumerate(order)
+            )
+            top, n = _ask(
+                handle,
+                prefix,
+                f"Question: {q['instructions']}\nOptions:\n{lines}\nAnswer with the letter or digit of one option only.",
+                post,
+            )
+            p = _token_probs(
+                top,
+                {LABELS[i]: names[j] for i, j in enumerate(order)}
+                | {LABELS[i].lower(): names[j] for i, j in enumerate(order) if LABELS[i].isalpha()},
+            )
             if not p:
                 raise RunError(f"question {name!r}: none of the option labels among the top {TOP} tokens")
             probs = {k: p.get(k, 0.0) for k in names}
@@ -121,14 +146,33 @@ def run(handle, params, post=None):
             answers[name] = dict(type="choice", choice=best, probabilities=probs, confidence=probs[best])
         else:
             lines = "\n".join(f"{i}: {d}" for i, d in enumerate(c))
-            top, n = _ask(handle, prefix, f"Question: {q['instructions']}\nLevels, lowest to highest:\n{lines}\nAnswer with the digit of one level only.", post)
+            top, n = _ask(
+                handle,
+                prefix,
+                f"Question: {q['instructions']}\nLevels, lowest to highest:\n{lines}\nAnswer with the digit of one level only.",
+                post,
+            )
             p = _token_probs(top, {str(i): i for i in range(len(c))})
             if not p:
                 raise RunError(f"question {name!r}: none of the level digits among the top {TOP} tokens")
             probs = {str(i): p.get(i, 0.0) for i in range(len(c))}
-            answers[name] = dict(type="score", score=sum(i * v for i, v in p.items()), probabilities=probs,
-                                 confidence=max(probs.values()), legend={str(i): d for i, d in enumerate(c)})
+            answers[name] = dict(
+                type="score",
+                score=sum(i * v for i, v in p.items()),
+                probabilities=probs,
+                confidence=max(probs.values()),
+                legend={str(i): d for i, d in enumerate(c)},
+            )
         tokens += n
     answers = decide.canonical(answers, qs)
-    return dict(answers=answers, json=answers, tokens_in=tokens, tokens_out=0, cost_usd=0.0, list_cost_usd=0.0,
-                seconds=round(time.perf_counter() - t0, 2), model=handle["key"], provider="local")
+    return dict(
+        answers=answers,
+        json=answers,
+        tokens_in=tokens,
+        tokens_out=0,
+        cost_usd=0.0,
+        list_cost_usd=0.0,
+        seconds=round(time.perf_counter() - t0, 2),
+        model=handle["key"],
+        provider="local",
+    )

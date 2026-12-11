@@ -1304,7 +1304,7 @@ def test_decide_prices_input_tokens_only_and_records(ledger, tmp_path, monkeypat
     )
     post = Post(cloud.HttpError(429, "slow"), reply)
     out = subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=post, sleep=lambda s: None)
-    assert out["answers"]["escalate"]["noul"] == 0.9 and out["json"] == out["answers"]
+    assert out["answers"]["escalate"]["noul"] == 0.9 and out["json"]["escalate"]["answer"] == {"value": True}
     assert (out["tokens_in"], out["tokens_out"], out["provider"], out["model"]) == (2000, 0, "subq", "snap")
     assert out["cost_usd"] == pytest.approx(2000 * 0.5 / 1e6) and spend.state("subq")["calls"] == 1
     assert post.calls[0][2] == {"authorization": "Bearer sq_0123456789"}

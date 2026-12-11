@@ -118,7 +118,15 @@ def price_for(price, pictures):
     return [one(t) for t in price] if isinstance(price, list) else one(price)
 
 
+CAPS = dict(image=True, audio=False, video=False, document=False)
+
+
 def run(handle, params, post=None, sleep=time.sleep):
+    """The universal decide request (runtimes/decide.py) answered by Snap."""
+    return decide.serve(lambda p: native_run(handle, p, post, sleep), params, CAPS, handle["key"], PROVIDER)
+
+
+def native_run(handle, params, post=None, sleep=time.sleep):
     b = body(handle, params)
     handle = {**handle, "price": price_for(handle["price"], b.get("images"))}
     post = post or cloud.post
