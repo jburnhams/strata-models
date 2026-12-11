@@ -2,6 +2,7 @@
 and the metrics and score-pass hooks built on them."""
 
 import pytest
+from strata_python import stories as strata_stories
 
 from stratamodels import stories
 from stratamodels.evals import core as C
@@ -369,7 +370,7 @@ def test_score_pass_params_for_stories():
 def test_review_cases_vendored_from_strata_python():
     assert stories.sentences(["Pip ran. Then he"]) == ["Pip ran.", "Then he"]
     assert not stories.stem_ok("dogs", {"do"}) and stories.stem_ok("liked", {"like"})
-    assert not stories._has("a redwood tree", {"must_say": ["red"]})
+    assert not strata_stories._has("a redwood tree", {"must_say": ["red"]})
     zero = stories.composite({"key_facts": 0.0, "length": 1.0}, None)[0]
     assert zero < stories.composite({"key_facts": 1.0, "length": 1.0}, None)[0] - 0.19
     assert "_x" not in stories.public_spec({"a": {"_x": 1, "b": 2}, "_y": 3})["a"]

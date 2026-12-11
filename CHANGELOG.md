@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-11
 
+**Libraries updated to the latest (branch `claude/update-libraries`).** Jonathan, 2026-12-11: update strata-models to the latest libraries.
+- `pyproject.toml`, `uv.lock`: strata-python 0.5.6 -> 0.7.4 (pin `>=0.7.4,<0.8`; its 0.6 and 0.7 breaking lines concern effects params and schedules, which this repo does not use), and every other locked library to its newest release (anthropic 2.20, fastapi 0.167, numpy 2.5.5, opencv 5.1, ty 1.1, ruff 0.17.7, httpx 0.29 and the rest of `uv lock --upgrade`). ty 1.1 renamed two rules and split `missing-union-attribute` out of `unresolved-attribute`: the same rules stay ignored under their new names (pyright is still the ratchet).
+- `src/stratamodels/stories.py`: the vendored copy of strata-python's story code is replaced by the import (`strata_python.stories`); the eval-only parts and the toml weights stay.
+- Note: after `uv sync` removed the non-headless opencv, `cv2` was left broken by a stale folder; `uv sync --reinstall-package opencv-python-headless` fixed it (local only).
+
 **New roles `write-story`, `edit-story`, `judge-story` with evals (branch `claude/project-thread-bdlcvn`)**
 Jonathan, 2026-12-11: roles for short early-years read-aloud stories with listening questions, evaluated on small models (free Muse Ember first). See `docs/stories.md`.
 - `src/stratamodels/stories.py`, `story_scoring.toml` (**new**): the strata-python 0.7.4 `stories` module vendored (strata-models is still on 0.5) plus the eval-only parts; code checks (key-fact phrases, lengths, sound-alike and form of choices, British English), the composite (computed 0.50 + fixed judge reading 0.50, gate for a missing key fact), patch validation, planted-fault scoring. Word lists are a score only.

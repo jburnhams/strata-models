@@ -16,7 +16,7 @@ dependencies = [
     "pillow",          # evals: image similarity
     "sqlalchemy>=2",
     "psycopg[binary]",
-    "strata-python[db,pdf,images]>=0.5.6,<0.6",  # shared server code (oslib, web serving, the database: strata_python.db, MCP 2026-07-28 + Tasks: strata_python.mcp, test plugin and fakes, strata-check), from PyPI; 0.x: a minor release may break, so capped below the next
+    "strata-python[db,pdf,images]>=0.7.4,<0.8",  # shared server code (oslib, web serving, the database: strata_python.db, MCP 2026-07-28 + Tasks: strata_python.mcp, test plugin and fakes, strata-check), from PyPI; 0.x: a minor release may break, so capped below the next
     "tzdata; sys_platform == 'win32'",
     "huggingface-hub>=2.4.0",
     "anthropic>=2.8.0",
@@ -134,11 +134,12 @@ reportMissingTypeStubs = "warning"
 # ty exits 1 on warnings too, so the rules below are off, not warnings. pyright (above) reports the same code as visible warnings and is the ratchet; turn a rule back on
 # here once pyright's matching warning is gone. They come from dict(...) literals and SQLAlchemy's Result.rowcount that the checkers narrow too far, and import-not-found from
 # the GPU libraries (torch, open_clip, insightface, cv2, faster-whisper) that are only installed on the machine with the GPU.
-call-non-callable = "ignore"
+not-callable = "ignore"                 # was call-non-callable
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
 import-not-found = "ignore"
 invalid-assignment = "ignore"
 not-subscriptable = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"             # was unresolved-attribute
+missing-union-attribute = "ignore"       # ty 1.1 split this out of unresolved-attribute: Popen.stdin may be None, dict values are unions; pyright reports the same code
 unsupported-operator = "ignore"
