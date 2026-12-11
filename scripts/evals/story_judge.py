@@ -1,5 +1,5 @@
 """Build the `story-judge` dataset: finished story packs (learning-research exercises/stories/packs/*.json) as they are (nothing planted: a judge should
-raise no blocker) and with one to three planted faults each, made by code: a key fact dropped, a cause left unstated, a rhyming distractor, an over-long
+raise no blocker) and with every planted fault that applies to each (STORY_JUDGE_FAULTS caps it), made by code: a key fact dropped, a cause left unstated, a rhyming distractor, an over-long
 sentence, an American spelling, a distractor that is also true, a wrong key. The judge is scored on the faults it catches and the alarms it raises on clean
 stories (stories.faults_caught / false_alarm).
     python scripts/evals/story_judge.py [PACKS_DIR]"""
@@ -174,6 +174,10 @@ def f_unstated_cause(story, spec):
 
 FAULTS = [f_missing_key_fact, f_unstated_cause, f_sound_alike, f_long_sentence, f_american, f_also_true, f_wrong_key]
 
+MAX_FAULTS = int(
+    os.environ.get("STORY_JUDGE_FAULTS", len(FAULTS))
+)  # every fault that applies to a story; set 3 for the small set
+
 
 def main(packs_dir):
     m, specs = D.all_specs()
@@ -209,7 +213,7 @@ def main(packs_dir):
                 )
             )
             made += 1
-            if made == 3:
+            if made == MAX_FAULTS:
                 break
     ds = C.write_dataset(
         "story-judge",
