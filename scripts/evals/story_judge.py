@@ -124,7 +124,13 @@ def f_sound_alike(story, spec):
         if q["kind"] in ("detail", "gap") and len(q["choices"]) >= 2 and " " not in q["key"].strip():
             for grp in RHYMES:
                 if q["key"].lower() in grp:
-                    alt = [w for w in grp if w != q["key"].lower() and w not in [c.lower() for c in q["choices"]]]
+                    alt = [
+                        w
+                        for w in grp
+                        if w != q["key"].lower()
+                        and w not in [c.lower() for c in q["choices"]]
+                        and stories.sounds_alike(q["key"], w)
+                    ]
                     if alt:
                         new = copy.deepcopy(story)
                         nq = next(x for x in new["questions"] if x["id"] == q["id"])
@@ -135,18 +141,34 @@ def f_sound_alike(story, spec):
 
 
 def f_also_true(story, spec):
-    words = [
-        w for f in spec["key_facts"] for w in stories.tokens(f["text"]) if len(w) > 3 and w not in stories.SCAFFOLD
-    ]
+    """A wrong choice made true: the story gets one more sentence that says it ("a shoebox and a tin" in the sentence that settles it, else "Snow was on them, too."), so the question
+    has two right answers. The old plant put a bare story word among phrases, which is a wrong-form choice and not a second true one."""
     for q in story["questions"]:
-        if q["kind"] == "detail" and len(q["choices"]) >= 3:
-            for w in words:
-                if all(w not in c.lower() for c in q["choices"]) and w in " ".join(story["paragraphs"]).lower():
-                    new = copy.deepcopy(story)
-                    nq = next(x for x in new["questions"] if x["id"] == q["id"])
-                    idx = next(i for i, c in enumerate(nq["choices"]) if c != nq["key"])
-                    nq["choices"][idx] = w
-                    return new, dict(kind="also_true", where=q["id"], detail=w)
+        if q["kind"] != "detail" or len(q["choices"]) < 2:
+            continue
+        wrong = next(c for c in q["choices"] if c != q["key"])
+        low = wrong.strip().rstrip(".")
+        key = q["key"].strip().rstrip(".")
+        ss = stories.sentences(story["paragraphs"])
+        # best: the sentence that settles the question names the key ("... a shoebox."): add the wrong choice beside it, so both are said there
+        at = next((i for i in q.get("evidence", []) if 0 < i <= len(ss) and key.lower() in ss[i - 1].lower()), None)
+        if at is not None and " " in key + low and q.get("kind") == "detail":
+            pat = re.compile(re.escape(key), re.I)
+
+            def both(fl, at=at, pat=pat, low=low):
+                return [
+                    pat.sub(lambda m: f"{m.group(0)} and {low}", x, count=1) if i == at else x
+                    for i, x in enumerate(fl, 1)
+                ]
+
+            return _swap_sentences(story, both), dict(kind="also_true", where=q["id"], detail=wrong)
+        if low.split()[0].lower() in ("a", "an", "the", "some"):
+            sent = f"There was also {low[0].lower() + low[1:]}."
+        else:
+            sent = f"{low[0].upper() + low[1:]}, too."
+        return _swap_sentences(story, lambda fl, sent=sent: fl + [sent]), dict(
+            kind="also_true", where=q["id"], detail=wrong
+        )
     return None
 
 

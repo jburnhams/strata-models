@@ -196,11 +196,16 @@ ACCEPT = {  # fault kind -> the judge issue types that count as having seen it
     "also_true": {"distractor-also-true", "ambiguous", "other"},
 }
 
+MINOR_OK = {
+    "sound_alike"
+}  # a rhyming pair is a minor fault by the judge prompts' own severities: any severity counts as seeing it
+
 
 def faults_caught(planted, judge):
-    """(caught, planted) for one item: a planted fault is caught when the judge raised a blocker on its `where` (or on the story, for a story fault)
+    """(caught, planted) for one item: a planted fault is caught when the judge raised a blocker (any severity for a sound-alike pair, MINOR_OK) on its `where` (or on the story, for a story fault)
     of an accepted type; a `wrong_key` fault (the stored key was changed to a wrong choice) is caught when the judge's blind answer is not that key."""
-    issues = [i for i in (judge or {}).get("issues", []) if isinstance(i, dict) and i.get("severity") == "blocker"]
+    all_issues = [i for i in (judge or {}).get("issues", []) if isinstance(i, dict)]
+    issues = [i for i in all_issues if i.get("severity") == "blocker"]
     answers = {a.get("id"): a for a in (judge or {}).get("answers", []) if isinstance(a, dict)}
     caught = 0
     for f in planted:
@@ -209,10 +214,11 @@ def faults_caught(planted, judge):
             caught += bool(a) and not same_answer(f.get("qkind"), a.get("choice", ""), f["key"])
             continue
         ok = ACCEPT.get(f["kind"], set())
+        pool = all_issues if f["kind"] in MINOR_OK else issues
         caught += any(
             i.get("type") in ok
             and (i.get("where") == f["where"] or (f["where"] == "story" and i.get("where") in ("story", None)))
-            for i in issues
+            for i in pool
         )
     return caught, len(planted)
 

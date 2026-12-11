@@ -40,5 +40,5 @@ It is a check on the patch, not a proof of minimality: it cannot tell a faithful
 `evals/specs/story-write.toml`, `story-edit.toml`, `story-judge.toml`; datasets built by `scripts/evals/story_write.py`, `story_edit.py`,
 `story_judge.py` (and `story_words.py` for the word list). Candidates are small models only (Ember, Spark, Haiku) each with three prompt
 versions, against a Sonnet baseline. Write and edit are scored by `story_total` (computed plus a fixed judge pass, Muse Ember, free; the Sonnet-judged reports are the cross-check: the `[score]`
-section with `story = true`); judge by `fault_catch` (planted faults caught as blockers) with `false_alarm` (a blocker on a clean story) as
-a guard. Run `./strata-models eval run story-write --candidate ember-v1` and read `eval report`. See `docs/evals.md`.
+section with `story = true`); judge by `fault_catch` (planted faults caught as blockers; a rhyming pair counts at any severity, as the prompts call it minor) with `false_alarm` (a blocker on a clean story) as
+a guard. The judge dataset plants every applicable fault in each of the 13 stories (`STORY_JUDGE_FAULTS` caps it); each planted fault must be unambiguous: an also-true plant says the wrong choice in the story, a sound-alike plant passes `sounds_alike`. Prompts: v1 is the default; v4 (judge: may report sound-alikes and long sentences, set-level check; edit: new-word cap, validate-first-time rules) is a candidate that did not clearly beat it. Run `./strata-models eval run story-write --candidate ember-v1` and read `eval report`. See `docs/evals.md`.

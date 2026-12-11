@@ -432,3 +432,10 @@ def test_every_cfg_wrapper_routes_the_toml_weights(monkeypatch):
     )
     res = stories.best_of_n(spec, story, lambda s: None, lambda s, i, w: None, n=1)
     assert res.winner.total == stories.composite(stories.computed_scores(spec, story), None)[0]
+
+
+def test_sound_alike_counts_at_any_severity_but_others_need_a_blocker():
+    minor = {"issues": [{"where": "q2", "severity": "minor", "type": "sound-alike", "detail": "d", "fix": "f"}]}
+    assert stories.faults_caught([{"kind": "sound_alike", "where": "q2"}], minor) == (1, 1)
+    minor["issues"][0]["type"] = "distractor-also-true"
+    assert stories.faults_caught([{"kind": "also_true", "where": "q2"}], minor) == (0, 1)
