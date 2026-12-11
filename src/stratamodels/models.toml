@@ -1791,7 +1791,7 @@ options = { model = "muse-spark-1.2-contributor", effort = "high", price = { inp
 [models."subq-savant-1.4-api"]
 runtime = "subq-api"
 name = "SubQ Savant 1.4 (SubQ API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "decide"]   # decide: only as an eval candidate (decide-orient baseline: strata-scan's rotation call as it runs today), never the role's model
 vram_gb = 0.0
 licence = "SubQ API terms (paid per token; customer content is not used for training, inputs and outputs deleted within 60 days)"
 source = "https://docs.subq.ai/"
@@ -1817,6 +1817,93 @@ options = { model = "subq-snap-1.3", backend = "subq-api", parallel = 50, limits
   { from = "2026-01-01", promo = true, input = 0.0, image_input = 0.0, output = 0.0 },
   { from = "2026-12-14", input = 0.04, image_input = 0.08, output = 0.0 },
 ] }
+
+# Gemini Decision 1 (runtimes/geminidecide.py): Google's Decisions API, the same params and answers as Snap. Free tier first (Google may train on
+# free-tier content: give private pictures keys = ["gemini"]); the paid rate is $0.10 per million input tokens, every modality (aistudio.google.com/docs/models/gemini-decision-1,
+# read 2026-12-11). An eval candidate for `decide`, not its default.
+[models."gemini-decision-1-api"]
+runtime = "gemini-decide"
+name = "Gemini Decision 1 (AI Studio API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier, then $0.10 per million input tokens)"
+source = "https://aistudio.google.com/docs/decisions-api"
+used_by = []
+options = { model = "gemini-decision-1", keys = ["gemini-free"], price = [{ input = 0.10, output = 0.0 }] }
+
+# Liquid AI decision models (runtimes/liquiddecide.py): the hosted d1.2 and d1.3 families on api.liquid.ai, System One dialect plus audio. Input tokens only:
+# $0.02 per million, ultra $0.042 (docs.liquid.ai/lfm/models/d1, read 2026-12-11). Eval candidates for `decide`, no role's default.
+[models."liquid-d1.3-ultra-api"]
+runtime = "liquid-decide"
+name = "Liquid d1.3-ultra decisions (Liquid AI API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "Liquid AI API terms (paid per input token)"
+source = "https://docs.liquid.ai/lfm/models/d1"
+used_by = []
+options = { model = "d1.3-ultra", backend = "liquid-api", price = [{ input = 0.042, output = 0.0 }] }
+
+[models."liquid-d1.3-api"]
+runtime = "liquid-decide"
+name = "Liquid d1.3 decisions (Liquid AI API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "Liquid AI API terms (paid per input token)"
+source = "https://docs.liquid.ai/lfm/models/d1"
+used_by = []
+options = { model = "d1.3", backend = "liquid-api", price = [{ input = 0.02, output = 0.0 }] }
+
+[models."liquid-d1.2-ultra-api"]
+runtime = "liquid-decide"
+name = "Liquid d1.2-ultra decisions (Liquid AI API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "Liquid AI API terms (paid per input token)"
+source = "https://docs.liquid.ai/lfm/models/d1"
+used_by = []
+options = { model = "d1.2-ultra", backend = "liquid-api", price = [{ input = 0.042, output = 0.0 }] }
+
+[models."liquid-d1.2-api"]
+runtime = "liquid-decide"
+name = "Liquid d1.2 decisions (Liquid AI API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "Liquid AI API terms (paid per input token)"
+source = "https://docs.liquid.ai/lfm/models/d1"
+used_by = []
+options = { model = "d1.2", backend = "liquid-api", price = [{ input = 0.02, output = 0.0 }] }
+
+# Local decision models (runtimes/llamadecide.py): a llama.cpp model answering each question with one token, probabilities from its logits. The same
+# weights as the vision-language entries (a second entry per model, so the role is not shared); eval candidates for `decide`.
+[models."qwen3.5-9b-decide"]
+runtime = "llama-decide"
+name = "Qwen3.5-9B Q4_K_M, logit decisions"
+roles = ["decide"]
+vram_gb = 7.5
+licence = "Apache-2.0"
+source = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF"
+used_by = []
+options = { model = "unsloth/Qwen3.5-9B-GGUF:Qwen3.5-9B-Q4_K_M.gguf", mmproj = "unsloth/Qwen3.5-9B-GGUF:mmproj-F16.gguf", ctx = 16384 }
+
+[models."gemma-4-12b-decide"]
+runtime = "llama-decide"
+name = "Gemma 4 12B QAT, logit decisions"
+roles = ["decide"]
+vram_gb = 9.0
+licence = "Gemma terms"
+source = "https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF"
+used_by = []
+options = { model = "unsloth/gemma-4-12B-it-qat-GGUF:gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", mmproj = "unsloth/gemma-4-12B-it-qat-GGUF:mmproj-F16.gguf", ctx = 16384 }
+
+[models."gemma-4-e4b-decide"]
+runtime = "llama-decide"
+name = "Gemma 4 E4B, logit decisions"
+roles = ["decide"]
+vram_gb = 6.5
+licence = "Gemma terms"
+source = "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF"
+used_by = []
+options = { model = "unsloth/gemma-4-E4B-it-GGUF:gemma-4-E4B-it-UD-Q4_K_XL.gguf", mmproj = "unsloth/gemma-4-E4B-it-GGUF:mmproj-F16.gguf", ctx = 16384 }
 
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
