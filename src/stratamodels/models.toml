@@ -1818,40 +1818,22 @@ options = { model = "subq-snap-1.3", backend = "subq-api", parallel = 50, limits
   { from = "2026-12-14", input = 0.04, image_input = 0.08, output = 0.0 },
 ] }
 
-# OpenRouter (runtimes/openrouter.py): one key, many vendors' models; paid against openrouter_budget_usd. Eval candidates and late fallbacks, no
-# role's default. Ids and rates are from https://openrouter.ai/api/v1/models, 2026-12-11 (USD per million tokens; OpenRouter passes the serving
-# vendor's rate through and the listing shows the cheapest, so a call may cost up to `max_price_factor` (2) times it; the ledger records what
-# OpenRouter says it charged). Calls ask only for vendors that do not store or train on the prompt (provider.data_collection = deny). A reasoning
-# model counts its thinking in max_tokens: name `effort` on one that does.
-[models."openrouter-deepseek-v4.1-flash-api"]
+# OpenRouter (runtimes/openrouter.py): one key, many vendors' models; paid calls count against openrouter_budget_usd. Only the free router is
+# registered (Jonathan, 2026-12-11): `openrouter/free` picks a free model at random from those that can do what the request needs (pictures, tools,
+# a JSON schema), so one entry serves the roles below. Free means the vendors may be slow or down and the account has a daily cap on free requests
+# (1,000 with credit on the key, 50 without; 20 a minute), so it is tried early in its group but `tries = 1` and a short idle_timeout hand a failing
+# call straight to the next model. `price` is zero and `max_price_factor` keeps the ceiling at zero, so OpenRouter can never route it to a paid
+# endpoint. Calls ask only for vendors that do not keep the prompt (data_collection = deny; the pool is smaller, about Google, NVIDIA, Recursive).
+# Free reasoning models think inside max_tokens, hence effort = "low" (2,048 tokens of room).
+[models."openrouter-free-api"]
 runtime = "openrouter-api"
-name = "DeepSeek V4.1 Flash (OpenRouter)"
+name = "OpenRouter free router (free models picked per request)"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
 vram_gb = 0.0
-licence = "OpenRouter terms; the model's own licence applies (hosted)"
-source = "https://openrouter.ai/deepseek/deepseek-v4.1-flash"
+licence = "OpenRouter terms; each free model's own licence applies (hosted); free vendors' data terms vary, so only those that do not keep prompts are asked"
+source = "https://openrouter.ai/openrouter/free"
 used_by = []
-options = { model = "deepseek/deepseek-v4.1-flash", parallel = 8, price = { input = 0.05, output = 0.48 } }
-
-[models."openrouter-deepseek-v4-pro-0813-api"]
-runtime = "openrouter-api"
-name = "DeepSeek V4 Pro 0813 (OpenRouter)"
-roles = ["chat", "text", "summarise", "write", "judge-text"]
-vram_gb = 0.0
-licence = "OpenRouter terms; the model's own licence applies (hosted)"
-source = "https://openrouter.ai/deepseek/deepseek-v4-pro-0813"
-used_by = []
-options = { model = "deepseek/deepseek-v4-pro-0813", parallel = 8, price = { input = 0.55, output = 2.0 } }
-
-[models."openrouter-qwen3.8-27b-api"]
-runtime = "openrouter-api"
-name = "Qwen3.8 27B (OpenRouter)"
-roles = ["text", "summarise", "vision-language", "judge-text"]
-vram_gb = 0.0
-licence = "OpenRouter terms; the model's own licence applies (hosted)"
-source = "https://openrouter.ai/qwen/qwen3.8-27b"
-used_by = []
-options = { model = "qwen/qwen3.8-27b", parallel = 8, price = { input = 0.06, output = 1.96 } }
+options = { model = "openrouter/free", effort = "low", tries = 1, idle_timeout = 30, parallel = 4, limits = [{ calls = 20, per = "minute" }, { calls = 900, per = "day" }], price = { input = 0.0, output = 0.0 } }
 
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.

@@ -15,6 +15,8 @@ options (models.toml):
             reserves at that ceiling, so a dearer vendor cannot take the key past its budget; the real charge is what OpenRouter reports
   limits    rate limits: [{ calls = 20, per = "minute" }] (free models: 20 a minute, and a daily cap by credit balance); a call that would pass
             one waits (over five minutes fails as a rate limit, so a group moves on). `rpm = 20` is short for the first. See runtimes/cloud.py
+  tries     calls made at one 429 before it fails (default 3, waiting the vendor's Retry-After between); 1 for a route that may be unreliable and
+            has others behind it in its group, which then take over at once
   idle_timeout  seconds without data before a call is cancelled, when the job does not say
   base_url  another endpoint (default the one above)
 Params and result: runtimes/cloud.py. Calls are streamed (runtimes/sse.py). Uses no GPU here.
@@ -93,6 +95,7 @@ def load(model, models_dir):
         effort=o.get("effort"),
         route=route,
         max_price_factor=factor,
+        tries=int(o.get("tries") or TRIES),
         idle_timeout=o.get("idle_timeout"),
         limits=cloud.limits_of(o),
         gate=cloud.gate_key("openrouter-api", o["model"]),
@@ -233,7 +236,8 @@ def _call(handle, job, b, log, ticket, post, sleep, now):
             request=log,
         )
 
-    for attempt in range(TRIES):
+    tries = handle.get("tries") or TRIES
+    for attempt in range(tries):
         try:
             cloud.wait_turn(
                 handle.get("gate") or handle["model"],
@@ -244,7 +248,7 @@ def _call(handle, job, b, log, ticket, post, sleep, now):
             r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
             break
         except cloud.HttpError as e:
-            if e.status == 429 and attempt + 1 < TRIES:
+            if e.status == 429 and attempt + 1 < tries:
                 sleep(min(e.retry_after or 5.0 * (attempt + 1), 60.0))
                 continue
             failed(e)

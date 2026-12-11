@@ -201,13 +201,24 @@ def test_default_path_is_the_stream_and_keeps_the_serving_vendor(ledger, tmp_pat
     assert ledger.api_log()[0]["served_by"] == "DeepInfra"
 
 
-def test_the_catalogue_entries_are_served_and_priced():
+def test_a_free_route_gives_up_at_the_first_429_and_never_pays(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, OPENROUTER_API_KEY="sk-or-0123456789")
+    settings.save(dict(openrouter_budget_usd=1.0))
+    free = model("free", model="openrouter/free", price=dict(input=0.0, output=0.0), tries=1)
+    h = openrouter.load(free, "/m")
+    post = Post(cloud.HttpError(429, "free models are rate limited"), reply())
+    with pytest.raises(RunError, match="OpenRouter API 429"):
+        openrouter.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+    assert len(post.calls) == 1  # the group's next model takes over at once
+    b = post.calls[0][1]
+    assert b["provider"]["max_price"] == {"prompt": 0.0, "completion": 0.0}  # a paid endpoint is never chosen
+    assert openrouter.load(sonar(), "/m")["tries"] == 3
+
+
+def test_the_free_router_is_registered_for_the_roles_it_can_serve():
     reg = Registry.load()
-    for key in (
-        "openrouter-deepseek-v4.1-flash-api",
-        "openrouter-deepseek-v4-pro-0813-api",
-        "openrouter-qwen3.8-27b-api",
-    ):
-        m = reg.models[key]
-        assert m.runtime == "openrouter-api" and m.options["price"]["output"] > 0 and m.options["model"].count("/") == 1
+    m = reg.models["openrouter-free-api"]
+    assert m.runtime == "openrouter-api" and m.options["model"] == "openrouter/free"
+    assert m.options["tries"] == 1 and m.options["price"] == dict(input=0.0, output=0.0)
+    assert {"chat", "vision-language", "summarise"} <= set(m.roles) and m.options["limits"]
     assert spend.PROVIDERS["openrouter"]["budgeted"] and "openrouter" in settings.BUDGETED

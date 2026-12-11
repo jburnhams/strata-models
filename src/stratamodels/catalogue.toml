@@ -151,11 +151,11 @@ note = "SubQ does not train on customer content; inputs and outputs are deleted 
 [backends.openrouter-api]
 kind = "api"
 name = "OpenRouter key (openrouter.ai)"
-order = 6                                    # after the other paid keys; a router, so tried last
-use = "budget"
-allowance = "spend:openrouter"
+order = 1                                    # free, with the other free ones: after the GPU
+use = "freely"
+allowance = "none"
 leaves = true
-note = "Routes to many vendors; calls ask for vendors that do not store or train on the prompt (provider.data_collection = deny). The ledger names the vendor that answered."
+note = "Only the free router is registered; it routes to many vendors, and calls ask for vendors that do not store or train on the prompt (provider.data_collection = deny). The ledger names the vendor that answered."
 
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
@@ -737,40 +737,18 @@ capabilities = ["tools"]
 images = true
 note = "Meta trains on what is sent."
 
-# ---- OpenRouter: a few hosted open-weight models, priced from openrouter.ai/api/v1/models (2026-12-11); tier and size guessed, not measured ----
-[offers."openrouter-deepseek-v4.1-flash"]
+# ---- OpenRouter: the free router only (Jonathan, 2026-12-11); a random free model that can do what the request needs ----------------------
+[offers."openrouter-free"]
 backend = "openrouter-api"
-model = "deepseek/deepseek-v4.1-flash"
-family = "deepseek-v4.1-flash"
+model = "openrouter/free"
+family = "openrouter-free"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
-tier = 3
+tier = 2
 group = "small"
-priority = 175                               # a late fallback in small: cheap, but a new route and a new vendor
+priority = 15                                # tried early (free), after Ember and the free SubQ; a failure goes to the next at once
 capabilities = ["tools"]
 images = true
-
-[offers."openrouter-deepseek-v4-pro-0813"]
-backend = "openrouter-api"
-model = "deepseek/deepseek-v4-pro-0813"
-family = "deepseek-v4-pro"
-roles = ["chat", "text", "summarise", "write", "judge-text"]
-tier = 4
-group = "medium"
-priority = 150
-capabilities = ["tools"]
-images = false
-
-[offers."openrouter-qwen3.8-27b"]
-backend = "openrouter-api"
-model = "qwen/qwen3.8-27b"
-family = "qwen3.8-27b"
-roles = ["text", "summarise", "vision-language", "judge-text"]
-tier = 3
-group = "small"
-priority = 180
-capabilities = []
-images = true
-note = "The model the local qwen3.8-27b-vl runs at IQ3_XXS, hosted: for comparing the quantised file against the full one."
+note = "Whichever free model the router picks, so quality varies per call; the ledger names it. Daily cap on free requests."
 
 # ---- SubQ API: tier and size guessed, not measured ---------------------------------------------------------------------------------------
 [offers."subq-savant-1.4"]
