@@ -1,5 +1,6 @@
 """The cloud API runtimes (claude-api, gemini-api, nvidia-nim, meta-api, subq-api) and what they share (runtimes/cloud.py), with the vendors faked."""
 
+import datetime
 import io
 import json
 import urllib.error
@@ -1351,3 +1352,38 @@ def test_decide_prices_a_call_with_pictures_at_the_image_rate(ledger, tmp_path, 
     text = subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=Post(reply))
     pic = subqdecide.run(h, dict(state="x", questions=QUESTIONS, images=[str(png)]), post=Post(reply))
     assert (text["cost_usd"], pic["cost_usd"]) == (0.04, 0.08)
+
+
+def test_subq_records_an_empty_answer_as_a_failed_call_and_keeps_the_charge(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=1.0))
+    h = subq.load(savant(), "/m")
+    with pytest.raises(RunError, match="empty response"):
+        subq.run(h, dict(prompt="hi"), post=Post(muse_reply("", "length")))
+    row = ledger.api_log()[0]
+    assert (
+        row["ok"] is False and "empty response" in row["error"] and row["cost_usd"] > 0
+    )  # charged, and shown as a failure
+    with pytest.raises(RunError, match="no JSON answer"):
+        subq.run(h, dict(prompt="hi", schema={"type": "object"}), post=Post(muse_reply("not json")))
+    assert [c["ok"] for c in ledger.api_log()] == [False, False]
+
+
+def test_a_price_change_during_a_call_does_not_change_its_price_basis(ledger, tmp_path, monkeypatch):  # noqa: F811
+    """Reserved at the price of the minute the call began, recorded at the same: a call that ends after the free spell does not go over."""
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=0.001))
+    price = [
+        dict(**{"from": "2026-01-01"}, promo=True, input=0.0, output=0.0),
+        dict(**{"from": "2026-12-14"}, input=1.0, output=5.0),
+    ]
+    h = subq.load(model("savant", model="subq-savant-1.4", price=price), "/m")
+    day = [datetime.datetime(2026, 12, 13, 23, 59, 59, tzinfo=datetime.UTC).timestamp()]
+    monkeypatch.setattr(spend, "clock", lambda: day[0])
+
+    def slow(url, body, headers):
+        day[0] += 5  # the call ends after midnight
+        return muse_reply()
+
+    out = subq.run(h, dict(prompt="hi"), post=slow)
+    assert out["cost_usd"] == 0.0  # priced as the call began

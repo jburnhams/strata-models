@@ -123,16 +123,17 @@ def run(handle, params, post=None, sleep=time.sleep):
     handle = {**handle, "price": price_for(handle["price"], b.get("images"))}
     post = post or cloud.post
     log = dict(state=b["state"], questions=b["questions"], images=len(b.get("images") or []))
-    ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), 0))
+    now = spend.clock()  # one price basis for the reservation and the record
+    ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), 0, now=now), now=now)
     t0 = time.perf_counter()
     try:
-        r = _call(handle, b, post, sleep, ticket, log, t0)
+        r = _call(handle, b, post, sleep, ticket, log, t0, now)
     finally:
         spend.release(ticket)
     return r
 
 
-def _call(handle, b, post, sleep, ticket, log, t0):
+def _call(handle, b, post, sleep, ticket, log, t0, now):
     def failed(e):
         spend.record(
             ticket,
@@ -169,8 +170,8 @@ def _call(handle, b, post, sleep, ticket, log, t0):
         failed(f"no answers in the reply: {str(r)[:200]}")
         raise RunError("SubQ Decisions API answered without `answers`")
     tokens_in = int((r.get("usage") or {}).get("input_tokens") or 0)
-    usd = spend.cost(handle["price"], tokens_in=tokens_in)
-    list_usd = spend.list_cost(handle["price"], tokens_in=tokens_in)
+    usd = spend.cost(handle["price"], tokens_in=tokens_in, now=now)
+    list_usd = spend.list_cost(handle["price"], tokens_in=tokens_in, now=now)
     spend.record(
         ticket,
         r.get("model") or handle["model"],

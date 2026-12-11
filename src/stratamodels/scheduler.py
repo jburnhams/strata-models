@@ -245,19 +245,28 @@ class Scheduler:
             if options:
                 m = self.registry.variant(m.key, options)
                 base[OPTIONS] = dict(options)
-            if left and not mark:
-                base[GROUP] = {"next": left, "tried": [], "group": model}
-            rows = [
-                dict(
-                    kind="run",
-                    role=role,
-                    model=m.key,
-                    app=app,
-                    priority=priority,
-                    params={**base, **{k: v for k, v in p.items() if k != "upsample"}, **extra},
-                )
-                for p in items  # `upsample` means nothing on a model without the step (as in submit, it is not stored)
-            ]
+            # a group call: the jobs take turns among equal priorities as separate requests would (each resolution is one turn); the
+            # first orders (up to the group's size) are asked for, and the jobs go round them
+            orders = [[m.key, *left]] if left and not mark else []
+            if orders:
+                for _ in range(min(len(items), len(left) + 1) - 1):
+                    keys = self.groups(role, model, groups.needs(role, need))
+                    if keys:
+                        orders.append(keys)
+            rows = []
+            for i, p in enumerate(
+                items
+            ):  # `upsample` means nothing on a model without the step (as in submit, it is not stored)
+                params = {**base, **{k: v for k, v in p.items() if k != "upsample"}, **extra}
+                key = m.key
+                if orders:
+                    order = orders[i % len(orders)]
+                    key = order[0]
+                    self._allow_large(
+                        key, p.get(ALLOW_LARGE)
+                    )  # a large model takes a job only with that job's own reason
+                    params[GROUP] = {"next": order[1:], "tried": [], "group": model}
+                rows.append(dict(kind="run", role=role, model=key, app=app, priority=priority, params=params))
             ids = self.store.add_many(rows)
             self._notify()
         return ids

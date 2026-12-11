@@ -158,9 +158,14 @@ def run(handle, params, post=None, sleep=time.sleep):
         post = functools.partial(sse.openai_chat, idle_s=idle)
 
     def once():
-        ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), b["max_tokens"]))
+        now = (
+            spend.clock()
+        )  # one price basis for the reservation and the record, whichever side of a price change the call ends
+        ticket = spend.reserve(
+            PROVIDER, spend.worst(handle["price"], input_bound(b), b["max_tokens"], now=now), now=now
+        )
         try:
-            return _call(handle, job, b, log, ticket, post, sleep)
+            return _call(handle, job, b, log, ticket, post, sleep, now)
         finally:
             spend.release(
                 ticket
@@ -169,7 +174,7 @@ def run(handle, params, post=None, sleep=time.sleep):
     return sse.retrying(once)
 
 
-def _call(handle, job, b, log, ticket, post, sleep):
+def _call(handle, job, b, log, ticket, post, sleep, now):
     t0 = time.perf_counter()
 
     def failed(e):
@@ -216,16 +221,24 @@ def _call(handle, job, b, log, ticket, post, sleep):
             b, text + json.dumps(tool_calls)
         )  # tool calls are output too; reasoning is not seen, so this is a floor
         u = dict(tokens_in=tin, tokens_out=tout, cache_read=0)
-    usd = spend.cost(handle["price"], **u)
-    list_usd = spend.list_cost(handle["price"], **u)
+    usd = spend.cost(handle["price"], now=now, **u)
+    list_usd = spend.list_cost(handle["price"], now=now, **u)
     lost = cut is not None and not sse.usable(text, tool_calls, job["schema"])
+    answer, unusable = None, None
+    if (
+        not lost and not tool_calls
+    ):  # an empty or unparseable answer is a failed call in the ledger, though it is charged
+        try:
+            answer = cloud.answer(job, text, finish)
+        except RunError as e:
+            unusable = str(e)
     spend.record(
         ticket,
         resolved,
         usd,
         list_cost_usd=list_usd,
-        ok=not lost,
-        error=f"stalled: {cut} (tokens estimated)" if cut else None,
+        ok=not lost and unusable is None,
+        error=unusable or (f"stalled: {cut} (tokens estimated)" if cut else None),
         seconds=seconds,
         model_key=handle["key"],
         finish=finish,
@@ -235,8 +248,10 @@ def _call(handle, job, b, log, ticket, post, sleep):
     )
     if lost:
         raise sse.Stalled(f"SubQ API stalled with nothing usable: {cut}")
+    if unusable is not None:
+        raise RunError(unusable)
     out = dict(
-        dict(text=text) if tool_calls else cloud.answer(job, text, finish),
+        dict(text=text) if tool_calls else answer,
         tokens_in=u["tokens_in"] + u["cache_read"],
         tokens_out=u["tokens_out"],
         cost_usd=round(usd, 6),
