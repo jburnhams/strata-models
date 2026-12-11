@@ -310,10 +310,12 @@ def post(url, body, headers, timeout=600):
 # ---- a vendor's rate limits: calls per window (the model option `limits`; `parallel` is its limit on calls at once) --------------------------
 # limits = [{ calls = 250, per = "minute" }, { calls = 5000, per = "day" }]   `per`: second | minute | hour | day | week, or a number of seconds
 # rpm = 250 is short for the first. The windows roll (the last minute, the last day), which is never more generous than a vendor that resets
-# at midnight. Counted in this process: a restart starts the count again.
+# at midnight. Counted in this process, and filled again from the spend ledger (every call is a row) the first time a model is used or
+# balanced after a start, so a restart keeps a daily cap.
 WINDOWS = dict(second=1, minute=60, hour=3600, day=86400, week=604800)
 MAX_HOLD_S = 300.0  # a call held longer than this fails as a rate limit instead, so a group moves on to its next model (groups.CAPACITY)
 _calls = {}  # gate key -> monotonic times of the calls begun inside the longest window
+_seeded = set()  # gate keys already filled from the ledger
 _gate_lock = threading.Lock()
 clock = time.monotonic  # tests set it
 
@@ -341,6 +343,25 @@ def gate_key(runtime, model_id):
     return f"{runtime}:{model_id}"
 
 
+def seed(key, limits, fetch):
+    """Once per key: count the calls the ledger already holds inside the longest window. `fetch(since_epoch)` gives their epoch times
+    (spend.call_times); they are put on the monotonic clock this module counts with. A ledger that cannot be read leaves the count empty."""
+    if not limits:
+        return
+    with _gate_lock:
+        if key in _seeded:
+            return
+        _seeded.add(key)
+    wall = time.time()
+    try:
+        times = list(fetch(wall - max(secs for _, secs in limits)))
+    except Exception:
+        return
+    with _gate_lock:
+        now = clock()
+        _calls[key] = sorted([*_calls.get(key, ()), *(now - (wall - t) for t in times if t <= wall)])
+
+
 def used(key, seconds=60.0):
     """Calls begun on `key` in the last `seconds`."""
     with _gate_lock:
@@ -353,9 +374,11 @@ def share(key, limits):
     return max((used(key, secs) / calls for calls, secs in limits), default=0.0)
 
 
-def wait_turn(key, limits, sleep=time.sleep):
+def wait_turn(key, limits, sleep=time.sleep, fetch=None):
     """Block until a call may begin without passing any of `limits` ([(calls, seconds)]), and count it. With none, count only. A wait of
-    over MAX_HOLD_S is a RunError ("rate limit ...") instead, and the call is not counted."""
+    over MAX_HOLD_S is a RunError ("rate limit ...") instead, and the call is not counted. `fetch`: where to seed the count from (`seed`)."""
+    if fetch is not None:
+        seed(key, limits, fetch)
     while True:
         with _gate_lock:
             now = clock()

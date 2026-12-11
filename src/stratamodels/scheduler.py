@@ -717,7 +717,18 @@ class Scheduler:
             except Exception:  # a model that cannot be called says so when it is
                 limits = []
             if limits and (m.options or {}).get("model"):
-                out[key] = max(out.get(key, 0.0), cloud.share(cloud.gate_key(m.runtime, m.options["model"]), limits))
+                try:
+                    provider = getattr(runtimes.get(m.runtime), "PROVIDER", None)
+                except Exception:
+                    provider = None
+                gate = cloud.gate_key(m.runtime, m.options["model"])
+                if provider:  # after a restart the ledger has the calls the windows still hold
+                    cloud.seed(
+                        gate,
+                        limits,
+                        lambda since, p=provider, mid=m.options["model"], k=key: spend.call_times(p, since, mid, k),
+                    )
+                out[key] = max(out.get(key, 0.0), cloud.share(gate, limits))
         return out
 
     def _wait_capped(self, q):

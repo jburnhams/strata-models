@@ -1204,7 +1204,7 @@ def test_subq_waits_its_turn_before_each_call(ledger, tmp_path, monkeypatch):  #
     key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
     settings.save(dict(subq_budget_usd=1.0))
     calls = []
-    monkeypatch.setattr(cloud, "wait_turn", lambda k, limits, sleep=None: calls.append((k, limits)))
+    monkeypatch.setattr(cloud, "wait_turn", lambda k, limits, sleep=None, fetch=None: calls.append((k, limits)))
     h = subq.load(savant(limits=[dict(calls=250, per="minute"), dict(calls=9000, per="day")]), "/m")
     subq.run(h, dict(prompt="hi"), post=Post(cloud.HttpError(429, "slow"), muse_reply()), sleep=lambda s: None)
     assert calls == [("subq-api:subq-savant-1.4", [(250, 60), (9000, 86400)])] * 2  # the retry after a 429 counts too
@@ -1312,3 +1312,29 @@ def test_decide_prices_input_tokens_only_and_records(ledger, tmp_path, monkeypat
     with pytest.raises(RunError, match="without `answers`"):
         subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=Post(dict(model="m")))
     assert spend.state("subq")["reserved"] == 0
+
+
+def test_the_limit_counts_again_from_the_ledger_after_a_restart(ledger, monkeypatch):  # noqa: F811
+    """Every call is a ledger row: the first use of a model after a start fills its windows from them, so a daily cap survives a restart."""
+    wall = 1_000_000.0
+    monkeypatch.setattr(cloud.time, "time", lambda: wall)
+    monkeypatch.setattr(cloud, "clock", lambda: 5000.0)
+    for ago in (
+        100.0,
+        3600.0,
+        90_000.0,
+    ):  # inside the minute? no: 100 s ago is outside it, 3600 s inside the day, 90,000 s outside
+        spend.record(spend.reserve("nim", 0.0, now=wall), "vendor-model", now=wall - ago, model_key="mine")
+    spend.record(spend.reserve("nim", 0.0, now=wall), "other-model", now=wall - 10, model_key="other")
+    key, limits = "x:seeded", [(5, 60), (2, 86400)]
+    fetch = lambda since: spend.call_times("nim", since, "vendor-model", "mine")
+    cloud.seed(key, limits, fetch)
+    assert (
+        cloud.used(key, 60) == 0 and cloud.used(key, 86400) == 2
+    )  # the day's two, not the third nor the other model's
+    cloud.seed(key, limits, fetch)  # once only
+    assert cloud.used(key, 86400) == 2
+    with pytest.raises(
+        RunError, match="rate limit"
+    ):  # the day's cap is reached, 3,600 s in: the oldest leaves in about 82,800 s
+        cloud.wait_turn(key, limits, lambda s: None, fetch)

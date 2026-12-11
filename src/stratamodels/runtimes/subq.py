@@ -185,7 +185,12 @@ def _call(handle, job, b, log, ticket, post, sleep):
 
     for attempt in range(TRIES):
         try:
-            cloud.wait_turn(handle.get("gate") or handle["model"], handle.get("limits") or [], sleep)
+            cloud.wait_turn(
+                handle.get("gate") or handle["model"],
+                handle.get("limits") or [],
+                sleep,
+                lambda since: spend.call_times(PROVIDER, since, handle["model"], handle["key"]),
+            )
             r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
             break
         except cloud.HttpError as e:

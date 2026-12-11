@@ -280,6 +280,11 @@ def reserve_many(provider, worsts, now=None):
         return tickets, None
 
 
+def call_times(provider, since, model=None, model_key=None):
+    """Epoch times of the calls the ledger holds for a provider's model since `since` (none without a ledger)."""
+    return _store.api_call_times(provider, since, model, model_key) if _store is not None else []
+
+
 def release(ticket):
     with _lock:
         _reserved.get(ticket[0], {}).pop(ticket, None)

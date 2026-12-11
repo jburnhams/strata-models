@@ -194,6 +194,18 @@ class Store:
             return [row(j, False) for j in s.scalars(sa.select(Job).where(Job.status == "queued").order_by(Job.id))]
 
     @locked
+    def api_call_times(self, provider, since, model=None, model_key=None):
+        """Epoch times of the ledger's calls to `provider` since `since`, for the vendor's model id `model` or the registry key `model_key`
+        (cloud.seed: a rate limit counts from them again after a restart)."""
+        q = sa.select(ApiCall.at).where(ApiCall.provider == provider, ApiCall.at >= since)
+        match = [ApiCall.model == model] if model else []
+        match += [ApiCall.model_key == model_key] if model_key else []
+        if match:
+            q = q.where(sa.or_(*match))
+        with Session(self.engine) as s:
+            return [float(t) for t in s.scalars(q)]
+
+    @locked
     def open_by_model(self):
         """{model key: its queued and running run jobs}: what balances equal-priority models in a group (Scheduler.load_of)."""
         with Session(self.engine) as s:
