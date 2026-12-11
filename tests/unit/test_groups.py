@@ -416,3 +416,76 @@ def test_transcribe_offers_one_local_model_a_size(size, model):
     """Audio stays on this machine: no cloud model is in a transcribe group to fall back to."""
     keys = routing.group_members(routing.Catalogue.load(), Registry.load(), "transcribe", size, {"audio"}, card_gb=11.0)
     assert keys == [model]
+
+
+def test_equal_priorities_take_turns_and_the_others_are_the_fallback():
+    cat, reg = _catalogue(), _registry()
+    config = {
+        k: dict(size="small", capabilities=[], priority=p) for k, p in (("b", 10), ("c", 10), ("loc", 10), ("vl", 20))
+    }
+    runs = [routing.group_members(cat, reg, "text", "small", config=config, turn=t) for t in range(4)]
+    firsts = [r[0] for r in runs]
+    tied = routing.group_members(cat, reg, "text", "small", config=config)[:3]
+    assert firsts[:3] == tied and firsts[3] == tied[0]  # each takes its turn, then it starts over
+    assert all(r[3] == "vl" and set(r[:3]) == set(tied) for r in runs)  # a lower priority never jumps the queue
+    # no priority number: the cost order stands, whatever the turn
+    plain = {k: dict(size="small", capabilities=[], priority=None) for k in ("b", "c", "loc", "vl")}
+    assert len({tuple(routing.group_members(cat, reg, "text", "small", config=plain, turn=t)) for t in range(4)}) == 1
+
+
+def test_a_busy_model_among_equals_goes_after_the_idle_ones():
+    cat, reg = _catalogue(), _registry()
+    config = {k: dict(size="small", capabilities=[], priority=10) for k in ("b", "c", "loc", "vl")}
+    # c is at its limit (1.0 of its `parallel`), b half way: equal priorities are ordered by load, then by turn
+    for t in range(4):
+        got = routing.group_members(cat, reg, "text", "small", config=config, turn=t, load={"c": 1.0, "b": 0.5})
+        assert got[-2:] == ["b", "c"] and set(got[:2]) == {"loc", "vl"}
+
+
+def test_load_of_counts_open_jobs_against_each_models_own_limit(grouped, monkeypatch):
+    m = grouped.registry.models["a"]
+    caps = dict(a=4, b=1)  # a takes four at once, b one: two jobs on a are a lighter load than one on b
+    monkeypatch.setattr(
+        type(m),
+        "options",
+        property(lambda self: dict(parallel=caps[self.key]) if self.key in caps else {}),
+        raising=False,
+    )
+    grouped.submit("text", dict(prompt="x"), "t", model="a")
+    grouped.submit("text", dict(prompt="x"), "t", model="a")
+    grouped.submit("text", dict(prompt="x"), "t", model="b")
+    load = grouped.load_of()
+    assert load["a"] == pytest.approx(0.5) and load["b"] == pytest.approx(1.0) and "c" not in load
+
+
+def test_load_counts_the_vendors_requests_a_minute_too(grouped, monkeypatch):
+    from stratamodels.runtimes import cloud
+
+    m = grouped.registry.models["a"]
+    monkeypatch.setattr(
+        type(m),
+        "options",
+        property(
+            lambda self: (
+                dict(model="v", limits=[dict(calls=10, per="minute"), dict(calls=1000, per="day")])
+                if self.key == "a"
+                else {}
+            )
+        ),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        cloud,
+        "used",
+        lambda key, seconds=60.0: (8 if seconds == 60 else 900) if key == cloud.gate_key(m.runtime, "v") else 0,
+    )
+    assert grouped.load_of()["a"] == pytest.approx(0.9)  # the day is the nearer limit
+
+
+def test_a_bulk_call_to_a_group_takes_the_turns_one_job_at_a_time(grouped):
+    turns = iter([["a", "b", "c"], ["b", "c", "a"], ["c", "a", "b"]])
+    grouped.groups = lambda role, group, need: next(turns)
+    ids = grouped.submit_many("text", [dict(prompt=str(i)) for i in range(4)], "t", model="small")
+    rows = [grouped.store.get(i) for i in ids]
+    assert [r["model"] for r in rows] == ["a", "b", "c", "a"]  # the orders go round, as separate requests would
+    assert [r["params"][GROUP]["next"] for r in rows[:3]] == [["b", "c"], ["c", "a"], ["a", "b"]]

@@ -15,9 +15,9 @@ folder can be moved with STRATAMODELS_HOME). The first bind copies that file's v
                   Default: 0.7 (below it toddlers' and blurred faces matched the wrong person: docs/progress.md, faces propose).
   faces_min_px    the same bar on size: the shorter side of a face's box, in its picture's pixels. Default: 40 (ArcFace aligns faces to
                   112 px; smaller ones are mostly crowd and background). 0 turns either bar off.
-  claude_budget_usd, gemini_budget_usd, meta_budget_usd   what a cloud API key may spend per period (spend.py); a call whose worst case does not fit what is
+  claude_budget_usd, gemini_budget_usd, meta_budget_usd, subq_budget_usd   what a cloud API key may spend per period (spend.py); a call whose worst case does not fit what is
                   left is refused. Default: 0 (nothing runs until a budget is set).
-  claude_rollover, gemini_rollover, meta_rollover       YYYY-MM-DD: a day the budget starts again, repeated monthly on that day of the month. Unset: the
+  claude_rollover, gemini_rollover, meta_rollover, subq_rollover       YYYY-MM-DD: a day the budget starts again, repeated monthly on that day of the month. Unset: the
                   budget is one pot that only goes down. (NVIDIA NIM is free and only rate-limited: no budget.)
 
 Environment variables override the file: STRATAMODELS_DATA, STRATAMODELS_MODELS, STRATAMODELS_VRAM_RESERVE_GB, STRATAMODELS_GPU_JOBS,
@@ -45,6 +45,8 @@ DEFAULTS = dict(
     gemini_rollover="",
     meta_budget_usd="0",
     meta_rollover="",
+    subq_budget_usd="0",
+    subq_rollover="",
 )
 ENV = dict(
     data_dir="STRATAMODELS_DATA",
@@ -62,8 +64,10 @@ ENV = dict(
     gemini_rollover="STRATAMODELS_GEMINI_ROLLOVER",
     meta_budget_usd="STRATAMODELS_META_BUDGET_USD",
     meta_rollover="STRATAMODELS_META_ROLLOVER",
+    subq_budget_usd="STRATAMODELS_SUBQ_BUDGET_USD",
+    subq_rollover="STRATAMODELS_SUBQ_ROLLOVER",
 )
-BUDGETED = ("claude", "gemini", "meta")  # the keys that cost money
+BUDGETED = ("claude", "gemini", "meta", "subq")  # the keys that cost money
 KNOWN = tuple(DEFAULTS)
 
 

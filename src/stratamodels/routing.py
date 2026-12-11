@@ -347,7 +347,7 @@ SUBSCRIPTION_RUNTIMES = {
 
 def _backend_of(cat, m):
     """A registry model's backend: the one its options name (`backend`), else the first of its keys (`keys`: a gemini-api model uses the free key
-    alone unless its keys name the paid one, and spends as its first), else its runtime (claude-api, nvidia-nim, gemini-api, meta-api; codex-cli and opencode-cli are the codex and opencode backends);
+    alone unless its keys name the paid one, and spends as its first), else its runtime (claude-api, nvidia-nim, gemini-api, meta-api, subq-api; codex-cli and opencode-cli are the codex and opencode backends);
     everything else runs here, on the GPU or, with no VRAM, the CPU."""
     opts = m.options or {}
     keys = opts.get("keys") or (["gemini-free"] if m.runtime == "gemini-api" else [])
@@ -368,9 +368,14 @@ def _usd(price, tokens):
     )  # a price may be a list with `from` dates: the table that applies now (spend.price_now)
 
     price = spend.price_now(price)
-    if not price or price.get("in") is None or price.get("out") is None:
+    # the catalogue says {in, out}, a registry model's options {input, output}
+    pin, pout = (
+        (price or {}).get("in", (price or {}).get("input")),
+        (price or {}).get("out", (price or {}).get("output")),
+    )
+    if pin is None or pout is None:
         return None
-    return (float(price["in"]) * tokens["in"] + float(price["out"]) * tokens["out"]) / 1e6
+    return (float(pin) * tokens["in"] + float(pout) * tokens["out"]) / 1e6
 
 
 def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, measured=None, config=None):
@@ -525,13 +530,17 @@ def model_groups(cat, reg):
     return {k: t["size"] for k, t in model_tags(cat, reg).items() if t["size"]}
 
 
-def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None):
+def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None, turn=0, load=None):
     """The served models in size `group` that can serve `role` and take every capability in `needs`, in the order they are tried: by
     `priority` (lower first; catalogue.toml, or the Model config page), then, between equal numbers and for a model with none (after every
     numbered one), cheapest first: the backend's `order` (the GPU, then the free but limited ones, codex, the paid keys), then the price of
     a call. A subscription's call costs nothing until its allowance runs out, so it sorts first in its order; a paid API call with no known
     price sorts last. Nothing is read from an allowance here: a model that has run out fails with a capacity error, and the job moves on to
-    the next one (groups.is_capacity)."""
+    the next one (groups.is_capacity).
+    Models with the same priority number share the work: each run of them is rotated by `turn` (the service counts the group's jobs), so
+    jobs take them in turn, then the least loaded goes first (`load`: {model key: open jobs as a share of the model's own limit}, so a
+    provider near its rate limit gets fewer), and the others follow as the fallback when one runs out of capacity. Models with no priority
+    keep the cost order."""
     if group not in SIZES:
         raise ValueError(f"a model group is one of {', '.join(SIZES)}, not {group!r}")
     need = set(needs)
@@ -548,7 +557,23 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, c
             price = math.inf if o["kind"] == "api" else 0.0
         first = math.inf if o["priority"] is None else o["priority"]
         picks.append(((first, cost["order"], price, o["key"]), o["key"]))
-    return [k for _, k in sorted(picks)]
+    picks.sort()
+    out, i = [], 0
+    while i < len(picks):
+        j = i + 1
+        numbered = picks[i][0][0] != math.inf
+        while numbered and j < len(picks) and picks[j][0][0] == picks[i][0][0]:
+            j += 1
+        run = [k for _, k in picks[i:j]]
+        r = turn % len(run)
+        run = run[r:] + run[:r]  # round robin between equal priorities
+        if load:
+            run.sort(
+                key=lambda k: load.get(k, 0.0)
+            )  # stable: equally loaded models keep their turn; the rest of the run is the fallback
+        out += run
+        i = j
+    return out
 
 
 def _cost(cat, b, role, price, quota, st, vram_gb):

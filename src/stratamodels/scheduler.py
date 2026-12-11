@@ -41,6 +41,7 @@ import threading
 import time
 
 from stratamodels import batches, gpu, groups, memory, runtimes, spend
+from stratamodels.runtimes import cloud
 from stratamodels.store import FINISHED
 
 PRIORITY = {
@@ -244,19 +245,28 @@ class Scheduler:
             if options:
                 m = self.registry.variant(m.key, options)
                 base[OPTIONS] = dict(options)
-            if left and not mark:
-                base[GROUP] = {"next": left, "tried": [], "group": model}
-            rows = [
-                dict(
-                    kind="run",
-                    role=role,
-                    model=m.key,
-                    app=app,
-                    priority=priority,
-                    params={**base, **{k: v for k, v in p.items() if k != "upsample"}, **extra},
-                )
-                for p in items  # `upsample` means nothing on a model without the step (as in submit, it is not stored)
-            ]
+            # a group call: the jobs take turns among equal priorities as separate requests would (each resolution is one turn); the
+            # first orders (up to the group's size) are asked for, and the jobs go round them
+            orders = [[m.key, *left]] if left and not mark else []
+            if orders and self.groups is not None:  # (a group call has a resolver: `left` came from it)
+                for _ in range(min(len(items), len(left) + 1) - 1):
+                    keys = self.groups(role, model, groups.needs(role, need))
+                    if keys:
+                        orders.append(keys)
+            rows = []
+            for i, p in enumerate(
+                items
+            ):  # `upsample` means nothing on a model without the step (as in submit, it is not stored)
+                params = {**base, **{k: v for k, v in p.items() if k != "upsample"}, **extra}
+                key = m.key
+                if orders:
+                    order = orders[i % len(orders)]
+                    key = order[0]
+                    self._allow_large(
+                        key, p.get(ALLOW_LARGE)
+                    )  # a large model takes a job only with that job's own reason
+                    params[GROUP] = {"next": order[1:], "tried": [], "group": model}
+                rows.append(dict(kind="run", role=role, model=key, app=app, priority=priority, params=params))
             ids = self.store.add_many(rows)
             self._notify()
         return ids
@@ -696,6 +706,39 @@ class Scheduler:
 
     def _lane(self, j):
         return "gpu" if j["kind"] == "lease" or self._on_gpu(self._model_of(j)) else "cpu"
+
+    def load_of(self):
+        """{model key: its open jobs (queued or running) as a share of what it takes at once}: a model's own limit (its option `parallel`, the
+        vendor's rate limit, default WAIT_PER_MODEL) is what balances equal-priority models in a group (routing.group_members `load`)."""
+        out = {}
+        for key, n in self.store.open_by_model().items():
+            m = self.registry.models.get(key)
+            cap = max(int((m.options or {}).get("parallel") or WAIT_PER_MODEL), 1) if m is not None else WAIT_PER_MODEL
+            out[key] = n / cap
+        for (
+            key,
+            m,
+        ) in (
+            self.registry.models.items()
+        ):  # a vendor's requests a minute (option `limits`, or `rpm`): the share used in each window counts too
+            try:
+                limits = cloud.limits_of(m.options)
+            except Exception:  # a model that cannot be called says so when it is
+                limits = []
+            if limits and (m.options or {}).get("model"):
+                try:
+                    provider = getattr(runtimes.get(m.runtime), "PROVIDER", None)
+                except Exception:
+                    provider = None
+                gate = cloud.gate_key(m.runtime, m.options["model"])
+                if provider:  # after a restart the ledger has the calls the windows still hold
+                    cloud.seed(
+                        gate,
+                        limits,
+                        lambda since, p=provider, mid=m.options["model"], k=key: spend.call_times(p, since, mid, k),
+                    )
+                out[key] = max(out.get(key, 0.0), cloud.share(gate, limits))
+        return out
 
     def _wait_capped(self, q):
         """Whether the model of queued job `q` already has its `parallel` waiting jobs running (option, default WAIT_PER_MODEL)."""

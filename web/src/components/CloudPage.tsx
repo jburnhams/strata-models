@@ -217,7 +217,7 @@ export default function CloudPage() {
   const apps = series.status === 'ready' ? series.data.options.apps : []
   return (
     <div className="grid gap-8">
-      <PageHeader title="Cloud APIs" scope="What the Claude, Google, Meta and NVIDIA keys spend, and every request they made" finding={spend.status === 'ready' ? { text: spendFinding(spend.data.providers) } : undefined} />
+      <PageHeader title="Cloud APIs" scope="What the Claude, Google, Meta, SubQ and NVIDIA keys spend, and every request they made" finding={spend.status === 'ready' ? { text: spendFinding(spend.data.providers) } : undefined} />
       <DataView state={spend} isEmpty={() => false} skeleton={<Skeleton className="h-28 w-full" />} empty={null}>
         {s => (
           <div className="grid gap-6">
