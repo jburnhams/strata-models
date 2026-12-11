@@ -208,3 +208,13 @@ def test_embedding_refusals_and_failures(ledger, keyed):  # noqa: F811
     )
     assert out["n"] == 1 and waits == [5.0]
     assert [c["ok"] for c in ledger.api_log()].count(False) == 2 and spend.state("cloudflare")["reserved"] == 0
+
+
+def test_neurons_reported_by_the_vendor_are_what_is_counted(ledger, keyed):  # noqa: F811
+    settings.save(dict(cloudflare_free_neurons=1000))
+    h = cloudflare.load(llama(), "/m")
+    r = reply()
+    r["usage"]["neurons"] = 100.0  # the price table would say 12.7: the vendor's own count wins
+    out = cloudflare.run(h, dict(prompt="hi"), post=Post(r))
+    assert out["list_cost_usd"] == pytest.approx(100 * NEURON, abs=1e-6) and out["cost_usd"] == 0.0
+    assert spend.state("cloudflare")["free_used_neurons"] == pytest.approx(100.0, abs=0.01)

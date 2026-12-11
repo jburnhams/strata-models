@@ -749,17 +749,6 @@ priority = 180
 capabilities = ["tools"]
 images = true
 
-[offers."cloudflare-qwen3-30b-a3b"]
-backend = "cloudflare-api"
-model = "@cf/qwen/qwen3-30b-a3b-fp8"
-family = "qwen3-30b-a3b"
-roles = ["chat", "text", "summarise", "write", "judge-text"]
-tier = 3
-group = "small"
-priority = 185
-capabilities = ["tools"]
-images = false
-
 [offers."cloudflare-gpt-oss-20b"]
 backend = "cloudflare-api"
 model = "@cf/openai/gpt-oss-20b"
@@ -770,17 +759,6 @@ group = "small"
 priority = 190
 capabilities = ["tools"]
 images = false
-
-[offers."cloudflare-llama-3.2-11b-vision"]
-backend = "cloudflare-api"
-model = "@cf/meta/llama-3.2-11b-vision-instruct"
-family = "llama-3.2-11b-vision"
-roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
-tier = 2
-group = "small"
-priority = 195
-capabilities = []
-images = true
 
 [offers."cloudflare-llama-4-scout"]
 backend = "cloudflare-api"
@@ -812,17 +790,6 @@ roles = ["chat", "text", "summarise", "write", "judge-text"]
 tier = 4
 group = "medium"
 priority = 110
-capabilities = ["tools"]
-images = false
-
-[offers."cloudflare-nemotron-3-120b-a12b"]
-backend = "cloudflare-api"
-model = "@cf/nvidia/nemotron-3-120b-a12b"
-family = "nemotron-3-120b-a12b"
-roles = ["chat", "text", "summarise", "write", "judge-text"]
-tier = 4
-group = "medium"
-priority = 112
 capabilities = ["tools"]
 images = false
 
@@ -865,17 +832,6 @@ roles = ["text-embed"]
 tier = 2
 group = "small"
 capabilities = []
-
-[offers."cloudflare-moondream3.1"]
-backend = "cloudflare-api"
-model = "@cf/moondream/moondream3.1-9B-A2B"
-family = "moondream3.1"
-roles = ["vision-language"]
-tier = 2
-group = "small"
-priority = 210
-capabilities = []
-images = true
 
 
 # ---- SubQ API: tier and size guessed, not measured ---------------------------------------------------------------------------------------

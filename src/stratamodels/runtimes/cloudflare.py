@@ -134,6 +134,7 @@ def _usage(r):
         tokens_in=max(int(u.get("prompt_tokens") or 0) - cached, 0),
         tokens_out=int(u.get("completion_tokens") or 0),  # thinking is counted in it
         cache_read=cached,
+        neurons=u.get("neurons"),
     )
 
 
@@ -207,8 +208,13 @@ def _call(handle, job, b, log, ticket, post, sleep, now):
     if not r.get("usage"):  # cut before the vendor said what it used: count an estimate rather than nothing
         tin, tout = sse.estimate(b, text)
         u = dict(tokens_in=tin, tokens_out=tout, cache_read=0)
+    neurons = u.pop("neurons", None)
     usd = spend.cost(handle["price"], now=now, **u)
-    list_usd = spend.list_cost(handle["price"], now=now, **u)  # the ledger's cost is the part past the free Neurons
+    list_usd = spend.list_cost(handle["price"], now=now, **u)
+    if (
+        neurons is not None
+    ):  # Workers AI says what a call used (usage.neurons): that is what its allowance and bill count
+        usd = list_usd = float(neurons) * spend.NEURON_USD  # the ledger's cost is the part past the free Neurons
     lost = cut is not None and not sse.usable(text, tool_calls, job["schema"])
     answer, unusable = None, None
     if (

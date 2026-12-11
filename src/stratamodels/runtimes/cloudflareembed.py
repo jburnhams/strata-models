@@ -86,7 +86,9 @@ def _call(handle, chunk, post, sleep):
             e = f"Workers AI returned {len(data)} embeddings for {len(chunk)} texts"
             _failed(ticket, handle, e, t0, log)
             raise RunError(e)
-        tokens = int((r.get("usage") or {}).get("prompt_tokens") or bound)  # no usage in the reply: charge the bound
+        tokens = int(
+            (r.get("usage") or {}).get("prompt_tokens") or bound // 3
+        )  # the reply carries no usage (seen 2026-12-11): about three bytes a token
         usd = spend.cost(handle["price"], tokens_in=tokens, now=now)
         list_usd = spend.list_cost(handle["price"], tokens_in=tokens, now=now)
         row = spend.record(
