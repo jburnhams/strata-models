@@ -32,6 +32,7 @@ RUNTIMES = {
     "gemini-api": "stratamodels.runtimes.gemini",
     "nvidia-nim": "stratamodels.runtimes.nim",
     "meta-api": "stratamodels.runtimes.meta",
+    "subq-api": "stratamodels.runtimes.subq",
     "image-kind": "stratamodels.runtimes.imagekind",
     "nsfw": "stratamodels.runtimes.nsfw",
     "vectorise": "stratamodels.runtimes.vectorise",
@@ -64,6 +65,7 @@ NEEDS = {
     "gemini-api": (),
     "nvidia-nim": (),
     "meta-api": (),
+    "subq-api": (),
     "nsfw": ("timm", "torch"),
     "image-kind": (),  # engine clip loads open_clip and torch (the gpu group) when a model asks for it
     "vectorise": ("vtracer", "resvg_py"),
@@ -132,7 +134,7 @@ def available():
     from stratamodels import keys
     from stratamodels.runtimes import tesseract
 
-    for rt, provider in (("claude-api", "claude"), ("nvidia-nim", "nim"), ("meta-api", "meta")):
+    for rt, provider in (("claude-api", "claude"), ("nvidia-nim", "nim"), ("meta-api", "meta"), ("subq-api", "subq")):
         if not keys.have(provider):
             out[rt] = out[rt] + [f"the key {keys.NAMES[provider]} ({keys.path()})"]
     if not (keys.have("gemini") or keys.have("gemini-free")):

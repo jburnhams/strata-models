@@ -1,4 +1,4 @@
-"""The cloud API runtimes (claude-api, gemini-api, nvidia-nim, meta-api) and what they share (runtimes/cloud.py), with the vendors faked."""
+"""The cloud API runtimes (claude-api, gemini-api, nvidia-nim, meta-api, subq-api) and what they share (runtimes/cloud.py), with the vendors faked."""
 
 import io
 import json
@@ -11,7 +11,7 @@ import pytest
 from cloudfakes import FakeAnthropic, Post, claude_reply, key_file, ledger  # noqa: F401  (ledger: fixture)
 
 from stratamodels import runtimes, settings, spend
-from stratamodels.runtimes import RunError, claude, cloud, gemini, meta, nim
+from stratamodels.runtimes import RunError, claude, cloud, gemini, meta, nim, subq
 
 
 def model(key="m", **options):
@@ -711,6 +711,83 @@ def test_meta_run_prices_the_usage_and_records(ledger, tmp_path, monkeypatch):  
     settings.save(dict(meta_budget_usd=0.001))
     with pytest.raises(spend.OverBudget):
         meta.run(h, dict(prompt="hi", max_tokens=1000), post=Post())
+
+
+# ---- subq-api ----------------------------------------------------------------------------------------------------------------------------
+
+
+def savant(**extra):
+    return model("savant", model="subq-savant-1.4", price=dict(input=1.0, output=4.0, cache_read=0.1), **extra)
+
+
+def test_subq_load_refuses_what_it_cannot_serve(tmp_path, monkeypatch):
+    for options, msg in (
+        (dict(price=MUSE_PRICE), "no SubQ model id"),
+        (dict(model="s"), "no price"),
+        (dict(model="s", price=MUSE_PRICE, effort="none"), "effort is one of"),
+        (dict(model="s", price=MUSE_PRICE), "SUBQ_API_KEY"),
+    ):
+        key_file(tmp_path, monkeypatch)
+        with pytest.raises(RunError, match=msg):
+            subq.load(model(**options), "/m")
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    h = subq.load(savant(base_url="http://local/v1/", effort="max"), "/m")
+    assert h["url"] == "http://local/v1/chat/completions" and h["effort"] == "max"
+    assert runtimes.get("subq-api") is subq and runtimes.available()["subq-api"] == []
+
+
+def test_subq_request_bodies(tmp_path):
+    h = dict(model="subq-savant-1.4", effort="low")
+    img = tmp_path / "a.png"
+    img.write_bytes(b"\x89PNG")
+    b = subq.body(h, cloud.parse(dict(prompt="what", image=str(img), system="s", schema={"type": "object"})))
+    # SubQ's limit is max_tokens (it counts the reasoning), and thinking cannot be switched off
+    assert (
+        b["max_tokens"] == 2048 + subq.ROOM["low"]
+        and "max_completion_tokens" not in b
+        and b["reasoning_effort"] == "low"
+    )
+    assert b["messages"][1]["content"][0]["image_url"]["url"] == "data:image/png;base64,iVBORw=="
+    assert b["response_format"]["json_schema"] == {"name": "answer", "schema": {"type": "object"}}
+    assert subq.IMAGE_TOKENS < subq.input_bound(b) < subq.IMAGE_TOKENS + 1000
+
+    # medium is sent as SubQ maps it (high); max is its own; temperature is fixed at 1, so a job's is not sent
+    chat = dict(messages=[{"role": "user", "content": "go"}], tools=[{"name": "f"}], temperature=0.2)
+    b = subq.body(h, cloud.parse(dict(chat, effort="medium", tool_choice="auto")))
+    assert b["tools"] == [{"type": "function", "function": {"name": "f"}}] and b["tool_choice"] == "auto"
+    assert (b["reasoning_effort"], "temperature" in b) == ("high", False)
+    assert subq.body(dict(model="m", effort="max"), cloud.parse(dict(prompt="x")))["reasoning_effort"] == "max"
+    assert "tools" not in subq.body(h, cloud.parse(dict(chat, tool_choice="none")))
+    bare = subq.body(dict(model="m", effort=None), cloud.parse(dict(prompt="x")))
+    assert "reasoning_effort" not in bare and bare["max_tokens"] == 2048 + subq.ROOM["high"]
+    with pytest.raises(RunError, match="tools need a chat"):
+        subq.body(h, cloud.parse(dict(prompt="x", tools=[{"name": "f"}])))
+
+
+def test_subq_run_prices_the_usage_and_records(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    h = subq.load(savant(), "/m")
+    with pytest.raises(spend.OverBudget, match="no budget is set for SubQ"):
+        subq.run(h, dict(prompt="hi"), post=Post())
+    settings.save(dict(subq_budget_usd=1.0))
+    waits = []
+    post = Post(cloud.HttpError(429, "slow"), muse_reply())
+    out = subq.run(h, dict(prompt="hi"), post=post, sleep=waits.append)
+    usd = (60 * 1.0 + 10 * 4.0 + 40 * 0.1) / 1e6
+    assert out["cost_usd"] == round(usd, 6) and out["provider"] == "subq" and out["model"] == "savant"
+    assert (out["tokens_in"], out["tokens_out"], out["finish"]) == (100, 10, "stop")
+    assert waits == [5.0] and post.calls[0][2] == {"authorization": "Bearer sq_0123456789"}
+    assert spend.state("subq")["spent"] == pytest.approx(usd, abs=1e-6)
+
+    with pytest.raises(RunError, match="SubQ API 402"):
+        subq.run(h, dict(prompt="hi"), post=Post(cloud.HttpError(402, "insufficient_credits")))
+    with pytest.raises(RunError, match="tool_choice auto or none"):
+        subq.run(h, dict(messages=[{"role": "user", "content": "go"}], tools=[{"name": "f"}], tool_choice="required"))
+    assert [c["ok"] for c in ledger.api_log()].count(False) == 1 and spend.state("subq")["reserved"] == 0
+
+    settings.save(dict(subq_budget_usd=0.001))
+    with pytest.raises(spend.OverBudget):
+        subq.run(h, dict(prompt="hi", max_tokens=1000), post=Post())
 
 
 def test_a_gemini_model_can_name_its_default_effort(ledger, tmp_path, monkeypatch):  # noqa: F811

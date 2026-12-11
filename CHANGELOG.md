@@ -4,6 +4,16 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-11
 
+**SubQ API: Savant 1.4 as an eval candidate (branch `claude/subq-provider`)**
+
+Jonathan: add subq as a provider. SubQ (Subquadratic) hosts Savant 1.4, a 4M-token always-reasoning model, behind an OpenAI-compatible API (api.subq.ai/v1, docs.subq.ai).
+- `src/stratamodels/runtimes/subq.py`: runtime `subq-api` (text, pictures as data URIs, schemas, tools, effort). Differs from Meta's: `max_tokens` (it counts the reasoning), temperature is fixed at 1 so a job's is not sent, effort low/high/max (medium is sent as high), thinking cannot be turned off.
+- Key `SUBQ_API_KEY` (secrets file, chmod 600); provider `subq` with its own budget (`subq_budget_usd`, `subq_rollover`; $0 until set, so every call is refused). Settings, `/api/settings`, the Cloud page and the CLI know the new key.
+- `models.toml`, `catalogue.toml`: `subq-savant-1.4-api` (medium, priority 110, no role's default) and backend `subq-api`, ordered last. Price list with dates: free to 2026-12-13 (subq.ai), then $0.10 in, $0.50 out, $0.01 cached per million. The docs' models page says "Free" without numbers, so confirm the rates at console.subq.ai.
+- Not served: the Snap models (`/v1/systemone`, a decision endpoint with its own request shape) and the Responses endpoint.
+- Not yet run against the live API (no key at the time of writing): the request shape is from the docs, so the first call may need a tweak (for instance if `stream_options` is refused).
+- Tests: `test_cloud_runtimes.py` (load, request bodies, run and ledger), `test_spend.py` (price list dates); all on sqlite and fakes.
+
 **Libraries brought up to date, vendored stories code removed (`claude/project-thread-bdlcvn`)**
 
 Jonathan asked for the latest libraries and for the vendored copy to go. strata-python moves from 0.5 to 0.7.4 (the range is `>=0.7.4,<0.8`), so `stratamodels/stories.py` now imports strata-python's `stories` module instead of carrying a copy.
