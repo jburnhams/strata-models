@@ -377,8 +377,23 @@ def _backend_of(cat, m):
     return "local-gpu" if m.vram_gb > 0 else "local-cpu"
 
 
+def zero_priced(m):
+    """Whether a registry model's own price (options.price, a table or a list with `from` dates) is zero today: a promotional spell, or free
+    for good. Read at call time, so a model leaves the free groups the day its price starts. No price (a plan or local model): not."""
+    from stratamodels import spend
+
+    p = spend.price_now((m.options or {}).get("price"))
+    if not p:
+        return False
+    pin, pout = p.get("in", p.get("input")), p.get("out", p.get("output"))
+    return pin is not None and pout is not None and float(pin) == 0 and float(pout) == 0
+
+
 def model_free(cat, m):
-    """Whether a registry model is a free hosted model: the catalogue offer for its backend and model id is tagged `free`."""
+    """Whether a registry model is a free hosted model: its price is zero today (promotional or otherwise), or the catalogue offer for its backend
+    and model id is tagged `free`."""
+    if zero_priced(m):
+        return True
     b = _backend_of(cat, m)
     mid = (m.options or {}).get("model")
     return any(o.free for o in cat.offers.values() if o.backend == b and o.model == mid)
@@ -455,7 +470,7 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
             group=_group(offer, cat, m.key),
             capabilities=sorted(_capabilities(offer, cat, m.key)),
             priority=_priority(offer, cat, m.key),
-            free=bool(offer and offer.free),
+            free=bool(offer and offer.free) or zero_priced(m),
         )
         if m.key in (config or {}):
             o["group"], o["capabilities"] = config[m.key]["size"], sorted(config[m.key]["capabilities"])

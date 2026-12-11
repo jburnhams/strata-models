@@ -545,3 +545,25 @@ def test_the_catalogue_marks_a_free_model_from_its_offer():
     cat, reg = routing.Catalogue.load(), Registry.load()
     assert routing.model_free(cat, reg.models["iceman-contributor-free-opencode-api"])
     assert not routing.model_free(cat, reg.models["glm-5.3-opencode-go"])
+
+
+def test_a_model_with_a_zero_price_today_is_free_until_the_price_starts(monkeypatch):
+    from types import SimpleNamespace
+
+    promo = [
+        dict(**{"from": "2026-01-01"}, input=0.0, output=0.0),
+        dict(**{"from": "2026-12-14"}, input=0.1, output=0.5),
+    ]
+    m = SimpleNamespace(options=dict(price=promo))
+    monkeypatch.setattr(spend, "clock", lambda: 1797000000.0)  # 2026-12-11
+    assert routing.zero_priced(m)
+    monkeypatch.setattr(spend, "clock", lambda: 1797400000.0)  # 2026-12-16
+    assert not routing.zero_priced(m)
+    assert not routing.zero_priced(SimpleNamespace(options={})) and routing.zero_priced(
+        SimpleNamespace(options=dict(price=dict(input=0.0, output=0.0)))
+    )
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    monkeypatch.setattr(spend, "clock", lambda: 1797000000.0)
+    assert routing.model_free(cat, reg.models["subq-savant-1.4-api"])  # free to 2026-12-13
+    monkeypatch.setattr(spend, "clock", lambda: 1797400000.0)
+    assert not routing.model_free(cat, reg.models["subq-savant-1.4-api"])
