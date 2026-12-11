@@ -398,3 +398,11 @@ def test_weights_come_from_the_toml_and_match_the_library():
         stories.composite({"key_facts": 1.0, "length": 0.0}, None)[0]
         == lib.composite({"key_facts": 1.0, "length": 0.0}, None)[0]
     )
+
+
+def test_a_changed_penalty_in_the_toml_changes_the_eval_composite(monkeypatch):
+    comp = {"key_facts": 0.0, "length": 1.0}
+    before = stories.composite(comp, None)[0]
+    changed = {**stories.DEFAULT_SCORING, "gate": {**stories.DEFAULT_SCORING["gate"], "missing_key_fact_penalty": 0.0}}
+    monkeypatch.setattr(stories, "DEFAULT_SCORING", changed)
+    assert stories.composite(comp, None)[0] > before
