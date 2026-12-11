@@ -8,6 +8,7 @@ averaged over ten confidence bins; 0 is perfectly calibrated). A failed or absta
 probability scores."""
 
 import math
+import re
 
 BINS = 10
 
@@ -116,3 +117,45 @@ def kind_ece(items, outputs):
 
 def line_ece(items, outputs):
     return ece(_line_pairs(items, outputs))
+
+
+# ---- orientation (eval decide-orient): which clockwise turn (0, 90, 180, 270) makes a scan upright --------------------------------------------
+# reference.cw is the turn that does. A decide answer is the question `turn`'s option; the vision-language baseline's is the first of 0, 90, 180,
+# 270 in its text (strata-scan's parser), so the same metric scores both; probabilities exist only for decide answers.
+_ANGLE = re.compile(r"\b(0|90|180|270)\b")
+
+
+def turn_of(output):
+    """(the turn answered, {turn: p} or None) of a decide or a vision-language output; (None, None) when it gave none."""
+    if not isinstance(output, dict):
+        return None, None
+    r = (output.get("results") or {}).get("turn")
+    if isinstance(r, dict) and r.get("status") == "ok":
+        return int(r["answer"]["option"]), {int(k): v for k, v in r["distribution"].items()}
+    m = _ANGLE.search(str(output.get("text") or ""))
+    return (int(m.group(1)), None) if m else (None, None)
+
+
+def orient_right(item, output, error):
+    got, _ = turn_of(output) if not error else (None, None)
+    return got is not None and got == item["reference"]["cw"]
+
+
+def orient_nll(item, output, error):
+    _, p = turn_of(output) if not error else (None, None)
+    return -math.log(max(p.get(item["reference"]["cw"], 0.0), 1e-4)) if p else None
+
+
+def orient_ece(items, outputs):
+    pairs = []
+    for it, o in zip(items, outputs):
+        got, p = turn_of(o[0]) if o and o[1] is None else (None, None)
+        if p and got is not None:
+            pairs.append((p[got], got == it["reference"]["cw"]))
+    return ece(pairs)
+
+
+def orient_flip(item, output, error):
+    """Upside down when it should be upright, or the reverse: the 180 degree confusion (the costly one: a wrong quarter turn is seen at once)."""
+    got, _ = turn_of(output) if not error else (None, None)
+    return got is not None and got != item["reference"]["cw"] and (got - item["reference"]["cw"]) % 360 == 180

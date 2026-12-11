@@ -169,11 +169,11 @@ note = "SubQ does not train on customer content; inputs and outputs are deleted 
 "ffmpeg-scene-score" = { group = "small" }
 # fontfit
 "fontfit" = { group = "small" }
-# decide (eval candidates)
-"gemini-decision-1-api" = { group = "small", note = "Decisions API, paid per input token only" }
-"qwen3.5-9b-decide" = { group = "small" }
-"gemma-4-12b-decide" = { group = "small" }
-"gemma-4-e4b-decide" = { group = "small" }
+# decide (eval candidates; notes and priority from eval decide-kind, 2026-12-11: no model dropped, the order says who is tried first and cost still counts)
+"gemini-decision-1-api" = { group = "small", priority = 20, note = "decide-kind: 71 % of kinds (Snap 81.5 %), 60 % on yes/no line art, but the best calibrated (ECE 0.08 against 0.21) and free on the free key; the one for audio, video and PDF" }
+"qwen3.5-9b-decide" = { group = "small", priority = 40, note = "decide-kind (100 pictures): 76 % of kinds, calibrated best of the local ones (ECE 0.07), free, but 16 s a picture" }
+"gemma-4-12b-decide" = { group = "small", priority = 30, note = "decide-kind (100 pictures): 77 % of kinds, 2.3 s a picture, free, but weak on yes/no (58 % line art)" }
+"gemma-4-e4b-decide" = { group = "small", priority = 50, note = "decide-kind (100 pictures): 75 % of kinds, 1.2 s a picture, free, weak on yes/no (52 %) and badly calibrated" }
 # gemini-api
 "gemini-3.5-flash-lite-api" = { group = "small", priority = 160, note = "Flash-Lite, the cheapest Gemini" }
 # image-kind
@@ -756,4 +756,4 @@ group = "small"
 priority = 1
 capabilities = []
 images = true
-note = "Decisions only: typed questions answered with probabilities, no text. Free until 2026-12-13 23:59 PT."
+note = "Decisions only: typed questions answered with probabilities, no text. Free until 2026-12-13 23:59 PT, then $0.04/M text and $0.08/M image input. decide-kind: best of the decide models (81.5 % of kinds, 92 % of groups, 83 % line art), but overconfident (ECE 0.21)."

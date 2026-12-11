@@ -1791,7 +1791,7 @@ options = { model = "muse-spark-1.2-contributor", effort = "high", price = { inp
 [models."subq-savant-1.4-api"]
 runtime = "subq-api"
 name = "SubQ Savant 1.4 (SubQ API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "decide"]   # decide: only as an eval candidate (decide-orient baseline: strata-scan's rotation call as it runs today), never the role's model
 vram_gb = 0.0
 licence = "SubQ API terms (paid per token; customer content is not used for training, inputs and outputs deleted within 60 days)"
 source = "https://docs.subq.ai/"

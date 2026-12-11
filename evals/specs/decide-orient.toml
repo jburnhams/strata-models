@@ -1,0 +1,50 @@
+name = "decide-orient"
+question = "Can a decision model replace strata-scan's rotation call (a vision-language reasoning model asked which clockwise turn, 0, 90, 180 or 270, makes a scan upright)? Same pictures turned by known angles, today's call as baseline."
+role = "decide"
+dataset = "orient-scan"          # scripts/evals/orient_scan.py: upright photos, book pictures and pages turned 0/90/180/270; the label is free (reference.cw)
+metrics = ["orient_right", "orient_flip", "orient_nll", "orient_ece", "latency_s", "cost_usd", "failed"]
+judge = false
+
+[decision]
+primary = "orient_right"
+baseline = "savant-today"
+min_effect = 0.03
+guards = { failed = 1.0, latency_s = 1.0 }
+# strata-scan asks Tesseract first (free) and only the vision-language model when Tesseract cannot tell: photographs, handwriting, thin pages. So read
+# the photo rows (tags.kind = photo) before the pages. orient_flip (upside down for upright and back) is the error a reader would not notice at once.
+
+[[candidates]]
+name = "savant-today"
+model = "subq-savant-1.4-api"
+params = { max_tokens = 4096 }
+without = ["state", "questions"]
+note = "strata-scan's orient.py call as it runs today: its prompts (item.input.prompt), Savant 1.4, a number back"
+
+[[candidates]]
+name = "snap"
+model = "subq-snap-1.3-api"
+without = ["prompt"]
+note = "the decide role's model: one choice question of four turns"
+
+[[candidates]]
+name = "gemini-decision-1"
+model = "gemini-decision-1-api"
+without = ["prompt"]
+
+[[candidates]]
+name = "qwen3.5-9b"
+model = "qwen3.5-9b-decide"
+without = ["prompt"]
+items = 160
+
+[[candidates]]
+name = "gemma-4-12b"
+model = "gemma-4-12b-decide"
+without = ["prompt"]
+items = 160
+
+[[candidates]]
+name = "gemma-4-e4b"
+model = "gemma-4-e4b-decide"
+without = ["prompt"]
+items = 160
