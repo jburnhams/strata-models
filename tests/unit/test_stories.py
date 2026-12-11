@@ -366,10 +366,13 @@ def test_score_pass_params_for_stories():
     assert C.score_params(plain, dict(path="/x.wav"), None)["path"] == "/x.wav"
 
 
-def test_review_cases_vendored_from_strata_python():
+def test_review_cases_from_strata_python():
     assert stories.sentences(["Pip ran. Then he"]) == ["Pip ran.", "Then he"]
     assert not stories.stem_ok("dogs", {"do"}) and stories.stem_ok("liked", {"like"})
-    assert not stories._has("a redwood tree", {"must_say": ["red"]})
+    spec = dict(key_facts=[dict(id="k1", text="A red hat", must_say=["red"])])
+    assert any(
+        w == "story" for w, _ in stories.code_checks(spec, dict(title="", paragraphs=["A redwood tree."], questions=[]))
+    )
     zero = stories.composite({"key_facts": 0.0, "length": 1.0}, None)[0]
     assert zero < stories.composite({"key_facts": 1.0, "length": 1.0}, None)[0] - 0.19
     assert "_x" not in stories.public_spec({"a": {"_x": 1, "b": 2}, "_y": 3})["a"]
@@ -383,3 +386,49 @@ def test_review_cases_vendored_from_strata_python():
     # an American-English or long-sentence blocker on another question is not a catch for a planted story-level fault
     judge = {"issues": [{"where": "q2", "severity": "blocker", "type": "american-english"}]}
     assert stories.faults_caught([{"kind": "american", "where": "story"}], judge) == (0, 1)
+
+
+def test_weights_come_from_the_toml_and_match_the_library():
+    from strata_python import stories as lib
+
+    assert stories.DEFAULT_SCORING == lib.DEFAULT_SCORING
+    heavy = {**stories.DEFAULT_SCORING, "computed": {"length": 1.0}, "judged": {}}
+    assert stories.composite({"key_facts": 1.0, "length": 0.5}, None, heavy)[0] == 0.5
+    assert (
+        stories.composite({"key_facts": 1.0, "length": 0.0}, None)[0]
+        == lib.composite({"key_facts": 1.0, "length": 0.0}, None)[0]
+    )
+
+
+def test_a_changed_penalty_in_the_toml_changes_the_eval_composite(monkeypatch):
+    comp = {"key_facts": 0.0, "length": 1.0}
+    before = stories.composite(comp, None)[0]
+    changed = {**stories.DEFAULT_SCORING, "gate": {**stories.DEFAULT_SCORING["gate"], "missing_key_fact_penalty": 0.0}}
+    monkeypatch.setattr(stories, "DEFAULT_SCORING", changed)
+    assert stories.composite(comp, None)[0] > before
+
+
+def test_every_cfg_wrapper_routes_the_toml_weights(monkeypatch):
+    from strata_python import stories as lib
+
+    comp = {"key_facts": 1.0, "length": 0.0, "word_list": 1.0}
+    # same as the library while the two copies agree
+    assert stories.weakest(comp, None) == lib.weakest(comp, None) and stories.weakest(comp, None, k=1) == lib.weakest(
+        comp, None, k=1
+    )
+    spec = dict(key_facts=[dict(id="k1", text="A red hat", must_say=["red"])])
+    story = dict(title="T", paragraphs=["A red hat."], questions=[])
+    assert (
+        stories.score_candidate(spec, story, None, round=0, parent=None).total
+        == lib.score_candidate(spec, story, None, round=0, parent=None).total
+    )
+    # and the toml wins once it changes: only `length` counts, so it is the weakest and the total is its share alone
+    only_length = {**stories.DEFAULT_SCORING, "computed": {"length": 1.0}, "judged": {}}
+    monkeypatch.setattr(stories, "DEFAULT_SCORING", only_length)
+    assert stories.weakest(comp, None) == ["length"]
+    assert (
+        stories.score_candidate(spec, story, None, round=0, parent=None).total
+        == stories.composite(stories.computed_scores(spec, story), None)[0]
+    )
+    res = stories.best_of_n(spec, story, lambda s: None, lambda s, i, w: None, n=1)
+    assert res.winner.total == stories.composite(stories.computed_scores(spec, story), None)[0]

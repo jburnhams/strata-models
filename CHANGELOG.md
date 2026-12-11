@@ -4,6 +4,16 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-11
 
+**Libraries brought up to date, vendored stories code removed (`claude/project-thread-bdlcvn`)**
+
+Jonathan asked for the latest libraries and for the vendored copy to go. strata-python moves from 0.5 to 0.7.4 (the range is `>=0.7.4,<0.8`), so `stratamodels/stories.py` now imports strata-python's `stories` module instead of carrying a copy.
+
+- `pyproject.toml`, `uv.lock`, `client/uv.lock`: strata-python range and every Python dependency upgraded; ty 1.1 renamed two rules (`call-non-callable`, `unresolved-attribute`) and adds four more, which are off beside the others for the same reason (pyright still warns).
+- `src/stratamodels/stories.py`: the vendored checks, scoring, patch and loop code deleted; the names are imported from `strata_python.stories`. What stays is the weights file, the word list from the data folder and the eval-only parts.
+- `tests/unit/test_stories.py`: the vendored-code test now goes through the public `code_checks`.
+- `web/package.json`, `web/package-lock.json`, `src/stratamodels/server/static/`: strata-react 2.4.6 and the other npm updates; web rebuilt.
+- `docs/stories.md`: no longer says vendored.
+
 **New roles `write-story`, `edit-story`, `judge-story` with evals (branch `claude/project-thread-bdlcvn`)**
 Jonathan, 2026-12-11: roles for short early-years read-aloud stories with listening questions, evaluated on small models (free Muse Ember first). See `docs/stories.md`.
 - `src/stratamodels/stories.py`, `story_scoring.toml` (**new**): the strata-python 0.7.4 `stories` module vendored (strata-models is still on 0.5) plus the eval-only parts; code checks (key-fact phrases, lengths, sound-alike and form of choices, British English), the composite (computed 0.50 + fixed judge reading 0.50, gate for a missing key fact), patch validation, planted-fault scoring. Word lists are a score only.
