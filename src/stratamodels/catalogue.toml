@@ -734,9 +734,21 @@ backend = "subq-api"
 model = "subq-savant-1.4"
 family = "subq-savant-1.4"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
-tier = 4
-group = "medium"
-priority = 1                                 # top of medium (Jonathan, 2026-12-11); free to 2026-12-13
+tier = 3
+group = "small"
+priority = 1                                 # top of small (Jonathan, 2026-12-11); free to 2026-12-13
 capabilities = ["tools"]
 images = true
 note = "4M-token context, reasoning always on."
+
+[offers."subq-snap-1.3"]
+backend = "subq-api"
+model = "subq-snap-1.3"
+family = "subq-snap-1.3"
+roles = ["decide"]
+tier = 2
+group = "small"
+priority = 1
+capabilities = []
+images = true
+note = "Decisions only: typed questions answered with probabilities, no text. Free until 2026-12-13 23:59 PT."

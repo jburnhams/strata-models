@@ -11,7 +11,7 @@ import pytest
 from cloudfakes import FakeAnthropic, Post, claude_reply, key_file, ledger  # noqa: F401  (ledger: fixture)
 
 from stratamodels import runtimes, settings, spend
-from stratamodels.runtimes import RunError, claude, cloud, gemini, meta, nim, sse, subq
+from stratamodels.runtimes import RunError, claude, cloud, gemini, meta, nim, sse, subq, subqdecide
 
 
 def model(key="m", **options):
@@ -1244,3 +1244,71 @@ def test_subq_default_path_is_the_stream(ledger, tmp_path, monkeypatch):  # noqa
     )
     assert "max_completion_tokens" not in body and headers["Authorization"] == "Bearer sq_0123456789"
     assert (out["text"], out["tokens_in"], out["tokens_out"]) == ("pong", 20, 5)
+
+
+# ---- subq-decide -------------------------------------------------------------------------------------------------------------------------
+
+QUESTIONS = {
+    "escalate": {"type": "noul", "instructions": "Should a nurse see this today?"},
+    "queue": {"type": "choice", "instructions": "Where?", "criteria": {"nurse": "phone", "pharmacy": None}},
+    "acuity": {"type": "score", "instructions": "How urgent?", "criteria": ["week", "day", "hour"]},
+}
+
+
+def snap(**extra):
+    return model("snap", model="subq-snap-1.3", price=dict(input=0.5, output=0.0), **extra)
+
+
+def test_decide_checks_its_params_before_a_call_is_made(tmp_path, monkeypatch):
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    h = subqdecide.load(snap(), "/m")
+    assert h["url"] == "https://api.subq.ai/v1/systemone" and h["gate"] == "subq-decide:subq-snap-1.3"
+    for params, msg in (
+        (dict(questions=QUESTIONS), "give a state"),
+        (dict(state="x"), "1 to 256"),
+        (dict(state="x", questions=QUESTIONS, prompt="y"), "unknown params"),
+        (dict(state="x", questions={"q": {"type": "maybe", "instructions": "i"}}), "type is one of"),
+        (dict(state="x", questions={"q": {"type": "noul"}}), "instructions"),
+        (
+            dict(state="x", questions={"q": {"type": "choice", "instructions": "i", "criteria": {"a": None}}}),
+            "2 to 2,500",
+        ),
+        (dict(state="x", questions={"q": {"type": "score", "instructions": "i", "criteria": ["a"]}}), "2 to 10"),
+        (dict(state="x", questions=QUESTIONS, images=["a"] * 17), "up to 16"),
+    ):
+        with pytest.raises(RunError, match=msg):
+            subqdecide.body(h, params)
+
+
+def test_decide_sends_pictures_as_media_type_and_base64(tmp_path, monkeypatch):
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    h = subqdecide.load(snap(), "/m")
+    png = tmp_path / "a.png"
+    png.write_bytes(b"\x89PNG")
+    b = subqdecide.body(h, dict(state={"a": 1}, questions=QUESTIONS, images=[str(png)]))
+    assert b["images"] == [dict(mediaType="image/png", base64="iVBORw==")] and b["state"] == {"a": 1}
+    assert subqdecide.IMAGE_TOKENS < subqdecide.input_bound(b) < subqdecide.IMAGE_TOKENS + 1500
+
+
+def test_decide_prices_input_tokens_only_and_records(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    h = subqdecide.load(snap(), "/m")
+    with pytest.raises(spend.OverBudget, match="no budget is set for SubQ"):
+        subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=Post())
+    settings.save(dict(subq_budget_usd=1.0))
+    reply = dict(
+        model="subq-snap-1.3",
+        answers={"escalate": {"type": "noul", "noul": 0.9}},
+        usage=dict(input_tokens=2000, output_tokens=0),
+    )
+    post = Post(cloud.HttpError(429, "slow"), reply)
+    out = subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=post, sleep=lambda s: None)
+    assert out["answers"]["escalate"]["noul"] == 0.9 and out["json"] == out["answers"]
+    assert (out["tokens_in"], out["tokens_out"], out["provider"], out["model"]) == (2000, 0, "subq", "snap")
+    assert out["cost_usd"] == pytest.approx(2000 * 0.5 / 1e6) and spend.state("subq")["calls"] == 1
+    assert post.calls[0][2] == {"authorization": "Bearer sq_0123456789"}
+    with pytest.raises(RunError, match="SubQ Decisions API 422"):
+        subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=Post(cloud.HttpError(422, "not a decision model")))
+    with pytest.raises(RunError, match="without `answers`"):
+        subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=Post(dict(model="m")))
+    assert spend.state("subq")["reserved"] == 0
