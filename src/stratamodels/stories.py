@@ -57,7 +57,7 @@ def judged_scores(
     return _core.judged_scores(story, judge, cfg or DEFAULT_SCORING)
 
 
-# ---- strata-models' defaults over the vendored functions: the early-years word list from <data>/story/words.txt ------------------------------
+# ---- strata-models' defaults over strata_python.stories: the early-years word list from <data>/story/words.txt ------------------------------
 _KNOWN: dict[str, set[str]] = {}
 
 
