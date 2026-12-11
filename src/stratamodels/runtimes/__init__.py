@@ -34,6 +34,8 @@ RUNTIMES = {
     "meta-api": "stratamodels.runtimes.meta",
     "subq-api": "stratamodels.runtimes.subq",
     "subq-decide": "stratamodels.runtimes.subqdecide",
+    "gemini-decide": "stratamodels.runtimes.geminidecide",
+    "llama-decide": "stratamodels.runtimes.llamadecide",
     "image-kind": "stratamodels.runtimes.imagekind",
     "nsfw": "stratamodels.runtimes.nsfw",
     "vectorise": "stratamodels.runtimes.vectorise",
@@ -68,6 +70,8 @@ NEEDS = {
     "meta-api": (),
     "subq-api": (),
     "subq-decide": (),
+    "gemini-decide": (),
+    "llama-decide": ("huggingface_hub",),
     "nsfw": ("timm", "torch"),
     "image-kind": (),  # engine clip loads open_clip and torch (the gpu group) when a model asks for it
     "vectorise": ("vtracer", "resvg_py"),
@@ -133,6 +137,7 @@ def available():
 
     if not os.path.isfile(llama.binary(settings.models_dir())):
         out["llama-server"] = out["llama-server"] + [LLAMA_BINARY]
+        out["llama-decide"] = out["llama-decide"] + [LLAMA_BINARY]
     from stratamodels import keys
     from stratamodels.runtimes import tesseract
 
@@ -146,7 +151,8 @@ def available():
         if not keys.have(provider):
             out[rt] = out[rt] + [f"the key {keys.NAMES[provider]} ({keys.path()})"]
     if not (keys.have("gemini") or keys.have("gemini-free")):
-        out["gemini-api"] = out["gemini-api"] + [f"the key GEMINI_FREE_API_KEY or GEMINI_API_KEY ({keys.path()})"]
+        for rt in ("gemini-api", "gemini-decide"):
+            out[rt] = out[rt] + [f"the key GEMINI_FREE_API_KEY or GEMINI_API_KEY ({keys.path()})"]
     if not tesseract.binary():
         out["tesseract"] = out["tesseract"] + ["the tesseract command (Tesseract 5)"]
     from stratamodels.runtimes import vectorise

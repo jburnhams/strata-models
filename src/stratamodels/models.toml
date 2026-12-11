@@ -1818,6 +1818,51 @@ options = { model = "subq-snap-1.3", backend = "subq-api", parallel = 50, limits
   { from = "2026-12-14", input = 0.04, image_input = 0.08, output = 0.0 },
 ] }
 
+# Gemini Decision 1 (runtimes/geminidecide.py): Google's Decisions API, the same params and answers as Snap. Free tier first (Google may train on
+# free-tier content: give private pictures keys = ["gemini"]); the paid rate is $0.10 per million input tokens, every modality (aistudio.google.com/docs/models/gemini-decision-1,
+# read 2026-12-11). An eval candidate for `decide`, not its default.
+[models."gemini-decision-1-api"]
+runtime = "gemini-decide"
+name = "Gemini Decision 1 (AI Studio API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier, then $0.10 per million input tokens)"
+source = "https://aistudio.google.com/docs/decisions-api"
+used_by = []
+options = { model = "gemini-decision-1", keys = ["gemini-free"], price = [{ input = 0.10, output = 0.0 }] }
+
+# Local decision models (runtimes/llamadecide.py): a llama.cpp model answering each question with one token, probabilities from its logits. The same
+# weights as the vision-language entries (a second entry per model, so the role is not shared); eval candidates for `decide`.
+[models."qwen3.5-9b-decide"]
+runtime = "llama-decide"
+name = "Qwen3.5-9B Q4_K_M, logit decisions"
+roles = ["decide"]
+vram_gb = 7.5
+licence = "Apache-2.0"
+source = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF"
+used_by = []
+options = { model = "unsloth/Qwen3.5-9B-GGUF:Qwen3.5-9B-Q4_K_M.gguf", mmproj = "unsloth/Qwen3.5-9B-GGUF:mmproj-F16.gguf", ctx = 16384 }
+
+[models."gemma-4-12b-decide"]
+runtime = "llama-decide"
+name = "Gemma 4 12B QAT, logit decisions"
+roles = ["decide"]
+vram_gb = 9.0
+licence = "Gemma terms"
+source = "https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF"
+used_by = []
+options = { model = "unsloth/gemma-4-12B-it-qat-GGUF:gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", mmproj = "unsloth/gemma-4-12B-it-qat-GGUF:mmproj-F16.gguf", ctx = 16384 }
+
+[models."gemma-4-e4b-decide"]
+runtime = "llama-decide"
+name = "Gemma 4 E4B, logit decisions"
+roles = ["decide"]
+vram_gb = 6.5
+licence = "Gemma terms"
+source = "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF"
+used_by = []
+options = { model = "unsloth/gemma-4-E4B-it-GGUF:gemma-4-E4B-it-UD-Q4_K_XL.gguf", mmproj = "unsloth/gemma-4-E4B-it-GGUF:mmproj-F16.gguf", ctx = 16384 }
+
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
 [models."nim-nemotron-3.5-super-vl"]

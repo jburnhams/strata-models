@@ -169,6 +169,11 @@ note = "SubQ does not train on customer content; inputs and outputs are deleted 
 "ffmpeg-scene-score" = { group = "small" }
 # fontfit
 "fontfit" = { group = "small" }
+# decide (eval candidates)
+"gemini-decision-1-api" = { group = "small", note = "Decisions API, paid per input token only" }
+"qwen3.5-9b-decide" = { group = "small" }
+"gemma-4-12b-decide" = { group = "small" }
+"gemma-4-e4b-decide" = { group = "small" }
 # gemini-api
 "gemini-3.5-flash-lite-api" = { group = "small", priority = 160, note = "Flash-Lite, the cheapest Gemini" }
 # image-kind
