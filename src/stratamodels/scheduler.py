@@ -248,7 +248,7 @@ class Scheduler:
             # a group call: the jobs take turns among equal priorities as separate requests would (each resolution is one turn); the
             # first orders (up to the group's size) are asked for, and the jobs go round them
             orders = [[m.key, *left]] if left and not mark else []
-            if orders:
+            if orders and self.groups is not None:  # (a group call has a resolver: `left` came from it)
                 for _ in range(min(len(items), len(left) + 1) - 1):
                     keys = self.groups(role, model, groups.needs(role, need))
                     if keys:
