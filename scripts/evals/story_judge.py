@@ -262,6 +262,7 @@ def main(packs_dir):
         made = 0
         for k in range(len(FAULTS)):
             fn = FAULTS[(n + k) % len(FAULTS)]
+            planted = False
             for nth in range(VARIANTS):
                 got = fn(story, spec, nth)
                 if got is None:
@@ -276,7 +277,8 @@ def main(packs_dir):
                         tags=dict(story=sid, planted=fault["kind"], held_out=n % 4 == 3, variant=nth),
                     )
                 )
-            made += 1
+                planted = True
+            made += planted  # a kind counts toward the cap only when it planted something
             if made >= MAX_FAULTS:
                 break
     ds = C.write_dataset(
