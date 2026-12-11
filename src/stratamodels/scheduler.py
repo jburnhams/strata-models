@@ -697,6 +697,16 @@ class Scheduler:
     def _lane(self, j):
         return "gpu" if j["kind"] == "lease" or self._on_gpu(self._model_of(j)) else "cpu"
 
+    def load_of(self):
+        """{model key: its open jobs (queued or running) as a share of what it takes at once}: a model's own limit (its option `parallel`, the
+        vendor's rate limit, default WAIT_PER_MODEL) is what balances equal-priority models in a group (routing.group_members `load`)."""
+        out = {}
+        for key, n in self.store.open_by_model().items():
+            m = self.registry.models.get(key)
+            cap = max(int((m.options or {}).get("parallel") or WAIT_PER_MODEL), 1) if m is not None else WAIT_PER_MODEL
+            out[key] = n / cap
+        return out
+
     def _wait_capped(self, q):
         """Whether the model of queued job `q` already has its `parallel` waiting jobs running (option, default WAIT_PER_MODEL)."""
         m = self._model_of(q)

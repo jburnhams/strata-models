@@ -431,3 +431,20 @@ def test_equal_priorities_take_turns_and_the_others_are_the_fallback():
     # no priority number: the cost order stands, whatever the turn
     plain = {k: dict(size="small", capabilities=[], priority=None) for k in ("b", "c", "loc", "vl")}
     assert len({tuple(routing.group_members(cat, reg, "text", "small", config=plain, turn=t)) for t in range(4)}) == 1
+
+
+def test_a_busy_model_among_equals_goes_after_the_idle_ones():
+    cat, reg = _catalogue(), _registry()
+    config = {k: dict(size="small", capabilities=[], priority=10) for k in ("b", "c", "loc", "vl")}
+    # c is at its limit (1.0 of its `parallel`), b half way: equal priorities are ordered by load, then by turn
+    for t in range(4):
+        got = routing.group_members(cat, reg, "text", "small", config=config, turn=t, load={"c": 1.0, "b": 0.5})
+        assert got[-2:] == ["b", "c"] and set(got[:2]) == {"loc", "vl"}
+
+
+def test_load_of_counts_open_jobs_against_each_models_own_limit(grouped):
+    grouped.submit("text", dict(prompt="x"), "t", model="a")
+    grouped.submit("text", dict(prompt="x"), "t", model="a")
+    grouped.submit("text", dict(prompt="x"), "t", model="b")
+    load = grouped.load_of()
+    assert load["a"] > load["b"] > 0 and "c" not in load

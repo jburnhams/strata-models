@@ -893,6 +893,7 @@ def build(demo=False, sample_every_s=5.0):
                 settings.vram_reserve_gb()
             ),  # what the card gives a model now; not the whole-card threshold
             store.engine,
+            load=lambda: sch.load_of(),
         ),
     )
     sch.start()
@@ -913,7 +914,7 @@ def gpu_card_gb(reserve_gb):
     return None if state is None else max(state["total_mb"] / 1024 - reserve_gb, 0.0)
 
 
-def group_resolver(catalogue, get_registry, card_gb, engine=None):
+def group_resolver(catalogue, get_registry, card_gb, engine=None, load=None):
     """The scheduler's view of the size groups: the group's served models for a role and the capabilities a job needs, cheapest first
     (routing.group_members). `card_gb` is what the GPU gives a model; a local model that cannot fit is left out, as the routing page does.
     The sizes and capabilities are read from the Model config table on every call, so an edit on the page applies to the next job."""
@@ -935,6 +936,7 @@ def group_resolver(catalogue, get_registry, card_gb, engine=None):
             missing=runtimes.available(),
             config=modelconfig.load(engine) if engine is not None else None,
             turn=turn,
+            load=load() if load is not None else None,
         )
 
     return keys

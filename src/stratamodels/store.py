@@ -194,6 +194,17 @@ class Store:
             return [row(j, False) for j in s.scalars(sa.select(Job).where(Job.status == "queued").order_by(Job.id))]
 
     @locked
+    def open_by_model(self):
+        """{model key: its queued and running run jobs}: what balances equal-priority models in a group (Scheduler.load_of)."""
+        with Session(self.engine) as s:
+            q = (
+                sa.select(Job.model, sa.func.count())
+                .where(Job.status.in_(("queued", "running")), Job.kind == "run")
+                .group_by(Job.model)
+            )
+            return dict(s.execute(q).tuples().all())
+
+    @locked
     def running(self):
         with Session(self.engine) as s:
             return [row(j, False) for j in s.scalars(sa.select(Job).where(Job.status == "running").order_by(Job.id))]

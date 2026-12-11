@@ -525,15 +525,17 @@ def model_groups(cat, reg):
     return {k: t["size"] for k, t in model_tags(cat, reg).items() if t["size"]}
 
 
-def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None, turn=0):
+def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None, turn=0, load=None):
     """The served models in size `group` that can serve `role` and take every capability in `needs`, in the order they are tried: by
     `priority` (lower first; catalogue.toml, or the Model config page), then, between equal numbers and for a model with none (after every
     numbered one), cheapest first: the backend's `order` (the GPU, then the free but limited ones, codex, the paid keys), then the price of
     a call. A subscription's call costs nothing until its allowance runs out, so it sorts first in its order; a paid API call with no known
     price sorts last. Nothing is read from an allowance here: a model that has run out fails with a capacity error, and the job moves on to
     the next one (groups.is_capacity).
-    Models with the same priority number share the work: each run of them is rotated by `turn` (the scheduler counts the group's jobs), so
-    jobs take them in turn, and the others follow as the fallback when one runs out of capacity. Models with no priority keep the cost order."""
+    Models with the same priority number share the work: each run of them is rotated by `turn` (the service counts the group's jobs), so
+    jobs take them in turn, then the least loaded goes first (`load`: {model key: open jobs as a share of the model's own limit}, so a
+    provider near its rate limit gets fewer), and the others follow as the fallback when one runs out of capacity. Models with no priority
+    keep the cost order."""
     if group not in SIZES:
         raise ValueError(f"a model group is one of {', '.join(SIZES)}, not {group!r}")
     need = set(needs)
@@ -559,7 +561,12 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, c
             j += 1
         run = [k for _, k in picks[i:j]]
         r = turn % len(run)
-        out += run[r:] + run[:r]  # round robin between equal priorities; the rest of the run is the fallback
+        run = run[r:] + run[:r]  # round robin between equal priorities
+        if load:
+            run.sort(
+                key=lambda k: load.get(k, 0.0)
+            )  # stable: equally loaded models keep their turn; the rest of the run is the fallback
+        out += run
         i = j
     return out
 
