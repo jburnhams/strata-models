@@ -435,7 +435,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         chosen_model = None
         if b.model:
             known = s.registry.models.get(b.model)
-            if known is None and b.model in routing.SIZES:
+            if known is None and b.model in routing.GROUPS:
                 # A size group (small, medium, large): the job runs on the group's first chat model that takes the request (tools
                 # when it sends them) and moves down the group on a capacity failure (docs/routing.md, Model groups).
                 chosen_model = b.model

@@ -274,7 +274,7 @@ class Scheduler:
     def _grouped(self, model, m):
         """True when a request named a size group (small, medium, large) and was resolved to one of its models: such a job runs on the
         queue, where a capacity failure can move it to the group's next model. The batch API cannot move a job, so it is not used."""
-        return model in groups.SIZES and m.key != model
+        return model in groups.GROUPS and m.key != model
 
     def _allow_large(self, key, reason):
         """Refuses a request for a large-class model (group `large`) that names no reason. Jonathan, 2026-12-07: a large model is sent a
@@ -296,7 +296,7 @@ class Scheduler:
         that takes what the job needs (routing.group_members); the rest of the group follows it, for a job whose model runs out of capacity.
         Any other name is the registry's, as before, with nothing to fall back to."""
         if (
-            model not in groups.SIZES or model in self.registry.models
+            model not in groups.GROUPS or model in self.registry.models
         ):  # a model registered under a group's name keeps its name
             return self.registry.resolve(role, model, app), []
         if options:

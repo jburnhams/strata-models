@@ -489,3 +489,26 @@ def test_a_bulk_call_to_a_group_takes_the_turns_one_job_at_a_time(grouped):
     rows = [grouped.store.get(i) for i in ids]
     assert [r["model"] for r in rows] == ["a", "b", "c", "a"]  # the orders go round, as separate requests would
     assert [r["params"][GROUP]["next"] for r in rows[:3]] == [["b", "c"], ["c", "a"], ["a", "b"]]
+
+
+def test_the_free_groups_pick_free_models_by_capability_and_tier():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    assert routing.split_group("free") == (True, None) and routing.split_group("free-medium") == (True, "medium")
+    assert routing.split_group("small") == (False, "small")
+    opts = {o["key"]: o for o in routing.options(cat, reg, "text", missing={})}
+    free = routing.group_members(cat, reg, "text", "free", missing={})
+    assert free and all(opts[k]["free"] for k in free)
+    assert (
+        "iceman-contributor-free-opencode-api" in free and "glm-5.3-opencode-go" not in free
+    )  # a plan model is not free
+    tiers = [opts[k]["tier"] or 0 for k in free]
+    assert tiers == sorted(tiers, reverse=True)  # the strongest free model first
+    for size in routing.SIZES:  # free-<size> is the free models of that size
+        assert set(routing.group_members(cat, reg, "text", f"free-{size}", missing={})) == {
+            k for k in free if opts[k]["group"] == size
+        }
+    pics = routing.group_members(cat, reg, "vision-language", "free", needs=("images",), missing={})
+    vl = {o["key"]: o for o in routing.options(cat, reg, "vision-language", missing={})}
+    assert all("images" in vl[k]["capabilities"] and vl[k]["free"] for k in pics)
+    with pytest.raises(ValueError, match="free-large"):
+        routing.group_members(cat, reg, "text", "free-huge", missing={})
