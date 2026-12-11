@@ -455,7 +455,20 @@ def test_load_counts_the_vendors_requests_a_minute_too(grouped, monkeypatch):
 
     m = grouped.registry.models["a"]
     monkeypatch.setattr(
-        type(m), "options", property(lambda self: dict(model="v", rpm=10) if self.key == "a" else {}), raising=False
+        type(m),
+        "options",
+        property(
+            lambda self: (
+                dict(model="v", limits=[dict(calls=10, per="minute"), dict(calls=1000, per="day")])
+                if self.key == "a"
+                else {}
+            )
+        ),
+        raising=False,
     )
-    monkeypatch.setattr(cloud, "used", lambda key: 8 if key == cloud.gate_key(m.runtime, "v") else 0)
-    assert grouped.load_of()["a"] == pytest.approx(0.8)
+    monkeypatch.setattr(
+        cloud,
+        "used",
+        lambda key, seconds=60.0: (8 if seconds == 60 else 900) if key == cloud.gate_key(m.runtime, "v") else 0,
+    )
+    assert grouped.load_of()["a"] == pytest.approx(0.9)  # the day is the nearer limit

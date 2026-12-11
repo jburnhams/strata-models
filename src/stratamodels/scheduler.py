@@ -711,11 +711,13 @@ class Scheduler:
             m,
         ) in (
             self.registry.models.items()
-        ):  # a vendor's requests a minute (option `rpm`): the share used in the last minute counts too
-            rpm = int((m.options or {}).get("rpm") or 0)
-            if rpm and (m.options or {}).get("model"):
-                share = cloud.used(cloud.gate_key(m.runtime, m.options["model"])) / rpm
-                out[key] = max(out.get(key, 0.0), share)
+        ):  # a vendor's requests a minute (option `limits`, or `rpm`): the share used in each window counts too
+            try:
+                limits = cloud.limits_of(m.options)
+            except Exception:  # a model that cannot be called says so when it is
+                limits = []
+            if limits and (m.options or {}).get("model"):
+                out[key] = max(out.get(key, 0.0), cloud.share(cloud.gate_key(m.runtime, m.options["model"]), limits))
         return out
 
     def _wait_capped(self, q):

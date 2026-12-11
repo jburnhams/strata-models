@@ -7,7 +7,9 @@ options (models.toml):
   price     USD per million tokens (spend.py); a list with `from` dates for a promotional spell (Savant is free to 2026-12-13)
   effort    how hard it thinks when the job does not say: low | medium | high. SubQ itself takes low, high or max (default high); medium is
             sent as high (its own mapping), and the option may also be `max`
-  rpm       the vendor's limit in requests a minute (cloud.wait_turn holds a call back that would pass it; the group balancing counts it)
+  limits    the vendor's rate limits: [{ calls = 250, per = "minute" }, { calls = 5000, per = "day" }] (`per`: second, minute, hour, day, week or a
+            number of seconds); `rpm = 250` is short for the first. A call that would pass one waits (a wait of over five minutes fails as
+            a rate limit, so a group moves on); the share used counts in the group balancing. See runtimes/cloud.py
   idle_timeout  seconds without data before a call is cancelled, when the job does not say
   base_url  another endpoint (default the one above)
 Params and result: runtimes/cloud.py. Calls are streamed (runtimes/sse.py). Uses no GPU here.
@@ -68,7 +70,7 @@ def load(model, models_dir):
         price=o["price"],
         effort=o.get("effort"),
         idle_timeout=o.get("idle_timeout"),
-        rpm=o.get("rpm"),
+        limits=cloud.limits_of(o),
         gate=cloud.gate_key("subq-api", o["model"]),
         url=(o.get("base_url") or BASE).rstrip("/") + "/chat/completions",
     )
@@ -183,7 +185,7 @@ def _call(handle, job, b, log, ticket, post, sleep):
 
     for attempt in range(TRIES):
         try:
-            cloud.wait_turn(handle.get("gate") or handle["model"], handle.get("rpm"), sleep)
+            cloud.wait_turn(handle.get("gate") or handle["model"], handle.get("limits") or [], sleep)
             r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
             break
         except cloud.HttpError as e:

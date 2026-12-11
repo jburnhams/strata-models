@@ -307,10 +307,33 @@ def post(url, body, headers, timeout=600):
     return json.loads(data)
 
 
-# ---- a vendor's rate limit in requests per minute (the model option `rpm`; `parallel` is its limit on calls at once) ----------------------
-_calls = {}  # gate key -> monotonic times of the calls begun in the last minute
+# ---- a vendor's rate limits: calls per window (the model option `limits`; `parallel` is its limit on calls at once) --------------------------
+# limits = [{ calls = 250, per = "minute" }, { calls = 5000, per = "day" }]   `per`: second | minute | hour | day | week, or a number of seconds
+# rpm = 250 is short for the first. The windows roll (the last minute, the last day), which is never more generous than a vendor that resets
+# at midnight. Counted in this process: a restart starts the count again.
+WINDOWS = dict(second=1, minute=60, hour=3600, day=86400, week=604800)
+MAX_HOLD_S = 300.0  # a call held longer than this fails as a rate limit instead, so a group moves on to its next model (groups.CAPACITY)
+_calls = {}  # gate key -> monotonic times of the calls begun inside the longest window
 _gate_lock = threading.Lock()
 clock = time.monotonic  # tests set it
+
+
+def limits_of(options):
+    """[(calls, seconds)] from a model's options (`limits`, and `rpm` as one per minute); raises RunError for one that cannot be read."""
+    out = []
+    raw = list((options or {}).get("limits") or [])
+    if (options or {}).get("rpm"):
+        raw.append(dict(calls=options["rpm"], per="minute"))
+    for item in raw:
+        try:
+            calls, per = int(item["calls"]), item["per"]
+            secs = WINDOWS[per] if isinstance(per, str) else float(per)
+        except (KeyError, TypeError, ValueError):
+            raise RunError(f"a limit is {{ calls = N, per = {' | '.join(WINDOWS)} or seconds }}, not {item!r}")
+        if calls < 1 or secs <= 0:
+            raise RunError(f"a limit needs calls of 1 or more and a window above 0 seconds, not {item!r}")
+        out.append((calls, secs))
+    return out
 
 
 def gate_key(runtime, model_id):
@@ -318,22 +341,35 @@ def gate_key(runtime, model_id):
     return f"{runtime}:{model_id}"
 
 
-def used(key):
-    """Calls begun on `key` in the last minute."""
+def used(key, seconds=60.0):
+    """Calls begun on `key` in the last `seconds`."""
     with _gate_lock:
         now = clock()
-        return len([t for t in _calls.get(key, ()) if now - t < 60.0])
+        return len([t for t in _calls.get(key, ()) if now - t < seconds])
 
 
-def wait_turn(key, rpm, sleep=time.sleep):
-    """Block until a call may begin without passing `rpm` calls in any minute, and count it. No limit (rpm unset or 0): count only."""
+def share(key, limits):
+    """The largest share of any of `limits` already used (1.0: at a limit)."""
+    return max((used(key, secs) / calls for calls, secs in limits), default=0.0)
+
+
+def wait_turn(key, limits, sleep=time.sleep):
+    """Block until a call may begin without passing any of `limits` ([(calls, seconds)]), and count it. With none, count only. A wait of
+    over MAX_HOLD_S is a RunError ("rate limit ...") instead, and the call is not counted."""
     while True:
         with _gate_lock:
             now = clock()
-            recent = [t for t in _calls.get(key, ()) if now - t < 60.0]
-            if not rpm or len(recent) < int(rpm):
+            longest = max((secs for _, secs in limits), default=60.0)
+            recent = [t for t in _calls.get(key, ()) if now - t < longest]
+            wait = 0.0
+            for calls, secs in limits:
+                inside = [t for t in recent if now - t < secs]
+                if len(inside) >= calls:
+                    wait = max(wait, secs - (now - inside[-calls]))
+            if wait <= 0:
                 _calls[key] = recent + [now]
                 return
             _calls[key] = recent
-            wait = 60.0 - (now - recent[0])
+        if wait > MAX_HOLD_S:
+            raise RunError(f"rate limit reached: wait {int(wait)} s for the next call (limits {limits})")
         sleep(max(wait, 0.05))

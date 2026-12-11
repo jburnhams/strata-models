@@ -1151,7 +1151,19 @@ def test_gemini_image_and_cache_edge_cases_and_validation(ledger, tmp_path, monk
     assert gemini.CACHES_URL not in posted_urls
 
 
-def test_rate_gate_holds_a_call_that_would_pass_the_limit(monkeypatch):
+def test_limits_are_read_from_the_options():
+    assert cloud.limits_of({}) == []
+    assert cloud.limits_of(dict(rpm=250)) == [(250, 60)]
+    got = cloud.limits_of(
+        dict(limits=[dict(calls=10, per="hour"), dict(calls=100, per="day"), dict(calls=3, per=2.5)], rpm=5)
+    )
+    assert got == [(10, 3600), (100, 86400), (3, 2.5), (5, 60)]
+    for bad in (dict(calls=0, per="day"), dict(calls=1, per="fortnight"), dict(per="day"), dict(calls=1, per=0)):
+        with pytest.raises(RunError, match="limit"):
+            cloud.limits_of(dict(limits=[bad]))
+
+
+def test_rate_gate_holds_a_call_that_would_pass_a_limit(monkeypatch):
     now = [100.0]
     monkeypatch.setattr(cloud, "clock", lambda: now[0])
     key, naps = "x:gate", []
@@ -1160,23 +1172,42 @@ def test_rate_gate_holds_a_call_that_would_pass_the_limit(monkeypatch):
         naps.append(s)
         now[0] += s
 
+    limits = [(3, 60)]
     for _ in range(3):
-        cloud.wait_turn(key, 3, nap)
-    assert naps == [] and cloud.used(key) == 3
-    cloud.wait_turn(key, 3, nap)  # the fourth waits for the first to leave the minute
+        cloud.wait_turn(key, limits, nap)
+    assert naps == [] and cloud.used(key) == 3 and cloud.share(key, limits) == 1.0
+    cloud.wait_turn(key, limits, nap)  # the fourth waits for the first to leave the minute
     assert naps and 59.9 < sum(naps) <= 60.1 and cloud.used(key) == 1  # the first three have left the minute
-    cloud.wait_turn(key, 0, nap)  # no limit: counted, never held
+    cloud.wait_turn(key, [], nap)  # no limit: counted, never held
     assert cloud.used(key) == 2
+
+
+def test_a_long_window_fails_as_a_rate_limit_instead_of_holding_the_job(monkeypatch):
+    from stratamodels import groups
+
+    now = [0.0]
+    monkeypatch.setattr(cloud, "clock", lambda: now[0])
+    key, limits = "x:day", [(2, 86400), (100, 60)]
+    cloud.wait_turn(key, limits, lambda s: None)
+    cloud.wait_turn(key, limits, lambda s: None)
+    now[0] = 3600.0
+    with pytest.raises(RunError, match="rate limit") as e:
+        cloud.wait_turn(key, limits, lambda s: pytest.fail("held"))
+    assert (
+        groups.is_capacity(e.value) and cloud.used(key, 86400) == 2
+    )  # a group moves on; the refused call was not counted
+    now[0] = 86401.0
+    cloud.wait_turn(key, limits, lambda s: pytest.fail("held"))  # the day has passed
 
 
 def test_subq_waits_its_turn_before_each_call(ledger, tmp_path, monkeypatch):  # noqa: F811
     key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
     settings.save(dict(subq_budget_usd=1.0))
     calls = []
-    monkeypatch.setattr(cloud, "wait_turn", lambda k, rpm, sleep=None: calls.append((k, rpm)))
-    h = subq.load(savant(rpm=250), "/m")
+    monkeypatch.setattr(cloud, "wait_turn", lambda k, limits, sleep=None: calls.append((k, limits)))
+    h = subq.load(savant(limits=[dict(calls=250, per="minute"), dict(calls=9000, per="day")]), "/m")
     subq.run(h, dict(prompt="hi"), post=Post(cloud.HttpError(429, "slow"), muse_reply()), sleep=lambda s: None)
-    assert calls == [("subq-api:subq-savant-1.4", 250)] * 2  # the retry after a 429 counts too
+    assert calls == [("subq-api:subq-savant-1.4", [(250, 60), (9000, 86400)])] * 2  # the retry after a 429 counts too
 
 
 def test_subq_refuses_picture_links_and_estimates_tool_calls(ledger, tmp_path, monkeypatch):  # noqa: F811
