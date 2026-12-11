@@ -525,13 +525,15 @@ def model_groups(cat, reg):
     return {k: t["size"] for k, t in model_tags(cat, reg).items() if t["size"]}
 
 
-def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None):
+def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None, turn=0):
     """The served models in size `group` that can serve `role` and take every capability in `needs`, in the order they are tried: by
     `priority` (lower first; catalogue.toml, or the Model config page), then, between equal numbers and for a model with none (after every
     numbered one), cheapest first: the backend's `order` (the GPU, then the free but limited ones, codex, the paid keys), then the price of
     a call. A subscription's call costs nothing until its allowance runs out, so it sorts first in its order; a paid API call with no known
     price sorts last. Nothing is read from an allowance here: a model that has run out fails with a capacity error, and the job moves on to
-    the next one (groups.is_capacity)."""
+    the next one (groups.is_capacity).
+    Models with the same priority number share the work: each run of them is rotated by `turn` (the scheduler counts the group's jobs), so
+    jobs take them in turn, and the others follow as the fallback when one runs out of capacity. Models with no priority keep the cost order."""
     if group not in SIZES:
         raise ValueError(f"a model group is one of {', '.join(SIZES)}, not {group!r}")
     need = set(needs)
@@ -548,7 +550,18 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, c
             price = math.inf if o["kind"] == "api" else 0.0
         first = math.inf if o["priority"] is None else o["priority"]
         picks.append(((first, cost["order"], price, o["key"]), o["key"]))
-    return [k for _, k in sorted(picks)]
+    picks.sort()
+    out, i = [], 0
+    while i < len(picks):
+        j = i + 1
+        numbered = picks[i][0][0] != math.inf
+        while numbered and j < len(picks) and picks[j][0][0] == picks[i][0][0]:
+            j += 1
+        run = [k for _, k in picks[i:j]]
+        r = turn % len(run)
+        out += run[r:] + run[:r]  # round robin between equal priorities; the rest of the run is the fallback
+        i = j
+    return out
 
 
 def _cost(cat, b, role, price, quota, st, vram_gb):

@@ -48,6 +48,7 @@ Every other path serves `server/static/index.html` when built (`cd web && npm ru
 import asyncio
 import json
 import os
+import threading
 import time
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -917,7 +918,13 @@ def group_resolver(catalogue, get_registry, card_gb, engine=None):
     (routing.group_members). `card_gb` is what the GPU gives a model; a local model that cannot fit is left out, as the routing page does.
     The sizes and capabilities are read from the Model config table on every call, so an edit on the page applies to the next job."""
 
+    turns = {}  # (role, group, needs) -> jobs so far: equal priorities take turns (routing.group_members)
+    lock = threading.Lock()
+
     def keys(role, group, need):
+        with lock:
+            k = (role, group, tuple(sorted(need)))
+            turn = turns[k] = turns.get(k, -1) + 1
         return routing.group_members(
             catalogue,
             get_registry(),
@@ -927,6 +934,7 @@ def group_resolver(catalogue, get_registry, card_gb, engine=None):
             card_gb=card_gb() if callable(card_gb) else card_gb,
             missing=runtimes.available(),
             config=modelconfig.load(engine) if engine is not None else None,
+            turn=turn,
         )
 
     return keys

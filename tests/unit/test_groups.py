@@ -416,3 +416,18 @@ def test_transcribe_offers_one_local_model_a_size(size, model):
     """Audio stays on this machine: no cloud model is in a transcribe group to fall back to."""
     keys = routing.group_members(routing.Catalogue.load(), Registry.load(), "transcribe", size, {"audio"}, card_gb=11.0)
     assert keys == [model]
+
+
+def test_equal_priorities_take_turns_and_the_others_are_the_fallback():
+    cat, reg = _catalogue(), _registry()
+    config = {
+        k: dict(size="small", capabilities=[], priority=p) for k, p in (("b", 10), ("c", 10), ("loc", 10), ("vl", 20))
+    }
+    runs = [routing.group_members(cat, reg, "text", "small", config=config, turn=t) for t in range(4)]
+    firsts = [r[0] for r in runs]
+    tied = routing.group_members(cat, reg, "text", "small", config=config)[:3]
+    assert firsts[:3] == tied and firsts[3] == tied[0]  # each takes its turn, then it starts over
+    assert all(r[3] == "vl" and set(r[:3]) == set(tied) for r in runs)  # a lower priority never jumps the queue
+    # no priority number: the cost order stands, whatever the turn
+    plain = {k: dict(size="small", capabilities=[], priority=None) for k in ("b", "c", "loc", "vl")}
+    assert len({tuple(routing.group_members(cat, reg, "text", "small", config=plain, turn=t)) for t in range(4)}) == 1
