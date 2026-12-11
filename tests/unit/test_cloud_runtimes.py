@@ -581,6 +581,11 @@ def test_schemas_sent_to_a_vendor_lose_their_bounds_but_keep_their_shape():
         cloud.portable(llama.preset("photo-describe-v1")[1])
     )  # the schema the cloud describe-photos candidates failed on
     assert '"minimum"' not in photo and '"maxItems"' not in photo and '"additionalProperties": false' in photo
+    ctx_prompt, ctx_schema = llama.preset("photo-context-v1")
+    assert "side" in ctx_prompt and ctx_schema is not None
+    ctx_portable = cloud.portable(ctx_schema)
+    assert set(ctx_portable["required"]) == {"side", "era", "medium", "lighting", "setting", "issues"}
+    assert ctx_portable["additionalProperties"] is False
 
 
 def test_a_picture_is_sent_as_the_type_its_bytes_are_not_its_name(tmp_path):

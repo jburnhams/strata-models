@@ -1,3 +1,17 @@
+## 2026-12-11: photo-context-v1 preset and AI detail frequency-blend eval (Scans2)
+
+Added `presets/photo-context-v1.md` + `photo-context-v1.schema.json` for period-faithful photo enhancement planning (`side`, `era`, `medium`, `lighting`, `setting`, `issues`), keeping photograph backs (`side="back"`) skipped untouched.
+
+- **Eval A (`photo-context-v1` on 8 scanned 1980s print fronts & backs)**:
+  - `small` (`subq-savant-1.4-api`): **8/8 JSON, 8/8 side, 8/8 lighting**, avg 4.81 s, **$0.00000**.
+  - `claude-haiku-5-5-api`: 8/8 JSON, 8/8 side, 7/8 lighting, avg 2.74 s, $0.00232.
+  - `qwen3.5-9b-vl`: 8/8 JSON, 8/8 side, 6/8 lighting, avg 3.96 s, $0.00000.
+  - Decision: default `strata-scan` enhancement planning to the `small` model group.
+- **Eval B (`image-generate` detail restoration + 3-band Lab frequency-separated blend on RTX 3060 12 GB)**:
+  - Raw AI outputs strip 55–74% of scanned film grain (`grain_ratio` 0.26–0.45) and introduce 3.1–6.8 Lab units of colour drift.
+  - DIS-aligned frequency-separated blending (`strata_python.tone.frequency_blend_detail`, `mid_alpha=0.35`, `grain_keep=0.90`) keeps **91–94% of authentic film grain** and drops colour drift to **0.02–0.10 Lab units**.
+  - `flux3-klein` beats `qwen-image-2.1-turbo` on speed (**66–68 s vs 191–242 s**), VRAM (**9.3 GB vs 10.3 GB**), and mid-frequency sharpness (`sharp_ratio` 0.994 / 1.046 vs 0.908 / 1.002), making `flux3-klein` the recommended opt-in detail-blend model.
+
 ## 2026-12-09: camera-motion — built, not yet measured on a real tape
 
 Jonathan (2026-12-09): the rostrum `camera` effect (strata-python 0.7.1) can replay a measured handheld clip's motion on a still, so the tape's own shake is measured here. Role `camera-motion` (runtimes/cameramotion.py, model `camera-motion-lk`, CPU, vram 0; Jonathan asked whether OpenCV needs a GPU for this: it does not): a video file (start, seconds, rate) in, a track out (`rate`, `dx`, `dy` as fractions of the frame, `zoom` as cumulative change of size, `roll` in degrees clockwise) that is exactly the shape of `MotionTrack`. Shi-Tomasi corners followed by pyramidal Lucas-Kanade, a RANSAC similarity fit per step (a person walking through the frame is an outlier only while the background supplies most of the features; RANSAC does not know what a person is), steps composed (not summed: a pan then a zoom puts the shift where the zoom carries it) into the move from the first frame, a lost step counted as no motion (`lost`). `highpass` (default 1 s) removes the slow pan or push so mostly the shake is kept (the moving average is truncated at the two ends, so a steady pan leaves a small residue there); clipped to MotionTrack's limits (`clipped` says so). Measured on synthetic clips only (a textured picture moved by known shifts, zooms and turns, written as a real video: recovered to within 0.01 of the frame, 0.02 zoom, 0.6 degree); NOT yet on the real tapes (rolling shutter, motion blur, dark frames). Next: strata-reels stores the track as a tape result and offers it as the camera's motion source.
