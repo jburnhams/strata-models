@@ -36,6 +36,7 @@ RUNTIMES = {
     "subq-decide": "stratamodels.runtimes.subqdecide",
     "gemini-decide": "stratamodels.runtimes.geminidecide",
     "llama-decide": "stratamodels.runtimes.llamadecide",
+    "liquid-decide": "stratamodels.runtimes.liquiddecide",
     "image-kind": "stratamodels.runtimes.imagekind",
     "nsfw": "stratamodels.runtimes.nsfw",
     "vectorise": "stratamodels.runtimes.vectorise",
@@ -72,6 +73,7 @@ NEEDS = {
     "subq-decide": (),
     "gemini-decide": (),
     "llama-decide": ("huggingface_hub",),
+    "liquid-decide": (),
     "nsfw": ("timm", "torch"),
     "image-kind": (),  # engine clip loads open_clip and torch (the gpu group) when a model asks for it
     "vectorise": ("vtracer", "resvg_py"),
@@ -147,6 +149,7 @@ def available():
         ("meta-api", "meta"),
         ("subq-api", "subq"),
         ("subq-decide", "subq"),
+        ("liquid-decide", "liquid"),
     ):
         if not keys.have(provider):
             out[rt] = out[rt] + [f"the key {keys.NAMES[provider]} ({keys.path()})"]

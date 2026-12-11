@@ -48,3 +48,27 @@ name = "gemma-4-e4b"
 model = "gemma-4-e4b-decide"
 without = ["prompt"]
 items = 160
+
+[[candidates]]
+name = "liquid-d1.3-ultra"
+model = "liquid-d1.3-ultra-api"
+without = ["prompt"]
+note = "Liquid AI API, hosted"
+
+[[candidates]]
+name = "liquid-d1.3"
+model = "liquid-d1.3-api"
+without = ["prompt"]
+note = "Liquid AI API, hosted"
+
+[[candidates]]
+name = "liquid-d1.2-ultra"
+model = "liquid-d1.2-ultra-api"
+without = ["prompt"]
+note = "Liquid AI API, hosted"
+
+[[candidates]]
+name = "liquid-d1.2"
+model = "liquid-d1.2-api"
+without = ["prompt"]
+note = "Liquid AI API, hosted"

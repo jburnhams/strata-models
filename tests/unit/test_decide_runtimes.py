@@ -333,3 +333,21 @@ def test_a_request_the_model_cannot_take_is_refused_or_unsupported(tmp_path):
         serve(dict(state="x", questions=QUESTIONS, policy=dict(privacy="local_only")), provider="local")["status"]
         == "ok"
     )
+
+
+def test_liquid_wire_omits_noul_criteria_and_sends_data_urls(tmp_path, monkeypatch):
+    from stratamodels.runtimes import liquiddecide
+
+    png = tmp_path / "a.png"
+    png.write_bytes(b"\x89PNG")
+    h = dict(key="l", model="d1.3", price=dict(input=0.02), limits=[], gate="g", url="https://x/v1/systemone")
+    b = liquiddecide.body(h, dict(state="x", questions=QUESTIONS, images=[str(png)]))
+    assert (
+        "criteria" not in b["questions"]["damaged"]
+        and b["questions"]["kind"]["criteria"] == QUESTIONS["kind"]["criteria"]
+    )
+    assert b["images"][0].startswith("data:image/png;base64,") and b["model"] == "d1.3"
+    with pytest.raises(RunError, match="at most 128"):
+        liquiddecide.body(
+            h, dict(state="x", questions={f"q{i}": {"type": "noul", "instructions": "i"} for i in range(129)})
+        )

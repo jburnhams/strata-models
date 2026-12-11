@@ -225,6 +225,8 @@ class SettingsIn(BaseModel):
     meta_rollover: str | None = None
     subq_budget_usd: float | None = None
     subq_rollover: str | None = None
+    liquid_budget_usd: float | None = None
+    liquid_rollover: str | None = None
 
 
 def create_app(scheduler: Scheduler, history: gpu.History | None = None):
@@ -766,6 +768,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             "meta_rollover",
             "subq_budget_usd",
             "subq_rollover",
+            "liquid_budget_usd",
+            "liquid_rollover",
         ):
             if getattr(b, k) is not None:
                 changes[k] = getattr(b, k)

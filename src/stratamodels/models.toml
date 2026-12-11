@@ -1831,6 +1831,48 @@ source = "https://aistudio.google.com/docs/decisions-api"
 used_by = []
 options = { model = "gemini-decision-1", keys = ["gemini-free"], price = [{ input = 0.10, output = 0.0 }] }
 
+# Liquid AI decision models (runtimes/liquiddecide.py): the hosted d1.2 and d1.3 families on api.liquid.ai, System One dialect plus audio. Input tokens only:
+# $0.02 per million, ultra $0.042 (docs.liquid.ai/lfm/models/d1, read 2026-12-11). Eval candidates for `decide`, no role's default.
+[models."liquid-d1.3-ultra-api"]
+runtime = "liquid-decide"
+name = "Liquid d1.3-ultra decisions (Liquid AI API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "Liquid AI API terms (paid per input token)"
+source = "https://docs.liquid.ai/lfm/models/d1"
+used_by = []
+options = { model = "d1.3-ultra", backend = "liquid-api", price = [{ input = 0.042, output = 0.0 }] }
+
+[models."liquid-d1.3-api"]
+runtime = "liquid-decide"
+name = "Liquid d1.3 decisions (Liquid AI API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "Liquid AI API terms (paid per input token)"
+source = "https://docs.liquid.ai/lfm/models/d1"
+used_by = []
+options = { model = "d1.3", backend = "liquid-api", price = [{ input = 0.02, output = 0.0 }] }
+
+[models."liquid-d1.2-ultra-api"]
+runtime = "liquid-decide"
+name = "Liquid d1.2-ultra decisions (Liquid AI API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "Liquid AI API terms (paid per input token)"
+source = "https://docs.liquid.ai/lfm/models/d1"
+used_by = []
+options = { model = "d1.2-ultra", backend = "liquid-api", price = [{ input = 0.042, output = 0.0 }] }
+
+[models."liquid-d1.2-api"]
+runtime = "liquid-decide"
+name = "Liquid d1.2 decisions (Liquid AI API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "Liquid AI API terms (paid per input token)"
+source = "https://docs.liquid.ai/lfm/models/d1"
+used_by = []
+options = { model = "d1.2", backend = "liquid-api", price = [{ input = 0.02, output = 0.0 }] }
+
 # Local decision models (runtimes/llamadecide.py): a llama.cpp model answering each question with one token, probabilities from its logits. The same
 # weights as the vision-language entries (a second entry per model, so the role is not shared); eval candidates for `decide`.
 [models."qwen3.5-9b-decide"]

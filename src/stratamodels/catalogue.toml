@@ -148,6 +148,15 @@ allowance = "spend:subq"
 leaves = true
 note = "SubQ does not train on customer content; inputs and outputs are deleted within 60 days (docs.subq.ai)."
 
+[backends.liquid-api]
+kind = "api"
+name = "Liquid AI API key (api.liquid.ai)"
+order = 5
+use = "budget"
+allowance = "spend:liquid"
+leaves = true
+note = "Decision models d1.2 and d1.3 (text, pictures, audio); input tokens only: $0.02 per million, ultra $0.042."
+
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
 "qwen3.5-9b-vl" = { tier = 2, group = "small", priority = 20, capabilities = ["images"] }
@@ -170,6 +179,10 @@ note = "SubQ does not train on customer content; inputs and outputs are deleted 
 # fontfit
 "fontfit" = { group = "small" }
 # decide (eval candidates; notes and priority from eval decide-kind, 2026-12-11: no model dropped, the order says who is tried first and cost still counts)
+"liquid-d1.3-ultra-api" = { group = "small", priority = 5, note = "Liquid d1.3-ultra decisions: $0.042/M input; not evaluated here yet" }
+"liquid-d1.3-api" = { group = "small", priority = 6, note = "Liquid d1.3: $0.02/M input; not evaluated here yet" }
+"liquid-d1.2-ultra-api" = { group = "small", priority = 7, note = "Liquid d1.2-ultra: $0.042/M input; not evaluated here yet" }
+"liquid-d1.2-api" = { group = "small", priority = 8, note = "Liquid d1.2: $0.02/M input; not evaluated here yet" }
 "gemini-decision-1-api" = { group = "small", priority = 20, note = "decide-kind: 71 % of kinds (Snap 81.5 %), 60 % on yes/no line art, but the best calibrated (ECE 0.08 against 0.21) and free on the free key; the one for audio, video and PDF" }
 "qwen3.5-9b-decide" = { group = "small", priority = 40, note = "decide-kind (100 pictures): quality 76 % of kinds, calibrated best of the local ones (ECE 0.07); size 7.5 GB; speed 16 s a picture (3 questions); free" }
 "gemma-4-12b-decide" = { group = "small", priority = 30, note = "decide-kind (100 pictures): quality 77 % of kinds, weak on yes/no (58 % line art); size 9 GB; speed 2.3 s a picture; free" }
