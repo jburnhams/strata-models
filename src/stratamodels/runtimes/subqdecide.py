@@ -21,14 +21,14 @@ import json
 import time
 
 from stratamodels import keys, spend
-from stratamodels.runtimes import RunError, cloud, subq
+from stratamodels.runtimes import RunError, cloud, decide, subq
 
 PROVIDER = "subq"
 RUNTIME = "subq-decide"
 BASE = subq.BASE
 TYPES = ("noul", "choice", "score")
 MEDIA = {"image/png", "image/jpeg", "image/webp"}
-PARAMS = {"state", "questions", "images"}
+PARAMS = {"state", "questions", "images", "image"}
 IMAGE_TOKENS = subq.IMAGE_TOKENS
 MAX_QUESTIONS, MAX_IMAGES, MAX_IMAGE_BYTES = 256, 16, 4 * 1024 * 1024
 TRIES = 3
@@ -81,7 +81,7 @@ def check(params):
             raise RunError(f"question {name!r}: a choice has 2 to 2,500 options in criteria (name: description)")
         if q["type"] == "score" and not (isinstance(c, list) and 2 <= len(c) <= 10):
             raise RunError(f"question {name!r}: a score has 2 to 10 ordered levels in criteria")
-    imgs = params.get("images") or []
+    imgs = params.get("images") or ([params["image"]] if params.get("image") else [])
     if not isinstance(imgs, list) or len(imgs) > MAX_IMAGES:
         raise RunError(f"images is a list of up to {MAX_IMAGES} paths")
     return state, qs, imgs
@@ -185,6 +185,7 @@ def _call(handle, b, post, sleep, ticket, log, t0, now):
         tokens_in=tokens_in,
         tokens_out=0,
     )
+    answers = decide.canonical(answers, b["questions"])
     return dict(
         answers=answers,
         json=answers,

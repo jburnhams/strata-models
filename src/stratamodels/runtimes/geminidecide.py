@@ -20,13 +20,13 @@ import re
 import time
 
 from stratamodels import keys, spend
-from stratamodels.runtimes import RunError, cloud, subqdecide
+from stratamodels.runtimes import RunError, cloud, decide, subqdecide
 
 RUNTIME = "gemini-decide"
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 MAX_QUESTIONS, MAX_OPTIONS = 1000, 255
 NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-PARAMS = {"state", "questions", "images", "audios"}
+PARAMS = {"state", "questions", "images", "image", "audios"}
 AUDIO = {".wav": "audio/wav", ".mp3": "audio/mp3", ".aac": "audio/aac", ".ogg": "audio/ogg", ".flac": "audio/flac",
          ".m4a": "audio/m4a", ".aiff": "audio/aiff", ".opus": "audio/opus", ".webm": "audio/webm"}
 IMAGE_TOKENS = 1120  # a safe upper bound per picture for the budget reservation
@@ -123,6 +123,7 @@ def run(handle, params, post=None, sleep=time.sleep):
         answers = r.get("answers")
         if not isinstance(answers, dict):
             raise RunError(f"Gemini Decisions API answered without `answers`: {str(r)[:200]}")
+        answers = decide.canonical(answers, b["questions"])
         tokens_in = int((r.get("usage") or {}).get("total_input_tokens") or 0)
         usd = list_usd = 0.0
         if handle.get("price"):

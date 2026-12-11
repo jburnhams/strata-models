@@ -103,3 +103,59 @@ def test_llama_decide_needs_a_projector_for_pictures(tmp_path):
     h = dict(key="m", url="x", vision=False, system="s")
     with pytest.raises(RunError, match="no projector"):
         llamadecide.run(h, dict(state="s", questions=QUESTIONS, images=[str(tmp_path / "a.png")]), post=None)
+
+
+# ---- the universal contract: every decide runtime answers in the shape runtimes/decide.py states --------------------------------------------
+
+
+def _contract(answers):
+    for name, q in QUESTIONS.items():
+        a = answers[name]
+        assert a["type"] == q["type"] and a["calibrated"] is False
+        assert sum(a["probabilities"].values()) == pytest.approx(1.0, abs=1e-6)
+        assert a["confidence"] == pytest.approx(max(a["probabilities"].values()))
+    assert isinstance(answers["damaged"]["answer"], bool) and set(answers["damaged"]["probabilities"]) == {"true", "false"}
+    assert answers["kind"]["answer"] in QUESTIONS["kind"]["criteria"]
+    assert isinstance(answers["grade"]["answer"], int) and 0 <= answers["grade"]["expected"] <= 2
+
+
+def test_every_decide_runtime_meets_the_contract(monkeypatch):
+    from stratamodels import keys, spend
+    from stratamodels.runtimes import subqdecide
+
+    # llama-decide
+    replies = iter([lp(Yes=0.7, No=0.3), lp(A=0.2, B=0.8), lp(**{"0": 0.1, "1": 0.3, "2": 0.6})])
+    post = lambda url, body: dict(
+        choices=[dict(logprobs=dict(content=[dict(top_logprobs=next(replies))]))], usage=dict(prompt_tokens=1)
+    )
+    local = llamadecide.run(dict(key="m", url="x", vision=False, system="s"), dict(state="s", questions=QUESTIONS), post=post)
+    _contract(local["answers"])
+    # a hosted provider's answer, as the two APIs give it
+    hosted = dict(
+        answers=dict(
+            damaged=dict(type="noul", noul=0.8, confidence=0.8),
+            kind=dict(type="choice", choice="photo", probabilities=dict(photo=0.9, drawing=0.1), confidence=0.9),
+            grade=dict(type="score", score=1.4, probabilities={"0": 0.1, "1": 0.4, "2": 0.5}, confidence=0.5, legend={}),
+        ),
+        usage=dict(total_input_tokens=5, input_tokens=5),
+    )
+    monkeypatch.setattr(keys, "get", lambda k: k)
+    monkeypatch.setattr(spend, "reserve", lambda *a, **k: None)
+    monkeypatch.setattr(spend, "release", lambda t: None)
+    monkeypatch.setattr(spend, "record", lambda *a, **k: None)
+    monkeypatch.setattr(spend, "call_times", lambda *a, **k: [])
+    price = dict(input=0.1, output=0.0)
+    g = geminidecide.run(
+        dict(key="g", model="m", price=None, order=["gemini-free"], limits=[], gate="g", url="u"),
+        dict(state="s", questions=QUESTIONS),
+        post=lambda u, b, h: hosted,
+        sleep=lambda s: None,
+    )
+    _contract(g["answers"])
+    s = subqdecide.run(
+        dict(key="s", model="m", price=price, limits=[], gate="s", url="u"),
+        dict(state="s", questions=QUESTIONS),
+        post=lambda u, b, h: hosted,
+        sleep=lambda s: None,
+    )
+    _contract(s["answers"])

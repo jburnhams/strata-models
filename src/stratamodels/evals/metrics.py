@@ -20,6 +20,7 @@ import unicodedata
 
 import numpy as np
 
+from stratamodels.evals import decide_metrics as DM
 from stratamodels.evals import stats as S
 from stratamodels.evals import vector as _vec
 
@@ -2740,6 +2741,14 @@ METRICS = {
             None,
             lambda it, out: _macro_f1(it, out, "group"),
         ),
+        Metric("dkind_right", "binary", "higher", "A decide model's most probable kind is the labelled one", "%", DM.kind_right),
+        Metric("dkind_top3", "binary", "higher", "The labelled kind is among a decide model's three most probable", "%", DM.kind_top3),
+        Metric("dkind_nll", "mean", "lower", "Log loss of the labelled kind: how much probability the answer gave it", "nats", DM.kind_nll),
+        Metric("dkind_ece", "dataset", "lower", "Calibration error of the kind answers: stated confidence against how often it is right", "", None, DM.kind_ece),
+        Metric("dgroup_right", "binary", "higher", "A decide model's group (illustration, photo, other) is the labelled kind's", "%", DM.group_right),
+        Metric("dline_right", "binary", "higher", "A decide model's yes/no on line art is as the labelled kind says", "%", DM.line_right),
+        Metric("dline_brier", "mean", "lower", "Brier score of the line-art probability (0 is certain and right, 0.25 a coin)", "", DM.line_brier),
+        Metric("dline_ece", "dataset", "lower", "Calibration error of the line-art yes/no", "", None, DM.line_ece),
         Metric(
             "vec_ink_f1",
             "mean",

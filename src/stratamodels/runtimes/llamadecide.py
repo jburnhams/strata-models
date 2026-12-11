@@ -21,10 +21,10 @@ import time
 import urllib.error
 import urllib.request
 
-from stratamodels.runtimes import RunError, llama, subqdecide
+from stratamodels.runtimes import RunError, decide, llama, subqdecide
 
 RUNTIME = "llama-decide"
-PARAMS = {"state", "questions", "images", "shuffle"}
+PARAMS = {"state", "questions", "images", "image", "shuffle"}
 LABELS = string.ascii_uppercase + string.digits
 SYSTEM = "You judge the material you are given. Answer each question with the single requested token and nothing else."
 TOP = 20
@@ -129,5 +129,6 @@ def run(handle, params, post=None):
             answers[name] = dict(type="score", score=sum(i * v for i, v in p.items()), probabilities=probs,
                                  confidence=max(probs.values()), legend={str(i): d for i, d in enumerate(c)})
         tokens += n
+    answers = decide.canonical(answers, qs)
     return dict(answers=answers, json=answers, tokens_in=tokens, tokens_out=0, cost_usd=0.0, list_cost_usd=0.0,
                 seconds=round(time.perf_counter() - t0, 2), model=handle["key"], provider="local")
