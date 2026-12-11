@@ -4,6 +4,14 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-11
 
+**OpenCode Go API as a runtime: `opencode-api`, `iceman-contributor-free` as an eval candidate (branch `claude/opencode-api`)**
+
+Jonathan: opencode has an API we could use instead of the CLI; it also serves free `*-contributor` models (fine to send personal material to those).
+- `src/stratamodels/runtimes/opencodeapi.py`: the Go (`/zen/go/v1`) or Zen (`/zen/v1`) OpenAI-compatible Chat Completions, streamed, with the key `OPENCODE_API_KEY` (secrets file). Probed live 2026-12-11: every Go request needs an `x-opencode-session` header (one id per call, else 400 MissingSessionID) and a non-urllib `user-agent` (Cloudflare answers 403 code 1010). Zen's own `opencode/*-free` models answer 429 "free usage limit" with an API key, so they stay on `opencode-cli`.
+- No budget: Go is a flat plan. Calls are counted in the ledger under provider `opencode` (cost 0) and the model's backend is `opencode`, so it is held to the same Go windows as the CLI models.
+- `models.toml`, `catalogue.toml`: `iceman-contributor-free-opencode-api`, tier and group guessed (medium), priority 1, no role's default until an eval says otherwise.
+- Tests: `tests/unit/test_opencode_api.py` (load, request body, headers, ledger), faked gateway.
+
 **SubQ API: Savant 1.4 as an eval candidate (branch `claude/subq-provider`)**
 
 Jonathan: add subq as a provider. SubQ (Subquadratic) hosts Savant 1.4, a 4M-token always-reasoning model, behind an OpenAI-compatible API (api.subq.ai/v1, docs.subq.ai).

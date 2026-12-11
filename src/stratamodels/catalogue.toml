@@ -407,6 +407,18 @@ price = { in = 0.0, out = 0.0 }
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
 note = "On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
 
+[offers."opencode-iceman-contributor-free"]
+backend = "opencode"
+model = "iceman-contributor-free"
+family = "iceman"
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+tier = 4                                     # guessed, not measured: an eval candidate (Jonathan, 2026-12-11)
+group = "medium"
+priority = 1
+price = { in = 0.0, out = 0.0 }
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "Through the OpenCode Go API (opencode-api), free in Go. A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11)."
+
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.
 [offers."claude-haiku-5-5"]
