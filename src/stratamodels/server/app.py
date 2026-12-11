@@ -892,6 +892,9 @@ def build(demo=False, sample_every_s=5.0):
         whole_card_gb=settings.whole_card_gb(),
         idle_unload_min=settings.idle_unload_min(),
         group_of=lambda key: modelconfig.size_of(store.engine, key),
+        free_of=lambda key: (
+            (m := sch.registry.models.get(key.split("~")[0])) is not None and routing.model_free(catalogue, m)
+        ),
         groups=group_resolver(
             catalogue,
             lambda: sch.registry,  # the registry reloads when a model or role is edited

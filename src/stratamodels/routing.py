@@ -377,6 +377,13 @@ def _backend_of(cat, m):
     return "local-gpu" if m.vram_gb > 0 else "local-cpu"
 
 
+def model_free(cat, m):
+    """Whether a registry model is a free hosted model: the catalogue offer for its backend and model id is tagged `free`."""
+    b = _backend_of(cat, m)
+    mid = (m.options or {}).get("model")
+    return any(o.free for o in cat.offers.values() if o.backend == b and o.model == mid)
+
+
 def _usd(price, tokens):
     from stratamodels import (
         spend,

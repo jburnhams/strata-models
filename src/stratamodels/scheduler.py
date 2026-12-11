@@ -126,9 +126,11 @@ class Scheduler:
         idle_unload_min=0.0,
         groups=None,
         group_of=None,
+        free_of=None,
     ):
         self.store, self.registry, self.models_dir, self.probe = store, registry, models_dir, probe
         self.groups = groups  # callable(role, group, needs) -> the group's served model keys, cheapest first (routing.group_members)
+        self.free_of = free_of  # callable(model key) -> whether it is a free hosted model (catalogue `free`): exempt from allowLarge
         self.group_of = group_of  # callable(model key) -> its size group: a large model takes a request only with an allowLarge reason
         self.reserve_mb, self.clock, self.get_runtime, self.max_skip_s = reserve_gb * MB, clock, get_runtime, max_skip_s
         self.gpu_jobs, self.cpu_jobs = max(int(gpu_jobs), 1), max(int(cpu_jobs), 1)
@@ -181,6 +183,7 @@ class Scheduler:
         }  # the app's default params (preferences), its job's own over them
         params.pop(batches.BATCH, None)
         params.pop(GROUP, None)  # the service's own fallback state: a client cannot set it
+        model = self._free_instead(role, model, [params.get(ALLOW_LARGE)], params)
         m, left = self._resolve(role, model, app, params, options)
         grouped = self._grouped(model, m)
         self._allow_large(m.key, params.get(ALLOW_LARGE))  # kept with the job, as sent, for later validation
@@ -230,6 +233,7 @@ class Scheduler:
             # a malformed value (not a list) is left for the runtime's own validation, not raised here
             "messages": [m for p in eff if isinstance(p.get("messages"), list) for m in p["messages"]],
         }
+        model = self._free_instead(role, model, [p.get(ALLOW_LARGE) for p in items], need)
         m, left = self._resolve(role, model, app, need, options)
         grouped = self._grouped(model, m)
         for p in items:  # a large model takes every job in the call only with that job's own reason
@@ -276,10 +280,22 @@ class Scheduler:
         queue, where a capacity failure can move it to the group's next model. The batch API cannot move a job, so it is not used."""
         return model in groups.GROUPS and m.key != model
 
+    def _free_instead(self, role, model, reasons, params):
+        """A request for the `large` group that gives no allowLarge reason (every job of a call needs its own) is tried on a free model first
+        (the `free` group: strongest tier first) rather than refused; only when no free model can serve it does it go on to the large group's
+        own refusal. Jonathan, 2026-12-11: free models are exempt from allowLarge. A request that names a large model is still refused."""
+        if model != "large" or self.groups is None or all(isinstance(r, str) and r.strip() for r in reasons):
+            return model
+        if model in self.registry.models:  # a model registered under the group's name keeps its name
+            return model
+        return "free" if self.groups(role, "free", groups.needs(role, params)) else model
+
     def _allow_large(self, key, reason):
         """Refuses a request for a large-class model (group `large`) that names no reason. Jonathan, 2026-12-07: a large model is sent a
         request only with allowLarge="<why>", whichever way the request came in (a job, a bulk call, the chat endpoint, MCP, an eval)."""
         if self.group_of is None:
+            return
+        if self.free_of is not None and self.free_of(key):  # a free model is exempt (Jonathan, 2026-12-11)
             return
         group = self.group_of(key)
         if not group:  # Jonathan, 2026-12-07: an untagged model is refused, so a new one cannot slip past the large gate (catalogue.toml)

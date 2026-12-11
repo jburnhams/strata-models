@@ -512,3 +512,36 @@ def test_the_free_groups_pick_free_models_by_capability_and_tier():
     assert all("images" in vl[k]["capabilities"] and vl[k]["free"] for k in pics)
     with pytest.raises(ValueError, match="free-large"):
         routing.group_members(cat, reg, "text", "free-huge", missing={})
+
+
+def test_a_large_group_with_no_reason_tries_a_free_model_before_refusing(large):
+    large.group_of = lambda key: "large" if key == "c" else "small"
+    large.groups = lambda role, group, need: {"large": ["c"], "free": ["a", "b"]}.get(group, [])
+    j = large.submit("text", {}, "app", model="large")
+    assert j["model"] == "a" and j["params"][GROUP]["next"] == ["b"] and j["params"][GROUP]["group"] == "free"
+    assert (
+        large.submit("text", {"allowLarge": "a judge pass"}, "app", model="large")["model"] == "c"
+    )  # a reason keeps the large group
+    ids = large.submit_many(
+        "text", [{"allowLarge": "one"}, {}], "app", model="large"
+    )  # one job without a reason: the call goes free
+    assert [large.store.get(i)["model"] for i in ids] == ["a", "a"]
+    large.groups = lambda role, group, need: {"large": ["c"]}.get(
+        group, []
+    )  # no free model can serve it: the refusal stands
+    with pytest.raises(QueueError, match="allowLarge"):
+        large.submit("text", {}, "app", model="large")
+
+
+def test_a_free_model_is_exempt_from_allow_large_and_a_named_large_model_still_refuses(large):
+    large.free_of = lambda key: key == "c"
+    assert large.submit("text", {}, "app", model="c")["model"] == "c"
+    large.free_of = lambda key: False
+    with pytest.raises(QueueError, match="allowLarge"):
+        large.submit("text", {}, "app", model="c")
+
+
+def test_the_catalogue_marks_a_free_model_from_its_offer():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    assert routing.model_free(cat, reg.models["iceman-contributor-free-opencode-api"])
+    assert not routing.model_free(cat, reg.models["glm-5.3-opencode-go"])
