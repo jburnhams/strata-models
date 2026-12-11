@@ -36,6 +36,6 @@ required skill or evidence, no American spellings), and a rejected patch leaves 
 
 `evals/specs/story-write.toml`, `story-edit.toml`, `story-judge.toml`; datasets built by `scripts/evals/story_write.py`, `story_edit.py`,
 `story_judge.py` (and `story_words.py` for the word list). Candidates are small models only (Ember, Spark, Haiku) each with three prompt
-versions, against a Sonnet baseline. Write and edit are scored by `story_total` (computed plus a fixed Sonnet judge pass: the `[score]`
+versions, against a Sonnet baseline. Write and edit are scored by `story_total` (computed plus a fixed judge pass, Muse Ember, free; the Sonnet-judged reports are the cross-check: the `[score]`
 section with `story = true`); judge by `fault_catch` (planted faults caught as blockers) with `false_alarm` (a blocker on a clean story) as
 a guard. Run `./strata-models eval run story-write --candidate ember-v1` and read `eval report`. See `docs/evals.md`.

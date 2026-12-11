@@ -13,9 +13,9 @@ baseline = "sonnet-v1"
 min_effect = 0.03
 guards = { failed = 1.0 }
 
-[score]                      # the fixed judge pass: every output is read by the judge-story role on Sonnet 5.5, whatever model wrote it (stories.judge_params)
+[score]                      # the fixed judge pass: every output is read by the judge-story role on Muse Ember (free), whatever model wrote it (stories.judge_params)
 role = "judge-story"
-model = "claude-sonnet-5-5-api"
+model = "muse-ember-1.1-api"
 story = true
 
 
