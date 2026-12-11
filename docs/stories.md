@@ -1,0 +1,44 @@
+# Stories: write-story, edit-story, judge-story
+
+Short early-years read-aloud stories with listening questions. Three roles, all JSON in and out, run through the presets in
+`src/stratamodels/runtimes/presets/story-*-v*.md` (a caller passes the `preset` param; v1 is the version the evals kept, and the role descriptions in `models.toml` name it). The design of the
+exercises themselves (round types, matrix, spec block) lives in learning-research `exercises/stories/`.
+
+| Role | Does | Input `context` | Answer |
+|---|---|---|---|
+| `write-story` | writes a story to a spec | the spec block (brief, key facts with `must_say` phrases, reading level, British English, limits, item types, required skills) | title, paragraphs, questions (key, evidence sentences) |
+| `judge-story` | reads the story blind (does not see keys), answers each question, and lists issues with a severity | spec + story + questions without keys | answers, key-fact check, reading-level estimate, 1-5 scores, issues |
+| `edit-story` | fixes the issues with a minimal patch | spec + story + issues + the weakest scored categories | changes (where, before, after, because), evidence updates, declined |
+
+The verdict is derived in code, never taken from the model: a story passes when no issue is a blocker.
+
+## Scoring (`src/stratamodels/story_scoring.toml`, code in `stratamodels/stories.py`)
+
+The checks, score, patch validation and best-of-N loop are strata-python's `strata_python.stories` (0.7.4), vendored into `stratamodels/stories.py` until strata-models moves from strata-python 0.5 to 0.7; the eval-only parts (a candidate's output, planted faults) are here. Apps use the strata-python module directly.
+
+One composite in 0..1 from two halves, weights in the config file only:
+
+- **Computed (0.50):** key facts and required phrases present (0.20), sentence/paragraph/choice length limits (0.08), word-list coverage (0.07),
+  required skills present (0.08), distractor form and sound-alikes (0.05), British English (0.02).
+- **Judged (0.50), from a fixed judge reading:** blind answers match the keys, evidence stated outright, reading-level fit, brief fidelity,
+  narrative quality, distractor quality, listening-only fit, subject hook. A category the judge did not return is left out and the rest rescaled.
+- **Gate:** a story missing a key fact loses `missing_key_fact_penalty` (0.20) on top of its lost weight. That makes it very unlikely to beat one with all of them, not impossible: the best-of-N choice should also prefer candidates that keep every key fact when one exists.
+
+The word lists (Dolch, Fry first 300, CDI, Flashtap words up to level 3, built by `scripts/evals/story_words.py` into `<data>/story/words.txt`)
+are a **score only**: never a hard limit and never passed to a model. Length limits stay hard.
+
+## Best-of-N
+
+A caller (learning-research `tools/story_loop.py`) writes a draft, then up to N=3 edit rounds. Each round starts from the best-so-far candidate
+and is told its weakest categories; every candidate is kept with its score breakdown, parent and patch; the best weighted total wins.
+`apply_patch` rejects an unsafe patch (the `before` text must occur once; a split may add at most 3 new words and a reword 6; no sentence removed unless the
+reviewer named the story; no lost key fact or evidence; no new code problem or American spelling), and a rejected patch leaves the draft standing.
+It is a check on the patch, not a proof of minimality: it cannot tell a faithful reword from a larger one that stays under the limits.
+
+## Evals
+
+`evals/specs/story-write.toml`, `story-edit.toml`, `story-judge.toml`; datasets built by `scripts/evals/story_write.py`, `story_edit.py`,
+`story_judge.py` (and `story_words.py` for the word list). Candidates are small models only (Ember, Spark, Haiku) each with three prompt
+versions, against a Sonnet baseline. Write and edit are scored by `story_total` (computed plus a fixed judge pass, Muse Ember, free; the Sonnet-judged reports are the cross-check: the `[score]`
+section with `story = true`); judge by `fault_catch` (planted faults caught as blockers) with `false_alarm` (a blocker on a clean story) as
+a guard. Run `./strata-models eval run story-write --candidate ember-v1` and read `eval report`. See `docs/evals.md`.

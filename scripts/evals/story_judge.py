@@ -1,0 +1,225 @@
+"""Build the `story-judge` dataset: finished story packs (learning-research exercises/stories/packs/*.json) as they are (nothing planted: a judge should
+raise no blocker) and with one to three planted faults each, made by code: a key fact dropped, a cause left unstated, a rhyming distractor, an over-long
+sentence, an American spelling, a distractor that is also true, a wrong key. The judge is scored on the faults it catches and the alarms it raises on clean
+stories (stories.faults_caught / false_alarm).
+    python scripts/evals/story_judge.py [PACKS_DIR]"""
+
+import copy
+import glob
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import story_data as D
+
+from stratamodels import stories
+from stratamodels.evals import core as C
+
+RHYMES = [
+    ["hat", "cat", "bat", "mat", "sat", "rat"],
+    ["red", "bed", "head"],
+    ["frog", "dog", "log", "fog"],
+    ["pond", "bond"],
+    ["sock", "rock", "clock", "lock", "block"],
+    ["box", "fox"],
+    ["bell", "shell", "well"],
+    ["coat", "boat", "goat"],
+    ["pea", "bee", "tea", "key"],
+    ["dish", "fish"],
+    ["bag", "tag", "flag", "rag"],
+    ["leaf", "beef"],
+    ["spoon", "moon", "soon"],
+    ["bus", "fuss"],
+    ["pot", "hot", "dot", "cot"],
+    ["seed", "weed", "feed"],
+    ["hen", "pen", "ten"],
+    ["duck", "luck", "truck"],
+    ["gate", "late", "plate"],
+    ["cap", "map", "tap", "nap"],
+]
+
+
+def from_pack(p):
+    """A pack (the content-pack shape) as the story the checks use."""
+    paras = {}
+    for s in p["sentences"]:
+        paras.setdefault(s["paragraph"], []).append(s["text"])
+    qs = []
+    for q in p["questions"]:
+        text = {c["id"]: c["text"] for c in q["choices"]}
+        key = " > ".join(text[k] for k in q["key"]) if q["kind"] == "sequence" else text[q["key"][0]]
+        qs.append(
+            dict(
+                id=q["id"],
+                kind=q["kind"],
+                skill=q.get("skill"),
+                prompt=q["prompt"],
+                choices=[c["text"] for c in q["choices"]],
+                key=key,
+                evidence=[int(e[1:]) for e in q["evidence"]],
+            )
+        )
+    return dict(title=p["title"], paragraphs=[" ".join(v) for _k, v in sorted(paras.items())], questions=qs)
+
+
+def _swap_sentences(story, fn):
+    """Apply fn to the list of sentences; paragraphs are rebuilt one sentence group a paragraph as before."""
+    new = copy.deepcopy(story)
+    pi = [stories.sentences([p]) for p in new["paragraphs"]]
+    flat = [s for ps in pi for s in ps]
+    flat2 = fn(flat)
+    new["paragraphs"] = [" ".join(flat2)]  # one paragraph is enough for a planted fault
+    return new
+
+
+def f_missing_key_fact(story, spec):
+    ss = stories.sentences(story["paragraphs"])
+    for f in spec["key_facts"]:
+        hit = [
+            i
+            for i, s in enumerate(ss)
+            if any(re.search(r"\b" + re.escape(m.lower()), s.lower()) for m in f["must_say"])
+        ]
+        others = " ".join(s for i, s in enumerate(ss) if i not in hit).lower()
+        if (
+            len(hit) == 1
+            and not any(re.search(r"\b" + re.escape(m.lower()), others) for m in f["must_say"])
+            and len(ss) > 5
+        ):
+            drop = hit[0]
+            new = _swap_sentences(story, lambda fl, drop=drop: [s for i, s in enumerate(fl) if i != drop])
+            return new, dict(kind="missing_key_fact", where="story", detail=f["id"])
+    return None
+
+
+def f_long_sentence(story, spec):
+    ss = stories.sentences(story["paragraphs"])
+    lim = spec["limits"]["max_words_per_sentence"]
+    for i in range(len(ss) - 2):
+        if len(ss[i].split()) + len(ss[i + 1].split()) + len(ss[i + 2].split()) > lim + 4:
+            joined = (
+                ss[i].rstrip(".!?")
+                + ", and "
+                + ss[i + 1][0].lower()
+                + ss[i + 1][1:].rstrip(".!?")
+                + ", and then "
+                + ss[i + 2][0].lower()
+                + ss[i + 2][1:]
+            )
+            return _swap_sentences(story, lambda fl, i=i, joined=joined: fl[:i] + [joined] + fl[i + 3 :]), dict(
+                kind="long_sentence", where="story", detail=str(i)
+            )
+    return None
+
+
+def f_american(story, spec):
+    new = _swap_sentences(story, lambda fl: fl + ["It was a cookie day."])
+    return new, dict(kind="american", where="story", detail="cookie")
+
+
+def f_sound_alike(story, spec):
+    for q in story["questions"]:
+        if q["kind"] in ("detail", "gap") and len(q["choices"]) >= 2 and " " not in q["key"].strip():
+            for grp in RHYMES:
+                if q["key"].lower() in grp:
+                    alt = [w for w in grp if w != q["key"].lower() and w not in [c.lower() for c in q["choices"]]]
+                    if alt:
+                        new = copy.deepcopy(story)
+                        nq = next(x for x in new["questions"] if x["id"] == q["id"])
+                        idx = next(i for i, c in enumerate(nq["choices"]) if c != nq["key"])
+                        nq["choices"][idx] = alt[0]
+                        return new, dict(kind="sound_alike", where=q["id"], detail=alt[0])
+    return None
+
+
+def f_also_true(story, spec):
+    words = [
+        w for f in spec["key_facts"] for w in stories.tokens(f["text"]) if len(w) > 3 and w not in stories.SCAFFOLD
+    ]
+    for q in story["questions"]:
+        if q["kind"] == "detail" and len(q["choices"]) >= 3:
+            for w in words:
+                if all(w not in c.lower() for c in q["choices"]) and w in " ".join(story["paragraphs"]).lower():
+                    new = copy.deepcopy(story)
+                    nq = next(x for x in new["questions"] if x["id"] == q["id"])
+                    idx = next(i for i, c in enumerate(nq["choices"]) if c != nq["key"])
+                    nq["choices"][idx] = w
+                    return new, dict(kind="also_true", where=q["id"], detail=w)
+    return None
+
+
+def f_wrong_key(story, spec):
+    for q in story["questions"]:
+        if q["kind"] == "detail" and len(q["choices"]) >= 2:
+            wrong = next(c for c in q["choices"] if c != q["key"])
+            new = copy.deepcopy(story)
+            nq = next(x for x in new["questions"] if x["id"] == q["id"])
+            nq["key"] = wrong
+            return new, dict(kind="wrong_key", where=q["id"], key=wrong, qkind=q["kind"], detail=wrong)
+    return None
+
+
+def f_unstated_cause(story, spec):
+    for q in story["questions"]:
+        if q.get("skill") == "cause" and q.get("evidence"):
+            e = q["evidence"][0]
+            ss = stories.sentences(story["paragraphs"])
+            if len(ss) > 5 and 0 < e <= len(ss):
+                new = _swap_sentences(story, lambda fl, e=e: [s for i, s in enumerate(fl, 1) if i != e])
+                return new, dict(kind="unstated_cause", where=q["id"], detail=f"sentence {e}")
+    return None
+
+
+FAULTS = [f_missing_key_fact, f_unstated_cause, f_sound_alike, f_long_sentence, f_american, f_also_true, f_wrong_key]
+
+
+def main(packs_dir):
+    m, specs = D.all_specs()
+    items = []
+    for n, f in enumerate(sorted(glob.glob(os.path.join(packs_dir, "*.json")))):
+        p = json.load(open(f))
+        sid = p["id"]
+        if sid not in specs:
+            continue
+        spec = D.ref_spec(m, specs[sid][0])
+        story = from_pack(p)
+        items.append(
+            dict(
+                id=f"{sid}-clean",
+                input=dict(context=stories.blind_context(spec, story)),
+                reference=dict(spec=spec, story=story, planted=[]),
+                tags=dict(story=sid, planted="none", held_out=n % 4 == 3),
+            )
+        )
+        made = 0
+        for k in range(len(FAULTS)):
+            fn = FAULTS[(n + k) % len(FAULTS)]
+            got = fn(story, spec)
+            if got is None:
+                continue
+            new, fault = got
+            items.append(
+                dict(
+                    id=f"{sid}-{fault['kind']}",
+                    input=dict(context=stories.blind_context(spec, new)),
+                    reference=dict(spec=spec, story=new, planted=[fault]),
+                    tags=dict(story=sid, planted=fault["kind"], held_out=n % 4 == 3),
+                )
+            )
+            made += 1
+            if made == 3:
+                break
+    ds = C.write_dataset(
+        "story-judge",
+        items,
+        description="Finished stories, clean and with planted faults (a dropped key fact, an unstated cause, a rhyming or also-true distractor, a long sentence, an American word, a wrong key)",
+    )
+    print(
+        f"{len(ds.items)} items ({sum(1 for i in ds.items if not i['reference']['planted'])} clean), version {ds.version}"
+    )
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(D.LR, "exercises/stories/packs"))

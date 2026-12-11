@@ -1,0 +1,92 @@
+# Which model and prompt write the best short read-aloud story to a spec (role write-story)? Score = computed half + fixed Sonnet judge pass (stories.composite).
+# Jonathan, 2026-12-11: small models only as candidates (the fixed judge is Ember; Sonnet 5.5 is the baseline and its prompt variants are kept to separate model from prompt); Ember is free until 2026-12-15.
+name = "story-write"
+question = "Which small model and prompt write the best story to a spec (brief, key facts in required wording, level, British English, item types): the computed score plus a fixed Sonnet judge reading, against Claude Sonnet 5.5 with the full spec?"
+role = "write-story"
+dataset = "story-write"
+metrics = ["story_total", "story_computed", "parsed", "latency_s", "cost_usd", "failed"]
+primary = "story_total"
+
+[decision]
+primary = "story_total"
+baseline = "sonnet-v1"
+min_effect = 0.03
+guards = { failed = 1.0 }
+
+[score]                      # the fixed judge pass: every output is read by the judge-story role on Muse Ember (free), whatever model wrote it (stories.judge_params)
+role = "judge-story"
+model = "muse-ember-1.1-api"
+story = true
+
+
+[[candidates]]
+name = "ember-v1"
+model = "muse-ember-1.1-api"
+params = { preset = "story-write-v1", max_tokens = 3500 }
+note = "Muse Ember 1.1 (free until 2026-12-15); full spec (the baseline prompt)"
+
+[[candidates]]
+name = "ember-v2"
+model = "muse-ember-1.1-api"
+params = { preset = "story-write-v2", max_tokens = 3500 }
+note = "Muse Ember 1.1 (free until 2026-12-15); full spec with a worked example"
+
+[[candidates]]
+name = "ember-v3"
+model = "muse-ember-1.1-api"
+params = { preset = "story-write-v3", max_tokens = 3500 }
+note = "Muse Ember 1.1 (free until 2026-12-15); terse spec"
+
+[[candidates]]
+name = "spark-v1"
+model = "muse-spark-1.3-api"
+params = { preset = "story-write-v1", max_tokens = 3500 }
+note = "Muse Spark 1.3; full spec (the baseline prompt)"
+
+[[candidates]]
+name = "spark-v2"
+model = "muse-spark-1.3-api"
+params = { preset = "story-write-v2", max_tokens = 3500 }
+note = "Muse Spark 1.3; full spec with a worked example"
+
+[[candidates]]
+name = "spark-v3"
+model = "muse-spark-1.3-api"
+params = { preset = "story-write-v3", max_tokens = 3500 }
+note = "Muse Spark 1.3; terse spec"
+
+[[candidates]]
+name = "haiku-v1"
+model = "claude-haiku-5-5-api"
+params = { preset = "story-write-v1", max_tokens = 3500 }
+note = "Claude Haiku 5.5; full spec (the baseline prompt)"
+
+[[candidates]]
+name = "haiku-v2"
+model = "claude-haiku-5-5-api"
+params = { preset = "story-write-v2", max_tokens = 3500 }
+note = "Claude Haiku 5.5; full spec with a worked example"
+
+[[candidates]]
+name = "haiku-v3"
+model = "claude-haiku-5-5-api"
+params = { preset = "story-write-v3", max_tokens = 3500 }
+note = "Claude Haiku 5.5; terse spec"
+
+[[candidates]]
+name = "sonnet-v1"
+model = "claude-sonnet-5-5-api"
+params = { preset = "story-write-v1", max_tokens = 3500 }
+note = "Claude Sonnet 5.5 (the baseline model); full spec (the baseline prompt). BASELINE: what runs today"
+
+[[candidates]]
+name = "sonnet-v2"
+model = "claude-sonnet-5-5-api"
+params = { preset = "story-write-v2", max_tokens = 3500 }
+note = "Claude Sonnet 5.5 (the baseline model); full spec with a worked example"
+
+[[candidates]]
+name = "sonnet-v3"
+model = "claude-sonnet-5-5-api"
+params = { preset = "story-write-v3", max_tokens = 3500 }
+note = "Claude Sonnet 5.5 (the baseline model); terse spec"

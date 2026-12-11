@@ -1250,7 +1250,13 @@ def with_values(spec, item):
 def score_params(spec, output, item):
     """The scoring job's params: the [score] params, path = the output's file, and each `with` param taken from the item (e.g. with =
     {reference = "reference.audio"}: the clean recording a noisy item was made from, for measures that compare with it). A param whose field
-    the item lacks is left out."""
+    the item lacks is left out. With `story = true` the output is a story (or a patch to one) and the job is the judge-story reading of it
+    (stories.judge_params); None when there is nothing to judge."""
+    if spec.score.get("story"):
+        from stratamodels import stories
+
+        extra = stories.judge_params(item or {}, output)
+        return None if extra is None else {**(spec.score.get("params") or {}), **extra}
     return {**(spec.score.get("params") or {}), "path": output["path"], **with_values(spec, item or {})}
 
 
@@ -1264,7 +1270,10 @@ def score_outputs(spec, engine, executor, keys, log=print, batch=32):
         r
         for r in cached(engine, list(keys)).values()
         if r.output
-        and isinstance(r.output.get("path"), str)
+        and (
+            isinstance(r.output.get("path"), str)
+            or (spec.score.get("story") and isinstance(r.output.get("json"), dict))
+        )
         and (
             sk not in readings(r.output)
             or readings(r.output)[sk].get("with", {}) != with_values(spec, items.get(r.key))
@@ -1272,6 +1281,12 @@ def score_outputs(spec, engine, executor, keys, log=print, batch=32):
     ]
     if rows:
         log(f"{spec.name}: scoring {len(rows)} outputs with {spec.score['role']}")
+    if spec.score.get(
+        "story"
+    ):  # a judge pass needs the item (its spec and, for an edit, the draft): nothing to read without one
+        rows = [
+            r for r in rows if items.get(r.key) is not None and score_params(spec, r.output, items[r.key]) is not None
+        ]
     for i in range(0, len(rows), batch):
         chunk = rows[i : i + batch]
         ids = [

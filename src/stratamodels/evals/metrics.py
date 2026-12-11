@@ -2093,6 +2093,65 @@ COLOUR_METRICS = [
     ),
 ]
 
+
+# ---- stories (write-story, edit-story, judge-story): see stratamodels.stories and docs/stories.md ----------------------------------------------
+def _story_total(item, output, error):
+    from stratamodels import stories
+
+    if error:
+        return 0.0  # a failed job is the worst story, not a skipped item
+    return stories.score_output(item, output)[0]
+
+
+def _story_computed(item, output, error):
+    from stratamodels import stories
+
+    if error:
+        return 0.0
+    ref = item.get("reference") or {}
+    story, errs = stories.story_of_output(item, output)
+    if story is None or (errs and not ref.get("draft")):
+        return 0.0
+    if errs:
+        story = ref["draft"]
+    return stories.composite(stories.computed_scores(ref.get("spec", {}), story), None)[0]
+
+
+def _patch_valid(item, output, error):
+    from stratamodels import stories
+
+    if error or not (item.get("reference") or {}).get("draft"):
+        return None if not error else False
+    story, errs = stories.story_of_output(item, output)
+    return story is not None and not errs
+
+
+def _judge_json(output):
+    js = output.get("json") if isinstance(output, dict) else None
+    return js if isinstance(js, dict) else None
+
+
+def _fault_catch(item, output, error):
+    from stratamodels import stories
+
+    planted = (item.get("reference") or {}).get("planted") or []
+    if not planted:
+        return None
+    if error:
+        return (0, len(planted))
+    return stories.faults_caught(planted, _judge_json(output))
+
+
+def _false_alarm(item, output, error):
+    from stratamodels import stories
+
+    if (item.get("reference") or {}).get("planted"):
+        return None
+    return (
+        None if error else stories.false_alarm(_judge_json(output))
+    )  # a failed run is not a clean one: left out here, counted by `failed`
+
+
 METRICS = {
     m.name: m
     for m in [
@@ -2432,6 +2491,46 @@ METRICS = {
             "exact_match", "binary", "higher", "The answer equals the reference answer after normalise()", "%", _exact
         ),
         Metric("parsed", "binary", "higher", "The output is valid JSON", "%", _parsed),
+        Metric(
+            "story_total",
+            "mean",
+            "higher",
+            "A story's composite score (stories.composite): the computed half and the fixed judge's reading, a failed job 0, a rejected patch the draft it leaves",
+            "",
+            _story_total,
+        ),
+        Metric(
+            "story_computed",
+            "mean",
+            "higher",
+            "A story's computed half alone (key-fact wording, length, word-list score, skills, choice form, British English), rescaled to 0..1",
+            "",
+            _story_computed,
+        ),
+        Metric(
+            "patch_valid",
+            "binary",
+            "higher",
+            "An edit-story patch applies and passes validation (each before found once, no key fact lost, no new content, evidence kept)",
+            "%",
+            _patch_valid,
+        ),
+        Metric(
+            "fault_catch",
+            "ratio",
+            "higher",
+            "Planted faults the judge-story reading raised as a blocker (or, for a wrong key, answered differently), over the faults planted",
+            "%",
+            _fault_catch,
+        ),
+        Metric(
+            "false_alarm",
+            "binary",
+            "lower",
+            "A story with nothing planted on which the judge raised a blocker",
+            "%",
+            _false_alarm,
+        ),
         Metric(
             "bug_recall",
             "ratio",

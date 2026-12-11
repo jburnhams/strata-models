@@ -67,6 +67,18 @@ model = "claude-haiku-5-5-api"
 description = "Write new short texts to a brief: natural, plausible prose under constraints (strata-voice's recording prompts, a JSON list through `schema`)"
 model = "claude-sonnet-5-5-api"              # first pick, not yet measured: prompts must read as natural British speech, which Haiku does less well; a batch of 40 is about $0.03
 
+[roles.write-story]
+description = "Write a short read-aloud story with listening questions to a spec (brief, key facts with required wording, reading level, British English, limits, item types), as JSON (preset story-write-v1; docs/stories.md)"
+model = "claude-sonnet-5-5-api"              # kept after the 2026-12-11 eval: Ember (free to 2026-12-15) and Spark-v3 matched it, none beat it by the 0.03 minimum (docs repo tech/code/strata-models/evals/2026-12-11-story-write.md)
+
+[roles.edit-story]
+description = "Return a minimal patch (exact before/after replacements) that cures a reviewer's issues in a story and its questions, aimed at its weakest score categories, as JSON (preset story-edit-v1; the caller applies and validates it)"
+model = "claude-sonnet-5-5-api"              # kept after the 2026-12-11 eval: Ember level, below minimum effect (docs repo tech/code/strata-models/evals/2026-12-11-story-edit.md)
+
+[roles.judge-story]
+description = "Review a story and its questions with the answer keys hidden: blind answers, key-fact check, reading level, issues with severity and scores 1-5, as JSON (preset story-judge-v1); the caller derives pass/revise and the composite score"
+model = "claude-sonnet-5-5-api"              # kept after the 2026-12-11 eval, and the fixed judge of the write and edit evals (docs repo tech/code/strata-models/evals/2026-12-11-story-judge.md)
+
 [roles.judge-text]
 description = "Judge two answers to the same task, blind (transcripts, captions, JSON): an eval's model judge of kind text (evals.judges)"
 model = "qwen3.5-9b-vl"                      # first pick, not yet measured: its agreement with people's judgments decides (eval analysis, judges)
@@ -1561,7 +1573,7 @@ options = { worker = "vectorise_starvector", venv = "starvector", model_id = "st
 [models.claude-haiku-5-5-api]
 runtime = "claude-api"
 name = "Claude Haiku 5.5 (Claude API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "photo-caption", "scene-describe", "chapter-name", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "photo-caption", "scene-describe", "chapter-name", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
@@ -1571,7 +1583,7 @@ options = { model = "claude-haiku-5-5", effort = "medium", price = { input = 0.1
 [models.claude-sonnet-5-5-api]
 runtime = "claude-api"
 name = "Claude Sonnet 5.5 (Claude API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
@@ -1581,7 +1593,7 @@ options = { model = "claude-sonnet-5-5", effort = "medium", price = { input = 2.
 [models.claude-opus-5-5-api]
 runtime = "claude-api"
 name = "Claude Opus 5.5 (Claude API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
@@ -1593,7 +1605,7 @@ options = { model = "claude-opus-5-5", effort = "low", price = { input = 4.00, o
 [models."gemini-3.8-flash-api"]
 runtime = "gemini-api"
 name = "Gemini 3.8 Flash (AI Studio API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "judge-audio", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "judge-audio", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1615,7 +1627,7 @@ options = { model = "gemini-3.5-flash-lite", price = { input = 0.30, output = 2.
 [models.gemini-4-argon-api]
 runtime = "gemini-api"
 name = "Gemini 4 Argon (AI Studio API, paid key only: no free tier)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Google AI Studio terms (paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1627,7 +1639,7 @@ options = { model = "gemini-4-argon", keys = ["gemini"], price = [{ input = 2.00
 [models."gemini-3.6-flash-api"]
 runtime = "gemini-api"
 name = "Gemini 3.6 Flash (AI Studio API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 vram_gb = 0.0
 licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1637,7 +1649,7 @@ options = { model = "gemini-3.6-flash", keys = ["gemini-free", "gemini"], price 
 [models."gemini-4-hydrogen-api"]
 runtime = "gemini-api"
 name = "Gemini 4 Hydrogen (AI Studio API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 vram_gb = 0.0
 licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1647,7 +1659,7 @@ options = { model = "gemini-4-hydrogen", keys = ["gemini-free", "gemini"], price
 [models."gemini-4-neon-api"]
 runtime = "gemini-api"
 name = "Gemini 4 Neon (AI Studio API, paid key only)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 vram_gb = 0.0
 licence = "Google AI Studio terms (paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1657,7 +1669,7 @@ options = { model = "gemini-4-neon", keys = ["gemini"], price = { input = 3.00, 
 [models."gemini-4-carbon-api"]
 runtime = "gemini-api"
 name = "Gemini 4 Carbon (AI Studio API, paid key only)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 vram_gb = 0.0
 licence = "Google AI Studio terms (paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1713,7 +1725,7 @@ options = { model = "gemini-3-pro-image", mode = "image", max_image_size = "4K",
 [models."muse-ember-1.1-api"]
 runtime = "meta-api"
 name = "Muse Ember 1.1 (Meta Model API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
@@ -1729,7 +1741,7 @@ options = { model = "muse-ember-1.1", effort = "high", parallel = 12, price = [
 [models."muse-spark-1.3-api"]
 runtime = "meta-api"
 name = "Muse Spark 1.3 (Meta Model API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
@@ -1739,7 +1751,7 @@ options = { model = "muse-spark-1.3", effort = "medium", price = { input = 1.25,
 [models."muse-wonder-1.0-api"]
 runtime = "meta-api"
 name = "Muse Wonder 1.0 preview (Meta Model API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
@@ -1749,7 +1761,7 @@ options = { model = "muse-wonder-1.0", effort = "low", price = { input = 4.00, o
 [models."muse-spark-1.3-contributor-api"]
 runtime = "meta-api"
 name = "Muse Spark 1.3 contributor (Meta Model API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; contributor mode: Meta trains on what is sent)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
@@ -1759,7 +1771,7 @@ options = { model = "muse-spark-1.3-contributor", effort = "high", price = { inp
 [models."muse-spark-1.2-contributor-api"]
 runtime = "meta-api"
 name = "Muse Spark 1.2 contributor (Meta Model API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; contributor mode: Meta trains on what is sent)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
@@ -1771,7 +1783,7 @@ options = { model = "muse-spark-1.2-contributor", effort = "high", price = { inp
 [models."nim-nemotron-3.5-super-vl"]
 runtime = "nvidia-nim"
 name = "Nemotron 3.5 Super VL 120B-A12B (NVIDIA NIM)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes); chat: OpenAI function calling through nim.py
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes); chat: OpenAI function calling through nim.py
 vram_gb = 0.0
 licence = "NVIDIA Open Model License (hosted, free tier)"
 source = "https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -1807,7 +1819,7 @@ options = { model = "google/gemma-4-31b-it" }
 [models."gpt-6.1-sol-codex"]
 runtime = "codex-cli"
 name = "GPT-6.1 Sol through Codex CLI, ChatGPT Plus"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision"]
 vram_gb = 0.0
 licence = "ChatGPT Plus plan terms (codex exec, the official binary only)"
 source = "https://developers.openai.com/codex/cli"
@@ -1817,7 +1829,7 @@ options = { model = "gpt-6.1-sol", timeout = 900 }    # slow (its own describe-p
 [models."gpt-6.1-terra-codex"]
 runtime = "codex-cli"
 name = "GPT-6.1 Terra through Codex CLI, ChatGPT Plus"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision"]
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision"]
 vram_gb = 0.0
 licence = "ChatGPT Plus plan terms (codex exec, the official binary only)"
 source = "https://developers.openai.com/codex/cli"
@@ -1832,7 +1844,7 @@ options = { model = "gpt-6.1-terra" }
 [models."deepseek-v4.1-flash-free-opencode"]
 runtime = "opencode-cli"
 name = "DeepSeek V4.1 Flash (free) through OpenCode"
-roles = ["text", "summarise", "write", "judge-text"]
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
 vram_gb = 0.0
 licence = "OpenCode free model terms (limited time, zero retention)"
 source = "https://opencode.ai/docs/zen/"
@@ -1842,7 +1854,7 @@ options = { model = "opencode/deepseek-v4.1-flash-free", timeout = 900 }    # te
 [models."nemotron-3.5-super-vl-free-opencode"]
 runtime = "opencode-cli"
 name = "Nemotron 3.5 Super VL (free) through OpenCode"
-roles = ["text", "summarise", "write", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "NVIDIA API Trial Terms (free endpoint; no personal or confidential data)"
 source = "https://opencode.ai/docs/zen/"
@@ -1852,7 +1864,7 @@ options = { model = "opencode/nemotron-3.5-super-vl-free", timeout = 900 }
 [models."glm-5.3-opencode-go"]
 runtime = "opencode-cli"
 name = "GLM-5.3 through OpenCode Go"
-roles = ["text", "summarise", "write", "judge-text"]    # text only: probed with a picture, the model itself declines image input
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]    # text only: probed with a picture, the model itself declines image input
 vram_gb = 0.0
 licence = "OpenCode Go plan terms (opencode run, the official binary only)"
 source = "https://opencode.ai/docs/console/go/"

@@ -2,6 +2,16 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-11
+
+**New roles `write-story`, `edit-story`, `judge-story` with evals (branch `claude/project-thread-bdlcvn`)**
+Jonathan, 2026-12-11: roles for short early-years read-aloud stories with listening questions, evaluated on small models (free Muse Ember first). See `docs/stories.md`.
+- `src/stratamodels/stories.py`, `story_scoring.toml` (**new**): the strata-python 0.7.4 `stories` module vendored (strata-models is still on 0.5) plus the eval-only parts; code checks (key-fact phrases, lengths, sound-alike and form of choices, British English), the composite (computed 0.50 + fixed judge reading 0.50, gate for a missing key fact), patch validation, planted-fault scoring. Word lists are a score only.
+- `runtimes/presets/story-{write,edit,judge}-v1..v3` (+ schemas); `models.toml`, `catalogue.toml`: the three roles on the 20 models that can write and judge text; defaults stay `claude-sonnet-5-5-api`, preset v1.
+- `evals/core.py`, `evals/metrics.py`: `[score] story = true`, metrics `story_total`, `story_computed`, `patch_valid`, `fault_catch`, `false_alarm`.
+- `evals/specs/story-{write,edit,judge}.toml`, `scripts/evals/story_*.py`: 12 candidates each (Ember, Spark, Haiku, Sonnet x 3 prompts). The fixed judge of the write and edit evals is Muse Ember (free), re-run from the Sonnet-judged first pass with the same decision. Result: nothing beat Sonnet by the minimum effect; Ember (free until 2026-12-15) is level on write and edit. Reports in the docs repo, `tech/code/strata-models/evals/2026-12-11-story-*.md`.
+- `tests/unit/test_stories.py` (**new**).
+
 ## 2026-12-09
 
 **New role `colour-set-match`: set-target exposure (highlight roll-off) and optional MKL colour matching (branch `colour-set-match`)**
