@@ -74,7 +74,8 @@ def _swap_sentences(story, fn):
     return new
 
 
-def f_missing_key_fact(story, spec):
+def f_missing_key_fact(story, spec, nth=0):
+    seen = 0
     ss = stories.sentences(story["paragraphs"])
     for f in spec["key_facts"]:
         hit = [
@@ -88,17 +89,24 @@ def f_missing_key_fact(story, spec):
             and not any(re.search(r"\b" + re.escape(m.lower()), others) for m in f["must_say"])
             and len(ss) > 5
         ):
+            if seen < nth:
+                seen += 1
+                continue
             drop = hit[0]
             new = _swap_sentences(story, lambda fl, drop=drop: [s for i, s in enumerate(fl) if i != drop])
             return new, dict(kind="missing_key_fact", where="story", detail=f["id"])
     return None
 
 
-def f_long_sentence(story, spec):
+def f_long_sentence(story, spec, nth=0):
+    seen = 0
     ss = stories.sentences(story["paragraphs"])
     lim = spec["limits"]["max_words_per_sentence"]
     for i in range(len(ss) - 2):
         if len(ss[i].split()) + len(ss[i + 1].split()) + len(ss[i + 2].split()) > lim + 4:
+            if seen < nth:
+                seen += 1
+                continue
             joined = (
                 ss[i].rstrip(".!?")
                 + ", and "
@@ -114,12 +122,26 @@ def f_long_sentence(story, spec):
     return None
 
 
-def f_american(story, spec):
-    new = _swap_sentences(story, lambda fl: fl + ["It was a cookie day."])
-    return new, dict(kind="american", where="story", detail="cookie")
+AMERICAN_LINES = [
+    ("It was a cookie day.", "cookie"),
+    ("It was a bright color.", "color"),
+    ("There was candy in a bag.", "candy"),
+    ("They went on a vacation.", "vacation"),
+]
 
 
-def f_sound_alike(story, spec):
+def f_american(story, spec, nth=0):
+    if nth >= len(AMERICAN_LINES):
+        return None
+    line, word = AMERICAN_LINES[nth]
+    new = _swap_sentences(
+        story, lambda fl: [*fl[: len(fl) // 2], line, *fl[len(fl) // 2 :]] if nth % 2 else [*fl, line]
+    )
+    return new, dict(kind="american", where="story", detail=word)
+
+
+def f_sound_alike(story, spec, nth=0):
+    seen = 0
     for q in story["questions"]:
         if q["kind"] in ("detail", "gap") and len(q["choices"]) >= 2 and " " not in q["key"].strip():
             for grp in RHYMES:
@@ -131,7 +153,9 @@ def f_sound_alike(story, spec):
                         and w not in [c.lower() for c in q["choices"]]
                         and stories.sounds_alike(q["key"], w)
                     ]
-                    if alt:
+                    if alt and seen < nth:
+                        seen += 1
+                    elif alt:
                         new = copy.deepcopy(story)
                         nq = next(x for x in new["questions"] if x["id"] == q["id"])
                         idx = next(i for i, c in enumerate(nq["choices"]) if c != nq["key"])
@@ -140,20 +164,27 @@ def f_sound_alike(story, spec):
     return None
 
 
-def f_also_true(story, spec):
+def f_also_true(story, spec, nth=0):
     """A wrong choice made true: the story gets one more sentence that says it ("a shoebox and a tin" in the sentence that settles it, else "Snow was on them, too."), so the question
     has two right answers. The old plant put a bare story word among phrases, which is a wrong-form choice and not a second true one."""
+    seen = 0
     for q in story["questions"]:
         if q["kind"] != "detail" or len(q["choices"]) < 2:
+            continue
+        if seen < nth:
+            seen += 1
             continue
         wrong = next(c for c in q["choices"] if c != q["key"])
         low = wrong.strip().rstrip(".")
         key = q["key"].strip().rstrip(".")
         ss = stories.sentences(story["paragraphs"])
         # best: the sentence that settles the question names the key ("... a shoebox."): add the wrong choice beside it, so both are said there
-        at = next((i for i in q.get("evidence", []) if 0 < i <= len(ss) and key.lower() in ss[i - 1].lower()), None)
+        whole = re.compile(
+            r"(?<![\w'])" + re.escape(key) + r"(?![\w'])", re.I
+        )  # the whole phrase, not part of a longer word
+        at = next((i for i in q.get("evidence", []) if 0 < i <= len(ss) and whole.search(ss[i - 1])), None)
         if at is not None and " " in key + low and q.get("kind") == "detail":
-            pat = re.compile(re.escape(key), re.I)
+            pat = whole
 
             def both(fl, at=at, pat=pat, low=low):
                 return [
@@ -163,18 +194,21 @@ def f_also_true(story, spec):
 
             return _swap_sentences(story, both), dict(kind="also_true", where=q["id"], detail=wrong)
         if low.split()[0].lower() in ("a", "an", "the", "some"):
-            sent = f"There was also {low[0].lower() + low[1:]}."
-        else:
-            sent = f"{low[0].upper() + low[1:]}, too."
+            continue  # a noun phrase cannot be said alone as a second answer: only a clause ("Snow was on them") can, so skip the plant
+        sent = f"{low[0].upper() + low[1:]}, too."
         return _swap_sentences(story, lambda fl, sent=sent: fl + [sent]), dict(
             kind="also_true", where=q["id"], detail=wrong
         )
     return None
 
 
-def f_wrong_key(story, spec):
+def f_wrong_key(story, spec, nth=0):
+    seen = 0
     for q in story["questions"]:
         if q["kind"] == "detail" and len(q["choices"]) >= 2:
+            if seen < nth:
+                seen += 1
+                continue
             wrong = next(c for c in q["choices"] if c != q["key"])
             new = copy.deepcopy(story)
             nq = next(x for x in new["questions"] if x["id"] == q["id"])
@@ -183,12 +217,16 @@ def f_wrong_key(story, spec):
     return None
 
 
-def f_unstated_cause(story, spec):
+def f_unstated_cause(story, spec, nth=0):
+    seen = 0
     for q in story["questions"]:
         if q.get("skill") == "cause" and q.get("evidence"):
             e = q["evidence"][0]
             ss = stories.sentences(story["paragraphs"])
             if len(ss) > 5 and 0 < e <= len(ss):
+                if seen < nth:
+                    seen += 1
+                    continue
                 new = _swap_sentences(story, lambda fl, e=e: [s for i, s in enumerate(fl, 1) if i != e])
                 return new, dict(kind="unstated_cause", where=q["id"], detail=f"sentence {e}")
     return None
@@ -198,6 +236,9 @@ FAULTS = [f_missing_key_fact, f_unstated_cause, f_sound_alike, f_long_sentence, 
 
 # every fault that applies to a story; set 3 for the small set (at least one: a story with none planted is its "clean" item)
 MAX_FAULTS = max(1, int(os.environ.get("STORY_JUDGE_FAULTS", len(FAULTS))))
+
+# how many faults of each kind to plant in a story: 0 is the tuning set, 1 and up are new faults of the same kinds (held out from the prompts)
+VARIANTS = max(1, int(os.environ.get("STORY_JUDGE_VARIANTS", 3)))
 
 
 def main(packs_dir):
@@ -221,18 +262,20 @@ def main(packs_dir):
         made = 0
         for k in range(len(FAULTS)):
             fn = FAULTS[(n + k) % len(FAULTS)]
-            got = fn(story, spec)
-            if got is None:
-                continue
-            new, fault = got
-            items.append(
-                dict(
-                    id=f"{sid}-{fault['kind']}",
-                    input=dict(context=stories.blind_context(spec, new)),
-                    reference=dict(spec=spec, story=new, planted=[fault]),
-                    tags=dict(story=sid, planted=fault["kind"], held_out=n % 4 == 3),
+            for nth in range(VARIANTS):
+                got = fn(story, spec, nth)
+                if got is None:
+                    continue
+                new, fault = got
+                # variant 0 is the set the prompts were written against; later variants are other faults of the same kinds in the same stories
+                items.append(
+                    dict(
+                        id=f"{sid}-{fault['kind']}" + (f"-v{nth}" if nth else ""),
+                        input=dict(context=stories.blind_context(spec, new)),
+                        reference=dict(spec=spec, story=new, planted=[fault]),
+                        tags=dict(story=sid, planted=fault["kind"], held_out=n % 4 == 3, variant=nth),
+                    )
                 )
-            )
             made += 1
             if made >= MAX_FAULTS:
                 break
