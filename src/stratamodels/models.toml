@@ -1781,7 +1781,7 @@ options = { model = "muse-spark-1.2-contributor", effort = "high", price = { inp
 # SubQ (runtimes/subq.py): Subquadratic's Savant, a 4M-token reasoning model; paid per token against subq_budget_usd; an eval candidate, no
 # role's default. Id, context, features and rates from docs.subq.ai and subq.ai, 2026-12-11. Free to 2026-12-13 (subq.ai: "Free until December 13"),
 # then $0.10 in, $0.50 out, $0.01 cached input per million (the docs' models page says "Free" without numbers: confirm at console.subq.ai). A price
-# list with `from` dates, as for Muse Ember: the ledger counts nothing in the free spell, and `list_cost_usd` the rates that follow it.
+# list with `from` dates (day-granular, UTC: Jonathan confirmed the spell ends Sunday 2026-12-13 23:59 PT, i.e. 08:00 UTC on the 14th, so the paid table starts up to 8 h early, which only over-counts). As for Muse Ember: the ledger counts nothing in the free spell, and `list_cost_usd` the rates that follow it.
 # Reasoning is always on (low | high | max; medium is sent as high); temperature is fixed at 1; no more than 10 concurrent calls (the default limit).
 [models."subq-savant-1.4-api"]
 runtime = "subq-api"
