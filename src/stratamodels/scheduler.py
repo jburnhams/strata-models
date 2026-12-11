@@ -41,6 +41,7 @@ import threading
 import time
 
 from stratamodels import batches, gpu, groups, memory, runtimes, spend
+from stratamodels.runtimes import cloud
 from stratamodels.store import FINISHED
 
 PRIORITY = {
@@ -705,6 +706,16 @@ class Scheduler:
             m = self.registry.models.get(key)
             cap = max(int((m.options or {}).get("parallel") or WAIT_PER_MODEL), 1) if m is not None else WAIT_PER_MODEL
             out[key] = n / cap
+        for (
+            key,
+            m,
+        ) in (
+            self.registry.models.items()
+        ):  # a vendor's requests a minute (option `rpm`): the share used in the last minute counts too
+            rpm = int((m.options or {}).get("rpm") or 0)
+            if rpm and (m.options or {}).get("model"):
+                share = cloud.used(cloud.gate_key(m.runtime, m.options["model"])) / rpm
+                out[key] = max(out.get(key, 0.0), share)
         return out
 
     def _wait_capped(self, q):

@@ -6,6 +6,7 @@ options (models.toml):
   model     the Meta model id (muse-spark-1.3). A *-contributor id is far cheaper because Meta trains on what it is sent.
   price     USD per million tokens (spend.py)
   effort    how hard it thinks when the job does not say (low | medium | high)
+  rpm       the vendor's limit in requests a minute (cloud.wait_turn holds a call back that would pass it; the group balancing counts it)
   idle_timeout  seconds without data before a call is cancelled, when the job does not say
   base_url  another endpoint (default the one above)
 Params and result: runtimes/cloud.py. Calls are streamed (runtimes/sse.py). Uses no GPU here.
@@ -58,6 +59,8 @@ def load(model, models_dir):
         price=o["price"],
         effort=o.get("effort"),
         idle_timeout=o.get("idle_timeout"),
+        rpm=o.get("rpm"),
+        gate=cloud.gate_key("meta-api", o["model"]),
         url=(o.get("base_url") or BASE).rstrip("/") + "/chat/completions",
     )
 
@@ -162,6 +165,7 @@ def _call(handle, job, b, log, ticket, post, sleep):
 
     for attempt in range(TRIES):
         try:
+            cloud.wait_turn(handle.get("gate") or handle["model"], handle.get("rpm"), sleep)
             r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
             break
         except cloud.HttpError as e:

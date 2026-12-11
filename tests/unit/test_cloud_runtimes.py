@@ -11,7 +11,7 @@ import pytest
 from cloudfakes import FakeAnthropic, Post, claude_reply, key_file, ledger  # noqa: F401  (ledger: fixture)
 
 from stratamodels import runtimes, settings, spend
-from stratamodels.runtimes import RunError, claude, cloud, gemini, meta, nim, subq
+from stratamodels.runtimes import RunError, claude, cloud, gemini, meta, nim, sse, subq
 
 
 def model(key="m", **options):
@@ -1149,3 +1149,67 @@ def test_gemini_image_and_cache_edge_cases_and_validation(ledger, tmp_path, monk
     with pytest.raises(RunError, match="no budget"):
         gemini.run(h_txt, dict(prompt="q", system="brand new prefix", cache_ttl=600), post=spy_post)
     assert gemini.CACHES_URL not in posted_urls
+
+
+def test_rate_gate_holds_a_call_that_would_pass_the_limit(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(cloud, "clock", lambda: now[0])
+    key, naps = "x:gate", []
+
+    def nap(s):
+        naps.append(s)
+        now[0] += s
+
+    for _ in range(3):
+        cloud.wait_turn(key, 3, nap)
+    assert naps == [] and cloud.used(key) == 3
+    cloud.wait_turn(key, 3, nap)  # the fourth waits for the first to leave the minute
+    assert naps and 59.9 < sum(naps) <= 60.1 and cloud.used(key) == 1  # the first three have left the minute
+    cloud.wait_turn(key, 0, nap)  # no limit: counted, never held
+    assert cloud.used(key) == 2
+
+
+def test_subq_waits_its_turn_before_each_call(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=1.0))
+    calls = []
+    monkeypatch.setattr(cloud, "wait_turn", lambda k, rpm, sleep=None: calls.append((k, rpm)))
+    h = subq.load(savant(rpm=250), "/m")
+    subq.run(h, dict(prompt="hi"), post=Post(cloud.HttpError(429, "slow"), muse_reply()), sleep=lambda s: None)
+    assert calls == [("subq-api:subq-savant-1.4", 250)] * 2  # the retry after a 429 counts too
+
+
+def test_subq_refuses_picture_links_and_estimates_tool_calls(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=1.0))
+    h = subq.load(savant(), "/m")
+    link = [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "https://x/a.png"}}]}]
+    with pytest.raises(RunError, match="data: URIs"):
+        subq.run(h, dict(messages=link), post=Post())
+    uri = [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}}]}]
+    assert subq.body(h, cloud.parse(dict(messages=uri)))["messages"] == uri
+
+
+def test_subq_default_path_is_the_stream(ledger, tmp_path, monkeypatch):  # noqa: F811
+    """Without an injected `post` the call goes through sse.openai_chat: a streamed request with usage asked for, put back together."""
+    from test_sse import Response, delta
+
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=1.0))
+    sent = []
+
+    def urlopen(req, timeout=None):
+        sent.append((req.full_url, json.loads(req.data), dict(req.header_items())))
+        usage = dict(model="subq-savant-1.4", choices=[], usage=dict(prompt_tokens=20, completion_tokens=5))
+        return Response(delta("po"), delta("ng", finish="stop"), usage, b"data: [DONE]\n")
+
+    monkeypatch.setattr(sse.urllib.request, "urlopen", urlopen)
+    out = subq.run(subq.load(savant(), "/m"), dict(prompt="ping"))
+    url, body, headers = sent[0]
+    assert (
+        url == "https://api.subq.ai/v1/chat/completions"
+        and body["stream"]
+        and body["stream_options"] == {"include_usage": True}
+    )
+    assert "max_completion_tokens" not in body and headers["Authorization"] == "Bearer sq_0123456789"
+    assert (out["text"], out["tokens_in"], out["tokens_out"]) == ("pong", 20, 5)

@@ -18,6 +18,8 @@ import base64
 import json
 import mimetypes
 import os
+import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -303,3 +305,35 @@ def post(url, body, headers, timeout=600):
     """POST JSON, return the parsed reply; HttpError on a non-2xx answer (its text redacted of every key)."""
     data, _ = send(url, json.dumps(body).encode(), {"content-type": "application/json", **headers}, timeout=timeout)
     return json.loads(data)
+
+
+# ---- a vendor's rate limit in requests per minute (the model option `rpm`; `parallel` is its limit on calls at once) ----------------------
+_calls = {}  # gate key -> monotonic times of the calls begun in the last minute
+_gate_lock = threading.Lock()
+clock = time.monotonic  # tests set it
+
+
+def gate_key(runtime, model_id):
+    """A vendor limits a model per account, whatever registry entries name it: one key for the runtime and the vendor's model id."""
+    return f"{runtime}:{model_id}"
+
+
+def used(key):
+    """Calls begun on `key` in the last minute."""
+    with _gate_lock:
+        now = clock()
+        return len([t for t in _calls.get(key, ()) if now - t < 60.0])
+
+
+def wait_turn(key, rpm, sleep=time.sleep):
+    """Block until a call may begin without passing `rpm` calls in any minute, and count it. No limit (rpm unset or 0): count only."""
+    while True:
+        with _gate_lock:
+            now = clock()
+            recent = [t for t in _calls.get(key, ()) if now - t < 60.0]
+            if not rpm or len(recent) < int(rpm):
+                _calls[key] = recent + [now]
+                return
+            _calls[key] = recent
+            wait = 60.0 - (now - recent[0])
+        sleep(max(wait, 0.05))

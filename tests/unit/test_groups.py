@@ -448,3 +448,14 @@ def test_load_of_counts_open_jobs_against_each_models_own_limit(grouped):
     grouped.submit("text", dict(prompt="x"), "t", model="b")
     load = grouped.load_of()
     assert load["a"] > load["b"] > 0 and "c" not in load
+
+
+def test_load_counts_the_vendors_requests_a_minute_too(grouped, monkeypatch):
+    from stratamodels.runtimes import cloud
+
+    m = grouped.registry.models["a"]
+    monkeypatch.setattr(
+        type(m), "options", property(lambda self: dict(model="v", rpm=10) if self.key == "a" else {}), raising=False
+    )
+    monkeypatch.setattr(cloud, "used", lambda key: 8 if key == cloud.gate_key(m.runtime, "v") else 0)
+    assert grouped.load_of()["a"] == pytest.approx(0.8)

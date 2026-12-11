@@ -1782,7 +1782,8 @@ options = { model = "muse-spark-1.2-contributor", effort = "high", price = { inp
 # role's default. Id, context, features and rates from docs.subq.ai and subq.ai, 2026-12-11. Free to 2026-12-13 (subq.ai: "Free until December 13"),
 # then $0.10 in, $0.50 out, $0.01 cached input per million (the docs' models page says "Free" without numbers: confirm at console.subq.ai). A price
 # list with `from` dates (day-granular, UTC: Jonathan confirmed the spell ends Sunday 2026-12-13 23:59 PT, i.e. 08:00 UTC on the 14th, so the paid table starts up to 8 h early, which only over-counts). As for Muse Ember: the ledger counts nothing in the free spell, and `list_cost_usd` the rates that follow it.
-# Reasoning is always on (low | high | max; medium is sent as high); temperature is fixed at 1; no more than 10 concurrent calls (the default limit).
+# Reasoning is always on (low | high | max; medium is sent as high); temperature is fixed at 1. Default limits (docs.subq.ai, per organisation): 10 concurrent calls
+# (`parallel` 8, to leave room), 250 requests a minute (`rpm`), 5.5M tokens a minute (not enforced here).
 [models."subq-savant-1.4-api"]
 runtime = "subq-api"
 name = "SubQ Savant 1.4 (SubQ API)"
@@ -1791,7 +1792,7 @@ vram_gb = 0.0
 licence = "SubQ API terms (paid per token; customer content is not used for training, inputs and outputs deleted within 60 days)"
 source = "https://docs.subq.ai/"
 used_by = []
-options = { model = "subq-savant-1.4", effort = "high", parallel = 8, price = [
+options = { model = "subq-savant-1.4", effort = "high", parallel = 8, rpm = 250, price = [
   { from = "2026-01-01", promo = true, input = 0.0, output = 0.0, cache_read = 0.0 },
   { from = "2026-12-14", input = 0.10, output = 0.50, cache_read = 0.01 },
 ] }

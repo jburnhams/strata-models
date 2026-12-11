@@ -7,6 +7,7 @@ options (models.toml):
   price     USD per million tokens (spend.py); a list with `from` dates for a promotional spell (Savant is free to 2026-12-13)
   effort    how hard it thinks when the job does not say: low | medium | high. SubQ itself takes low, high or max (default high); medium is
             sent as high (its own mapping), and the option may also be `max`
+  rpm       the vendor's limit in requests a minute (cloud.wait_turn holds a call back that would pass it; the group balancing counts it)
   idle_timeout  seconds without data before a call is cancelled, when the job does not say
   base_url  another endpoint (default the one above)
 Params and result: runtimes/cloud.py. Calls are streamed (runtimes/sse.py). Uses no GPU here.
@@ -67,6 +68,8 @@ def load(model, models_dir):
         price=o["price"],
         effort=o.get("effort"),
         idle_timeout=o.get("idle_timeout"),
+        rpm=o.get("rpm"),
+        gate=cloud.gate_key("subq-api", o["model"]),
         url=(o.get("base_url") or BASE).rstrip("/") + "/chat/completions",
     )
 
@@ -75,6 +78,16 @@ def body(handle, job):
     """The chat completion request. A chat job's messages are OpenAI-style already; any other job is one user turn."""
     if job.get("messages"):
         turns = list(job["messages"])
+        for t in turns:  # SubQ takes a picture as a base64 data: URI only; a link is a 400 from the vendor
+            for part in t.get("content") if isinstance(t.get("content"), list) else ():
+                if isinstance(part, dict) and part.get("type") == "image_url":
+                    url = (
+                        part["image_url"].get("url")
+                        if isinstance(part.get("image_url"), dict)
+                        else part.get("image_url")
+                    )
+                    if not str(url).startswith("data:"):
+                        raise RunError("SubQ takes pictures as base64 data: URIs, not links")
     else:
         if job.get("tools"):
             raise RunError("tools need a chat (messages) job: a prompt job has nowhere to return a tool call")
@@ -170,6 +183,7 @@ def _call(handle, job, b, log, ticket, post, sleep):
 
     for attempt in range(TRIES):
         try:
+            cloud.wait_turn(handle.get("gate") or handle["model"], handle.get("rpm"), sleep)
             r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
             break
         except cloud.HttpError as e:
@@ -191,7 +205,9 @@ def _call(handle, job, b, log, ticket, post, sleep):
     u = _usage(r)
     cut = r.get("cut")
     if not r.get("usage"):  # cut before the vendor said what it used: count an estimate rather than nothing
-        tin, tout = sse.estimate(b, text)
+        tin, tout = sse.estimate(
+            b, text + json.dumps(tool_calls)
+        )  # tool calls are output too; reasoning is not seen, so this is a floor
         u = dict(tokens_in=tin, tokens_out=tout, cache_read=0)
     usd = spend.cost(handle["price"], **u)
     list_usd = spend.list_cost(handle["price"], **u)

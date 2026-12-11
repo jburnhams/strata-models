@@ -202,7 +202,7 @@ class Store:
                 .where(Job.status.in_(("queued", "running")), Job.kind == "run")
                 .group_by(Job.model)
             )
-            return dict(s.execute(q).tuples().all())
+            return dict(map(tuple, s.execute(q).all()))
 
     @locked
     def running(self):

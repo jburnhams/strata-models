@@ -618,3 +618,10 @@ def test_per_task_reads_the_spend_ledger_when_there_is_one(monkeypatch):
     monkeypatch.setitem(sys.modules, "stratamodels.spend", None)
     monkeypatch.delattr(stratamodels, "spend")
     assert routing.per_task() == {}
+
+
+def test_usd_reads_a_registry_price_as_well_as_the_catalogues():
+    tokens = dict(**{"in": 1_000_000, "out": 1_000_000})
+    assert routing._usd({"in": 1.0, "out": 2.0}, tokens) == 3.0
+    assert routing._usd({"input": 1.0, "output": 2.0, "cache_read": 0.1}, tokens) == 3.0
+    assert routing._usd(None, tokens) is None

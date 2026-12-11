@@ -368,9 +368,14 @@ def _usd(price, tokens):
     )  # a price may be a list with `from` dates: the table that applies now (spend.price_now)
 
     price = spend.price_now(price)
-    if not price or price.get("in") is None or price.get("out") is None:
+    # the catalogue says {in, out}, a registry model's options {input, output}
+    pin, pout = (
+        (price or {}).get("in", (price or {}).get("input")),
+        (price or {}).get("out", (price or {}).get("output")),
+    )
+    if pin is None or pout is None:
         return None
-    return (float(price["in"]) * tokens["in"] + float(price["out"]) * tokens["out"]) / 1e6
+    return (float(pin) * tokens["in"] + float(pout) * tokens["out"]) / 1e6
 
 
 def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, measured=None, config=None):
