@@ -1935,6 +1935,29 @@ used_by = []
 options = { model = "@cf/moondream/moondream3.1-9B-A2B", parallel = 6, limits = [{ calls = 720, per = "minute" }], price = { input = 0.30, output = 1.00 } }
 
 
+# Workers AI embeddings (runtimes/cloudflareembed.py): the cheapest thing Cloudflare sells, so the free Neurons go furthest here (bge-m3 and Qwen3-Embedding:
+# $0.012 per million tokens = about 1,075 Neurons, so 10,000 free Neurons are around nine million tokens a day). 3,000 requests a minute. Eval candidates for
+# text-embed, no role default; the same prefixes as the local copies (llama-embed above).
+[models."bge-m3-cloudflare"]
+runtime = "cloudflare-embed"
+name = "bge-m3 (Workers AI)"
+roles = ["text-embed"]
+vram_gb = 0.0
+licence = "MIT; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/bge-m3/"
+used_by = []
+options = { model = "@cf/baai/bge-m3", backend = "cloudflare-api", parallel = 8, limits = [{ calls = 3000, per = "minute" }], price = { input = 0.012, output = 0.0 } }
+
+[models."qwen3-embedding-0.6b-cloudflare"]
+runtime = "cloudflare-embed"
+name = "Qwen3-Embedding-0.6B (Workers AI)"
+roles = ["text-embed"]
+vram_gb = 0.0
+licence = "Apache-2.0; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/qwen3-embedding-0.6b/"
+used_by = []
+options = { model = "@cf/qwen/qwen3-embedding-0.6b", backend = "cloudflare-api", parallel = 8, limits = [{ calls = 3000, per = "minute" }], price = { input = 0.012, output = 0.0 }, query_prefix = "Instruct: Given a question about a person's emails or chat messages, retrieve the message that answers it\nQuery: " }
+
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
 [models."nim-nemotron-3.5-super-vl"]

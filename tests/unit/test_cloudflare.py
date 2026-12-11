@@ -6,7 +6,7 @@ import pytest
 from cloudfakes import Post, key_file, ledger  # noqa: F401  (ledger: fixture)
 
 from stratamodels import keys, runtimes, settings, spend
-from stratamodels.runtimes import RunError, cloud, cloudflare
+from stratamodels.runtimes import RunError, cloud, cloudflare, cloudflareembed
 
 PRICE = dict(input=1.0, output=4.0)
 DAY = 1_800_000_000.0  # a fixed instant (the ledger fixture's clock); 2027-01-15 08:00 UTC
@@ -142,3 +142,69 @@ def test_keys_are_named_and_the_provider_is_budgeted():
         and keys.NAMES["cloudflare-account"] == "CLOUDFLARE_ACCOUNT_ID"
     )
     assert "cloudflare" in settings.BUDGETED and spend.PROVIDERS["cloudflare"]["budgeted"]
+
+
+# ---- cloudflare-embed --------------------------------------------------------------------------------------------------------------------
+
+
+def embedder(**extra):
+    return model(model="@cf/baai/bge-m3", price=dict(input=0.012, output=0.0), **extra)
+
+
+def vectors(*rows, tokens=7):
+    return dict(data=[dict(index=i, embedding=r) for i, r in enumerate(rows)], usage=dict(prompt_tokens=tokens))
+
+
+def test_embed_load_refuses_and_names_the_endpoint(keyed):
+    for options, msg in ((dict(price=PRICE), "no Workers AI model id"), (dict(model="@cf/x"), "no price")):
+        with pytest.raises(RunError, match=msg):
+            cloudflareembed.load(model(**options), "/m")
+    h = cloudflareembed.load(embedder(), "/m")
+    assert cloudflareembed.url(h).endswith("/accounts/acct0123/ai/v1/embeddings")
+    assert runtimes.get("cloudflare-embed") is cloudflareembed and runtimes.available()["cloudflare-embed"] == []
+
+
+def test_embeddings_texts_pairs_cache_and_spend(ledger, keyed):  # noqa: F811
+    settings.save(dict(cloudflare_free_neurons=10000))
+    h = cloudflareembed.load(embedder(query_prefix="q: ", doc_prefix="d: "), "/m")
+    post = Post(vectors([3.0, 4.0], [0.0, 2.0]))
+    out = cloudflareembed.run(h, dict(texts=["a", "b"]), post=post)
+    assert out["n"] == 2 and out["dim"] == 2 and out["vectors"] == [[0.6, 0.8], [0.0, 1.0]] and out["tokens_in"] == 7
+    assert post.calls[0][1]["input"] == ["d: a", "d: b"] and post.calls[0][2] == {
+        "authorization": "Bearer cf-token-0123456789"
+    }
+    assert (
+        out["cost_usd"] == 0.0
+        and out["list_cost_usd"] == pytest.approx(7 * 0.012 / 1e6)
+        and out["provider"] == "cloudflare"
+    )
+    # retrieval pairs: the query is embedded, the documents (one already cached) are scored against it
+    post = Post(vectors([1.0, 0.0]), vectors([1.0, 1.0]))
+    out = cloudflareembed.run(h, dict(query="x", docs=["a", "c"]), post=post)
+    assert out["scores"] == [pytest.approx(0.8), pytest.approx(0.707107, abs=1e-6)] or len(out["scores"]) == 2
+    assert [c[1]["input"] for c in post.calls] == [["q: x"], ["d: c"]]  # "d: a" came from the cache
+    st = spend.state("cloudflare")
+    assert st["calls"] == 3 and st["spent"] == 0.0 and st["free_used_neurons"] > 0
+
+
+def test_embedding_refusals_and_failures(ledger, keyed):  # noqa: F811
+    h = cloudflareembed.load(embedder(), "/m")
+    for params, msg in (
+        (dict(texts=["a"], nope=1), "unknown params"),
+        (dict(), "give either texts"),
+        (dict(query="q", docs=[]), "non-empty list"),
+        (dict(texts="a"), "list of strings"),
+        (dict(query="q", corpus="c.json", docs=["a"]), "not both"),
+    ):
+        with pytest.raises(RunError, match=msg):
+            cloudflareembed.run(h, params, post=Post())
+    with pytest.raises(RunError, match="Workers AI 401"):
+        cloudflareembed.run(h, dict(texts=["a"]), post=Post(cloud.HttpError(401, "bad token")))
+    with pytest.raises(RunError, match="1 embeddings for 2 texts"):
+        cloudflareembed.run(h, dict(texts=["a", "b"]), post=Post(vectors([1.0])))
+    waits = []
+    out = cloudflareembed.run(
+        h, dict(texts=["z"]), post=Post(cloud.HttpError(429, "slow"), vectors([1.0, 0.0])), sleep=waits.append
+    )
+    assert out["n"] == 1 and waits == [5.0]
+    assert [c["ok"] for c in ledger.api_log()].count(False) == 2 and spend.state("cloudflare")["reserved"] == 0

@@ -34,6 +34,7 @@ RUNTIMES = {
     "meta-api": "stratamodels.runtimes.meta",
     "subq-api": "stratamodels.runtimes.subq",
     "cloudflare-api": "stratamodels.runtimes.cloudflare",
+    "cloudflare-embed": "stratamodels.runtimes.cloudflareembed",
     "subq-decide": "stratamodels.runtimes.subqdecide",
     "image-kind": "stratamodels.runtimes.imagekind",
     "nsfw": "stratamodels.runtimes.nsfw",
@@ -69,6 +70,7 @@ NEEDS = {
     "meta-api": (),
     "subq-api": (),
     "cloudflare-api": (),
+    "cloudflare-embed": (),
     "subq-decide": (),
     "nsfw": ("timm", "torch"),
     "image-kind": (),  # engine clip loads open_clip and torch (the gpu group) when a model asks for it
@@ -146,6 +148,8 @@ def available():
         ("subq-decide", "subq"),
         ("cloudflare-api", "cloudflare"),
         ("cloudflare-api", "cloudflare-account"),
+        ("cloudflare-embed", "cloudflare"),
+        ("cloudflare-embed", "cloudflare-account"),
     ):
         if not keys.have(provider):
             out[rt] = out[rt] + [f"the key {keys.NAMES[provider]} ({keys.path()})"]

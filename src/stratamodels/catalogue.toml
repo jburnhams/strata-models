@@ -848,6 +848,24 @@ priority = 116
 capabilities = ["tools"]
 images = true
 
+[offers."cloudflare-bge-m3"]
+backend = "cloudflare-api"
+model = "@cf/baai/bge-m3"
+family = "bge-m3"
+roles = ["text-embed"]
+tier = 2
+group = "small"
+capabilities = []
+
+[offers."cloudflare-qwen3-embedding-0.6b"]
+backend = "cloudflare-api"
+model = "@cf/qwen/qwen3-embedding-0.6b"
+family = "qwen3-embedding-0.6b"
+roles = ["text-embed"]
+tier = 2
+group = "small"
+capabilities = []
+
 [offers."cloudflare-moondream3.1"]
 backend = "cloudflare-api"
 model = "@cf/moondream/moondream3.1-9B-A2B"
