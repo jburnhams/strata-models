@@ -4,6 +4,14 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-11
 
+**Decide: the design document's API, Gemini Decision 1 and local logit models as candidates (branch `claude/decide-evals`)**
+
+Jonathan: build a universal decide API regardless of which models serve it, following the 2026-12-11 design document (docs `tech/code/strata-models/evals/2026-12-11-decision-models-design.md`), related roles apart.
+- `runtimes/decide.py`: the request (state as parts or text, questions with ids, `source_ids`, `policy.privacy`) and the response envelope (`results` with `answer`, `distribution`, `probability`, `raw_confidence`, `execution`, `warnings`; statuses ok, unsupported, invalid, error). Native types boolean, choice, score; emulated multi_choice, compare, ranking/top_k, estimate, route/tool; extract, spans, structured, spatial and temporal regions answer `unsupported` (their own roles). Routing stays with the model groups.
+- Runtimes meeting it: `subq-decide` (Snap, the role's model), new `gemini-decide` (Gemini Decision 1, free key first, pictures, audio, video, PDF) and `llama-decide` (any llama.cpp model: one token per question, probabilities from the top 20 logprobs). Snap rejects `criteria: null`: omitted.
+- Eval `decide-kind` (292 hand-labelled book pictures, the image-kind dataset) with metrics `dkind_*`, `dgroup_right`, `dline_*` (accuracy, top-3, log loss, Brier, ECE; `evals/decide_metrics.py`). Result (docs `evals/2026-12-11-decide-kind.md`): keep Snap (81.5 % kind, 92 % group, 83 % line art); Gemini Decision 1 71 % (rejected), local Qwen3.5-9B, Gemma 4 12B and E4B 75-77 % on 100 pictures (unclear), and weak on yes/no.
+- Models `gemini-decision-1-api`, `qwen3.5-9b-decide`, `gemma-4-12b-decide`, `gemma-4-e4b-decide` (eval candidates, small group). Not deployed.
+
 **SubQ API: Savant 1.4 as an eval candidate (branch `claude/subq-provider`)**
 
 Jonathan: add subq as a provider. SubQ (Subquadratic) hosts Savant 1.4, a 4M-token always-reasoning model, behind an OpenAI-compatible API (api.subq.ai/v1, docs.subq.ai).
