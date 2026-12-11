@@ -1818,6 +1818,123 @@ options = { model = "subq-snap-1.3", backend = "subq-api", parallel = 50, limits
   { from = "2026-12-14", input = 0.04, image_input = 0.08, output = 0.0 },
 ] }
 
+# ---- Cloudflare Workers AI (runtimes/cloudflare.py): hosted open models on the account's Neurons -----------------------------------------------
+# Billed in Neurons ($0.011 per 1,000); the first 10,000 a UTC day are free (spend.py counts them first, `cloudflare_free_neurons`), anything past
+# them needs `cloudflare_budget_usd` (Workers Paid plan). Prices are the pricing page's "Price in Tokens" column, read 2026-12-11; contexts and
+# features from each model page. Every model here lists zero data retention. Text generation is limited to 300 requests a minute per account
+# (docs: Workers AI limits). Not listed: the models that need a paid plan or prepaid AI Gateway credits (Kimi K2.6/K2.7, GLM 5.x, DeepSeek V4.x,
+# Inkling), which can be added once the account is on Workers Paid. Tier and size guessed from the vendor's positioning, not measured.
+[models."gemma-4-26b-a4b-cloudflare"]
+runtime = "cloudflare-api"
+name = "Gemma 4 26B-A4B (Workers AI)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+vram_gb = 0.0
+licence = "Gemma Terms of Use; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/"
+used_by = []
+options = { model = "@cf/google/gemma-4-26b-a4b-it", parallel = 6, limits = [{ calls = 300, per = "minute" }], room = 2048, price = { input = 0.1, output = 0.3 } }
+
+[models."qwen3-30b-a3b-cloudflare"]
+runtime = "cloudflare-api"
+name = "Qwen3 30B-A3B (Workers AI)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Apache-2.0; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/qwen3-30b-a3b-fp8/"
+used_by = []
+options = { model = "@cf/qwen/qwen3-30b-a3b-fp8", parallel = 6, limits = [{ calls = 300, per = "minute" }], room = 4096, price = { input = 0.051, output = 0.335 } }
+
+[models."gpt-oss-20b-cloudflare"]
+runtime = "cloudflare-api"
+name = "GPT-OSS 20B (Workers AI)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Apache-2.0; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/gpt-oss-20b/"
+used_by = []
+options = { model = "@cf/openai/gpt-oss-20b", parallel = 6, limits = [{ calls = 300, per = "minute" }], room = 4096, efforts = true, price = { input = 0.2, output = 0.3 } }
+
+[models."llama-3.2-11b-vision-cloudflare"]
+runtime = "cloudflare-api"
+name = "Llama 3.2 11B Vision (Workers AI)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+vram_gb = 0.0
+licence = "Llama 3.2 Community Licence; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/"
+used_by = []
+options = { model = "@cf/meta/llama-3.2-11b-vision-instruct", parallel = 6, limits = [{ calls = 300, per = "minute" }], price = { input = 0.0485, output = 0.676 } }
+
+[models."llama-4-scout-cloudflare"]
+runtime = "cloudflare-api"
+name = "Llama 4 Scout 17B-16E (Workers AI)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+vram_gb = 0.0
+licence = "Llama 4 Community Licence; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/"
+used_by = []
+options = { model = "@cf/meta/llama-4-scout-17b-16e-instruct", parallel = 6, limits = [{ calls = 300, per = "minute" }], price = { input = 0.27, output = 0.85 } }
+
+[models."mistral-small-3.1-cloudflare"]
+runtime = "cloudflare-api"
+name = "Mistral Small 3.1 24B (Workers AI)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Apache-2.0; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/mistral-small-3.1-24b-instruct/"
+used_by = []
+options = { model = "@cf/mistralai/mistral-small-3.1-24b-instruct", parallel = 6, limits = [{ calls = 300, per = "minute" }], price = { input = 0.351, output = 0.555 } }
+
+[models."gpt-oss-120b-cloudflare"]
+runtime = "cloudflare-api"
+name = "GPT-OSS 120B (Workers AI)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Apache-2.0; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/"
+used_by = []
+options = { model = "@cf/openai/gpt-oss-120b", parallel = 6, limits = [{ calls = 300, per = "minute" }], room = 4096, efforts = true, price = { input = 0.35, output = 0.75 } }
+
+[models."nemotron-3-120b-a12b-cloudflare"]
+runtime = "cloudflare-api"
+name = "Nemotron 3 120B-A12B (Workers AI)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "NVIDIA Nemotron Open Model License; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/nemotron-3-120b-a12b/"
+used_by = []
+options = { model = "@cf/nvidia/nemotron-3-120b-a12b", parallel = 6, limits = [{ calls = 300, per = "minute" }], room = 4096, price = { input = 0.5, output = 1.5 } }
+
+[models."llama-3.3-70b-cloudflare"]
+runtime = "cloudflare-api"
+name = "Llama 3.3 70B fast (Workers AI)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Llama 3.3 Community Licence; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/"
+used_by = []
+options = { model = "@cf/meta/llama-3.3-70b-instruct-fp8-fast", parallel = 6, limits = [{ calls = 300, per = "minute" }], price = { input = 0.293, output = 2.253 } }
+
+[models."qwen3.8-27b-cloudflare"]
+runtime = "cloudflare-api"
+name = "Qwen3.8 27B (Workers AI)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+vram_gb = 0.0
+licence = "Apache-2.0; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/"
+used_by = []
+options = { model = "@cf/qwen/qwen3.8-27b", parallel = 6, limits = [{ calls = 300, per = "minute" }], room = 8192, price = { input = 0.45, output = 3.2 } }
+
+[models."moondream3.1-cloudflare"]
+runtime = "cloudflare-api"
+name = "Moondream 3.1 9B-A2B (Workers AI)"
+roles = ["vision-language"]
+vram_gb = 0.0
+licence = "Moondream Model Licence 1.0; Workers AI terms (zero data retention)"
+source = "https://developers.cloudflare.com/workers-ai/models/moondream3.1-9B-A2B/"
+used_by = []
+options = { model = "@cf/moondream/moondream3.1-9B-A2B", parallel = 6, limits = [{ calls = 720, per = "minute" }], price = { input = 0.30, output = 1.00 } }
+
+
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
 [models."nim-nemotron-3.5-super-vl"]

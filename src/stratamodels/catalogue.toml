@@ -139,6 +139,15 @@ allowance = "spend:meta"
 leaves = true
 note = "Meta trains on what a *-contributor model is sent (Jonathan, 2026-12-08: use them too); not on the others."
 
+[backends.cloudflare-api]
+kind = "api"
+name = "Cloudflare Workers AI (10,000 free Neurons a day, then the paid budget)"
+order = 2                                    # the free allowance first: after NIM and the free Gemini key, before codex and the paid keys
+use = "freely"
+allowance = "spend:cloudflare"
+leaves = true
+note = "Zero data retention on every model listed. The free Neurons (about 11 US cents a day) come back at 00:00 UTC; past them a call needs cloudflare_budget_usd."
+
 [backends.subq-api]
 kind = "api"
 name = "SubQ API key (api.subq.ai)"
@@ -727,6 +736,129 @@ priority = 107
 capabilities = ["tools"]
 images = true
 note = "Meta trains on what is sent."
+
+# ---- Cloudflare Workers AI: tier and size guessed, not measured --------------------------------------------------------------------------------
+[offers."cloudflare-gemma-4-26b-a4b"]
+backend = "cloudflare-api"
+model = "@cf/google/gemma-4-26b-a4b-it"
+family = "gemma-4-26b-a4b"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+tier = 3
+group = "small"
+priority = 180
+capabilities = ["tools"]
+images = true
+
+[offers."cloudflare-qwen3-30b-a3b"]
+backend = "cloudflare-api"
+model = "@cf/qwen/qwen3-30b-a3b-fp8"
+family = "qwen3-30b-a3b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 185
+capabilities = ["tools"]
+images = false
+
+[offers."cloudflare-gpt-oss-20b"]
+backend = "cloudflare-api"
+model = "@cf/openai/gpt-oss-20b"
+family = "gpt-oss-20b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 190
+capabilities = ["tools"]
+images = false
+
+[offers."cloudflare-llama-3.2-11b-vision"]
+backend = "cloudflare-api"
+model = "@cf/meta/llama-3.2-11b-vision-instruct"
+family = "llama-3.2-11b-vision"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+tier = 2
+group = "small"
+priority = 195
+capabilities = []
+images = true
+
+[offers."cloudflare-llama-4-scout"]
+backend = "cloudflare-api"
+model = "@cf/meta/llama-4-scout-17b-16e-instruct"
+family = "llama-4-scout"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+tier = 3
+group = "small"
+priority = 200
+capabilities = ["tools"]
+images = true
+
+[offers."cloudflare-mistral-small-3.1"]
+backend = "cloudflare-api"
+model = "@cf/mistralai/mistral-small-3.1-24b-instruct"
+family = "mistral-small-3.1"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 205
+capabilities = ["tools"]
+images = false
+
+[offers."cloudflare-gpt-oss-120b"]
+backend = "cloudflare-api"
+model = "@cf/openai/gpt-oss-120b"
+family = "gpt-oss-120b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4
+group = "medium"
+priority = 110
+capabilities = ["tools"]
+images = false
+
+[offers."cloudflare-nemotron-3-120b-a12b"]
+backend = "cloudflare-api"
+model = "@cf/nvidia/nemotron-3-120b-a12b"
+family = "nemotron-3-120b-a12b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4
+group = "medium"
+priority = 112
+capabilities = ["tools"]
+images = false
+
+[offers."cloudflare-llama-3.3-70b"]
+backend = "cloudflare-api"
+model = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+family = "llama-3.3-70b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4
+group = "medium"
+priority = 114
+capabilities = ["tools"]
+images = false
+
+[offers."cloudflare-qwen3.8-27b"]
+backend = "cloudflare-api"
+model = "@cf/qwen/qwen3.8-27b"
+family = "qwen3.8-27b"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+tier = 4
+group = "medium"
+priority = 116
+capabilities = ["tools"]
+images = true
+
+[offers."cloudflare-moondream3.1"]
+backend = "cloudflare-api"
+model = "@cf/moondream/moondream3.1-9B-A2B"
+family = "moondream3.1"
+roles = ["vision-language"]
+tier = 2
+group = "small"
+priority = 210
+capabilities = []
+images = true
+
 
 # ---- SubQ API: tier and size guessed, not measured ---------------------------------------------------------------------------------------
 [offers."subq-savant-1.4"]

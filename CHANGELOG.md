@@ -2,6 +2,18 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-11 (Cloudflare)
+
+**Cloudflare Workers AI as a cloud provider (branch `claude/cloudflare-provider`)**
+
+Jonathan: add Cloudflare as a provider, preferring its free allowance. Workers AI hosts open models (Gemma 4, GPT-OSS, Qwen, Llama, Nemotron, Moondream, ...) behind an OpenAI-compatible chat API, embeddings, Whisper, images and Cloudflare's own Clef decision models.
+- `src/stratamodels/runtimes/cloudflare.py`: runtime `cloudflare-api` (`https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1/chat/completions`): text, pictures as data URIs, schemas, tools, streamed, rate limits and `parallel` as for Meta and SubQ. Options `room` (extra output tokens for a model that thinks) and `efforts` (send `reasoning_effort`: only gpt-oss, whose levels are low/medium/high).
+- Keys `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (secrets file, chmod 600); provider `cloudflare`; settings `cloudflare_budget_usd`, `cloudflare_rollover` and `cloudflare_free_neurons` (default 10,000), in `/api/settings`, the CLI and the Cloud page.
+- A free daily allowance (`spend.py`): Workers AI gives 10,000 Neurons a UTC day ($0.011 per 1,000, about 11 US cents) on both Workers plans. The ledger counts it at list price, a call is charged only for the part past what the day has left, and a call whose worst case does not fit the day's allowance plus the paid budget is refused (with no paid budget, anything past the allowance is refused, so a Workers Paid account cannot be billed by surprise). `GET /api/spend` and the Cloud page show the Neurons used and left today and when they come back (00:00 UTC). `state()` reports `left` as the free plus the paid remainder, and routing reads that.
+- `models.toml`, `catalogue.toml`: backend `cloudflare-api` (order 2: after the GPU, NIM and the free Gemini key, before the paid keys) and eleven models: small Gemma 4 26B-A4B, Qwen3 30B-A3B, GPT-OSS 20B, Llama 3.2 11B Vision, Llama 4 Scout, Mistral Small 3.1, Moondream 3.1 (vision-language only); medium GPT-OSS 120B, Nemotron 3 120B-A12B, Llama 3.3 70B fast, Qwen3.8 27B. Prices from the pricing page (tokens column), context and features from each model page, 300 requests a minute (text generation). Models that need a Workers Paid plan or prepaid AI Gateway credits (Kimi K2.6/K2.7, GLM 5.x, DeepSeek V4.x, Inkling) are not listed. Tiers and groups are guesses: no eval has run on them.
+- Not run against the live API: the request shape is from Cloudflare's docs.
+- Tests: `tests/unit/test_cloudflare.py` (load, endpoint, request bodies, the free allowance and its day boundary, the setting); sqlite and fakes only.
+
 ## 2026-12-11
 
 **SubQ API: Savant 1.4 as an eval candidate (branch `claude/subq-provider`)**

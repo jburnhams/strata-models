@@ -1,4 +1,4 @@
-"""API keys for the cloud backends (Claude API, NVIDIA NIM, Google AI Studio, Meta Model API, SubQ), kept out of the repository, the database and the logs.
+"""API keys for the cloud backends (Claude API, NVIDIA NIM, Google AI Studio, Meta Model API, SubQ, Cloudflare Workers AI), kept out of the repository, the database and the logs.
 
 A key comes from its environment variable, else from the secrets file: `~/.config/strata-models/secrets.env` (STRATAMODELS_SECRETS moves it),
 lines of NAME=value, `#` comments. On Linux and macOS the file must be readable by its owner only (chmod 600): a key in a file anyone on the
@@ -10,6 +10,7 @@ machine can read is refused, not used. Nothing here prints a key; `redact` takes
   GEMINI_API_KEY      gemini-api, the paid key (after the free tier)
   META_MODEL_API_KEY  meta-api (Meta Model API; Meta's docs call it MODEL_API_KEY, a name too general to keep here)
   SUBQ_API_KEY        subq-api (SubQ Savant, api.subq.ai)
+  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   cloudflare-api (Workers AI: a token with Workers AI read and run, and the account it belongs to)
   AUDD_API_TOKEN      music-recognise, backend audd (AudD's api_token)"""
 
 import os
@@ -22,6 +23,8 @@ NAMES = {
     "gemini-free": "GEMINI_FREE_API_KEY",
     "meta": "META_MODEL_API_KEY",
     "subq": "SUBQ_API_KEY",
+    "cloudflare": "CLOUDFLARE_API_TOKEN",
+    "cloudflare-account": "CLOUDFLARE_ACCOUNT_ID",
     "audd": "AUDD_API_TOKEN",
 }
 

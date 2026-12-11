@@ -322,6 +322,15 @@ class Store:
             return float(usd or 0.0), int(n)
 
     @locked
+    def api_list_cost(self, provider, since):
+        """USD at list price of a provider's calls since `since`: what a free daily allowance (Cloudflare's Neurons) has used."""
+        q = sa.select(sa.func.coalesce(sa.func.sum(ApiCall.list_cost_usd), 0.0)).where(
+            ApiCall.provider == provider, ApiCall.at >= since
+        )
+        with Session(self.engine) as s:
+            return float(s.execute(q).scalar() or 0.0)
+
+    @locked
     def api_breakdown(self, since):
         """Per provider, model and app since `since`: calls, failures, tokens and USD, and how many of the calls and dollars went in batches."""
         q = (

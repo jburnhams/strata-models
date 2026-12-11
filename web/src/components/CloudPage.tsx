@@ -24,8 +24,12 @@ function Budget({ p, hasKey }: { p: ProviderState; hasKey: boolean }) {
       </div>
     )
   }
+  const free = p.free_neurons ? (
+    <Meter label={`${p.label}: free Neurons today`} value={p.free_used_neurons ?? 0} max={p.free_neurons} thresholds={THRESHOLDS} valueText={`${format.count(Math.round(p.free_used_neurons ?? 0), 'Neuron')} of ${format.count(p.free_neurons, 'Neuron')} used`} detail={`${format.count(Math.round(p.free_left_neurons ?? 0), 'Neuron')} left until 00:00 UTC; used before the paid budget`} />
+  ) : null
   return (
     <div className="grid gap-2 rounded-control border p-4">
+      {free}
       {p.budget ? (
         <Meter label={p.label} value={p.spent} max={p.budget} thresholds={THRESHOLDS} valueText={`${usd(p.spent)} of ${usd(p.budget)} spent`} detail={`${usd(p.left)} left ${until} · ${format.count(p.calls, 'call')}${p.reserved ? ` · ${usd(p.reserved)} held for calls under way` : ''}`} />
       ) : null}
@@ -34,8 +38,8 @@ function Budget({ p, hasKey }: { p: ProviderState; hasKey: boolean }) {
       ) : null}
       {!p.budget && (
         <>
-          <p className="type-body font-medium">{p.label}</p>
-          <Status tone="danger">No budget set: every call is refused</Status>
+          {!p.free_neurons && <p className="type-body font-medium">{p.label}</p>}
+          <Status tone={p.free_neurons ? 'warning' : 'danger'}>{p.free_neurons ? 'No paid budget set: a call past the free Neurons is refused' : 'No budget set: every call is refused'}</Status>
         </>
       )}
       {noKey}

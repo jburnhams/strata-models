@@ -15,10 +15,12 @@ folder can be moved with STRATAMODELS_HOME). The first bind copies that file's v
                   Default: 0.7 (below it toddlers' and blurred faces matched the wrong person: docs/progress.md, faces propose).
   faces_min_px    the same bar on size: the shorter side of a face's box, in its picture's pixels. Default: 40 (ArcFace aligns faces to
                   112 px; smaller ones are mostly crowd and background). 0 turns either bar off.
-  claude_budget_usd, gemini_budget_usd, meta_budget_usd, subq_budget_usd   what a cloud API key may spend per period (spend.py); a call whose worst case does not fit what is
+  claude_budget_usd, gemini_budget_usd, meta_budget_usd, subq_budget_usd, cloudflare_budget_usd   what a cloud API key may spend per period (spend.py); a call whose worst case does not fit what is
                   left is refused. Default: 0 (nothing runs until a budget is set).
-  claude_rollover, gemini_rollover, meta_rollover, subq_rollover       YYYY-MM-DD: a day the budget starts again, repeated monthly on that day of the month. Unset: the
+  claude_rollover, gemini_rollover, meta_rollover, subq_rollover, cloudflare_rollover       YYYY-MM-DD: a day the budget starts again, repeated monthly on that day of the month. Unset: the
                   budget is one pot that only goes down. (NVIDIA NIM is free and only rate-limited: no budget.)
+  cloudflare_free_neurons   the Neurons Cloudflare Workers AI gives free each UTC day (default 10,000, about $0.11; both Workers plans). They are used
+                  first; a call past them needs cloudflare_budget_usd (spend.py). 0: no free allowance counted.
 
 Environment variables override the file: STRATAMODELS_DATA, STRATAMODELS_MODELS, STRATAMODELS_VRAM_RESERVE_GB, STRATAMODELS_GPU_JOBS,
 STRATAMODELS_CPU_JOBS, STRATAMODELS_WHOLE_CARD_GB, STRATAMODELS_IDLE_UNLOAD_MIN, STRATAMODELS_FACES_MIN_SCORE, STRATAMODELS_FACES_MIN_PX. The database is chosen by strata_python.db:
@@ -47,6 +49,9 @@ DEFAULTS = dict(
     meta_rollover="",
     subq_budget_usd="0",
     subq_rollover="",
+    cloudflare_budget_usd="0",
+    cloudflare_rollover="",
+    cloudflare_free_neurons="10000",
 )
 ENV = dict(
     data_dir="STRATAMODELS_DATA",
@@ -66,8 +71,11 @@ ENV = dict(
     meta_rollover="STRATAMODELS_META_ROLLOVER",
     subq_budget_usd="STRATAMODELS_SUBQ_BUDGET_USD",
     subq_rollover="STRATAMODELS_SUBQ_ROLLOVER",
+    cloudflare_budget_usd="STRATAMODELS_CLOUDFLARE_BUDGET_USD",
+    cloudflare_rollover="STRATAMODELS_CLOUDFLARE_ROLLOVER",
+    cloudflare_free_neurons="STRATAMODELS_CLOUDFLARE_FREE_NEURONS",
 )
-BUDGETED = ("claude", "gemini", "meta", "subq")  # the keys that cost money
+BUDGETED = ("claude", "gemini", "meta", "subq", "cloudflare")  # the keys that cost money
 KNOWN = tuple(DEFAULTS)
 
 
@@ -179,6 +187,8 @@ def save(changes):
             v = _px(k, v)
         if k in ("gpu_jobs", "cpu_jobs") and v is not None:
             v = _slots(k, v)
+        if k == "cloudflare_free_neurons" and v is not None:
+            v = _neurons(k, v)
         if k.endswith("_budget_usd") and v is not None:
             v = _usd(k, v)
         if k.endswith("_rollover") and v is not None:
@@ -301,6 +311,24 @@ def _px(key, v):
     return f
 
 
+def _neurons(key, v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f"{key} must be a number of neurons, not {v!r}")
+    if not 0 <= f <= 1e9:
+        raise ValueError(f"{key} must be between 0 and 1,000,000,000")
+    return int(f)
+
+
+def free_neurons(provider):
+    """The Neurons a provider gives free each UTC day (Cloudflare Workers AI: 10,000 on the Free and the Paid plan); 0 turns the free allowance off."""
+    try:
+        return _neurons(f"{provider}_free_neurons", _raw(f"{provider}_free_neurons"))
+    except (ValueError, KeyError):
+        return 0
+
+
 def faces_min_score():
     """The face store's bar on the detector's score (0: none)."""
     try:
@@ -382,4 +410,5 @@ def all_settings():
         faces_min_score=faces_min_score(),
         faces_min_px=faces_min_px(),
         **{k: v for p in BUDGETED for k, v in zip((f"{p}_budget_usd", f"{p}_rollover"), budget(p))},
+        cloudflare_free_neurons=free_neurons("cloudflare"),
     )

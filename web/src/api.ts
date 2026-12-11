@@ -31,12 +31,14 @@ export interface Settings { data_dir: string; models_dir: string; vram_reserve_g
 export interface JobFilters { status?: string; app?: string; role?: string; kind?: string }
 
 // ---- cloud APIs (spend.py): one budget per key, the ledger of every call --------------------------------------------------------------
-export type Provider = 'claude' | 'gemini' | 'gemini-free' | 'nim' | 'meta' | 'subq'
+export type Provider = 'claude' | 'gemini' | 'gemini-free' | 'nim' | 'meta' | 'subq' | 'cloudflare'
 export interface ProviderState {
   provider: Provider; label: string; budgeted: boolean; unit: 'usd'; budget: number | null; rollover: string | null; period_start: number | null; next_rollover: number | null
   spent: number; calls: number; reserved: number; left: number | null; used_share: number | null; warn: number | null
   /** Of spent and calls, the part sent through a batch API (at its discount), and what those calls would have cost more made at once. */
   batch_spent: number; batch_calls: number; batch_saved: number
+  /** A free daily allowance in Neurons (Cloudflare Workers AI), used before the paid budget; it comes back at free_resets (epoch seconds, 00:00 UTC). */
+  free_neurons?: number; free_used_neurons?: number; free_left_neurons?: number; free_resets?: number
 }
 export interface Spend { providers: ProviderState[]; keys: Record<string, boolean>; warn_at: number[] }
 export interface SpendPoint { t: number; provider: Provider; cost_usd: number; calls: number; failed: number; tokens: number; batch_cost_usd: number; batch_calls: number }
@@ -54,7 +56,7 @@ export interface ApiCallPage { calls: ApiCall[]; next: number | null }
 export interface SpendGroup { [key: string]: string | number | null; calls: number; failed: number; tokens_in: number; tokens_out: number; cost_usd: number; batch_calls: number; batch_cost_usd: number }
 export interface SpendGroups { by: string[]; since: number; until: number | null; groups: SpendGroup[]; options: { models: string[]; apps: string[] } }
 export interface CallFilters { provider?: string; model?: string; app?: string; ok?: string; batch?: string; days?: number }
-export interface BudgetChange { claude_budget_usd?: number; claude_rollover?: string; gemini_budget_usd?: number; gemini_rollover?: string; meta_budget_usd?: number; meta_rollover?: string; subq_budget_usd?: number; subq_rollover?: string }
+export interface BudgetChange { claude_budget_usd?: number; claude_rollover?: string; gemini_budget_usd?: number; gemini_rollover?: string; meta_budget_usd?: number; meta_rollover?: string; subq_budget_usd?: number; subq_rollover?: string; cloudflare_budget_usd?: number; cloudflare_rollover?: string; cloudflare_free_neurons?: number }
 
 export function spendUrl(path: string, f: CallFilters, extra: Record<string, string | number | undefined> = {}) {
   const p = new URLSearchParams()

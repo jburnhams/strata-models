@@ -1,0 +1,144 @@
+"""Cloudflare Workers AI (runtime cloudflare-api) and the free daily allowance of Neurons it is the first user of (spend.py), with the vendor faked."""
+
+from types import SimpleNamespace
+
+import pytest
+from cloudfakes import Post, key_file, ledger  # noqa: F401  (ledger: fixture)
+
+from stratamodels import keys, runtimes, settings, spend
+from stratamodels.runtimes import RunError, cloud, cloudflare
+
+PRICE = dict(input=1.0, output=4.0)
+DAY = 1_800_000_000.0  # a fixed instant (the ledger fixture's clock); 2027-01-15 08:00 UTC
+NEURON = spend.NEURON_USD
+
+
+def model(**options):
+    return SimpleNamespace(key="llama", options=options)
+
+
+def llama(**extra):
+    return model(model="@cf/meta/llama-3.3-70b-instruct-fp8-fast", price=PRICE, **extra)
+
+
+def reply(tin=100, tout=10, content="ok"):
+    return dict(
+        model="@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        choices=[dict(message=dict(content=content), finish_reason="stop")],
+        usage=dict(prompt_tokens=tin, completion_tokens=tout),
+    )
+
+
+@pytest.fixture
+def keyed(tmp_path, monkeypatch):
+    for name in keys.NAMES.values():
+        monkeypatch.delenv(name, raising=False)
+    key_file(tmp_path, monkeypatch, CLOUDFLARE_API_TOKEN="cf-token-0123456789", CLOUDFLARE_ACCOUNT_ID="acct0123")
+    monkeypatch.setattr(spend, "clock", lambda: DAY)
+
+
+def test_load_refuses_what_it_cannot_serve(tmp_path, monkeypatch):
+    for name in keys.NAMES.values():
+        monkeypatch.delenv(name, raising=False)
+    for options, msg in (
+        (dict(price=PRICE), "no Workers AI model id"),
+        (dict(model="@cf/x"), "no price"),
+        (dict(model="@cf/x", price=PRICE, effort="max"), "effort is one of"),
+        (dict(model="@cf/x", price=PRICE, room=-1), "room is a number"),
+        (dict(model="@cf/x", price=PRICE), "CLOUDFLARE_API_TOKEN"),
+    ):
+        key_file(tmp_path, monkeypatch)
+        with pytest.raises(RunError, match=msg):
+            cloudflare.load(model(**options), "/m")
+    key_file(tmp_path, monkeypatch, CLOUDFLARE_API_TOKEN="cf-token-0123456789")  # the token alone is not enough
+    with pytest.raises(RunError, match="CLOUDFLARE_ACCOUNT_ID"):
+        cloudflare.load(llama(), "/m")
+
+
+def test_endpoint_comes_from_the_account(keyed):
+    h = cloudflare.load(llama(), "/m")
+    assert cloudflare.url(h) == "https://api.cloudflare.com/client/v4/accounts/acct0123/ai/v1/chat/completions"
+    h = cloudflare.load(llama(base_url="http://local/{account}/v1/"), "/m")
+    assert cloudflare.url(h) == "http://local/acct0123/v1/chat/completions"
+    assert runtimes.get("cloudflare-api") is cloudflare and runtimes.available()["cloudflare-api"] == []
+
+
+def test_request_bodies(tmp_path):
+    img = tmp_path / "a.png"
+    img.write_bytes(b"\x89PNG")
+    plain = dict(model="@cf/x", effort="low", room=0, efforts=False)
+    b = cloudflare.body(plain, cloud.parse(dict(prompt="what", image=str(img), system="s", schema={"type": "object"})))
+    assert b["max_tokens"] == 2048 and "max_completion_tokens" not in b and "reasoning_effort" not in b
+    assert b["messages"][1]["content"][0]["image_url"]["url"] == "data:image/png;base64,iVBORw=="
+    assert b["response_format"]["json_schema"] == {"name": "answer", "schema": {"type": "object"}}
+    assert cloudflare.IMAGE_TOKENS < cloudflare.input_bound(b) < cloudflare.IMAGE_TOKENS + 1000
+    # a thinking model gets room for its thinking on top of the answer, and an effort only where its levels are known
+    thinker = dict(plain, room=4096, efforts=True)
+    chat = dict(messages=[{"role": "user", "content": "go"}], tools=[{"name": "f"}])
+    b = cloudflare.body(thinker, cloud.parse(dict(chat, effort="high", temperature=0.2)))
+    assert (b["max_tokens"], b["reasoning_effort"], b["temperature"]) == (2048 + 4096, "high", 0.2)
+    b = cloudflare.body(plain, cloud.parse(dict(chat, tool_choice="auto")))
+    assert b["tools"] == [{"type": "function", "function": {"name": "f"}}] and b["tool_choice"] == "auto"
+    assert "tools" not in cloudflare.body(plain, cloud.parse(dict(chat, tool_choice="none")))
+    with pytest.raises(RunError, match="tools need a chat"):
+        cloudflare.body(plain, cloud.parse(dict(prompt="x", tools=[{"name": "f"}])))
+
+
+def test_free_neurons_pay_first_then_the_budget(ledger, keyed):  # noqa: F811
+    # 1,000 free Neurons a day = $0.011; the call costs 100 x $1 + 10 x $4 per million = $0.00014 (about 12.7 Neurons)
+    settings.save(dict(cloudflare_free_neurons=1000))
+    h = cloudflare.load(llama(), "/m")
+    out = cloudflare.run(h, dict(prompt="hi"), post=Post(reply()))
+    assert out["cost_usd"] == 0.0 and out["list_cost_usd"] == pytest.approx(0.00014) and out["provider"] == "cloudflare"
+    st = spend.state("cloudflare")
+    assert st["free_neurons"] == 1000 and st["free_used_neurons"] == pytest.approx(0.00014 / NEURON, abs=0.01)
+    assert st["spent"] == 0.0 and st["left"] == pytest.approx(0.011 - 0.00014, abs=1e-6) and st["warn"] is None
+    assert st["free_resets"] == spend._day_start(DAY) + 86400.0
+
+    # a call whose worst case (2,048 tokens out = $0.008) does not fit what is left of the day is refused with no paid budget
+    spend.record(spend.hold("cloudflare", 0), "m", 0.0, list_cost_usd=0.0099)  # ... most of the day's allowance gone
+    with pytest.raises(
+        spend.OverBudget, match=r"free ones are left today .until \d\d:\d\d UTC.: set cloudflare_budget_usd"
+    ):
+        cloudflare.run(h, dict(prompt="hi"), post=Post(reply()))
+    assert spend.state("cloudflare")["reserved"] == 0
+
+    # with a paid budget the part past the allowance is charged to it, and only that part
+    settings.save(dict(cloudflare_budget_usd=1.0))
+    out = cloudflare.run(h, dict(prompt="hi"), post=Post(reply(tin=1_000_000, tout=0)))  # $1.00 listed
+    left_of_free = 0.011 - 0.00014 - 0.0099
+    assert out["list_cost_usd"] == pytest.approx(1.0) and out["cost_usd"] == pytest.approx(1.0 - left_of_free, abs=1e-5)
+    st = spend.state("cloudflare")
+    assert st["spent"] == pytest.approx(out["cost_usd"], abs=1e-5) and st["free_left_neurons"] == 0
+
+    # the next day the allowance is back whole
+    monkey_day = DAY + 86400.0
+    spend.clock = lambda: monkey_day
+    st = spend.state("cloudflare", monkey_day)
+    assert st["free_used_neurons"] == 0 and st["free_left_neurons"] == 1000
+
+
+def test_no_free_allowance_and_no_budget_refuses(ledger, keyed):  # noqa: F811
+    settings.save(dict(cloudflare_free_neurons=0))
+    h = cloudflare.load(llama(), "/m")
+    with pytest.raises(spend.OverBudget, match="set cloudflare_budget_usd"):
+        cloudflare.run(h, dict(prompt="hi"), post=Post(reply()))
+    st = spend.state("cloudflare")
+    assert st["free_neurons"] == 0 and st["warn"] == 1.0
+
+
+def test_setting_free_neurons_is_validated(ledger):  # noqa: F811
+    assert settings.free_neurons("cloudflare") == 10000
+    settings.save(dict(cloudflare_free_neurons=2500))
+    assert settings.free_neurons("cloudflare") == 2500 and settings.all_settings()["cloudflare_free_neurons"] == 2500
+    for bad in ("many", -5):
+        with pytest.raises(ValueError, match="neurons"):
+            settings.save(dict(cloudflare_free_neurons=bad))
+
+
+def test_keys_are_named_and_the_provider_is_budgeted():
+    assert (
+        keys.NAMES["cloudflare"] == "CLOUDFLARE_API_TOKEN"
+        and keys.NAMES["cloudflare-account"] == "CLOUDFLARE_ACCOUNT_ID"
+    )
+    assert "cloudflare" in settings.BUDGETED and spend.PROVIDERS["cloudflare"]["budgeted"]
