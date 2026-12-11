@@ -59,7 +59,7 @@ from strata_python import web
 
 from stratamodels import __version__, gpu, keys, memory, modelconfig, routing, runtimes, settings, spend
 from stratamodels.registry import Registry, RegistryError
-from stratamodels.scheduler import QueueError, Scheduler
+from stratamodels.scheduler import GROUP, QueueError, Scheduler
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 LANDING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "landing.html")
@@ -477,7 +477,13 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                 return 200, {
                     "id": f"chatcmpl-{j['id']}",
                     "object": "chat.completion",
-                    "model": res.get("resolved_model") or res.get("model") or b.model or "",
+                    "model": res.get("resolved_model") or res.get("model") or j["model"],
+                    # which registry model really served it (a group name in the request is not an answer), and any that failed first
+                    "strata": {
+                        "model": j["model"],
+                        "group": ((j.get("params") or {}).get(GROUP) or {}).get("group"),
+                        "tried": ((j.get("params") or {}).get(GROUP) or {}).get("tried") or [],
+                    },
                     "choices": [{"index": 0, "finish_reason": finish, "message": msg}],
                     "usage": {
                         "prompt_tokens": int(res.get("tokens_in") or 0),
