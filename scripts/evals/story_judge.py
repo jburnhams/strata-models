@@ -183,7 +183,7 @@ def f_also_true(story, spec, nth=0):
             r"(?<![\w'])" + re.escape(key) + r"(?![\w'])", re.I
         )  # the whole phrase, not part of a longer word
         at = next((i for i in q.get("evidence", []) if 0 < i <= len(ss) and whole.search(ss[i - 1])), None)
-        if at is not None and " " in key + low and q.get("kind") == "detail":
+        if at is not None and " " in key + low:
             pat = whole
 
             def both(fl, at=at, pat=pat, low=low):
