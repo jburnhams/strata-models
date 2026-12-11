@@ -174,9 +174,8 @@ def f_unstated_cause(story, spec):
 
 FAULTS = [f_missing_key_fact, f_unstated_cause, f_sound_alike, f_long_sentence, f_american, f_also_true, f_wrong_key]
 
-MAX_FAULTS = int(
-    os.environ.get("STORY_JUDGE_FAULTS", len(FAULTS))
-)  # every fault that applies to a story; set 3 for the small set
+# every fault that applies to a story; set 3 for the small set (at least one: a story with none planted is its "clean" item)
+MAX_FAULTS = max(1, int(os.environ.get("STORY_JUDGE_FAULTS", len(FAULTS))))
 
 
 def main(packs_dir):
@@ -213,7 +212,7 @@ def main(packs_dir):
                 )
             )
             made += 1
-            if made == MAX_FAULTS:
+            if made >= MAX_FAULTS:
                 break
     ds = C.write_dataset(
         "story-judge",

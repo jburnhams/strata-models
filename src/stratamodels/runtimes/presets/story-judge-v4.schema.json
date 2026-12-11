@@ -35,31 +35,47 @@
    "type": "object",
    "properties": {
     "answerable": {
-     "type": "integer"
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 5
     },
     "distractors": {
-     "type": "integer"
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 5
     },
     "vocabulary": {
-     "type": "integer"
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 5
     },
     "brevity": {
-     "type": "integer"
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 5
     },
     "listening_only": {
-     "type": "integer"
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 5
     },
     "brief_fidelity": {
-     "type": "integer"
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 5
     },
     "narrative": {
-     "type": "integer"
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 5
     },
     "subject_hook": {
      "type": [
       "integer",
       "null"
-     ]
+     ],
+     "minimum": 1,
+     "maximum": 5
     }
    },
    "required": [
