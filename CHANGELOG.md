@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-12
+
+**A group queue: a waiting group job takes the first model with room (branch `claude/group-queue`)**
+
+Jonathan: calls to a size group should wait in a queue for the group, not for the one model they were first given.
+- `Scheduler._rebalance` (called from `_pick_cpu`): a queued job that asked for a group (`small`, `medium`, `large`, `free...`) whose model is full (its `parallel` calls under way, or a rate window of its `limits` used up) moves to the first of the group's other hosted models that is not. The model it leaves goes to the end of its fallbacks, so failure fallback still works. One free slot takes one job per dispatch pass (no backlog is dumped on a single model). A job that named its model, and a batched job, never move; a local (GPU) model is not rebalanced.
+- Tests in `tests/unit/test_groups.py` (move, one slot one job, stays when nothing has room, rate window).
+
 ## 2026-12-11
 
 **OpenRouter provider (branch `claude/openrouter-provider`)**

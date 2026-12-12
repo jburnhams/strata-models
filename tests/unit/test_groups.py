@@ -1,6 +1,7 @@
 """Model groups (stratamodels.groups, routing.group_members, the scheduler's fallback): a job names small, medium or large; it runs on the
 group's cheapest model that takes what it needs, and moves to the next one only when a model is out of capacity."""
 
+import collections
 import dataclasses
 
 import pytest
@@ -583,3 +584,53 @@ def test_a_large_group_whose_first_model_is_free_needs_no_reason(large):
     large.groups = lambda role, group, need: {"large": ["c"], "free": ["a"]}.get(group, [])
     large.free_of = lambda key: key == "c"
     assert large.submit("text", {}, "app", model="large")["model"] == "c"
+
+
+# ---- the group queue: a waiting group job moves to the first model with room ---------------------------------------------------------------
+
+
+@pytest.fixture
+def waiting_group(grouped, monkeypatch):
+    """The grouped scheduler with fake as a hosted API (wait lane), every model taking one call at a time."""
+    monkeypatch.setattr(fake, "waits", lambda options: True, raising=False)
+    for m in grouped.registry.models.values():
+        m.options["parallel"] = 1
+    return grouped
+
+
+def test_a_job_behind_a_full_model_moves_to_the_next_model_with_room(waiting_group):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small")
+    assert j["model"] == "a"
+    s.waiters["a"] = 1  # a's one call is under way
+    picked = s._pick_cpu(s.store.queued())
+    assert picked["id"] == j["id"] and picked["model"] == "b"
+    row = s.store.get(j["id"])
+    assert row["model"] == "b" and row["params"][GROUP]["next"] == ["c", "a"]  # a stays as a fallback, at the end
+    assert any("group queue" in e["text"] for e in s.events)
+
+
+def test_each_free_slot_takes_one_job_not_the_whole_backlog(waiting_group):
+    s = waiting_group
+    ids = [s.submit("text", {}, "app", model="small")["id"] for _ in range(3)]
+    s.waiters["a"] = 1
+    s._pick_cpu(s.store.queued())
+    on = sorted(s.store.get(i)["model"] for i in ids)
+    assert on == ["a", "b", "c"]  # one each: a stays full, b and c each get one of the waiting jobs
+
+
+def test_a_job_stays_when_its_model_has_room_or_no_other_model_does(waiting_group):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small")
+    assert s._pick_cpu(s.store.queued())["model"] == "a"  # room on a: nothing moves
+    s.waiters.update(a=1, b=1, c=1)
+    assert s._pick_cpu(s.store.queued()) is None and s.store.get(j["id"])["model"] == "a"  # everything full: it waits
+    named = s.submit("text", {}, "app", model="a")  # a job that named its model never moves
+    assert GROUP not in named["params"] and s._rebalance(named, collections.Counter()) is None
+
+
+def test_a_model_whose_rate_window_is_used_up_counts_as_full(waiting_group, monkeypatch):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small")
+    monkeypatch.setattr(s, "_rate_full", lambda key: key == "a")
+    assert s._pick_cpu(s.store.queued())["model"] == "b" and s.store.get(j["id"])["model"] == "b"
