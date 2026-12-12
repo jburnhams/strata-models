@@ -25,12 +25,21 @@ PHOTO_PROMPT = (
 FILTERS = {0: "null", 90: "transpose=1", 180: "hflip,vflip", 270: "transpose=2"}
 TOP_OPTIONS = [
     {"id": "top", "label": "the top of the scene is at the top edge: the picture is the right way up"},
-    {"id": "right", "label": "the top of the scene is at the right edge: the picture is turned a quarter turn clockwise"},
+    {
+        "id": "right",
+        "label": "the top of the scene is at the right edge: the picture is turned a quarter turn clockwise",
+    },
     {"id": "bottom", "label": "the top of the scene is at the bottom edge: the picture is upside down"},
-    {"id": "left", "label": "the top of the scene is at the left edge: the picture is turned a quarter turn anticlockwise"},
+    {
+        "id": "left",
+        "label": "the top of the scene is at the left edge: the picture is turned a quarter turn anticlockwise",
+    },
 ]
 TOP_QUESTION = "Look at where the top of the scene is now: where is the sky, the top of the page or the top of the head? Is the picture the right way up, or is it turned so that the top of the scene is at another edge?"
-OPTIONS = [{"id": str(a), "label": f"turn {a} degrees clockwise" if a else "already upright: no turn"} for a in (0, 90, 180, 270)]
+OPTIONS = [
+    {"id": str(a), "label": f"turn {a} degrees clockwise" if a else "already upright: no turn"}
+    for a in (0, 90, 180, 270)
+]
 
 
 def items(path):
@@ -40,7 +49,9 @@ def items(path):
 def turn(src, dst, angle):
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     vf = f"scale='if(gt(iw,ih),min(1024,iw),-2)':'if(gt(iw,ih),-2,min(1024,ih))',{FILTERS[angle]}"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-vf", vf, "-frames:v", "1", "-update", "1", dst], check=True)
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-vf", vf, "-frames:v", "1", "-update", "1", dst], check=True
+    )
 
 
 def main():
@@ -58,7 +69,9 @@ def main():
         rng.shuffle(rows)
         return rows[:n] if n else rows
 
-    sources = [("photo", r) for r in pick("photos-described-120", a.photos)] + [("photo", r) for r in pick("image-kind", a.plates)]
+    sources = [("photo", r) for r in pick("photos-described-120", a.photos)] + [
+        ("photo", r) for r in pick("image-kind", a.plates)
+    ]
     sources += [("page", r) for n in ("ocr-pages", "ocr-hard", "page-layout") for r in pick(n, 0)]
     seen, unique = set(), []
     for kind, r in sources:  # the page datasets share pages (the same id in two of them): one each
@@ -70,7 +83,9 @@ def main():
     out = os.path.join(ev, "datasets", "orient-scan.jsonl")
     n = 0
     with open(out, "w", encoding="utf8") as f:
-        f.write(f"# {len(sources)} upright pictures and pages, each turned 0, 90, 180 and 270 degrees clockwise (scripts/evals/orient_scan.py), seed {a.seed}\n")
+        f.write(
+            f"# {len(sources)} upright pictures and pages, each turned 0, 90, 180 and 270 degrees clockwise (scripts/evals/orient_scan.py), seed {a.seed}\n"
+        )
         for kind, r in sources:
             ins = PAGE_PROMPT if kind == "page" else PHOTO_PROMPT
             q = ins.split(" Answer with ONLY")[0] + " Pick the turn."

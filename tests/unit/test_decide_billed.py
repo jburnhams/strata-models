@@ -16,6 +16,13 @@ def model(key, **options):
     return SimpleNamespace(key=key, options=options)
 
 
+def always(err):
+    def post(url, body, headers, timeout=600):
+        raise err
+
+    return post
+
+
 def reply(**kw):
     return dict(
         model="m",
@@ -26,14 +33,14 @@ def reply(**kw):
 
 
 def test_liquid_run_reserves_records_and_retries(ledger, tmp_path, monkeypatch):  # noqa: F811
-    key_file(tmp_path, monkeypatch, LIQUID_API_KEY="lq_0123456789")
+    key_file(tmp_path, monkeypatch, LIQUID_API_KEY="lq-test-key")
     settings.save(dict(liquid_budget_usd=1.0))
     h = liquiddecide.load(model("liq", model="d1.3", price=dict(input=0.5, output=0.0)), "/m")
     post = Post(cloud.HttpError(429, "slow"), reply())
     out = liquiddecide.run(h, dict(state="x", questions=Q), post=post, sleep=lambda s: None)
     assert out["json"]["kind"]["answer"] == {"option": "a"} and out["provider"] == "liquid"
     assert out["cost_usd"] == pytest.approx(2000 * 0.5 / 1e6) and spend.state("liquid")["calls"] == 1
-    assert post.calls[0][2] == {"authorization": "Bearer lq_0123456789"}
+    assert post.calls[0][2] == {"authorization": "Bearer lq-test-key"}
     with pytest.raises(RunError, match="Decisions API 422"):
         liquiddecide.run(h, dict(state="x", questions=Q), post=Post(cloud.HttpError(422, "no")))
     with pytest.raises(RunError, match="without `answers`"):
@@ -50,7 +57,7 @@ def test_liquid_reservation_takes_the_largest_picture_and_shares_patches(tmp_pat
 
 
 def test_openrouter_run_charges_what_the_reply_says(ledger, tmp_path, monkeypatch):  # noqa: F811
-    key_file(tmp_path, monkeypatch, OPENROUTER_API_KEY="sk-or-0123456789")
+    key_file(tmp_path, monkeypatch, OPENROUTER_API_KEY="or-test-key")
     settings.save(dict(openrouter_budget_usd=1.0))
     h = openrouterdecide.load(model("or", model="x/y", price=dict(input=0.5, output=0.0)), "/m")
     assert h["url"] == "https://openrouter.ai/api/alpha/decisions"
@@ -75,7 +82,7 @@ def test_openrouter_sends_pictures_as_parts_and_refuses_them_to_a_text_model(tmp
 
 
 def test_gemini_paid_key_records_failed_and_good_calls(ledger, tmp_path, monkeypatch):  # noqa: F811
-    key_file(tmp_path, monkeypatch, GEMINI_API_KEY="gm_0123456789")
+    key_file(tmp_path, monkeypatch, GEMINI_API_KEY="gm-test-key")
     settings.save(dict(gemini_budget_usd=1.0))
     h = geminidecide.load(
         model("g", model="gemini-decision-1", keys=["gemini"], price=dict(input=0.5, output=0.0)), "/m"
@@ -185,3 +192,247 @@ def test_flat_fields_reads_decide_answers_as_the_photo_fields_preset():
     assert flat["indoor_outdoor"] == "indoor" and flat["people_count"] == 4 and flat["children"] == 1
     assert flat["text_visible"] is False and "odd" not in flat
     assert DM.flat_fields(dict(json=dict(caption="x"))) is None
+
+
+# ---- more of the same paths: errors, media, the picture fitters, the metrics --------------------------------------------------------------
+def test_hosted_runtimes_turn_failures_into_failed_jobs(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, LIQUID_API_KEY="lq-test-key", OPENROUTER_API_KEY="or-test-key")
+    settings.save(dict(liquid_budget_usd=1.0, openrouter_budget_usd=1.0))
+    lq = liquiddecide.load(model("liq", model="d1.3", price=dict(input=0.5, output=0.0)), "/m")
+    orr = openrouterdecide.load(model("or", model="x/y", price=dict(input=0.5, output=0.0)), "/m")
+    for rt, h in ((liquiddecide, lq), (openrouterdecide, orr)):
+        with pytest.raises(RunError, match="rate limited|429"):
+            rt.run(
+                h,
+                dict(state="x", questions=Q),
+                post=Post(cloud.HttpError(429, "x"), cloud.HttpError(429, "x"), cloud.HttpError(429, "x")),
+                sleep=lambda s: None,
+            )
+        with pytest.raises(RunError, match="sk_|gone|key"):
+            rt.run(h, dict(state="x", questions=Q), post=Post(RunError("the key is gone")), sleep=lambda s: None)
+        with pytest.raises(RunError, match="unknown params"):
+            rt.run(h, dict(state="x", questions=Q, prompt="y"), post=Post(reply()))
+        with pytest.raises(RunError, match="at most"):
+            rt.run(
+                h,
+                dict(state="x", questions={f"q{i}": {"type": "noul", "instructions": "i"} for i in range(200)}),
+                post=Post(reply()),
+            )
+    with pytest.raises(RunError, match="names no"):
+        liquiddecide.load(model("a", price=dict(input=1)), "/m")
+    with pytest.raises(RunError, match="names no"):
+        openrouterdecide.load(model("a", price=dict(input=1)), "/m")
+    with pytest.raises(RunError, match="no price"):
+        liquiddecide.load(model("a", model="m"), "/m")
+    assert liquiddecide.waits({}) and openrouterdecide.waits({})
+    lq_state, or_state = spend.state("liquid"), spend.state("openrouter")
+    assert lq_state["reserved"] == 0 and or_state["reserved"] == 0
+    lq.clear()
+    liquiddecide.unload(lq)
+    openrouterdecide.unload(orr)
+
+
+def test_the_picture_fitters_shrink_or_pass_a_file_through(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("needs ffmpeg")
+    png = tmp_path / "wide.png"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=3000x2400", "-frames:v", "1", str(png)],
+        check=True,
+    )
+    mime, b64 = liquiddecide.fit(str(png), 1000)
+    assert mime == "image/jpeg" and len(b64) < 200_000
+    mime, b64 = openrouterdecide.fit(str(png))
+    assert mime == "image/jpeg"
+    thin = tmp_path / "thin.png"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=900x8", "-frames:v", "1", str(thin)], check=True
+    )
+    assert openrouterdecide.fit(str(thin))[0] == "image/jpeg"
+    small = tmp_path / "small.png"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=64x64", "-frames:v", "1", str(small)], check=True
+    )
+    assert liquiddecide.fit(str(small))[0] == "image/png"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no ffmpeg")))
+    assert liquiddecide.fit(str(small))[0] == "image/png"
+    assert openrouterdecide.fit(str(small))[0] == "image/png"
+    monkeypatch.setattr(liquiddecide, "fit", lambda p, n=1: ("image/gif", "x"))
+    with pytest.raises(RunError, match="png, jpeg or webp"):
+        liquiddecide.body(dict(model="m"), dict(state="x", questions=Q, images=[str(small)]))
+
+
+def test_gemini_takes_audio_video_and_pdf_and_refuses_the_rest(tmp_path):
+    h = dict(model="gemini-decision-1")
+    wav, mp4, pdf, txt = (tmp_path / n for n in ("a.wav", "a.mp4", "a.pdf", "a.txt"))
+    for f in (wav, mp4, pdf, txt):
+        f.write_bytes(b"xxxx")
+    b = geminidecide.body(h, dict(state="x", questions=Q, audios=[str(wav)], videos=[str(mp4)], documents=[str(pdf)]))
+    assert [x["type"] for x in b["input"]] == ["text", "audio", "video", "document"]
+    for key, bad in (("audios", txt), ("videos", txt), ("documents", txt)):
+        with pytest.raises(RunError):
+            geminidecide.body(h, dict(state="x", questions=Q, **{key: [str(bad)]}))
+    with pytest.raises(RunError, match="at most 255"):
+        geminidecide.body(
+            h,
+            dict(
+                state="x",
+                questions={"q": {"type": "choice", "instructions": "i", "criteria": {str(i): "" for i in range(300)}}},
+            ),
+        )
+
+
+def test_gemini_free_then_paid_falls_through_and_records_a_transport_failure(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, GEMINI_API_KEY="gm-test-key", GEMINI_FREE_API_KEY="gf-test-key")
+    settings.save(dict(gemini_budget_usd=1.0))
+    h = geminidecide.load(
+        model("g", model="gemini-decision-1", keys=["gemini-free", "gemini"], price=dict(input=0.5, output=0.0)), "/m"
+    )
+    ok = dict(answers=reply()["answers"], usage=dict(total_input_tokens=100))
+    out = geminidecide.run(
+        h, dict(state="x", questions=Q), post=Post(cloud.HttpError(429, "slow"), ok), sleep=lambda s: None
+    )
+    assert out["key"] == "gemini" and out["cost_usd"] > 0
+    with pytest.raises(RunError, match="503|Gemini"):
+        geminidecide.run(
+            h,
+            dict(state="x", questions=Q),
+            post=always(cloud.HttpError(503, "x")),
+            sleep=lambda s: None,
+        )
+    with pytest.raises(RunError, match="down"):
+        geminidecide.run(h, dict(state="x", questions=Q), post=always(RunError("down")), sleep=lambda s: None)
+    assert spend.state("gemini")["reserved"] == 0
+    geminidecide.unload(h)
+
+
+def test_kind_and_line_metrics_score_decide_answers_against_labels():
+    item = dict(reference=dict(kind="engraving", also=["photograph"]))
+    out = dict(
+        answers=dict(
+            kind=dict(probabilities=dict(engraving=0.7, woodcut=0.2, photograph=0.1), choice="engraving"),
+            group=dict(probabilities=dict(illustration=0.9, photo=0.1)),
+            line_art=dict(noul=0.8),
+        )
+    )
+    assert DM.kind_right(item, out, None) and DM.kind_top3(item, out, None)
+    assert DM.kind_nll(item, out, None) == pytest.approx(0.35667, abs=1e-4)
+    assert DM.group_right(item, out, None) in (True, False)
+    assert DM.line_right(item, out, None) in (True, False)
+    assert DM.line_brier(item, out, None) is not None
+    assert not DM.kind_right(item, out, "failed") and DM.kind_nll(item, None, None) is None
+    assert not DM.kind_top3(item, dict(answers=dict(kind=dict(choice="x"))), None)
+    pairs = [(item, (out, None)), (item, (None, "e"))]
+    its = [p[0] for p in pairs]
+    outs = [p[1] for p in pairs]
+    assert DM.kind_ece(its, outs) >= 0 and DM.line_ece(its, outs) >= 0
+    assert DM.kind_ece([], []) != DM.kind_ece([], [])
+
+
+def test_orient_metrics_score_turns_and_the_flip():
+    right = dict(results=dict(turn=dict(status="ok", answer=dict(option="90"), distribution={"90": 0.8, "0": 0.2})))
+    flip = dict(text="180")
+    item = dict(reference=dict(cw=90))
+    assert DM.orient_right(item, right, None) and not DM.orient_right(item, right, "e")
+    assert (
+        DM.orient_nll(item, right, None) == pytest.approx(0.2231, abs=1e-3) and DM.orient_nll(item, flip, None) is None
+    )
+    assert DM.orient_flip(dict(reference=dict(cw=0)), flip, None) and not DM.orient_flip(item, right, None)
+    its = [item, item]
+    assert DM.orient_ece(its, [(right, None), (flip, None)]) == pytest.approx(0.2, abs=1e-6)
+
+
+def test_the_contract_refuses_what_it_cannot_answer_per_question():
+    from stratamodels.runtimes import decide
+
+    none = dict(image=False, audio=False, video=False, document=False)
+
+    def bad(params):
+        with pytest.raises(RunError):
+            decide.parse(params)
+
+    bad(dict(state="", questions=Q))
+    bad(dict(state=[dict(type="text")], questions=Q))
+    bad(dict(state=[dict(type="image")], questions=Q))
+    bad(dict(state="x", questions={}))
+    bad(dict(state="x", questions={"q": {"type": "boolean"}}))
+    parts, _, _, _ = decide.parse(dict(state=[dict(type="text", value="hello", id="t")], questions=Q))
+    assert parts[0]["id"] == "t"
+    _, qs, warns, _ = decide.parse(dict(state="x", questions=Q, policy=dict(cost="low")))
+    assert warns and "kind" in qs
+    qs2 = {
+        "c": {"type": "compare", "instructions": "Better?", "options": [{"id": "a"}, {"id": "b"}]},
+        "bad": {"type": "compare", "instructions": "Better?", "options": [{"id": "a"}]},
+        "s": {"type": "score", "instructions": "How?"},
+        "e": {"type": "estimate", "instructions": "How many?", "range": [5, 1]},
+        "b": {"type": "estimate", "instructions": "How many?", "range": [0, 10], "bins": 40},
+        "x": {"type": "spans", "instructions": "Where?"},
+    }
+
+    def native(p):
+        return dict(
+            answers={
+                k: {"type": "choice", "choice": "a", "probabilities": {"a": 0.5, "b": 0.3, "tie": 0.2}}
+                for k in p["questions"]
+            }
+        )
+
+    out = decide.serve(native, dict(state="x", questions=qs2), none, "k", "p")
+    assert out["results"]["c"]["status"] == "ok" and out["results"]["bad"]["status"] == "invalid"
+    assert out["results"]["s"]["status"] == "invalid" and out["results"]["e"]["status"] == "invalid"
+    assert out["results"]["b"]["status"] == "invalid" and out["results"]["x"]["status"] == "unsupported"
+    assert out["status"] in ("partial", "ok")
+
+
+def test_subq_decide_checks_before_a_call(tmp_path, monkeypatch):
+    from stratamodels.runtimes import subqdecide
+
+    key_file(tmp_path, monkeypatch)
+    with pytest.raises(RunError, match="names no"):
+        subqdecide.load(model("a", price=dict(input=1)), "/m")
+    with pytest.raises(RunError, match="no price"):
+        subqdecide.load(model("a", model="m"), "/m")
+    with pytest.raises(RunError):
+        subqdecide.load(model("a", model="m", price=dict(input=1, output=0)), "/m")
+    with pytest.raises(RunError, match="1 to 256"):
+        subqdecide.check(dict(state="x", questions={}))
+    with pytest.raises(RunError, match="1 to 100"):
+        subqdecide.check(dict(state="x", questions={"": {"type": "noul", "instructions": "i"}}))
+    both = tmp_path / "a.png"
+    both.write_bytes(b"\x89PNG")
+    _, _, imgs = subqdecide.check(dict(state="x", questions=Q, images=[str(both)], image=str(both)))
+    assert len(imgs) == 2
+
+
+def test_llama_decide_turns_transport_failures_into_run_errors(monkeypatch):
+    import urllib.error
+
+    from stratamodels.runtimes import llamadecide
+
+    def boom(*a, **k):
+        raise urllib.error.URLError("refused")
+
+    monkeypatch.setattr(llamadecide.urllib.request, "urlopen", boom)
+    with pytest.raises(RunError, match="did not answer"):
+        llamadecide._post("http://127.0.0.1:1/x", {})
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"{"
+
+    monkeypatch.setattr(llamadecide.urllib.request, "urlopen", lambda *a, **k: Reply())
+    with pytest.raises(RunError, match="did not answer"):
+        llamadecide._post("http://127.0.0.1:1/x", {})
+    with pytest.raises(RunError, match="no projector"):
+        llamadecide.native_run(dict(key="m"), dict(state="x", questions=Q, images=["a.png"]), post=lambda *a: {})
+    with pytest.raises(RunError, match="unknown params"):
+        llamadecide.native_run(dict(key="m"), dict(state="x", questions=Q, prompt="y"), post=lambda *a: {})

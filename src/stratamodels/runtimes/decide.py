@@ -96,7 +96,7 @@ def parse(params):
     qs = params.get("questions")
     if not isinstance(qs, dict) or not 1 <= len(qs) <= 1000:
         raise RunError("questions is an object of 1 to 1,000 named questions")
-    ids = {p["id"] for p in parts}
+    ids = {str(p["id"]) for p in parts}
     for name, q in qs.items():
         if not NAME.match(str(name)):
             raise RunError(f"question id {name!r}: 1 to 64 of A-Z a-z 0-9 _ -")
