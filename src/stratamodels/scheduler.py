@@ -748,19 +748,25 @@ class Scheduler:
             except Exception:  # a model that cannot be called says so when it is
                 limits = []
             if limits and (m.options or {}).get("model"):
-                try:
-                    provider = getattr(runtimes.get(m.runtime), "PROVIDER", None)
-                except Exception:
-                    provider = None
-                gate = cloud.gate_key(m.runtime, m.options["model"])
-                if provider:  # after a restart the ledger has the calls the windows still hold
-                    cloud.seed(
-                        gate,
-                        limits,
-                        lambda since, p=provider, mid=m.options["model"], k=key: spend.call_times(p, since, mid, k),
-                    )
+                gate = self._seed_gate(key, m, limits)
                 out[key] = max(out.get(key, 0.0), cloud.share(gate, limits))
         return out
+
+    def _seed_gate(self, key, m, limits):
+        """The rate-limit counter of model `key`, seeded from the ledger (once per counter: after a restart it holds the calls the windows still
+        hold). Returns the counter's key."""
+        try:
+            provider = getattr(runtimes.get(m.runtime), "PROVIDER", None)
+        except Exception:
+            provider = None
+        gate = cloud.gate_key(m.runtime, m.options["model"])
+        if provider:
+            cloud.seed(
+                gate,
+                limits,
+                lambda since, p=provider, mid=m.options["model"], k=key: spend.call_times(p, since, mid, k),
+            )
+        return gate
 
     def _cap_of(self, key):
         m = self.registry.models.get(key)
@@ -775,7 +781,7 @@ class Scheduler:
             limits = cloud.limits_of(m.options)
             if not limits:
                 return False
-            return cloud.share(cloud.gate_key(m.runtime, m.options["model"]), limits) >= 1.0
+            return cloud.share(self._seed_gate(key, m, limits), limits) >= 1.0
         except Exception:
             return False
 
@@ -1014,7 +1020,8 @@ class Scheduler:
         spare = (
             collections.Counter()
         )  # model key -> jobs moved onto it in this pass, so one free slot is not given to a whole backlog
-        for q in queued:
+        # the group queue gives a free slot to the highest priority job first, the oldest within a priority (the queue arrives in id order)
+        for q in sorted(queued, key=lambda q: (rank(q["priority"]), q["id"])):
             if self._waits(
                 self._model_of(q)
             ):  # beside the model's other waiting jobs, never beside its load from the Models page

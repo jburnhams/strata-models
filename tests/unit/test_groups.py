@@ -634,3 +634,24 @@ def test_a_model_whose_rate_window_is_used_up_counts_as_full(waiting_group, monk
     j = s.submit("text", {}, "app", model="small")
     monkeypatch.setattr(s, "_rate_full", lambda key: key == "a")
     assert s._pick_cpu(s.store.queued())["model"] == "b" and s.store.get(j["id"])["model"] == "b"
+
+
+def test_the_free_slot_goes_to_the_highest_priority_job_not_the_oldest(waiting_group):
+    s = waiting_group
+    low = s.submit("text", {}, "app", priority="low", model="small")  # older, low priority
+    high = s.submit("text", {}, "app", priority="high", model="small")
+    s.waiters.update(a=1, c=1)  # a and c are full: b has the only free slot
+    picked = s._pick_cpu(s.store.queued())
+    assert picked["id"] == high["id"] and s.store.get(high["id"])["model"] == "b"
+    assert s.store.get(low["id"])["model"] == "a"  # the low priority job waits on a
+
+
+def test_a_rate_window_is_seeded_from_the_ledger_before_it_is_read(waiting_group, monkeypatch):
+    s = waiting_group
+    seeded = []
+    monkeypatch.setattr(s, "_seed_gate", lambda key, m, limits: seeded.append(key) or "gate")
+    s.registry.models["a"].options.update(model="x", limits=[dict(calls=1, per="minute")])
+    from stratamodels.runtimes import cloud
+
+    monkeypatch.setattr(cloud, "share", lambda gate, limits: 1.0)
+    assert s._rate_full("a") and seeded == ["a"]
