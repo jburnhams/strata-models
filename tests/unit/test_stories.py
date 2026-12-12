@@ -439,3 +439,63 @@ def test_sound_alike_counts_at_any_severity_but_others_need_a_blocker():
     assert stories.faults_caught([{"kind": "sound_alike", "where": "q2"}], minor) == (1, 1)
     minor["issues"][0]["type"] = "distractor-also-true"
     assert stories.faults_caught([{"kind": "also_true", "where": "q2"}], minor) == (0, 1)
+
+
+# ---- structure checks ------------------------------------------------------------------------------------------------------------------------
+HATS = {"paragraphs": ["Pip had two red hats. It was cold. So he put one on. The hat was warm."]}
+GOOD = {
+    "entities": [
+        {"id": "pip", "name": "Pip", "kind": "character", "plural": "Pips"},
+        {"id": "hat", "name": "hat", "kind": "thing", "plural": "hats"},
+    ],
+    "sentences": [
+        {"n": 1, "events": [{"actor": "pip", "action": "had", "object": "hat", "place": None}], "states": [{"entity": "hat", "state": "red"}], "counts": [{"entity": "hat", "n": 2}], "time": 1, "cause_of": [], "picturable": True},
+        {"n": 2, "events": [], "states": [], "counts": [], "time": None, "cause_of": [3], "picturable": False},
+        {"n": 3, "events": [{"actor": "pip", "action": "put", "object": "hat", "place": None}], "states": [], "counts": [], "time": 2, "cause_of": [], "picturable": True},
+        {"n": 4, "events": [], "states": [{"entity": "hat", "state": "warm"}], "counts": [], "time": None, "cause_of": [], "picturable": False},
+    ],
+    "blanks": [{"sentence": 4, "answer": "warm", "near": ["wet", "big"]}],
+}  # fmt: skip
+
+
+def test_a_faithful_structure_passes_every_check_and_says_what_it_supports():
+    checks, problems = stories.structure_checks(HATS, GOOD)
+    assert problems == []
+    assert stories.structure_score(HATS, GOOD) == 1.0
+    assert stories.structure_supports(GOOD) == {
+        "gap": True,
+        "sequence": False,
+        "count": True,
+        "cause": True,
+        "picture": True,
+    }
+
+
+def test_a_structure_is_checked_against_the_text_it_describes():
+    import copy
+
+    bad = copy.deepcopy(GOOD)
+    bad["sentences"].pop()  # a sentence not described
+    bad["sentences"][0]["counts"][0]["n"] = 3  # a number the sentence does not say
+    bad["sentences"][0]["events"][0]["object"] = "cap"  # an entity never declared
+    bad["sentences"][2]["time"] = 0  # back in time
+    bad["sentences"][1]["cause_of"] = [1]  # not a later sentence
+    bad["blanks"] = [{"sentence": 1, "answer": "zebra", "near": ["hats", "hats"]}]
+    problems = stories.structure_checks(HATS, bad)[1]
+    for expect in (
+        "not every numbered sentence",
+        "number 3",
+        "'cap', which is not an entity",
+        "goes back in time",
+        "not a later sentence",
+        "'zebra' is not a word",
+        "wrong words",
+    ):
+        assert any(expect in p for p in problems), expect
+    assert 0 < stories.structure_score(HATS, bad) < 1
+
+
+def test_no_structure_scores_nothing_and_supports_nothing():
+    assert stories.structure_score(HATS, None) == 0.0
+    assert not any(stories.structure_supports(None).values())
+    assert stories.structure_checks(HATS, {})[0][0] == ("sentences", False)

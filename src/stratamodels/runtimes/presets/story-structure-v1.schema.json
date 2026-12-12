@@ -1,0 +1,16 @@
+{
+ "type": "object",
+ "properties": {
+  "entities": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string", "enum": ["character", "thing", "place"]}, "plural": {"type": "string"}}, "required": ["id", "name", "kind", "plural"]}},
+  "sentences": {"type": "array", "items": {"type": "object", "properties": {
+   "n": {"type": "integer", "minimum": 1},
+   "events": {"type": "array", "items": {"type": "object", "properties": {"actor": {"type": ["string", "null"]}, "action": {"type": "string"}, "object": {"type": ["string", "null"]}, "place": {"type": ["string", "null"]}}, "required": ["actor", "action", "object", "place"]}},
+   "states": {"type": "array", "items": {"type": "object", "properties": {"entity": {"type": "string"}, "state": {"type": "string"}}, "required": ["entity", "state"]}},
+   "counts": {"type": "array", "items": {"type": "object", "properties": {"entity": {"type": "string"}, "n": {"type": "integer", "minimum": 0}}, "required": ["entity", "n"]}},
+   "time": {"type": ["integer", "null"]},
+   "cause_of": {"type": "array", "items": {"type": "integer"}},
+   "picturable": {"type": "boolean"}}, "required": ["n", "events", "states", "counts", "time", "cause_of", "picturable"]}},
+  "blanks": {"type": "array", "maxItems": 3, "items": {"type": "object", "properties": {"sentence": {"type": "integer", "minimum": 1}, "answer": {"type": "string"}, "near": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 3}}, "required": ["sentence", "answer", "near"]}}
+ },
+ "required": ["entities", "sentences", "blanks"]
+}
