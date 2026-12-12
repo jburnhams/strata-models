@@ -545,25 +545,32 @@ class Store:
             return [dict(r._mapping) for r in s.execute(q.order_by(ApiCall.at))]
 
     @locked
-    def call_health(self, since):
+    def call_health(self, since, recent_since=None):
         """Per registry model, its cloud calls since `since` (epoch seconds): {model key: {n, failed, median_s}}. The ledger's rows (every
         call made at once, a failed one too, not those sent through a batch API, whose seconds are the batch's wait: each a model of a group that
         a job tried): the free group's speed and reliability, whatever the job's own row says after it moved on."""
-        q = sa.select(ApiCall.model_key, ApiCall.ok, ApiCall.seconds).where(
+        q = sa.select(ApiCall.model_key, ApiCall.ok, ApiCall.seconds, ApiCall.at).where(
             ApiCall.at >= since, ApiCall.model_key.is_not(None), ApiCall.batch.is_(None)
         )  # a batched call's seconds are the batch's wait (hours), not the model's speed
         by = {}
         with Session(self.engine) as s:
-            for key, ok, secs in s.execute(q):
-                d = by.setdefault(key, dict(n=0, failed=0, secs=[]))
+            for key, ok, secs, at in s.execute(q):
+                d = by.setdefault(key, dict(n=0, failed=0, secs=[], recent_n=0, recent_failed=0))
                 d["n"] += 1
                 d["failed"] += 0 if ok else 1
+                if recent_since is not None and at >= recent_since:
+                    d["recent_n"] += 1
+                    d["recent_failed"] += 0 if ok else 1
                 if ok and secs is not None:
                     d["secs"].append(float(secs))
         out = {}
         for key, d in by.items():
             secs = sorted(d["secs"])
             out[key] = dict(n=d["n"], failed=d["failed"], median_s=round(secs[len(secs) // 2], 3) if secs else None)
+            if (
+                recent_since is not None
+            ):  # the last minutes alone: a model that has just started to fail every call (a quota used up)
+                out[key].update(recent_n=d["recent_n"], recent_failed=d["recent_failed"])
         return out
 
     @locked

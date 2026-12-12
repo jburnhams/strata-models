@@ -1031,6 +1031,7 @@ def gpu_card_gb(reserve_gb):
 
 HEALTH_WINDOW_S = 6 * 3600.0  # the calls a free group judges its models by
 HEALTH_EVERY_S = 15.0
+HEALTH_RECENT_S = 180.0  # the window `routing.free_order` reads for a model that has just started to fail every call
 
 
 def recent_health(store, clock=time.time):
@@ -1042,7 +1043,7 @@ def recent_health(store, clock=time.time):
         with lock:
             if clock() - cache[0] >= HEALTH_EVERY_S:
                 try:
-                    cache[1] = store.call_health(clock() - HEALTH_WINDOW_S)
+                    cache[1] = store.call_health(clock() - HEALTH_WINDOW_S, clock() - HEALTH_RECENT_S)
                 except Exception:
                     pass  # keep the last reading: a busy database must not stop jobs being placed
                 cache[0] = clock()

@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**Free group: a model that has just failed every call goes last, and 401/403/404 are no fault of the request**
+Jonathan, from the free-group monitor at 24 replay workers (12 min: 1,341 calls, 760 failed): Gemini (monthly spending cap), NIM Nemotron 3 Ultra (429), Beam (429) and OpenRouter (data policy 404) were each given about 70-170 calls that all failed, because a model with no limit counts as having room and the 6-hour health score moves too slowly. Now `call_health` also counts the last 3 minutes, and a model whose last 3+ recent calls all failed (`routing.broken`) is tried after every other model; it is probed again once the window passes without a call. A 401, 403 or 404 (a refused key, a model or endpoint the provider does not have, the account's data policy) now counts as no capacity rather than a request fault, so these cannot add up to the three refusals that end a job.
+- `src/stratamodels/store.py` (`call_health(recent_since)`), `routing.py` (`broken`, `free_order`), `server/app.py` (`HEALTH_RECENT_S`), `groups.py` (`GONE`); `tests/unit/test_groups.py`, `test_store.py`.
+
 **Two OpenRouter free models are taken out again: the account's data policy refuses them**
 Tried live after the restart: Nemotron 3 Ultra and Nemotron 3.5 Lightning on OpenRouter answer 404 "No endpoints found matching your data policy (Free model training)", because their vendor trains on free-tier prompts and the account (and this service's `data_collection = deny`) refuses that. Flint v1.1 answers a tool call; the two Gemma models answered 429 (rate limited upstream) and fail over. Ultra stays available through NIM.
 - `src/stratamodels/models.toml`, `catalogue.toml`, `tests/unit/test_groups.py`.
