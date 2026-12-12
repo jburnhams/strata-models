@@ -33,6 +33,7 @@ RUNTIMES = {
     "nvidia-nim": "stratamodels.runtimes.nim",
     "meta-api": "stratamodels.runtimes.meta",
     "subq-api": "stratamodels.runtimes.subq",
+    "opencode-api": "stratamodels.runtimes.opencodeapi",
     "subq-decide": "stratamodels.runtimes.subqdecide",
     "image-kind": "stratamodels.runtimes.imagekind",
     "nsfw": "stratamodels.runtimes.nsfw",
@@ -67,6 +68,7 @@ NEEDS = {
     "nvidia-nim": (),
     "meta-api": (),
     "subq-api": (),
+    "opencode-api": (),
     "subq-decide": (),
     "nsfw": ("timm", "torch"),
     "image-kind": (),  # engine clip loads open_clip and torch (the gpu group) when a model asks for it
@@ -141,6 +143,7 @@ def available():
         ("nvidia-nim", "nim"),
         ("meta-api", "meta"),
         ("subq-api", "subq"),
+        ("opencode-api", "opencode"),
         ("subq-decide", "subq"),
     ):
         if not keys.have(provider):

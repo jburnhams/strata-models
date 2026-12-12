@@ -10,6 +10,7 @@ machine can read is refused, not used. Nothing here prints a key; `redact` takes
   GEMINI_API_KEY      gemini-api, the paid key (after the free tier)
   META_MODEL_API_KEY  meta-api (Meta Model API; Meta's docs call it MODEL_API_KEY, a name too general to keep here)
   SUBQ_API_KEY        subq-api (SubQ Savant, api.subq.ai)
+  OPENCODE_API_KEY    opencode-api (OpenCode Go/Zen, opencode.ai)
   AUDD_API_TOKEN      music-recognise, backend audd (AudD's api_token)"""
 
 import os
@@ -22,6 +23,7 @@ NAMES = {
     "gemini-free": "GEMINI_FREE_API_KEY",
     "meta": "META_MODEL_API_KEY",
     "subq": "SUBQ_API_KEY",
+    "opencode": "OPENCODE_API_KEY",
     "audd": "AUDD_API_TOKEN",
 }
 

@@ -31,7 +31,7 @@ export interface Settings { data_dir: string; models_dir: string; vram_reserve_g
 export interface JobFilters { status?: string; app?: string; role?: string; kind?: string }
 
 // ---- cloud APIs (spend.py): one budget per key, the ledger of every call --------------------------------------------------------------
-export type Provider = 'claude' | 'gemini' | 'gemini-free' | 'nim' | 'meta' | 'subq'
+export type Provider = 'claude' | 'gemini' | 'gemini-free' | 'nim' | 'meta' | 'subq' | 'opencode'
 export interface ProviderState {
   provider: Provider; label: string; budgeted: boolean; unit: 'usd'; budget: number | null; rollover: string | null; period_start: number | null; next_rollover: number | null
   spent: number; calls: number; reserved: number; left: number | null; used_share: number | null; warn: number | null
