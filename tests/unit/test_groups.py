@@ -885,8 +885,6 @@ def test_the_free_chat_pool_names_every_model_that_calls_tools():
     cat, reg = routing.Catalogue.load(), Registry.load()
     opts = {o["key"]: o for o in routing.options(cat, reg, "chat", missing={})}
     keys = [
-        "openrouter-nemotron-3-ultra-api",
-        "openrouter-nemotron-3.5-lightning-api",
         "openrouter-gemma-4-31b-api",
         "openrouter-gemma-4-26b-a4b-api",
         "openrouter-flint-v1.1-api",

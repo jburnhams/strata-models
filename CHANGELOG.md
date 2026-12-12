@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**Two OpenRouter free models are taken out again: the account's data policy refuses them**
+Tried live after the restart: Nemotron 3 Ultra and Nemotron 3.5 Lightning on OpenRouter answer 404 "No endpoints found matching your data policy (Free model training)", because their vendor trains on free-tier prompts and the account (and this service's `data_collection = deny`) refuses that. Flint v1.1 answers a tool call; the two Gemma models answered 429 (rate limited upstream) and fail over. Ultra stays available through NIM.
+- `src/stratamodels/models.toml`, `catalogue.toml`, `tests/unit/test_groups.py`.
+
 **A group's job goes on to the next model on any failure, a bad request included**
 Jonathan: a 400 can mean a bad request for one model only, so every failure now moves the job on. Three different models refusing it for a reason of the request (4xx, validation, anything unclassified; capacity failures do not count) is taken to mean the request is bad and the job fails with the last error. Each `tried` entry now carries `fault` (capacity or request).
 - `src/stratamodels/groups.py` (`fault`, `next_model`, `REQUEST_FAULTS`), `scheduler.py` (`_next_in_group`); `docs/routing.md`.

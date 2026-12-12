@@ -1937,26 +1937,6 @@ options = { model = "openrouter/free", effort = "low", tries = 1, idle_timeout =
 
 # Individual free OpenRouter models (Jonathan, 2026-12-12): the router above picks a different model each call, so a run cannot stay on one; a run can prefer one of these (`free:<key>`, strata-models #331, once it is deployed).
 # A vendor limits a model per account (cloud.gate_key), and the account has one daily cap on free requests, so each keeps a small per-minute limit and shares the router's daily count loosely.
-[models."openrouter-nemotron-3-ultra-api"]
-runtime = "openrouter-api"
-name = "Nemotron 3 Ultra 550B-A55B (OpenRouter free)"
-roles = ["chat", "text", "summarise", "write", "judge-text"]
-vram_gb = 0.0
-licence = "OpenRouter terms; the model's own licence applies (hosted free endpoint)"
-source = "https://openrouter.ai/nvidia/nemotron-3-ultra-550b-a55b:free"
-used_by = []
-options = { model = "nvidia/nemotron-3-ultra-550b-a55b:free", effort = "low", tries = 1, idle_timeout = 60, parallel = 2, limits = [{ calls = 8, per = "minute" }, { calls = 300, per = "day" }], price = { input = 0.0, output = 0.0 } }
-
-[models."openrouter-nemotron-3.5-lightning-api"]
-runtime = "openrouter-api"
-name = "Nemotron 3.5 Lightning (OpenRouter free)"
-roles = ["chat", "text", "summarise", "write", "judge-text"]
-vram_gb = 0.0
-licence = "OpenRouter terms; the model's own licence applies (hosted free endpoint)"
-source = "https://openrouter.ai/nvidia/nemotron-3.5-lightning:free"
-used_by = []
-options = { model = "nvidia/nemotron-3.5-lightning:free", effort = "low", tries = 1, idle_timeout = 60, parallel = 2, limits = [{ calls = 8, per = "minute" }, { calls = 300, per = "day" }], price = { input = 0.0, output = 0.0 } }
-
 [models."openrouter-gemma-4-31b-api"]
 runtime = "openrouter-api"
 name = "Gemma 4 31B (OpenRouter free)"
