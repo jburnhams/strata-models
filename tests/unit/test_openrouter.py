@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from cloudfakes import Post, key_file, ledger  # noqa: F401  (ledger: fixture)
 
-from stratamodels import keys, runtimes, settings, spend
+from stratamodels import keys, routing, runtimes, settings, spend
 from stratamodels.registry import Registry
 from stratamodels.runtimes import RunError, cloud, openrouter, sse
 
@@ -228,6 +228,7 @@ def test_only_named_free_models_are_registered_never_the_random_router():
     endpoint publishes prompts: each free model is registered by name (Jonathan, 2026-12-12)."""
     reg = Registry.load()
     assert "openrouter-free-api" not in reg.models
+    assert "openrouter-free" not in routing.Catalogue.load().offers
     routed = [m for m in reg.models.values() if m.runtime == "openrouter-api"]
     assert routed
     for m in routed:

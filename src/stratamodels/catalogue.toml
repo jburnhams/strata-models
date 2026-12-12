@@ -164,7 +164,7 @@ order = 1                                    # free, with the other free ones: a
 use = "freely"
 allowance = "none"
 leaves = true
-note = "Only the free router is registered; it routes to many vendors, and calls ask for vendors whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention). The ledger names the vendor that answered."
+note = "Only explicitly named free models are registered, never the random openrouter/free router. Calls ask for endpoints whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention); a model whose only endpoint is refused by that gets a 404 \"Filter by Data Policy\" and is taken out. The ledger names the model that answered."
 
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
