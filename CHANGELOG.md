@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**Free groups hold only named OpenRouter models: the `openrouter/free` router is out**
+Jonathan: replace the OpenRouter models in the free group with explicitly named free ones, and take out any that need prompts shared into public datasets (training on them is fine). The router picked a random free model per call, so a record could not say which one answered, and a run could not stay on one.
+- `src/stratamodels/catalogue.toml`, `models.toml`: the `openrouter-free` offer and `openrouter-free-api` model are gone; the named Gemma 4 31B, Gemma 4 26B-A4B and Flint v1.1 stay. A named model whose only endpoint OpenRouter refuses under the data policy (404 "Filter by Data Policy") is taken out, as the two Nemotron ones were in #334.
+- `tests/unit/test_openrouter.py`: the router-registered test is now a test that only named models are registered.
+
 **Optional date of death on people (`death_date`, `death_precision`, `death_source`)**
 Added symmetric optional date-of-death profile fields alongside `birth_*` on face identities (validated in `strata-python>=0.7.18,<0.8`, rejecting a death date strictly before birth date), displayed in the People table (`Died` column) and editable in both the People quick date editor and the Person details disclosure.
 - `pyproject.toml`, `uv.lock` (`strata-python>=0.7.18,<0.8`), `docs/database.md`, `web/src/faces.ts` (`readDeath`, `readDateSource`, `datedFields`), `web/src/components/PersonPage.tsx`, `web/src/components/FacesPage.tsx`, `tests/unit/test_faces_store.py`, `tests/unit/test_faces_api.py`, `tests/unit/test_stories.py`, `web/tests/integration/Faces.test.tsx`.

@@ -223,12 +223,17 @@ def test_a_free_route_gives_up_at_the_first_429_and_never_pays(ledger, tmp_path,
     assert openrouter.load(sonar(), "/m")["tries"] == 3
 
 
-def test_the_free_router_is_registered_for_the_roles_it_can_serve():
+def test_only_named_free_models_are_registered_never_the_random_router():
+    """The `openrouter/free` router picks a different model per call, so a record cannot say which one answered and one may be a vendor whose
+    endpoint publishes prompts: each free model is registered by name (Jonathan, 2026-12-12)."""
     reg = Registry.load()
-    m = reg.models["openrouter-free-api"]
-    assert m.runtime == "openrouter-api" and m.options["model"] == "openrouter/free"
-    assert m.options["tries"] == 1 and m.options["price"] == dict(input=0.0, output=0.0)
-    assert {"chat", "vision-language", "summarise"} <= set(m.roles) and m.options["limits"]
+    assert "openrouter-free-api" not in reg.models
+    routed = [m for m in reg.models.values() if m.runtime == "openrouter-api"]
+    assert routed
+    for m in routed:
+        assert m.options["model"] != "openrouter/free"
+        assert m.options["tries"] == 1 and m.options["price"] == dict(input=0.0, output=0.0)
+        assert {"chat", "summarise"} <= set(m.roles) and m.options["limits"]
     assert spend.PROVIDERS["openrouter"]["budgeted"] and "openrouter" in settings.BUDGETED
 
 

@@ -1933,25 +1933,15 @@ licence = "Apache-2.0; Workers AI terms (zero data retention)"
 source = "https://developers.cloudflare.com/workers-ai/models/qwen3-embedding-0.6b/"
 used_by = []
 options = { model = "@cf/qwen/qwen3-embedding-0.6b", backend = "cloudflare-api", parallel = 8, limits = [{ calls = 3000, per = "minute" }], price = { input = 0.012, output = 0.0 }, query_prefix = "Instruct: Given a question about a person's emails or chat messages, retrieve the message that answers it\nQuery: " }
-# OpenRouter (runtimes/openrouter.py): one key, many vendors' models; paid calls count against openrouter_budget_usd. Only the free router is
-# registered (Jonathan, 2026-12-11): `openrouter/free` picks a free model at random from those that can do what the request needs (pictures, tools,
-# a JSON schema), so one entry serves the roles below. Free means the vendors may be slow or down and the account has a daily cap on free requests
-# (1,000 with credit on the key, 50 without; 20 a minute), so it is tried early in its group but `tries = 1` and a short idle_timeout hand a failing
-# call straight to the next model. `price` is zero and `max_price_factor` keeps the ceiling at zero, so OpenRouter can never route it to a paid
-# endpoint. Calls ask only for vendors whose policy says they do not keep or train on the prompt (data_collection = deny, not zero retention; the pool is smaller, about Google, NVIDIA, Recursive).
-# Free reasoning models think inside max_tokens, hence effort = "low" (2,048 tokens of room).
-[models."openrouter-free-api"]
-runtime = "openrouter-api"
-name = "OpenRouter free router (free models picked per request)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
-vram_gb = 0.0
-licence = "OpenRouter terms; each free model's own licence applies (hosted); free vendors' data terms vary, so only those whose policy says they do not keep or train on prompts are asked"
-source = "https://openrouter.ai/openrouter/free"
-used_by = []
-options = { model = "openrouter/free", effort = "low", tries = 1, idle_timeout = 30, parallel = 4, limits = [{ calls = 20, per = "minute" }, { calls = 900, per = "day" }], price = { input = 0.0, output = 0.0 } }
-
-# Individual free OpenRouter models (Jonathan, 2026-12-12): the router above picks a different model each call, so a run cannot stay on one; a run can prefer one of these (`free:<key>`, strata-models #331, once it is deployed).
-# A vendor limits a model per account (cloud.gate_key), and the account has one daily cap on free requests, so each keeps a small per-minute limit and shares the router's daily count loosely.
+# OpenRouter (runtimes/openrouter.py): one key, many vendors' models; paid calls count against openrouter_budget_usd. Only free models are registered, each
+# by name (Jonathan, 2026-12-12): the `openrouter/free` router picks a different model each call, so a run could not stay on one and a record could not
+# say which model answered, and it was taken out. A run can prefer one of these (`free:<key>`, strata-models #331). Free means the vendors may be slow or
+# down and the account has a daily cap on free requests (1,000 with credit on the key, 50 without; 20 a minute), so each is tried early in its group but
+# `tries = 1` and a short idle_timeout hand a failing call straight to the next model. `price` is zero and `max_price_factor` keeps the ceiling at zero,
+# so OpenRouter can never route it to a paid endpoint. Calls ask only for endpoints that do not keep or train on the prompt (data_collection = deny), and a
+# model whose only endpoint is refused by that (a 404 "Filter by Data Policy") is taken out, as the two NVIDIA Nemotron models were (#334): no prompt
+# of Jonathan's goes into a public dataset. Free reasoning models think inside max_tokens, hence effort = "low" (2,048 tokens of room).
+# A vendor limits a model per account (cloud.gate_key), and the account has one daily cap on free requests, so each keeps a small per-minute limit.
 [models."openrouter-gemma-4-31b-api"]
 runtime = "openrouter-api"
 name = "Gemma 4 31B (OpenRouter free)"
