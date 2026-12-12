@@ -146,9 +146,7 @@
      "kind": {
       "type": "string",
       "enum": [
-       "count",
-       "comparison",
-       "share"
+       "count"
       ]
      },
      "entity": {

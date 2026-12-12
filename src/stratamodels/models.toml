@@ -80,8 +80,8 @@ description = "Review a story and its questions with the answer keys hidden: bli
 model = "claude-sonnet-5-5-api"              # kept after the 2026-12-11 eval, and the fixed judge of the write and edit evals (docs repo tech/code/strata-models/evals/2026-12-11-story-judge.md)
 
 [roles.describe-story]
-description = "Describe a finished story's structure as data in the shape of strata_python.stories.model (entities, events, facts, quantities, relations, seeds) as JSON (preset story-structure-v2, params effort low and max_tokens 6000); the program owns the sentences and their ids (s1, s2, ...) and `stories.structure_checks` checks the reading against the text"
-model = "claude-haiku-5-5-api"              # eval story-structure 2026-12-12: best match to hand-made readings of 4 stories (0.99 vs Ember 0.89, Iceman 0.93, Sonnet 0.80; 4 items, intervals overlap), code checks at ceiling for all, $0.0004 a story (docs repo tech/code/strata-models/evals/2026-12-12-story-structure.md)
+description = "Describe a finished story's structure as data in the shape of strata_python.stories.model (entities, events, facts, quantities, relations, seeds) as JSON (preset story-structure-v2, max_tokens 6000); the program owns the sentences and their ids (s1, s2, ...) and `stories.structure_checks` checks the reading against the text"
+model = "claude-haiku-5-5-low-api"          # eval story-structure 2026-12-12: closest to hand-made readings of 4 stories (0.99 vs Ember 0.89, Iceman 0.93, Sonnet 0.80; intervals overlap, so chosen for cost as well: $0.0004 a story), code checks at ceiling for all (docs repo tech/code/strata-models/evals/2026-12-12-story-structure.md)
 
 [roles.judge-text]
 description = "Judge two answers to the same task, blind (transcripts, captions, JSON): an eval's model judge of kind text (evals.judges)"
@@ -1588,6 +1588,17 @@ licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
 used_by = []
 options = { model = "claude-haiku-5-5", effort = "medium", price = { input = 0.10, output = 0.50, over = 100000, input_over = 0.50, output_over = 2.50 } }
+
+# The same Haiku at low effort, for the role that must not spend its tokens thinking (at medium effort a story reading came back empty at 6000 tokens).
+[models.claude-haiku-5-5-low-api]
+runtime = "claude-api"
+name = "Claude Haiku 5.5, low effort (Claude API)"
+roles = ["describe-story"]
+vram_gb = 0.0
+licence = "Anthropic commercial terms (paid per token)"
+source = "https://platform.claude.com/docs/en/about-claude/models/overview"
+used_by = []
+options = { model = "claude-haiku-5-5", effort = "low", price = { input = 0.10, output = 0.50, over = 100000, input_over = 0.50, output_over = 2.50 } }
 
 [models.claude-sonnet-5-5-api]
 runtime = "claude-api"

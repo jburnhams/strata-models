@@ -549,6 +549,21 @@ def test_the_structure_metrics_score_a_reading_a_failure_and_no_json():
     assert M.METRICS["structure_match"].score(dict(reference=dict(story=HATS)), dict(json=GOOD), None) is None
 
 
+def test_a_reading_with_lists_or_objects_for_ids_scores_zero_instead_of_crashing():
+    bad = {
+        "entities": [{"id": ["x"], "name": "hat"}],
+        "events": [{"id": {"a": 1}, "sentence": ["s1"], "actor": ["p"], "object": None}],
+        "facts": [{"id": 1, "evidence": [["s1"]], "must_say": "red"}],
+        "quantities": [{"entity": [1], "sentence": {}}],
+        "relations": [{"a": [1], "b": {}, "kind": "cause"}, {"a": 1, "b": 2, "kind": "position", "detail": None}],
+        "seeds": [{"fact": [1], "wrong": "x"}],
+    }
+    story = {"paragraphs": ["The hat fell."]}
+    assert stories.structure_score(story, bad) == 0.0
+    assert not any(stories.structure_supports(bad).values())
+    assert stories.structure_match(bad, {"entities": ["hat"], "events": []}) == 0.0
+
+
 def test_a_story_score_is_cached_per_judge_preset_but_other_scores_are_not(monkeypatch):
     from types import SimpleNamespace
 
