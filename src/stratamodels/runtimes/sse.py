@@ -61,7 +61,7 @@ def retrying(once, again=True):
     try:
         return once()
     except Stalled:
-        if not again:
+        if not again or cloud.FAST.get():
             raise
         return once()
 

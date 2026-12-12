@@ -40,7 +40,7 @@ import collections
 import threading
 import time
 
-from stratamodels import batches, gpu, groups, memory, runtimes, spend
+from stratamodels import batches, gpu, groups, memory, routing, runtimes, spend
 from stratamodels.runtimes import cloud
 from stratamodels.store import FINISHED
 
@@ -748,19 +748,67 @@ class Scheduler:
             except Exception:  # a model that cannot be called says so when it is
                 limits = []
             if limits and (m.options or {}).get("model"):
-                try:
-                    provider = getattr(runtimes.get(m.runtime), "PROVIDER", None)
-                except Exception:
-                    provider = None
-                gate = cloud.gate_key(m.runtime, m.options["model"])
-                if provider:  # after a restart the ledger has the calls the windows still hold
-                    cloud.seed(
-                        gate,
-                        limits,
-                        lambda since, p=provider, mid=m.options["model"], k=key: spend.call_times(p, since, mid, k),
-                    )
+                gate = self._seed_gate(key, m, limits)
                 out[key] = max(out.get(key, 0.0), cloud.share(gate, limits))
         return out
+
+    def _seed_gate(self, key, m, limits):
+        """The rate-limit counter of model `key`, seeded from the ledger (once per counter: after a restart it holds the calls the windows still
+        hold). Returns the counter's key."""
+        try:
+            provider = getattr(runtimes.get(m.runtime), "PROVIDER", None)
+        except Exception:
+            provider = None
+        gate = cloud.gate_key(m.runtime, m.options["model"])
+        if provider:
+            cloud.seed(
+                gate,
+                limits,
+                lambda since, p=provider, mid=m.options["model"], k=key: spend.call_times(p, since, mid, k),
+            )
+        return gate
+
+    def _cap_of(self, key):
+        m = self.registry.models.get(key)
+        return max(int((m.options or {}).get("parallel") or WAIT_PER_MODEL), 1) if m is not None else WAIT_PER_MODEL
+
+    def _rate_full(self, key):
+        """Whether the vendor's own rate window for model `key` (option `limits`) is used up: a call would wait for it."""
+        m = self.registry.models.get(key)
+        if m is None or not (m.options or {}).get("model"):
+            return False
+        try:
+            limits = cloud.limits_of(m.options)
+            if not limits:
+                return False
+            return cloud.share(self._seed_gate(key, m, limits), limits) >= 1.0
+        except Exception:
+            return False
+
+    def _rebalance(self, q, spare):
+        """The group queue: a job asked for a size group (not for a model) waits for the first model of the group that has room, not for the one
+        it was first given. A queued job whose model is full (its `parallel` calls under way, or its rate window used up) moves to the first of
+        the group's other models that is neither, keeping the failure fallbacks (the model it leaves goes to the end of them). Returns the
+        updated row, or None when it stays."""
+        grp = (q.get("params") or {}).get(GROUP)
+        if not grp or not grp.get("next") or q["kind"] != "run":
+            return None
+        for i, key in enumerate(grp["next"]):
+            m = self.registry.models.get(key)
+            if m is None or not m.served or not self._waits(m):
+                continue
+            if self.waiters[key] + spare[key] >= self._cap_of(key) or self._rate_full(key):
+                continue
+            left = [k for j, k in enumerate(grp["next"]) if j != i] + [q["model"]]
+            params = dict(q["params"])
+            params[GROUP] = {**grp, "next": left}
+            moved = self.store.update(q["id"], model=key, params=params)
+            if moved is None:
+                return None
+            spare[key] += 1
+            self._event(f"job {q['id']} ({q['role']}) waits in the group queue: {q['model']} is full, {key} has room")
+            return moved
+        return None
 
     def _wait_capped(self, q):
         """Whether the model of queued job `q` already has its `parallel` waiting jobs running (option, default WAIT_PER_MODEL)."""
@@ -969,10 +1017,16 @@ class Scheduler:
             busy = set(self.busy)
             waiting = set(self.waiters)
         cands = []
-        for q in queued:
+        spare = (
+            collections.Counter()
+        )  # model key -> jobs moved onto it in this pass, so one free slot is not given to a whole backlog
+        # the group queue gives a free slot to the highest priority job first, the oldest within a priority (the queue arrives in id order)
+        for q in sorted(queued, key=lambda q: (rank(q["priority"]), q["id"])):
             if self._waits(
                 self._model_of(q)
             ):  # beside the model's other waiting jobs, never beside its load from the Models page
+                if self._wait_capped(q) or self._rate_full(q["model"]):
+                    q = self._rebalance(q, spare) or q
                 ok = not wait_full and (q["model"] not in busy or q["model"] in waiting) and not self._wait_capped(q)
             else:
                 ok = not cpu_full and q["model"] not in busy
@@ -1084,7 +1138,8 @@ class Scheduler:
     def _run(self, j, model):
         params = dict(j["params"] or {})
         params.pop(OPTIONS, None)
-        params.pop(GROUP, None)
+        grp = params.pop(GROUP, None)
+        free_group = bool(grp and grp.get("next") and routing.split_group(grp.get("group") or "")[0])
         reason = params.pop(
             ALLOW_LARGE, None
         )  # stored for validation, not a runtime param; a delegated call carries it on
@@ -1101,11 +1156,13 @@ class Scheduler:
             t0 = time.perf_counter()
             try:
                 token = groups.LARGE_REASON.set(reason)
+                fast = cloud.FAST.set(free_group)  # a free-group job goes to the next model at the first 429 or stall
                 try:
                     with spend.job(j.get("app"), j["id"]):  # a cloud API call's ledger row names the app and the job
                         result = self.get_runtime(model.runtime).run(r.handle, params)
                 finally:
                     groups.LARGE_REASON.reset(token)
+                    cloud.FAST.reset(fast)
                 if upsampled is not None and isinstance(result, dict):
                     result = {**result, "upsampled": upsampled}  # what was typed, what the picture was made from
             except runtimes.RunError:
