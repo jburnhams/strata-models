@@ -184,3 +184,9 @@ export function datedFields(
     [`${prefix}_source`]: !next ? null : unchanged ? initialSource : 'human',
   }
 }
+
+/** Route a save error from `updateFields` to the date field it concerns (`death` if the message mentions death, else `birth`). */
+export function dateFieldError(error: string | null | undefined, field: 'birth' | 'death'): string | undefined {
+  if (!error) return undefined
+  return /\bdeath/i.test(error) === (field === 'death') ? error : undefined
+}

@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AsyncButton, BulkBar, Button, Checkbox, DataTable, DataView, EmptyState, Field, Input, NativeSelect, PageHeader, PartialDateField, SelectableGrid, Status, Switch, TableSkeleton, Tabs, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type Column, type PartialDateValue } from 'strata-react'
-import { datedFields, facesApi, personName, readBirth, readDateSource, readDeath, type Group, type Person, type Suggestion, type Tag } from '../faces'
+import { dateFieldError, datedFields, facesApi, personName, readBirth, readDateSource, readDeath, type Group, type Person, type Suggestion, type Tag } from '../faces'
 import { SourcePicker, useSource, withSource } from './SourcePicker'
 
 const tabs = [
@@ -79,11 +79,11 @@ function QuickDobEditor({ person, onClose }: { person: Person; onClose: () => vo
       aria-label={`Set dates for ${personName(person)}`}
       className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-muted/40 p-3"
     >
-      <Field label={`Birth date — ${personName(person)}`} hint="Year, month or exact day; tick Approximate if uncertain." error={save.error}>
-        <PartialDateField value={birth} onChange={setBirth} />
+      <Field label={`Birth date — ${personName(person)}`} hint="Year, month or exact day; tick Approximate if uncertain." error={dateFieldError(save.error, 'birth')}>
+        <PartialDateField value={birth} onChange={setBirth} circaLabel="Approximate birth date" />
       </Field>
-      <Field label="Death date" hint="Optional. Year, month or exact day; tick Approximate if uncertain.">
-        <PartialDateField value={death} onChange={setDeath} />
+      <Field label="Death date" hint="Optional. Year, month or exact day; tick Approximate if uncertain." error={dateFieldError(save.error, 'death')}>
+        <PartialDateField value={death} onChange={setDeath} circaLabel="Approximate death date" />
       </Field>
       <AsyncButton type="submit" variant="default" phase={save.phase} error={save.error} labels={{ idle: 'Save dates', pending: 'Saving…', done: 'Saved' }} />
       <Button type="button" variant="ghost" onPress={onClose}>Cancel</Button>

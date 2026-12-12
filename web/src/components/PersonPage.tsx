@@ -10,7 +10,7 @@ import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { AsyncButton, BulkBar, Button, Checkbox, DataView, Disclosure, EmptyState, Field, Input, NativeSelect, NumberField, PageHeader, PartialDateField, SelectableGrid, Skeleton, Status, TableSkeleton, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type PartialDateValue } from 'strata-react'
-import { datedFields, facesApi, personName, readBirth, readDateSource, readDeath, type Face, type Person, type ReferencePack, type ReferencePose, type Relation, type Relative } from '../faces'
+import { dateFieldError, datedFields, facesApi, personName, readBirth, readDateSource, readDeath, type Face, type Person, type ReferencePack, type ReferencePose, type Relation, type Relative } from '../faces'
 import { FaceInPhoto } from './FaceInPhoto'
 import { SourcePicker, useSource, withSource } from './SourcePicker'
 
@@ -85,11 +85,11 @@ function Profile({ person, people }: { person: Person; people: Person[] }) {
   return (
     <Disclosure summary={summary ? `Details (${summary})` : 'Details (birth & death dates, relatives, consent)'}>
       <form onSubmit={e => { e.preventDefault(); save.run() }} className="grid max-w-lg gap-4 pt-2">
-        <Field label="Birth date" hint="Year, month or exact day; tick Approximate if uncertain." error={save.error}>
-          <PartialDateField value={birth} onChange={setBirth} />
+        <Field label="Birth date" hint="Year, month or exact day; tick Approximate if uncertain." error={dateFieldError(save.error, 'birth')}>
+          <PartialDateField value={birth} onChange={setBirth} circaLabel="Approximate birth date" />
         </Field>
-        <Field label="Death date" hint="Optional. Year, month or exact day; tick Approximate if uncertain.">
-          <PartialDateField value={death} onChange={setDeath} />
+        <Field label="Death date" hint="Optional. Year, month or exact day; tick Approximate if uncertain." error={dateFieldError(save.error, 'death')}>
+          <PartialDateField value={death} onChange={setDeath} circaLabel="Approximate death date" />
         </Field>
         <div className="grid gap-2">
           <span className="type-label text-foreground">Relatives</span>
