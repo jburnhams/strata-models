@@ -555,12 +555,11 @@ class Store:
         by = {}
         with Session(self.engine) as s:
             for key, ok, secs, at in s.execute(q):
-                d = by.setdefault(key, dict(n=0, failed=0, secs=[], recent_n=0, recent_failed=0))
+                d = by.setdefault(key, dict(n=0, failed=0, secs=[], recent=[]))
                 d["n"] += 1
                 d["failed"] += 0 if ok else 1
                 if recent_since is not None and at >= recent_since:
-                    d["recent_n"] += 1
-                    d["recent_failed"] += 0 if ok else 1
+                    d["recent"].append((at, bool(ok)))
                 if ok and secs is not None:
                     d["secs"].append(float(secs))
         out = {}
@@ -570,7 +569,12 @@ class Store:
             if (
                 recent_since is not None
             ):  # the last minutes alone: a model that has just started to fail every call (a quota used up)
-                out[key].update(recent_n=d["recent_n"], recent_failed=d["recent_failed"])
+                streak = 0
+                for _at, ok in sorted(d["recent"], reverse=True):  # newest first: the failures since its last answer
+                    if ok:
+                        break
+                    streak += 1
+                out[key].update(recent_n=len(d["recent"]), recent_streak=streak)
         return out
 
     @locked

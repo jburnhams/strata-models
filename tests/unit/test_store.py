@@ -136,10 +136,19 @@ def test_light_list_matches_the_plain_list_with_the_scheduling_keys_only(clock):
             assert set(b["params"]) <= {"batch"} and bool(b["params"].get("batch")) == bool(a["params"]["batch"])
 
 
-def test_call_health_counts_the_recent_calls_apart_when_asked():
+def test_call_health_counts_the_recent_calls_and_the_failures_since_the_last_answer():
     st = memory_store()
     now = 1000.0
-    for at, ok in ((100.0, False), (990.0, False), (995.0, True), (999.0, False)):
-        st.add_api_call(at=at, provider="nim", model="m", ok=ok, seconds=1.0, model_key="a")
-    h = st.call_health(since=0.0, recent_since=now - 60)
-    assert (h["a"]["n"], h["a"]["failed"], h["a"]["recent_n"], h["a"]["recent_failed"]) == (4, 3, 3, 2)
+    for key, at, ok in (
+        ("a", 100.0, False),  # before the window
+        ("a", 940.0, True),
+        ("a", 950.0, False),
+        ("a", 960.0, False),
+        ("a", 970.0, False),  # three failures in a row since the answer
+        ("b", 950.0, False),
+        ("b", 990.0, True),  # failed, then answered
+    ):
+        st.add_api_call(at=at, provider="nim", model="m", ok=ok, seconds=1.0, model_key=key)
+    h = st.call_health(since=0.0, recent_since=now - 100)
+    assert (h["a"]["n"], h["a"]["recent_n"], h["a"]["recent_streak"]) == (5, 4, 3)
+    assert (h["b"]["recent_n"], h["b"]["recent_streak"]) == (2, 0)
