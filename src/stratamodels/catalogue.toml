@@ -930,30 +930,6 @@ images = true
 note = "Whichever free model the router picks, so quality varies per call; the ledger names it. Daily cap on free requests."
 
 # ---- OpenRouter free models one by one (Jonathan, 2026-12-12) -----------------------------------------------------------------------------
-[offers."openrouter-nemotron-3-ultra"]
-backend = "openrouter-api"
-model = "nvidia/nemotron-3-ultra-550b-a55b:free"
-family = "nemotron-3-ultra"
-roles = ["chat", "text", "summarise", "write", "judge-text"]
-tier = 4
-group = "medium"
-priority = 66
-capabilities = ["tools"]
-images = false
-note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
-
-[offers."openrouter-nemotron-3.5-lightning"]
-backend = "openrouter-api"
-model = "nvidia/nemotron-3.5-lightning:free"
-family = "nemotron-3.5-lightning"
-roles = ["chat", "text", "summarise", "write", "judge-text"]
-tier = 3
-group = "small"
-priority = 18
-capabilities = ["tools"]
-images = false
-note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
-
 [offers."openrouter-gemma-4-31b"]
 backend = "openrouter-api"
 model = "google/gemma-4-31b-it:free"
