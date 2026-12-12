@@ -225,6 +225,8 @@ class SettingsIn(BaseModel):
     meta_rollover: str | None = None
     subq_budget_usd: float | None = None
     subq_rollover: str | None = None
+    openrouter_budget_usd: float | None = None
+    openrouter_rollover: str | None = None
 
 
 def create_app(scheduler: Scheduler, history: gpu.History | None = None):
@@ -483,6 +485,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                         "model": j["model"],
                         "group": ((j.get("params") or {}).get(GROUP) or {}).get("group"),
                         "tried": ((j.get("params") or {}).get(GROUP) or {}).get("tried") or [],
+                        # where a routing provider (OpenRouter) sent the call: the vendor that really answered
+                        **({"served_by": res["served_by"]} if res.get("served_by") else {}),
                     },
                     "choices": [{"index": 0, "finish_reason": finish, "message": msg}],
                     "usage": {
@@ -766,6 +770,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             "meta_rollover",
             "subq_budget_usd",
             "subq_rollover",
+            "openrouter_budget_usd",
+            "openrouter_rollover",
         ):
             if getattr(b, k) is not None:
                 changes[k] = getattr(b, k)

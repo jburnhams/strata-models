@@ -148,6 +148,15 @@ allowance = "spend:subq"
 leaves = true
 note = "SubQ does not train on customer content; inputs and outputs are deleted within 60 days (docs.subq.ai)."
 
+[backends.openrouter-api]
+kind = "api"
+name = "OpenRouter key (openrouter.ai)"
+order = 1                                    # free, with the other free ones: after the GPU
+use = "freely"
+allowance = "none"
+leaves = true
+note = "Only the free router is registered; it routes to many vendors, and calls ask for vendors whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention). The ledger names the vendor that answered."
+
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
 "qwen3.5-9b-vl" = { tier = 2, group = "small", priority = 20, capabilities = ["images"] }
@@ -752,6 +761,19 @@ priority = 107
 capabilities = ["tools"]
 images = true
 note = "Meta trains on what is sent."
+
+# ---- OpenRouter: the free router only (Jonathan, 2026-12-11); a random free model that can do what the request needs ----------------------
+[offers."openrouter-free"]
+backend = "openrouter-api"
+model = "openrouter/free"
+family = "openrouter-free"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+tier = 2
+group = "small"
+priority = 15                                # tried early (free), after Ember and the free SubQ; a failure goes to the next at once
+capabilities = ["tools"]
+images = true
+note = "Whichever free model the router picks, so quality varies per call; the ledger names it. Daily cap on free requests."
 
 # ---- SubQ API: tier and size guessed, not measured ---------------------------------------------------------------------------------------
 [offers."subq-savant-1.4"]
