@@ -228,6 +228,8 @@ class SettingsIn(BaseModel):
     cloudflare_budget_usd: float | None = None
     cloudflare_rollover: str | None = None
     cloudflare_free_neurons: int | None = None
+    openrouter_budget_usd: float | None = None
+    openrouter_rollover: str | None = None
 
 
 def create_app(scheduler: Scheduler, history: gpu.History | None = None):
@@ -438,7 +440,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         chosen_model = None
         if b.model:
             known = s.registry.models.get(b.model)
-            if known is None and b.model in routing.SIZES:
+            if known is None and b.model in routing.GROUPS:
                 # A size group (small, medium, large): the job runs on the group's first chat model that takes the request (tools
                 # when it sends them) and moves down the group on a capacity failure (docs/routing.md, Model groups).
                 chosen_model = b.model
@@ -486,6 +488,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                         "model": j["model"],
                         "group": ((j.get("params") or {}).get(GROUP) or {}).get("group"),
                         "tried": ((j.get("params") or {}).get(GROUP) or {}).get("tried") or [],
+                        # where a routing provider (OpenRouter) sent the call: the vendor that really answered
+                        **({"served_by": res["served_by"]} if res.get("served_by") else {}),
                     },
                     "choices": [{"index": 0, "finish_reason": finish, "message": msg}],
                     "usage": {
@@ -772,6 +776,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             "cloudflare_budget_usd",
             "cloudflare_rollover",
             "cloudflare_free_neurons",
+            "openrouter_budget_usd",
+            "openrouter_rollover",
         ):
             if getattr(b, k) is not None:
                 changes[k] = getattr(b, k)
@@ -898,6 +904,9 @@ def build(demo=False, sample_every_s=5.0):
         whole_card_gb=settings.whole_card_gb(),
         idle_unload_min=settings.idle_unload_min(),
         group_of=lambda key: modelconfig.size_of(store.engine, key),
+        free_of=lambda key: (
+            (m := sch.registry.models.get(key.split("~")[0])) is not None and routing.model_free(catalogue, m)
+        ),
         groups=group_resolver(
             catalogue,
             lambda: sch.registry,  # the registry reloads when a model or role is edited
@@ -906,6 +915,7 @@ def build(demo=False, sample_every_s=5.0):
             ),  # what the card gives a model now; not the whole-card threshold
             store.engine,
             load=lambda: sch.load_of(),
+            health=recent_health(store),
         ),
     )
     sch.start()
@@ -926,7 +936,29 @@ def gpu_card_gb(reserve_gb):
     return None if state is None else max(state["total_mb"] / 1024 - reserve_gb, 0.0)
 
 
-def group_resolver(catalogue, get_registry, card_gb, engine=None, load=None):
+HEALTH_WINDOW_S = 6 * 3600.0  # the calls a free group judges its models by
+HEALTH_EVERY_S = 15.0
+
+
+def recent_health(store, clock=time.time):
+    """A function giving {model key: {n, failed, median_s}} from the ledger's calls of the last HEALTH_WINDOW_S, read at most every HEALTH_EVERY_S."""
+    cache = [0.0, {}]
+    lock = threading.Lock()
+
+    def read():
+        with lock:
+            if clock() - cache[0] >= HEALTH_EVERY_S:
+                try:
+                    cache[1] = store.call_health(clock() - HEALTH_WINDOW_S)
+                except Exception:
+                    pass  # keep the last reading: a busy database must not stop jobs being placed
+                cache[0] = clock()
+            return cache[1]
+
+    return read
+
+
+def group_resolver(catalogue, get_registry, card_gb, engine=None, load=None, health=None):
     """The scheduler's view of the size groups: the group's served models for a role and the capabilities a job needs, cheapest first
     (routing.group_members). `card_gb` is what the GPU gives a model; a local model that cannot fit is left out, as the routing page does.
     The sizes and capabilities are read from the Model config table on every call, so an edit on the page applies to the next job."""
@@ -949,6 +981,7 @@ def group_resolver(catalogue, get_registry, card_gb, engine=None, load=None):
             config=modelconfig.load(engine) if engine is not None else None,
             turn=turn,
             load=load() if load is not None else None,
+            health=health() if health is not None else None,
         )
 
     return keys

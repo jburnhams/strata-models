@@ -15,9 +15,9 @@ folder can be moved with STRATAMODELS_HOME). The first bind copies that file's v
                   Default: 0.7 (below it toddlers' and blurred faces matched the wrong person: docs/progress.md, faces propose).
   faces_min_px    the same bar on size: the shorter side of a face's box, in its picture's pixels. Default: 40 (ArcFace aligns faces to
                   112 px; smaller ones are mostly crowd and background). 0 turns either bar off.
-  claude_budget_usd, gemini_budget_usd, meta_budget_usd, subq_budget_usd, cloudflare_budget_usd   what a cloud API key may spend per period (spend.py); a call whose worst case does not fit what is
+  claude_budget_usd, gemini_budget_usd, meta_budget_usd, subq_budget_usd, openrouter_budget_usd, cloudflare_budget_usd   what a cloud API key may spend per period (spend.py); a call whose worst case does not fit what is
                   left is refused. Default: 0 (nothing runs until a budget is set).
-  claude_rollover, gemini_rollover, meta_rollover, subq_rollover, cloudflare_rollover       YYYY-MM-DD: a day the budget starts again, repeated monthly on that day of the month. Unset: the
+  claude_rollover, gemini_rollover, meta_rollover, subq_rollover, openrouter_rollover, cloudflare_rollover       YYYY-MM-DD: a day the budget starts again, repeated monthly on that day of the month. Unset: the
                   budget is one pot that only goes down. (NVIDIA NIM is free and only rate-limited: no budget.)
   cloudflare_free_neurons   the Neurons Cloudflare Workers AI gives free each UTC day (default 10,000, about $0.11; both Workers plans). They are used
                   first; a call past them needs cloudflare_budget_usd (spend.py). 0: no free allowance counted.
@@ -52,6 +52,8 @@ DEFAULTS = dict(
     cloudflare_budget_usd="0",
     cloudflare_rollover="",
     cloudflare_free_neurons="10000",
+    openrouter_budget_usd="0",
+    openrouter_rollover="",
 )
 ENV = dict(
     data_dir="STRATAMODELS_DATA",
@@ -74,8 +76,10 @@ ENV = dict(
     cloudflare_budget_usd="STRATAMODELS_CLOUDFLARE_BUDGET_USD",
     cloudflare_rollover="STRATAMODELS_CLOUDFLARE_ROLLOVER",
     cloudflare_free_neurons="STRATAMODELS_CLOUDFLARE_FREE_NEURONS",
+    openrouter_budget_usd="STRATAMODELS_OPENROUTER_BUDGET_USD",
+    openrouter_rollover="STRATAMODELS_OPENROUTER_ROLLOVER",
 )
-BUDGETED = ("claude", "gemini", "meta", "subq", "cloudflare")  # the keys that cost money
+BUDGETED = ("claude", "gemini", "meta", "subq", "openrouter", "cloudflare")  # the keys that cost money
 KNOWN = tuple(DEFAULTS)
 
 

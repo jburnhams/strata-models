@@ -125,7 +125,16 @@ def test_claude_multi_turn_messages_vision_tools_and_batch(ledger):  # noqa: F81
     chat_models = [m for m in reg_default.models.values() if "chat" in m.roles]
     assert chat_models and all(
         m.runtime
-        in ("claude-api", "gemini-api", "nvidia-nim", "meta-api", "subq-api", "cloudflare-api", "llama-server")
+        in (
+            "claude-api",
+            "gemini-api",
+            "nvidia-nim",
+            "meta-api",
+            "subq-api",
+            "openrouter-api",
+            "cloudflare-api",
+            "llama-server",
+        )
         for m in chat_models
     )
 

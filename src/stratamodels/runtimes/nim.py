@@ -99,7 +99,7 @@ def _call(handle, job, b, log, post, sleep):
             r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
             break
         except cloud.HttpError as e:
-            if e.status == 429 and attempt + 1 < TRIES:
+            if e.status == 429 and attempt + 1 < cloud.tries(TRIES):
                 sleep(min(e.retry_after or 5.0 * (attempt + 1), 60.0))
                 continue
             spend.record(

@@ -9,6 +9,8 @@ Providers (one per key, see keys.py):
   subq          SubQ API (paid): budget `subq_budget_usd`, rollover `subq_rollover`
   cloudflare    Cloudflare Workers AI: a free allowance of Neurons each UTC day (`cloudflare_free_neurons`, 10,000 = $0.11 at $0.011 per 1,000),
                 used first, then a paid budget `cloudflare_budget_usd` (`cloudflare_rollover`); a call that fits neither is refused
+  openrouter    OpenRouter (paid, credits): budget `openrouter_budget_usd`, rollover `openrouter_rollover`; the ledger also names the vendor that served each call
+  opencode      OpenCode Go/Zen API: a flat plan, no budget (its windows are read through the CLI), calls and tokens still counted
   nim           NVIDIA NIM (build.nvidia.com): free, rate-limited, no budget
 None of the vendors shows a key's remaining credit to that key (checked 2026-11-14), so the ledger is the only count: a budget is what the
 key may spend in the period, and the period runs from the last rollover (the rollover day, repeated monthly) to the next. With no rollover
@@ -48,6 +50,8 @@ PROVIDERS = {
     "meta": dict(label="Meta Model API", budgeted=True),
     "subq": dict(label="SubQ API", budgeted=True),
     "cloudflare": dict(label="Cloudflare Workers AI", budgeted=True, free_neurons=True),
+    "openrouter": dict(label="OpenRouter", budgeted=True),
+    "opencode": dict(label="OpenCode Go API (flat plan)", budgeted=False),
     "pangram": dict(label="Pangram (hosted MCP, API credits)", budgeted=False),
 }
 NEURON_USD = (

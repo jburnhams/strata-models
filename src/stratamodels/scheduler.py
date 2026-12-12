@@ -40,7 +40,7 @@ import collections
 import threading
 import time
 
-from stratamodels import batches, gpu, groups, memory, runtimes, spend
+from stratamodels import batches, gpu, groups, memory, routing, runtimes, spend
 from stratamodels.runtimes import cloud
 from stratamodels.store import FINISHED
 
@@ -126,9 +126,11 @@ class Scheduler:
         idle_unload_min=0.0,
         groups=None,
         group_of=None,
+        free_of=None,
     ):
         self.store, self.registry, self.models_dir, self.probe = store, registry, models_dir, probe
         self.groups = groups  # callable(role, group, needs) -> the group's served model keys, cheapest first (routing.group_members)
+        self.free_of = free_of  # callable(model key) -> whether it is a free hosted model (catalogue `free`): exempt from allowLarge
         self.group_of = group_of  # callable(model key) -> its size group: a large model takes a request only with an allowLarge reason
         self.reserve_mb, self.clock, self.get_runtime, self.max_skip_s = reserve_gb * MB, clock, get_runtime, max_skip_s
         self.gpu_jobs, self.cpu_jobs = max(int(gpu_jobs), 1), max(int(cpu_jobs), 1)
@@ -181,6 +183,7 @@ class Scheduler:
         }  # the app's default params (preferences), its job's own over them
         params.pop(batches.BATCH, None)
         params.pop(GROUP, None)  # the service's own fallback state: a client cannot set it
+        model = self._free_instead(role, model, [params.get(ALLOW_LARGE)], params)
         m, left = self._resolve(role, model, app, params, options)
         grouped = self._grouped(model, m)
         self._allow_large(m.key, params.get(ALLOW_LARGE))  # kept with the job, as sent, for later validation
@@ -230,6 +233,7 @@ class Scheduler:
             # a malformed value (not a list) is left for the runtime's own validation, not raised here
             "messages": [m for p in eff if isinstance(p.get("messages"), list) for m in p["messages"]],
         }
+        model = self._free_instead(role, model, [p.get(ALLOW_LARGE) for p in items], need)
         m, left = self._resolve(role, model, app, need, options)
         grouped = self._grouped(model, m)
         for p in items:  # a large model takes every job in the call only with that job's own reason
@@ -274,12 +278,30 @@ class Scheduler:
     def _grouped(self, model, m):
         """True when a request named a size group (small, medium, large) and was resolved to one of its models: such a job runs on the
         queue, where a capacity failure can move it to the group's next model. The batch API cannot move a job, so it is not used."""
-        return model in groups.SIZES and m.key != model
+        return model in groups.GROUPS and m.key != model
+
+    def _free_instead(self, role, model, reasons, params):
+        """A request for the `large` group that gives no allowLarge reason (every job of a call needs its own) is tried on a free model first
+        (the `free` group: strongest tier first) rather than refused; only when no free model can serve it does it go on to the large group's
+        own refusal. Jonathan, 2026-12-11: free models are exempt from allowLarge. A request that names a large model is still refused."""
+        if model != "large" or self.groups is None or all(isinstance(r, str) and r.strip() for r in reasons):
+            return model
+        if model in self.registry.models:  # a model registered under the group's name keeps its name
+            return model
+        need = groups.needs(role, params)
+        own = self.groups(role, model, need)
+        if (
+            own and self.free_of is not None and self.free_of(own[0])
+        ):  # the group's own first model is free: no reason needed
+            return model
+        return "free" if self.groups(role, "free", need) else model
 
     def _allow_large(self, key, reason):
         """Refuses a request for a large-class model (group `large`) that names no reason. Jonathan, 2026-12-07: a large model is sent a
         request only with allowLarge="<why>", whichever way the request came in (a job, a bulk call, the chat endpoint, MCP, an eval)."""
         if self.group_of is None:
+            return
+        if self.free_of is not None and self.free_of(key):  # a free model is exempt (Jonathan, 2026-12-11)
             return
         group = self.group_of(key)
         if not group:  # Jonathan, 2026-12-07: an untagged model is refused, so a new one cannot slip past the large gate (catalogue.toml)
@@ -296,7 +318,7 @@ class Scheduler:
         that takes what the job needs (routing.group_members); the rest of the group follows it, for a job whose model runs out of capacity.
         Any other name is the registry's, as before, with nothing to fall back to."""
         if (
-            model not in groups.SIZES or model in self.registry.models
+            model not in groups.GROUPS or model in self.registry.models
         ):  # a model registered under a group's name keeps its name
             return self.registry.resolve(role, model, app), []
         if options:
@@ -726,19 +748,67 @@ class Scheduler:
             except Exception:  # a model that cannot be called says so when it is
                 limits = []
             if limits and (m.options or {}).get("model"):
-                try:
-                    provider = getattr(runtimes.get(m.runtime), "PROVIDER", None)
-                except Exception:
-                    provider = None
-                gate = cloud.gate_key(m.runtime, m.options["model"])
-                if provider:  # after a restart the ledger has the calls the windows still hold
-                    cloud.seed(
-                        gate,
-                        limits,
-                        lambda since, p=provider, mid=m.options["model"], k=key: spend.call_times(p, since, mid, k),
-                    )
+                gate = self._seed_gate(key, m, limits)
                 out[key] = max(out.get(key, 0.0), cloud.share(gate, limits))
         return out
+
+    def _seed_gate(self, key, m, limits):
+        """The rate-limit counter of model `key`, seeded from the ledger (once per counter: after a restart it holds the calls the windows still
+        hold). Returns the counter's key."""
+        try:
+            provider = getattr(runtimes.get(m.runtime), "PROVIDER", None)
+        except Exception:
+            provider = None
+        gate = cloud.gate_key(m.runtime, m.options["model"])
+        if provider:
+            cloud.seed(
+                gate,
+                limits,
+                lambda since, p=provider, mid=m.options["model"], k=key: spend.call_times(p, since, mid, k),
+            )
+        return gate
+
+    def _cap_of(self, key):
+        m = self.registry.models.get(key)
+        return max(int((m.options or {}).get("parallel") or WAIT_PER_MODEL), 1) if m is not None else WAIT_PER_MODEL
+
+    def _rate_full(self, key):
+        """Whether the vendor's own rate window for model `key` (option `limits`) is used up: a call would wait for it."""
+        m = self.registry.models.get(key)
+        if m is None or not (m.options or {}).get("model"):
+            return False
+        try:
+            limits = cloud.limits_of(m.options)
+            if not limits:
+                return False
+            return cloud.share(self._seed_gate(key, m, limits), limits) >= 1.0
+        except Exception:
+            return False
+
+    def _rebalance(self, q, spare):
+        """The group queue: a job asked for a size group (not for a model) waits for the first model of the group that has room, not for the one
+        it was first given. A queued job whose model is full (its `parallel` calls under way, or its rate window used up) moves to the first of
+        the group's other models that is neither, keeping the failure fallbacks (the model it leaves goes to the end of them). Returns the
+        updated row, or None when it stays."""
+        grp = (q.get("params") or {}).get(GROUP)
+        if not grp or not grp.get("next") or q["kind"] != "run":
+            return None
+        for i, key in enumerate(grp["next"]):
+            m = self.registry.models.get(key)
+            if m is None or not m.served or not self._waits(m):
+                continue
+            if self.waiters[key] + spare[key] >= self._cap_of(key) or self._rate_full(key):
+                continue
+            left = [k for j, k in enumerate(grp["next"]) if j != i] + [q["model"]]
+            params = dict(q["params"])
+            params[GROUP] = {**grp, "next": left}
+            moved = self.store.update(q["id"], model=key, params=params)
+            if moved is None:
+                return None
+            spare[key] += 1
+            self._event(f"job {q['id']} ({q['role']}) waits in the group queue: {q['model']} is full, {key} has room")
+            return moved
+        return None
 
     def _wait_capped(self, q):
         """Whether the model of queued job `q` already has its `parallel` waiting jobs running (option, default WAIT_PER_MODEL)."""
@@ -947,10 +1017,16 @@ class Scheduler:
             busy = set(self.busy)
             waiting = set(self.waiters)
         cands = []
-        for q in queued:
+        spare = (
+            collections.Counter()
+        )  # model key -> jobs moved onto it in this pass, so one free slot is not given to a whole backlog
+        # the group queue gives a free slot to the highest priority job first, the oldest within a priority (the queue arrives in id order)
+        for q in sorted(queued, key=lambda q: (rank(q["priority"]), q["id"])):
             if self._waits(
                 self._model_of(q)
             ):  # beside the model's other waiting jobs, never beside its load from the Models page
+                if self._wait_capped(q) or self._rate_full(q["model"]):
+                    q = self._rebalance(q, spare) or q
                 ok = not wait_full and (q["model"] not in busy or q["model"] in waiting) and not self._wait_capped(q)
             else:
                 ok = not cpu_full and q["model"] not in busy
@@ -1062,7 +1138,8 @@ class Scheduler:
     def _run(self, j, model):
         params = dict(j["params"] or {})
         params.pop(OPTIONS, None)
-        params.pop(GROUP, None)
+        grp = params.pop(GROUP, None)
+        free_group = bool(grp and grp.get("next") and routing.split_group(grp.get("group") or "")[0])
         reason = params.pop(
             ALLOW_LARGE, None
         )  # stored for validation, not a runtime param; a delegated call carries it on
@@ -1079,11 +1156,13 @@ class Scheduler:
             t0 = time.perf_counter()
             try:
                 token = groups.LARGE_REASON.set(reason)
+                fast = cloud.FAST.set(free_group)  # a free-group job goes to the next model at the first 429 or stall
                 try:
                     with spend.job(j.get("app"), j["id"]):  # a cloud API call's ledger row names the app and the job
                         result = self.get_runtime(model.runtime).run(r.handle, params)
                 finally:
                     groups.LARGE_REASON.reset(token)
+                    cloud.FAST.reset(fast)
                 if upsampled is not None and isinstance(result, dict):
                     result = {**result, "upsampled": upsampled}  # what was typed, what the picture was made from
             except runtimes.RunError:

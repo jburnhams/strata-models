@@ -716,13 +716,14 @@ source = "https://docs.ultralytics.com/tasks/pose/"
 used_by = ["strata-360"]
 
 [models.realplksr-nomos]
-runtime = "spandrel"
+runtime = "venv-worker"
 name = "4xNomosWebPhoto_RealPLKSR.pth"
 roles = ["upscale"]
 vram_gb = 1.5
 licence = "CC-BY-4.0 (Phhofm)"
 source = "https://github.com/Phhofm/models/releases/tag/4xNomosWebPhoto_RealPLKSR"
-used_by = ["strata-360"]
+used_by = ["strata-360", "strata-scan"]
+options = { worker = "image_upscale", venv = "video", file = "4xNomosWebPhoto_RealPLKSR.pth", tile = 512, pad = 32 }
 
 [models.scunet-real]
 runtime = "spandrel"
@@ -1917,6 +1918,22 @@ licence = "Apache-2.0; Workers AI terms (zero data retention)"
 source = "https://developers.cloudflare.com/workers-ai/models/qwen3-embedding-0.6b/"
 used_by = []
 options = { model = "@cf/qwen/qwen3-embedding-0.6b", backend = "cloudflare-api", parallel = 8, limits = [{ calls = 3000, per = "minute" }], price = { input = 0.012, output = 0.0 }, query_prefix = "Instruct: Given a question about a person's emails or chat messages, retrieve the message that answers it\nQuery: " }
+# OpenRouter (runtimes/openrouter.py): one key, many vendors' models; paid calls count against openrouter_budget_usd. Only the free router is
+# registered (Jonathan, 2026-12-11): `openrouter/free` picks a free model at random from those that can do what the request needs (pictures, tools,
+# a JSON schema), so one entry serves the roles below. Free means the vendors may be slow or down and the account has a daily cap on free requests
+# (1,000 with credit on the key, 50 without; 20 a minute), so it is tried early in its group but `tries = 1` and a short idle_timeout hand a failing
+# call straight to the next model. `price` is zero and `max_price_factor` keeps the ceiling at zero, so OpenRouter can never route it to a paid
+# endpoint. Calls ask only for vendors whose policy says they do not keep or train on the prompt (data_collection = deny, not zero retention; the pool is smaller, about Google, NVIDIA, Recursive).
+# Free reasoning models think inside max_tokens, hence effort = "low" (2,048 tokens of room).
+[models."openrouter-free-api"]
+runtime = "openrouter-api"
+name = "OpenRouter free router (free models picked per request)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+vram_gb = 0.0
+licence = "OpenRouter terms; each free model's own licence applies (hosted); free vendors' data terms vary, so only those whose policy says they do not keep or train on prompts are asked"
+source = "https://openrouter.ai/openrouter/free"
+used_by = []
+options = { model = "openrouter/free", effort = "low", tries = 1, idle_timeout = 30, parallel = 4, limits = [{ calls = 20, per = "minute" }, { calls = 900, per = "day" }], price = { input = 0.0, output = 0.0 } }
 
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
@@ -2010,6 +2027,18 @@ licence = "OpenCode Go plan terms (opencode run, the official binary only)"
 source = "https://opencode.ai/docs/console/go/"
 used_by = []
 options = { model = "opencode-go/glm-5.3", min_left = 0.10, timeout = 900 }    # Go's rolling (5 h), weekly and monthly windows are checked first
+
+# OpenCode API (runtimes/opencodeapi.py): the Go endpoint called directly, no `opencode run` process. Same plan and windows as the CLI models
+# above (backend "opencode"). Probed 2026-12-11. The `-contributor` models may be trained on what is sent; Jonathan: personal material is fine.
+[models."iceman-contributor-free-opencode-api"]
+runtime = "opencode-api"
+name = "Iceman contributor (free) through the OpenCode Go API"
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms (contributor model: inputs may be used for training)"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "iceman-contributor-free", backend = "opencode", effort = "medium", parallel = 4 }
 
 
 # ---- Text embeddings (llama-server --embedding): the mail/chat retrieval eval (evals/specs/mail-retrieval.toml) picks the role's model ------------

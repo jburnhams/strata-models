@@ -18,6 +18,7 @@ from stratamodels import routing, spend
 LARGE_REASON: ContextVar[str | None] = ContextVar("large_reason", default=None)
 
 SIZES = routing.SIZES
+GROUPS = routing.GROUPS  # small, medium, large, free, free-small, free-medium, free-large
 CAPACITY = re.compile(
     r"rate.?limit|usage limit|quota|resource[_ ]exhausted|too many requests|overloaded|out of capacity|budget"
     r"|try again (?:later|in)|try again after the reset|0% left|(?<!\d)(?:429|503|529)(?!\d)",
@@ -61,6 +62,12 @@ def needs(role, params=None):
 def is_capacity(exc):
     """True when `exc` means this model cannot take the job now, so the group's next model may. A budget refusal (spend.OverBudget) is one."""
     if isinstance(exc, spend.OverBudget):
+        return True
+    from stratamodels.runtimes import sse
+
+    if isinstance(
+        exc, sse.Stalled
+    ):  # a call that went quiet with nothing usable: the model is not answering, so the next may
         return True
     msg = str(exc)
     if BAD_REQUEST.search(msg):

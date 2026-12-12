@@ -163,6 +163,7 @@ function CallDetail({ id }: { id: number }) {
           {c.error && <p className="text-danger">{c.error}</p>}
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
             <dt className="text-muted-foreground">Model</dt><dd className="font-mono">{c.model}{c.model_key ? ` (${c.model_key})` : ''}</dd>
+            {c.served_by && <><dt className="text-muted-foreground">Served by</dt><dd>{c.served_by}</dd></>}
             <dt className="text-muted-foreground">For</dt><dd>{c.app ?? '–'}{c.job_id ? `, job #${c.job_id}` : ''}</dd>
             <dt className="text-muted-foreground">Tokens</dt><dd>{format.integer(c.tokens_in)} in, {format.integer(c.cache_read)} from cache, {format.integer(c.cache_write)} written to cache, {format.integer(c.tokens_out)} out</dd>
             <dt className="text-muted-foreground">Ended</dt><dd>{c.finish ?? '–'}</dd>
@@ -221,7 +222,7 @@ export default function CloudPage() {
   const apps = series.status === 'ready' ? series.data.options.apps : []
   return (
     <div className="grid gap-8">
-      <PageHeader title="Cloud APIs" scope="What the Claude, Google, Meta, SubQ and NVIDIA keys spend, and every request they made" finding={spend.status === 'ready' ? { text: spendFinding(spend.data.providers) } : undefined} />
+      <PageHeader title="Cloud APIs" scope="What the Claude, Google, Meta, SubQ, OpenRouter and NVIDIA keys spend, and every request they made" finding={spend.status === 'ready' ? { text: spendFinding(spend.data.providers) } : undefined} />
       <DataView state={spend} isEmpty={() => false} skeleton={<Skeleton className="h-28 w-full" />} empty={null}>
         {s => (
           <div className="grid gap-6">

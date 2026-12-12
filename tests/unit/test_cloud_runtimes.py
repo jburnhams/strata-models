@@ -586,6 +586,29 @@ def test_schemas_sent_to_a_vendor_lose_their_bounds_but_keep_their_shape():
     ctx_portable = cloud.portable(ctx_schema)
     assert set(ctx_portable["required"]) == {"side", "era", "medium", "lighting", "setting", "issues"}
     assert ctx_portable["additionalProperties"] is False
+    cor_prompt, cor_schema = llama.preset("photo-corners-v1")
+    assert "tl" in cor_prompt and "0..1000" in cor_prompt and cor_schema is not None
+    cor_portable = cloud.portable(cor_schema)
+    assert set(cor_portable["required"]) == {"tl", "tr", "br", "bl"}
+    assert cor_portable["additionalProperties"] is False
+    for corner in ("tl", "tr", "br", "bl"):
+        assert cor_schema["properties"][corner]["items"] == {"type": "integer", "minimum": 0, "maximum": 1000}
+        assert cor_portable["properties"][corner] == {"type": "array", "items": {"type": "integer"}}
+    back_prompt, back_schema = llama.preset("photo-back-v1")
+    assert "NEVER guess" in back_prompt and "`date`" in back_prompt and "1800..2100" in back_prompt
+    assert back_schema is not None
+    back_portable = cloud.portable(back_schema)
+    assert set(back_portable["required"]) == {"transcription", "date", "location", "people", "notes"}
+    assert back_portable["additionalProperties"] is False
+    date_props = back_portable["properties"]["date"]["properties"]
+    assert set(back_portable["properties"]["date"]["required"]) == {"year", "quarter", "season", "month", "day", "raw"}
+    assert date_props["month"] == {"type": ["integer", "null"]}
+    assert back_schema["properties"]["date"]["properties"]["month"] == {
+        "type": ["integer", "null"],
+        "minimum": 1,
+        "maximum": 12,
+    }
+    assert date_props["season"]["enum"] == ["spring", "summer", "autumn", "winter", None]
 
 
 def test_a_picture_is_sent_as_the_type_its_bytes_are_not_its_name(tmp_path):
@@ -1392,3 +1415,72 @@ def test_a_price_change_during_a_call_does_not_change_its_price_basis(ledger, tm
 
     out = subq.run(h, dict(prompt="hi"), post=slow)
     assert out["cost_usd"] == 0.0  # priced as the call began
+
+
+def test_a_free_group_job_makes_one_call_at_a_429_in_every_runtime_that_retries(ledger, tmp_path, monkeypatch):  # noqa: F811
+    """cloud.FAST (set by the scheduler for a free-group job with other models left) turns the wait-and-retry at a 429 into an immediate failure."""
+    key_file(tmp_path, monkeypatch, META_MODEL_API_KEY="LLM_0123456789", SUBQ_API_KEY="sq_fake_test_key")
+    settings.save(dict(meta_budget_usd=1.0, subq_budget_usd=1.0))
+    for mod, h, label in (
+        (meta, meta.load(muse(), "/m"), "Meta Model"),
+        (subq, subq.load(savant(), "/m"), "SubQ"),
+    ):
+        post = Post(cloud.HttpError(429, "slow"), muse_reply())
+        token = cloud.FAST.set(True)
+        try:
+            with pytest.raises(RunError, match=f"{label} API 429"):
+                mod.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+        finally:
+            cloud.FAST.reset(token)
+        assert len(post.calls) == 1
+        again = Post(cloud.HttpError(429, "slow"), muse_reply())  # without the flag the call is tried again
+        assert mod.run(h, dict(prompt="hi"), post=again, sleep=lambda s: None)["text"] == "ok" and len(again.calls) == 2
+    assert cloud.tries(3) == 3
+
+
+def test_a_free_group_job_never_falls_to_the_paid_gemini_key(ledger, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(gemini, "_day_spent_until", {})
+    key_file(tmp_path, monkeypatch, GEMINI_FREE_API_KEY="free-0123456789", GEMINI_API_KEY="paid-0123456789")
+    settings.save(dict(gemini_budget_usd=1.0))
+    h = gemini.load(model("flash", model="gemini-3.8-flash", price=G, keys=["gemini-free", "gemini"]), "/m")
+    post = Post(cloud.HttpError(429, "quota"), {"totalTokens": 100}, reply('{"a": 2}'))
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(RunError):
+            gemini.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+    finally:
+        cloud.FAST.reset(token)
+    assert [c[2]["x-goog-api-key"] for c in post.calls] == ["free-0123456789"]  # the paid key was not tried
+
+
+def test_sse_retrying_does_not_repeat_a_stalled_call_in_a_free_group_job():
+    calls = []
+
+    def once():
+        calls.append(1)
+        raise sse.Stalled("stalled")
+
+    with pytest.raises(sse.Stalled):
+        sse.retrying(once)
+    assert len(calls) == 2
+    calls.clear()
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(sse.Stalled):
+            sse.retrying(once)
+    finally:
+        cloud.FAST.reset(token)
+    assert len(calls) == 1
+
+
+def test_nim_makes_one_call_at_a_429_in_a_free_group_job(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, NVIDIA_API_KEY="nv-0123456789")
+    h = nim.load(model("nem", model="nvidia/x"), "/m")
+    post = Post(cloud.HttpError(429, "slow"), chat())
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(RunError, match="429"):
+            nim.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+    finally:
+        cloud.FAST.reset(token)
+    assert len(post.calls) == 1
