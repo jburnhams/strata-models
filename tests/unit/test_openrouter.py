@@ -1,5 +1,6 @@
 """The OpenRouter runtime (openrouter-api): request shape, the vendor routing it asks for, cost from what OpenRouter reports, and the vendor that served."""
 
+import datetime
 import json
 from types import SimpleNamespace
 
@@ -18,7 +19,7 @@ def model(key="m", **options):
 
 
 def sonar(**extra):
-    return model("sonar", model="perplexity/sonar", price=PRICE, **extra)
+    return model("sonar", **{"model": "perplexity/sonar", "price": PRICE, **extra})
 
 
 def reply(content="ok", finish="stop", cost=None, provider="Perplexity", **msg):
@@ -30,6 +31,13 @@ def reply(content="ok", finish="stop", cost=None, provider="Perplexity", **msg):
         provider=provider,
         choices=[dict(message=dict(content=content, **msg), finish_reason=finish)],
         usage=usage,
+    )
+
+
+def cut():
+    """What sse.openai_chat gives when a stream went quiet before saying anything."""
+    return dict(
+        model="x", choices=[dict(message=dict(content=""), finish_reason=sse.CUT_FINISH)], cut="no data for 30 s"
     )
 
 
@@ -222,3 +230,47 @@ def test_the_free_router_is_registered_for_the_roles_it_can_serve():
     assert m.options["tries"] == 1 and m.options["price"] == dict(input=0.0, output=0.0)
     assert {"chat", "vision-language", "summarise"} <= set(m.roles) and m.options["limits"]
     assert spend.PROVIDERS["openrouter"]["budgeted"] and "openrouter" in settings.BUDGETED
+
+
+def test_a_stall_gives_up_at_once_on_a_single_try_route_and_counts_as_unavailable(ledger, tmp_path, monkeypatch):  # noqa: F811
+    from stratamodels import groups
+
+    key_file(tmp_path, monkeypatch, OPENROUTER_API_KEY="sk-or-0123456789")
+    settings.save(dict(openrouter_budget_usd=1.0))
+    stall = cut()
+    one = openrouter.load(model("free", model="openrouter/free", price=dict(input=0.0, output=0.0), tries=1), "/m")
+    post = Post(stall, reply())
+    with pytest.raises(sse.Stalled) as e:
+        openrouter.run(one, dict(prompt="hi"), post=post)
+    assert len(post.calls) == 1 and groups.is_capacity(e.value)  # the group's next model takes it
+    # a route with the default tries still gets its second attempt after a stall
+    assert openrouter.run(openrouter.load(sonar(), "/m"), dict(prompt="hi"), post=Post(stall, reply()))["text"] == "ok"
+
+
+def test_an_error_answered_whole_is_redacted_before_the_ledger_keeps_it(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, OPENROUTER_API_KEY="sk-or-0123456789")
+    settings.save(dict(openrouter_budget_usd=1.0))
+    h = openrouter.load(sonar(), "/m")
+    leak = dict(error=dict(code=401, message="bad key sk-or-0123456789"))
+    with pytest.raises(RunError, match="OpenRouter API 401") as e:
+        openrouter.run(h, dict(prompt="hi"), post=Post(leak))
+    assert "sk-or-0123456789" not in str(e.value)
+    assert "sk-or-0123456789" not in ledger.api_log()[0]["error"] and "REDACTED" in ledger.api_log()[0]["error"]
+
+
+def test_the_ceiling_is_built_for_each_attempt(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, OPENROUTER_API_KEY="sk-or-0123456789")
+    settings.save(dict(openrouter_budget_usd=1.0))
+    price = [
+        dict(**{"from": "2026-01-01"}, input=2.0, output=4.0),
+        dict(**{"from": "2026-12-13"}, input=1.0, output=2.0),
+    ]
+    h = openrouter.load(sonar(price=price), "/m")
+    post = Post(cut(), reply())
+    day = lambda d: datetime.datetime(2026, 12, d, tzinfo=datetime.UTC).timestamp()
+    monkeypatch.setattr(
+        spend, "clock", lambda: day(12 if not post.calls else 14)
+    )  # the price drops between the attempts
+    openrouter.run(h, dict(prompt="hi"), post=post, sleep=lambda s: None)
+    caps = [c[1]["provider"]["max_price"] for c in post.calls]
+    assert caps == [{"prompt": 4.0, "completion": 8.0}, {"prompt": 2.0, "completion": 4.0}]

@@ -56,11 +56,13 @@ def idle_timeout(job_value, model_value=None, default=IDLE_S):
     return v
 
 
-def retrying(once):
-    """`once()`, and once more if it stalled with nothing usable."""
+def retrying(once, again=True):
+    """`once()`, and once more if it stalled with nothing usable (`again=False`: a model with others behind it in its group gives up at once)."""
     try:
         return once()
     except Stalled:
+        if not again:
+            raise
         return once()
 
 

@@ -9,10 +9,13 @@ options (models.toml):
   effort    how hard it thinks when the job does not say: low | medium | high. Sent as `reasoning: {effort}`, which a model without
             reasoning ignores. With none named the model's own default applies
   provider  OpenRouter's provider routing, merged over this runtime's defaults (https://openrouter.ai/docs/features/provider-routing): `order`,
-            `only`, `ignore`, `allow_fallbacks`, `sort`, `zdr`, `data_collection`. Default `data_collection = "deny"`: only vendors that do not
-            store or train on the prompt are used (a model with no such vendor fails: set "allow" to take one that does)
+            `only`, `ignore`, `allow_fallbacks`, `sort`, `zdr`, `data_collection`. Default `data_collection = "deny"`: only vendors whose policy says
+            they do not store prompts or train on them are used (a model with no such vendor fails: set "allow" to take one that does). This is
+            not zero retention: OpenRouter's separate `zdr = true` asks for zero-data-retention endpoints only, and even then its safety-retention
+            endpoints follow the account's own privacy settings (openrouter.ai/docs/guides/privacy/provider-logging)
   max_price_factor  how far above `price` a routed vendor may charge, sent as `provider.max_price` (default 2; 0 sends none). The budget
-            reserves at that ceiling, so a dearer vendor cannot take the key past its budget; the real charge is what OpenRouter reports
+            reserves at that ceiling, so while it is on a dearer vendor cannot take the key past its budget (with 0 there is no ceiling and the budget
+            reserves at the listed price, which a dearer vendor can exceed); the real charge is what OpenRouter reports
   limits    rate limits: [{ calls = 20, per = "minute" }] (free models: 20 a minute, and a daily cap by credit balance); a call that would pass
             one waits (over five minutes fails as a rate limit, so a group moves on). `rpm = 20` is short for the first. See runtimes/cloud.py
   tries     calls made at one 429 before it fails (default 3, waiting the vendor's Retry-After between); 1 for a route that may be unreliable and
@@ -197,16 +200,15 @@ def charged(r):
 
 def run(handle, params, post=None, sleep=time.sleep):
     job = cloud.parse(params)
-    b = body(handle, job)
+    body(handle, job)  # refuses a request it cannot make before anything is reserved
     log = cloud.logged(job)
     if post is None:
         idle = sse.idle_timeout(job["idle_timeout"], handle.get("idle_timeout"), sse.THINKING_IDLE_S)
         post = functools.partial(sse.openai_chat, idle_s=idle)
 
     def once():
-        now = (
-            spend.clock()
-        )  # one price basis for the reservation and the record, whichever side of a price change the call ends
+        now = spend.clock()  # one price basis for the request's ceiling, the reservation and the record, whichever side of a price change the call ends
+        b = body(handle, job, now)
         ticket = spend.reserve(
             PROVIDER,
             spend.worst(ceiling(handle, now) or handle["price"], input_bound(b), b["max_tokens"], now=now),
@@ -219,7 +221,7 @@ def run(handle, params, post=None, sleep=time.sleep):
                 ticket
             )  # a reply that cannot be read must not keep its hold on the budget; recorded calls hold none
 
-    return sse.retrying(once)
+    return sse.retrying(once, again=handle.get("tries", TRIES) > 1)
 
 
 def _call(handle, job, b, log, ticket, post, sleep, now):
@@ -258,9 +260,12 @@ def _call(handle, job, b, log, ticket, post, sleep, now):
             raise RunError(str(e))
     seconds = round(time.perf_counter() - t0, 2)
     if r.get("error") and not r.get("choices"):  # an error answered whole, with a 200
-        e = cloud.HttpError(r["error"].get("code") if isinstance(r["error"], dict) else 500, json.dumps(r["error"]))
+        code = r["error"].get("code") if isinstance(r["error"], dict) else None
+        e = cloud.HttpError(
+            code if isinstance(code, int) else 500, keys.redact(json.dumps(r["error"]))
+        )  # the ledger keeps it for good
         failed(e)
-        raise RunError(f"OpenRouter API {e.status}: {keys.redact(e.body)[:300]}")
+        raise RunError(f"OpenRouter API {e.status}: {e.body[:300]}")
     ch = (r.get("choices") or [{}])[0]
     msg = ch.get("message") or {}
     text = msg.get("content") or ""

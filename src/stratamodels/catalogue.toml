@@ -155,7 +155,7 @@ order = 1                                    # free, with the other free ones: a
 use = "freely"
 allowance = "none"
 leaves = true
-note = "Only the free router is registered; it routes to many vendors, and calls ask for vendors that do not store or train on the prompt (provider.data_collection = deny). The ledger names the vendor that answered."
+note = "Only the free router is registered; it routes to many vendors, and calls ask for vendors whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention). The ledger names the vendor that answered."
 
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
