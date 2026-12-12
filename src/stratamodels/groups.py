@@ -21,7 +21,9 @@ SIZES = routing.SIZES
 GROUPS = routing.GROUPS  # small, medium, large, free, free-small, free-medium, free-large
 CAPACITY = re.compile(
     r"rate.?limit|usage limit|quota|resource[_ ]exhausted|too many requests|overloaded|out of capacity|budget"
-    r"|try again (?:later|in)|try again after the reset|0% left|(?<!\d)(?:429|503|529)(?!\d)",
+    r"|try again (?:later|in)|try again after the reset|0% left|(?<!\d)(?:429|503|529)(?!\d)"
+    # A provider that lost its backend or timed out (Meta's 500/504 `backend_connection_lost`): the server's fault, not the request's.
+    r"|backend_connection_lost|(?<!\d)(?:500|502|504)(?!\d)",
     re.IGNORECASE,
 )
 # Checked first: a message that names a 4xx other than 429 is the request's fault, whatever else it says ("quota" in a 400 body).
