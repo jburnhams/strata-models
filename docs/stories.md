@@ -1,4 +1,4 @@
-# Stories: write-story, edit-story, judge-story
+# Stories: write-story, edit-story, judge-story, describe-story
 
 Short early-years read-aloud stories with listening questions. Three roles, all JSON in and out, run through the presets in
 `src/stratamodels/runtimes/presets/story-*-v*.md` (a caller passes the `preset` param; v1 is the version the evals kept, and the role descriptions in `models.toml` name it). The design of the
@@ -8,6 +8,7 @@ exercises themselves (round types, matrix, spec block) lives in learning-researc
 |---|---|---|---|
 | `write-story` | writes a story to a spec | the spec block (brief, key facts with `must_say` phrases, reading level, British English, limits, item types, required skills) | title, paragraphs, questions (key, evidence sentences) |
 | `judge-story` | reads the story blind (does not see keys), answers each question, and lists issues with a severity | spec + story + questions without keys | answers, key-fact check, reading-level estimate, 1-5 scores, issues |
+| `describe-story` | describes a finished story's structure sentence by sentence (the program owns the text and numbering) | the story | entities, events, states, counts, time, cause links, picturable sentences, up to three gap items (preset `story-structure-v1`); `stories.structure_checks` checks it against the text |
 | `edit-story` | fixes the issues with a minimal patch | spec + story + issues + the weakest scored categories | changes (where, before, after, because), evidence updates, declined |
 
 The verdict is derived in code, never taken from the model: a story passes when no issue is a blocker.

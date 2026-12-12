@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**A `describe-story` role: a story's structure as data, so rounds can be built from it**
+Jonathan: the stories themselves are just data, so build out the rest of the story work. The reading of a story's structure (entities, events, states, counts, time order, cause links, picturable sentences, gap items) ran under `judge-story` in the last eval; it is now a role of its own, with the same preset (`story-structure-v1`) and checks (`stories.structure_checks`, `structure_supports`).
+- `src/stratamodels/models.toml`, `catalogue.toml`: role `describe-story` (first pick Sonnet, not yet measured against a hand-checked reference: Ember, DeepSeek and Nemotron all passed the code checks on 13 stories, so those checks cannot tell them apart); added to every model and offer that already serves `judge-story`.
+- `evals/specs/story-structure.toml`: runs the new role. `docs/stories.md`: the role in the table.
+
 **Two OpenRouter free models are taken out again: the account's data policy refuses them**
 Tried live after the restart: Nemotron 3 Ultra and Nemotron 3.5 Lightning on OpenRouter answer 404 "No endpoints found matching your data policy (Free model training)", because their vendor trains on free-tier prompts and the account (and this service's `data_collection = deny`) refuses that. Flint v1.1 answers a tool call; the two Gemma models answered 429 (rate limited upstream) and fail over. Ultra stays available through NIM.
 - `src/stratamodels/models.toml`, `catalogue.toml`, `tests/unit/test_groups.py`.
