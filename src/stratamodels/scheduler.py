@@ -800,7 +800,12 @@ class Scheduler:
             if self.waiters[key] + spare[key] >= self._cap_of(key) or self._rate_full(key):
                 continue
             left = [k for j, k in enumerate(grp["next"]) if j != i] + [q["model"]]
-            params = dict(q["params"])
+            full = self.store.get(
+                q["id"], result=False
+            )  # the dispatcher's rows hold only the scheduling keys: move the whole params
+            if full is None or full["status"] != "queued":
+                return None
+            params = dict(full["params"] or {})
             params[GROUP] = {**grp, "next": left}
             moved = self.store.update(q["id"], model=key, params=params)
             if moved is None:
