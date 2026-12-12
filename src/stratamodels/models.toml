@@ -716,13 +716,14 @@ source = "https://docs.ultralytics.com/tasks/pose/"
 used_by = ["strata-360"]
 
 [models.realplksr-nomos]
-runtime = "spandrel"
+runtime = "venv-worker"
 name = "4xNomosWebPhoto_RealPLKSR.pth"
 roles = ["upscale"]
 vram_gb = 1.5
 licence = "CC-BY-4.0 (Phhofm)"
 source = "https://github.com/Phhofm/models/releases/tag/4xNomosWebPhoto_RealPLKSR"
-used_by = ["strata-360"]
+used_by = ["strata-360", "strata-scan"]
+options = { worker = "image_upscale", venv = "video", file = "4xNomosWebPhoto_RealPLKSR.pth", tile = 512, pad = 32 }
 
 [models.scunet-real]
 runtime = "spandrel"
