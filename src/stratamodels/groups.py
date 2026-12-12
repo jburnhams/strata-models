@@ -75,3 +75,26 @@ def is_capacity(exc):
     if BAD_REQUEST.search(msg):
         return False
     return bool(CAPACITY.search(msg) or UNAVAILABLE.search(msg))
+
+
+# How many different models of a group may refuse a job for a reason that is not about capacity (a 400, a validation error, anything
+# unclassified) before the job is taken to be bad itself: one model's 400 can be that model's (a missing thought signature, a context
+# limit, a tool schema it cannot take) and the next may answer, but the same refusal from this many different models is the request's.
+REQUEST_FAULTS = 3
+
+
+def fault(exc):
+    """What kind of failure `exc` is for a group's job: "capacity" (no room, a stall, no key, a budget refusal, or the server's own 5xx:
+    the model cannot take it now, whatever the request) or "request" (a 4xx, a validation error or anything else: this model refused it,
+    and it may be this model alone)."""
+    return "capacity" if is_capacity(exc) else "request"
+
+
+def next_model(exc, tried):
+    """True when a group's job that failed with `exc` goes on to the group's next model: every failure does, except the one that makes
+    REQUEST_FAULTS different models of the group refusing it for a reason of the request (`tried`: the group's earlier failures, each
+    {"model", "error", "fault"}). Then the request is bad, not the models, and it fails with the last error."""
+    if fault(exc) == "capacity":
+        return True
+    refused = {t.get("model") for t in tried if t.get("fault", "request") == "request"}
+    return len(refused) + 1 < REQUEST_FAULTS
