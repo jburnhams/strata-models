@@ -536,6 +536,7 @@ tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
 free = true
+note = "410 Gone from NIM on 2026-12-12 (a call fails over to the next model)."
 
 [offers."nim-deepseek-v4.1-flash"]
 backend = "nvidia-nim"
@@ -546,6 +547,7 @@ tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
 free = true
+note = "410 Gone from NIM on 2026-12-12 (a call fails over to the next model)."
 
 [offers."nim-nemotron-3-ultra"]
 backend = "nvidia-nim"
@@ -595,7 +597,7 @@ priority = 140
 images = true
 price = { in = 0.0, out = 0.0 }
 free = true
-note = "A Gemma 4 bigger than fits here (gemma-4-26b-a4b is the local one)."
+note = "410 Gone from NIM on 2026-12-12 (a call fails over to the next model). A Gemma 4 bigger than fits here (gemma-4-26b-a4b is the local one)."
 
 [offers."nim-nemotron-parse"]
 backend = "nvidia-nim"
@@ -931,11 +933,11 @@ note = "Whichever free model the router picks, so quality varies per call; the l
 [offers."openrouter-nemotron-3-ultra"]
 backend = "openrouter-api"
 model = "nvidia/nemotron-3-ultra-550b-a55b:free"
-family = "openrouter-nemotron-3-ultra"
+family = "nemotron-3-ultra"
 roles = ["chat", "text", "summarise", "write", "judge-text"]
 tier = 4
-group = "small"
-priority = 17
+group = "medium"
+priority = 66
 capabilities = ["tools"]
 images = false
 note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
@@ -943,7 +945,7 @@ note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Da
 [offers."openrouter-nemotron-3.5-lightning"]
 backend = "openrouter-api"
 model = "nvidia/nemotron-3.5-lightning:free"
-family = "openrouter-nemotron-3.5-lightning"
+family = "nemotron-3.5-lightning"
 roles = ["chat", "text", "summarise", "write", "judge-text"]
 tier = 3
 group = "small"
@@ -955,7 +957,7 @@ note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Da
 [offers."openrouter-gemma-4-31b"]
 backend = "openrouter-api"
 model = "google/gemma-4-31b-it:free"
-family = "openrouter-gemma-4-31b"
+family = "gemma-4-31b"
 roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
 tier = 3
 group = "small"
@@ -967,7 +969,7 @@ note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Da
 [offers."openrouter-gemma-4-26b-a4b"]
 backend = "openrouter-api"
 model = "google/gemma-4-26b-a4b-it:free"
-family = "openrouter-gemma-4-26b-a4b"
+family = "gemma-4-26b-a4b"
 roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
 tier = 2
 group = "small"
@@ -979,7 +981,7 @@ note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Da
 [offers."openrouter-flint-v1.1"]
 backend = "openrouter-api"
 model = "recursive/flint-v1.1:free"
-family = "openrouter-flint-v1.1"
+family = "flint-v1.1"
 roles = ["chat", "text", "summarise", "write", "judge-text"]
 tier = 3
 group = "small"

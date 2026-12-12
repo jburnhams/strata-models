@@ -18,7 +18,8 @@ Only 429, 503, 529 and quota-like text counted as capacity, so a replay that hit
 
 **Five free OpenRouter models are registered individually, beside the free router**
 Jonathan: the router picks a different free model on every call, so a run cannot stay on one. Nemotron 3 Ultra, Nemotron 3.5 Lightning, Gemma 4 31B and 26B-A4B and Flint v1.1 (all with tool calling) are now models and offers of their own, so `free:<key>` can prefer one. Each is limited to 8 calls a minute and 300 a day here, because the account's free cap is shared.
-- `src/stratamodels/models.toml`, `catalogue.toml` (priorities 17-22).
+- `src/stratamodels/models.toml`, `catalogue.toml` (priorities 17-22; Ultra is tier 4, so group medium, priority 66; families named as the same model's other offers, so eval verdicts are shared).
+- A 410 Gone from a provider counts as no capacity (`groups.GONE`), so the retired NIM offers (Gemma 4 31B, Kimi K2.6, DeepSeek V4.1 Flash) fail over instead of failing a job.
 
 **NIM models that can call tools join the chat pool** (tried 2026-12-12 against the NIM API: Nemotron 3.5 Super VL, Mistral Large 4 and Nemotron 3 Ultra answer a tool call in about a second; Gemma 4 31B, Kimi K2.6 and DeepSeek V4.1 Flash now return 410 Gone). The three get the `chat` role and the `tools` capability, and Ultra is registered (it had an offer and no model).
 

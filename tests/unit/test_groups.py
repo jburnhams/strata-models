@@ -871,3 +871,34 @@ def test_a_bulk_call_with_an_upsample_step_still_passes_the_preference_to_each_j
     monkeypatch.setattr(grouped, "submit", spy)
     grouped.submit_many("text", [{}, {}], "app", model="small:b")
     assert asked == ["small:b", "small:b"]
+
+
+def test_a_model_the_provider_no_longer_serves_counts_as_no_capacity():
+    assert groups.is_capacity(RunError("NVIDIA NIM 410: Gone"))
+    assert groups.is_capacity(RunError("HTTP 410: the model is gone"))
+    assert not groups.is_capacity(RunError("HTTP 4100: no"))
+
+
+def test_the_free_chat_pool_names_every_model_that_calls_tools():
+    """The OpenRouter, NIM and OpenCode models added 2026-12-12 are registered models that hold `chat`, match an offer (so routing sees them
+    as callable, not "not registered") and are offered with the `tools` capability."""
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    opts = {o["key"]: o for o in routing.options(cat, reg, "chat", missing={})}
+    keys = [
+        "openrouter-nemotron-3-ultra-api",
+        "openrouter-nemotron-3.5-lightning-api",
+        "openrouter-gemma-4-31b-api",
+        "openrouter-gemma-4-26b-a4b-api",
+        "openrouter-flint-v1.1-api",
+        "nim-nemotron-3-ultra",
+        "nim-mistral-large-4",
+        "nim-nemotron-3.5-super-vl",
+        "iceman-contributor-free-opencode-api",
+        "muse-ember-1.1-free-opencode-api",
+        "subq-savant-1.4-free-opencode-api",
+        "beam-contributor-opencode-api",
+    ]
+    for key in keys:
+        assert key in opts, key
+        assert opts[key]["registered"], key
+        assert "tools" in (opts[key].get("capabilities") or ()), key

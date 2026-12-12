@@ -1935,7 +1935,7 @@ source = "https://openrouter.ai/openrouter/free"
 used_by = []
 options = { model = "openrouter/free", effort = "low", tries = 1, idle_timeout = 30, parallel = 4, limits = [{ calls = 20, per = "minute" }, { calls = 900, per = "day" }], price = { input = 0.0, output = 0.0 } }
 
-# Individual free OpenRouter models (Jonathan, 2026-12-12): the router above picks a different model each call, so a run cannot stay on one; these can be preferred (`free:<key>`).
+# Individual free OpenRouter models (Jonathan, 2026-12-12): the router above picks a different model each call, so a run cannot stay on one; a run can prefer one of these (`free:<key>`, strata-models #331, once it is deployed).
 # A vendor limits a model per account (cloud.gate_key), and the account has one daily cap on free requests, so each keeps a small per-minute limit and shares the router's daily count loosely.
 [models."openrouter-nemotron-3-ultra-api"]
 runtime = "openrouter-api"
