@@ -48,6 +48,11 @@ Jonathan: add Cloudflare as a provider, preferring its free allowance. Workers A
 
 ## 2026-12-12
 
+**`GET /api/jobs` reads no prompts (`claude/jobs-light`)**
+
+Jonathan, 2026-12-12: what calls /api/jobs, and is the table indexed? Only the Jobs page and `strata-models jobs` call it (the page opens a row with `GET /api/jobs/{id}`), and the id-ordered read is indexed (500 rows without params: 7-27 ms on the 626,000-row live table); the 1.4 s was fetching and parsing the params (0.55 s in the database, the rest in Python).
+- `store.list(light=True)` takes only the `LIGHT_KEYS` of the params in the database; the list response uses it unless `full=true`. `params_summary` stays true on those rows.
+
 **A group request can prefer a model: `free:<model>` tries that model first if the group still has it**
 Jonathan: an agent should be able to keep one conversation on the model that answered its first call (the same provider's cache, and no mixed-model history). `split_preference` reads `<group>:<model key>` from a request's model (the shared client sends only a model name), `groups.prefer` moves that model to the front of the group's order when the group still has it, and the group's own order follows for a failover. Applies to the chat endpoint, `submit` and `submit_many`; a preferred model the group no longer has (or that cannot take the job) is ignored.
 - `src/stratamodels/groups.py`, `scheduler.py`, `server/app.py`; `tests/unit/test_groups.py`, `test_chat_endpoint.py`.
