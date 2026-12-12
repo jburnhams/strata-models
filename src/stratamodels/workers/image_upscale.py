@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import tempfile
 import time
+import uuid
 from typing import Any
 
 from protocol import ParamError, serve
@@ -84,6 +85,15 @@ def _upscale_rgb(rgb: Any, *, tile: int, pad: int) -> Any:
     return np.clip(np.rint(out * 255.0), 0, 255).astype(np.uint8)
 
 
+def _parse_int(val: Any, name: str) -> int:
+    if isinstance(val, bool):
+        raise ParamError(f"{name} must be an integer, not bool")
+    try:
+        return int(val)
+    except (TypeError, ValueError) as e:
+        raise ParamError(f"{name} must be an integer: {e}") from None
+
+
 def run(params: dict[str, Any]) -> dict[str, Any]:
     import numpy as np
     from PIL import Image, ImageOps
@@ -93,12 +103,18 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(src, str) or not os.path.isfile(src):
         raise ParamError(f"no such image: {src!r}")
 
-    tile = max(64, int(params.get("tile", M["tile"])))
-    pad = max(0, int(params.get("pad", M["pad"])))
+    tile = max(64, _parse_int(params["tile"], "tile") if "tile" in params else int(M["tile"]))
+    pad = max(0, _parse_int(params["pad"], "pad") if "pad" in params else int(M["pad"]))
     want_w = params.get("width")
     want_h = params.get("height")
     if (want_w is None) != (want_h is None):
         raise ParamError("give both width and height, or neither")
+
+    tw = th = None
+    if want_w is not None and want_h is not None:
+        tw, th = _parse_int(want_w, "width"), _parse_int(want_h, "height")
+        if tw <= 0 or th <= 0:
+            raise ParamError(f"width and height must be positive, got {tw}x{th}")
 
     with Image.open(src) as im:
         rgb_im = ImageOps.exif_transpose(im).convert("RGB")
@@ -107,18 +123,17 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
     up_u8 = _upscale_rgb(rgb, tile=tile, pad=pad)
     out_im = Image.fromarray(up_u8, mode="RGB")
 
-    if want_w is not None and want_h is not None:
-        tw, th = int(want_w), int(want_h)
-        if tw <= 0 or th <= 0:
-            raise ParamError(f"width and height must be positive, got {tw}x{th}")
-        if out_im.size != (tw, th):
-            resample = Image.Resampling.LANCZOS
-            out_im = out_im.resize((tw, th), resample)
+    if tw is not None and th is not None and out_im.size != (tw, th):
+        out_im = out_im.resize((tw, th), Image.Resampling.LANCZOS)
 
     out_path = params.get("out")
+    out_dir = params.get("out_dir")
     if isinstance(out_path, str) and out_path.strip():
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
         dst = out_path
+    elif isinstance(out_dir, str) and out_dir.strip():
+        os.makedirs(out_dir, exist_ok=True)
+        dst = os.path.join(out_dir, f"upscale-{uuid.uuid4().hex[:12]}.png")
     else:
         fd, dst = tempfile.mkstemp(prefix="stratamodels-upscale-", suffix=".png")
         os.close(fd)

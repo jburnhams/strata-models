@@ -135,19 +135,30 @@ def test_image_upscale_worker_load_and_tiled_run(tmp_path: Path, monkeypatch: py
     assert (res["width"], res["height"], res["scale"]) == (160, 140, 2)
     assert dst.is_file()
 
-    # Temp-file output when `out` omitted + optional target resize
-    res_rs: dict[str, Any] = mod.run({"image": str(src), "width": 100, "height": 88})
+    # Default output in supplied `out_dir` + optional target resize
+    gen_dir = tmp_path / "generated"
+    res_rs: dict[str, Any] = mod.run({"image": str(src), "out_dir": str(gen_dir), "width": 100, "height": 88})
     assert (res_rs["width"], res_rs["height"]) == (100, 88)
-    out_tmp = Path(res_rs["path"])
-    assert out_tmp.is_file()
-    with Image.open(out_tmp) as im:
+    out_gen = Path(res_rs["path"])
+    assert out_gen.parent == gen_dir
+    assert out_gen.is_file()
+    with Image.open(out_gen) as im:
         assert im.size == (100, 88)
+
+    # Fallback temp file when neither out nor out_dir supplied
+    res_tmp: dict[str, Any] = mod.run({"image": str(src)})
+    out_tmp = Path(res_tmp["path"])
+    assert out_tmp.is_file()
     out_tmp.unlink()
 
-    # Validation errors
+    # Validation errors (all reported as ParamError so model stays loaded)
     with pytest.raises(mod.ParamError, match="no such image"):
         mod.run({"image": str(tmp_path / "missing.png")})
     with pytest.raises(mod.ParamError, match="both width and height"):
         mod.run({"image": str(src), "width": 50})
     with pytest.raises(mod.ParamError, match="must be positive"):
         mod.run({"image": str(src), "width": 0, "height": 50})
+    with pytest.raises(mod.ParamError, match="must be an integer"):
+        mod.run({"image": str(src), "tile": None})
+    with pytest.raises(mod.ParamError, match="not bool"):
+        mod.run({"image": str(src), "tile": True})
