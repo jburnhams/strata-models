@@ -58,11 +58,34 @@ def load(model, models_dir):
         effort=o.get("effort"),
         idle_timeout=o.get("idle_timeout"),
         min_left=float(o.get("min_left") or 0.0),
+        flatten_tools=bool(o.get("flatten_tools")),
         endpoint=o.get("endpoint", "go"),
         limits=cloud.limits_of(o),
         gate=cloud.gate_key("opencode-api", o["model"]),
         url=(o.get("base_url") or BASES[o.get("endpoint", "go")]).rstrip("/") + "/chat/completions",
     )
+
+
+def flattened(turns):
+    """A conversation with its tool history as plain text: an assistant turn's calls become a line of text and a tool result a user turn.
+    The free SubQ Savant gateway refuses (400 validation_error, input/N/output) any non-empty tool result message, so a model with
+    options.flatten_tools gets this; the tools are still offered, so it can answer with a new call."""
+    out = []
+    for t in turns:
+        if t.get("role") == "tool":
+            c = t.get("content")
+            if isinstance(c, list):
+                c = "".join(p.get("text", "") for p in c if isinstance(p, dict))
+            out.append({"role": "user", "content": f"[result of tool call {t.get('tool_call_id', '')}]\n{c or ''}"})
+        elif t.get("tool_calls"):
+            calls = "".join(
+                f"[called {c['function']['name']} {c['function'].get('arguments', '')} as {c.get('id', '')}]"
+                for c in t["tool_calls"]
+            )
+            out.append({"role": "assistant", "content": (t.get("content") or "") + calls})
+        else:
+            out.append(t)
+    return out
 
 
 def body(handle, job):
@@ -86,6 +109,8 @@ def body(handle, job):
         turns = [
             {"role": "user", "content": content + [{"type": "text", "text": job["text"]}] if content else job["text"]}
         ]
+    if handle.get("flatten_tools"):
+        turns = flattened(turns)
     msgs = ([{"role": "system", "content": job["system"]}] if job["system"] else []) + turns
     effort = job["effort"] or handle["effort"]
     b = dict(model=handle["model"], messages=msgs, max_tokens=job["max_tokens"] + ROOM)

@@ -101,3 +101,19 @@ def test_a_free_group_job_makes_one_call_at_a_429(ledger, tmp_path, monkeypatch)
     finally:
         cloud.FAST.reset(token)
     assert len(post.calls) == 1
+
+
+def test_flatten_tools_sends_tool_history_as_text():
+    turns = [
+        {"role": "user", "content": "go"},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read", "arguments": "{}"}}],
+        },
+        {"role": "tool", "tool_call_id": "c1", "content": [{"type": "text", "text": "file"}]},
+    ]
+    out = opencodeapi.flattened(turns)
+    assert [t["role"] for t in out] == ["user", "assistant", "user"]
+    assert "read" in out[1]["content"] and "tool_calls" not in out[1]
+    assert "file" in out[2]["content"] and "c1" in out[2]["content"]

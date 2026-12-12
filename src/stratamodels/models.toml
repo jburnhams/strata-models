@@ -2117,7 +2117,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
-options = { model = "subq-savant-1.4-free", backend = "opencode", effort = "low", parallel = 4 }
+options = { model = "subq-savant-1.4-free", backend = "opencode", effort = "low", parallel = 4, flatten_tools = true }
 
 [models."beam-contributor-opencode-api"]
 runtime = "opencode-api"

@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**Free SubQ Savant on OpenCode: tool history is sent as text, because the gateway refuses tool results**
+Jonathan, from the free-group monitor: 402 of 448 calls to it failed in 24 h with `400 validation_error input/N/output`. Probed live: the gateway turns the chat into Responses-API items and rejects any non-empty `role: tool` message (an empty one passes), whatever its shape; a conversation with the same history as plain text answers.
+- `runtimes/opencodeapi.py` (`flattened`, option `flatten_tools`), `models.toml` (set on the free Savant), `tests/unit/test_opencode_api.py`.
+
 **Free group: a model that has just failed every call goes last, and 401/403/404 are no fault of the request**
 Jonathan, from the free-group monitor at 24 replay workers (12 min: 1,341 calls, 760 failed): Gemini (monthly spending cap), NIM Nemotron 3 Ultra (429), Beam (429) and OpenRouter (data policy 404) were each given about 70-170 calls that all failed, because a model with no limit counts as having room and the 6-hour health score moves too slowly. Now `call_health` also counts the last 3 minutes, and a model whose latest 3 or more calls (in that window) all failed with no answer since (`routing.broken`, `recent_streak`) is tried after every other model; it is probed again once the window passes without a call. A 401, 404 or 410 (a refused key, a model or endpoint the provider does not have, the account's data policy; matched as a status) now counts as no capacity rather than a request fault, so these cannot add up to the three refusals that end a job.
 - `src/stratamodels/store.py` (`call_health(recent_since)`), `routing.py` (`broken`, `free_order`), `server/app.py` (`HEALTH_RECENT_S`), `groups.py` (`GONE`); `tests/unit/test_groups.py`, `test_store.py`.
