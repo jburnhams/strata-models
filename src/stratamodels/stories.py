@@ -44,10 +44,44 @@ from strata_python.stories import weakest as _weakest
 from strata_python.stories import word_score as _word_score
 
 __all__ = [
-    "ACCEPT", "AMERICAN", "DEFAULT_SCORING", "SCAFFOLD", "BestOfN", "Candidate", "apply_patch", "best_of_n", "blind_context", "blockers",
-    "code_checks", "composite", "computed_scores", "config", "edit_context", "exempt_words", "false_alarm", "faults_caught", "judge_params",
-    "judged_scores", "known_words", "norm", "normseq", "numbered", "public_spec", "same_answer", "score_candidate", "score_output",
-    "sentences", "sounds_alike", "stem_ok", "story_of_output", "structure_checks", "structure_score", "structure_supports", "tokens", "weakest",
+    "ACCEPT",
+    "AMERICAN",
+    "DEFAULT_SCORING",
+    "JUDGE_PRESET",
+    "SCAFFOLD",
+    "BestOfN",
+    "Candidate",
+    "apply_patch",
+    "best_of_n",
+    "blind_context",
+    "blockers",
+    "code_checks",
+    "composite",
+    "computed_scores",
+    "config",
+    "edit_context",
+    "exempt_words",
+    "false_alarm",
+    "faults_caught",
+    "judge_params",
+    "judged_scores",
+    "known_words",
+    "norm",
+    "normseq",
+    "numbered",
+    "public_spec",
+    "same_answer",
+    "score_candidate",
+    "score_output",
+    "sentences",
+    "sounds_alike",
+    "stem_ok",
+    "story_of_output",
+    "structure_checks",
+    "structure_score",
+    "structure_supports",
+    "tokens",
+    "weakest",
     "word_score",
 ]  # fmt: skip
 
@@ -163,6 +197,9 @@ def story_of_output(item, output):
     return dict(title=js.get("title", ""), paragraphs=js["paragraphs"], questions=js["questions"]), []
 
 
+JUDGE_PRESET = "story-judge-v5"  # the score judge pass; v5 beat v1 on Ember, Iceman and Haiku (docs report 2026-12-11-story-judge-v5-ember)
+
+
 def judge_params(item, output):
     """The params of the [score] judge pass on an output: the blind context of the story the output stands for."""
     story, errs = story_of_output(item, output)
@@ -171,7 +208,7 @@ def judge_params(item, output):
         story = ref.get("draft")  # a rejected patch is judged as the draft it leaves
     if story is None:
         return None
-    return dict(preset="story-judge-v1", context=blind_context(ref.get("spec", {}), story), max_tokens=3000)
+    return dict(preset=JUDGE_PRESET, context=blind_context(ref.get("spec", {}), story), max_tokens=3500)
 
 
 def score_output(item, output):
@@ -267,6 +304,11 @@ def structure_checks(
         [s.get("n") for s in described] == list(range(1, len(text) + 1)),
         "sentences: not every numbered sentence described once, in order",
     )
+    check(bool(ents), "entities: the reading names no entity")
+    check(
+        2 * sum(1 for s in described if s.get("events") or s.get("states")) >= len(text),
+        "events: fewer than half the sentences say what happens",
+    )
     body = " ".join(text)
     for e in ents.values():
         nm = str(e.get("name", ""))
@@ -300,7 +342,7 @@ def structure_checks(
         t = s.get("time")
         if s.get("events"):
             check(isinstance(t, int) and t >= last_time, f"time: sentence {n} goes back in time")
-            last_time = t if isinstance(t, int) else last_time
+            last_time = max(last_time, t) if isinstance(t, int) else last_time
         else:
             check(t is None, f"time: sentence {n} has no event but a time")
         for target in s.get("cause_of", []):

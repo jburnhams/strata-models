@@ -265,7 +265,7 @@ def test_output_to_story_judge_params_and_score():
     assert stories.story_of_output(write_item, dict(json=dict(x=1))) == (None, ["answer is not a story"])
     assert stories.story_of_output(write_item, None) == (None, ["no JSON answer"])
     jp = stories.judge_params(write_item, out)
-    assert jp["preset"] == "story-judge-v1" and "key" not in jp["context"]["questions"][0]
+    assert jp["preset"] == "story-judge-v5" and "key" not in jp["context"]["questions"][0]
     assert stories.judge_params(write_item, None) is None
     total, _ = stories.score_output(write_item, out)
     with_judge = dict(out, scored=dict(result=dict(json=JUDGE)))
@@ -360,7 +360,7 @@ def test_score_pass_params_for_stories():
     item = dict(reference=dict(spec=SPEC))
     out = dict(json=dict(title="T", paragraphs=STORY["paragraphs"], questions=STORY["questions"]))
     p = C.score_params(spec, out, item)
-    assert p["preset"] == "story-judge-v1"
+    assert p["preset"] == "story-judge-v5"
     assert C.score_params(spec, None, item) is None
     plain = type("S", (), dict(score=dict(role="audio-quality")))()
     assert C.score_params(plain, dict(path="/x.wav"), None)["path"] == "/x.wav"
@@ -499,3 +499,37 @@ def test_no_structure_scores_nothing_and_supports_nothing():
     assert stories.structure_score(HATS, None) == 0.0
     assert not any(stories.structure_supports(None).values())
     assert stories.structure_checks(HATS, {})[0][0] == ("sentences", False)
+
+
+def test_an_empty_reading_does_not_score_full_marks():
+    empty = dict(
+        entities=[],
+        sentences=[dict(n=i, events=[], states=[], counts=[], time=None, cause_of=[]) for i in range(1, 5)],
+        blanks=[],
+    )
+    problems = stories.structure_checks(HATS, empty)[1]
+    assert any(p.startswith("entities") for p in problems) and any(p.startswith("events") for p in problems)
+    assert stories.structure_score(HATS, empty) < 1.0
+
+
+def test_a_run_of_out_of_order_times_is_all_reported():
+    import copy
+
+    ev = [{"actor": "pip", "action": "x", "object": None, "place": None}]
+    reading = copy.deepcopy(GOOD)
+    for s, t in zip(reading["sentences"], (5, 3, 2, 1)):
+        s["events"], s["time"] = ev, t
+    problems = [p for p in stories.structure_checks(HATS, reading)[1] if p.startswith("time")]
+    assert len(problems) == 3  # 3, 2 and 1 are all earlier than 5
+
+
+def test_the_structure_metrics_score_a_reading_a_failure_and_no_json():
+    from stratamodels.evals import metrics as M
+
+    item = dict(reference=dict(story=HATS))
+    assert M.METRICS["structure_valid"].score(item, dict(json=GOOD), None) == 1.0
+    assert M.METRICS["structure_valid"].score(item, dict(json=GOOD), "boom") == 0.0
+    assert M.METRICS["structure_valid"].score(item, "text", None) == 0.0
+    assert M.METRICS["structure_supports"].score(item, dict(json=GOOD), None) > 0
+    assert M.METRICS["structure_supports"].score(item, "text", None) == 0
+    assert M.METRICS["structure_supports"].score(item, dict(json=GOOD), "boom") == 0

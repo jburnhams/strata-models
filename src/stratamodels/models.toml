@@ -76,7 +76,7 @@ description = "Return a minimal patch (exact before/after replacements) that cur
 model = "claude-sonnet-5-5-api"              # kept after the 2026-12-11 eval: Ember level, below minimum effect (docs repo tech/code/strata-models/evals/2026-12-11-story-edit.md)
 
 [roles.judge-story]
-description = "Review a story and its questions with the answer keys hidden: blind answers, key-fact check, reading level, issues with severity and scores 1-5, as JSON (preset story-judge-v1); the caller derives pass/revise and the composite score"
+description = "Review a story and its questions with the answer keys hidden: blind answers, key-fact check, reading level, issues with severity and scores 1-5, as JSON (preset story-judge-v5; v1 to v4 stay for comparison); the caller derives pass/revise and the composite score"
 model = "claude-sonnet-5-5-api"              # kept after the 2026-12-11 eval, and the fixed judge of the write and edit evals (docs repo tech/code/strata-models/evals/2026-12-11-story-judge.md)
 
 [roles.judge-text]
