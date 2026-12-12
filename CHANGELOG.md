@@ -19,6 +19,11 @@ Jonathan: add Cloudflare as a provider, preferring its free allowance. Workers A
 
 ## 2026-12-12
 
+**`GET /api/jobs` reads no prompts (`claude/jobs-light`)**
+
+Jonathan, 2026-12-12: what calls /api/jobs, and is the table indexed? Only the Jobs page and `strata-models jobs` call it (the page opens a row with `GET /api/jobs/{id}`), and the id-ordered read is indexed (500 rows without params: 7-27 ms on the 626,000-row live table); the 1.4 s was fetching and parsing the params (0.55 s in the database, the rest in Python).
+- `store.list(light=True)` takes only the `LIGHT_KEYS` of the params in the database; the list response uses it unless `full=true`. `params_summary` stays true on those rows.
+
 **Dispatcher pass looks each model up once (`claude/dispatch-loop`)**
 
 Jonathan, 2026-12-12: optimise the main loop. With 300 queued group jobs one dispatch pass took 13.2 ms; the CPU/wait pick asked the runtime whether a model waits (and its rate window) once per queued job.

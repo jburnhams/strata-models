@@ -613,11 +613,13 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         limit: int = 50,
         full: bool = False,
     ):
-        """Newest first, without results. Params are summarised (long strings cut, big lists and objects noted by size); `full=true` returns
-        them whole, as GET /api/jobs/{id} does."""
-        items = s.store.list(status=status, role=role, app=app_name, kind=kind, before=before, limit=limit)
+        """Newest first, without results. Params are the scheduling keys only (read in the database, not the prompts: 500 jobs were 90 MB); `full=true`
+        returns them whole, as GET /api/jobs/{id} does."""
+        items = s.store.list(
+            status=status, role=role, app=app_name, kind=kind, before=before, limit=limit, light=not full
+        )
         if not full:
-            items = [summary_row(j) for j in items]
+            items = [{**j, "params_summary": True} for j in items]
         return dict(items=items, next=items[-1]["id"] if len(items) >= max(1, min(limit, 500)) else None)
 
     @app.get("/api/jobs/{job_id}")

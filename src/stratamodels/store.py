@@ -226,9 +226,16 @@ class Store:
         if not light:
             with Session(self.engine) as s:
                 return [row(j, False) for j in s.scalars(sa.select(Job).where(Job.status == "queued").order_by(Job.id))]
+        q = self._light(sa.select).where(Job.status == "queued").order_by(Job.id)
+        return self._light_rows(q)
+
+    def _light(self, select):
+        """`select` of every column but the params, with only the LIGHT_KEYS values taken from them in the database."""
         cols = [c for c in Job.__table__.c if c.name != "params"]
-        q = sa.select(*cols, *[Job.params[k].label(f"p{i}") for i, k in enumerate(LIGHT_KEYS)])
-        q = q.where(Job.status == "queued").order_by(Job.id)
+        return select(*cols, *[Job.params[k].label(f"p{i}") for i, k in enumerate(LIGHT_KEYS)])
+
+    def _light_rows(self, q):
+        cols = [c for c in Job.__table__.c if c.name != "params"]
         out = []
         with Session(self.engine) as s:
             for r in s.execute(q).mappings():
@@ -268,14 +275,21 @@ class Store:
             return [row(j, False) for j in s.scalars(sa.select(Job).where(Job.status == "running").order_by(Job.id))]
 
     @locked
-    def list(self, status=None, role=None, app=None, kind=None, before=None, limit=50):
-        """Newest first, `limit` rows before job id `before` (the cursor), without results."""
-        q = sa.select(Job).order_by(Job.id.desc()).limit(max(1, min(int(limit), 500)))
+    def list(self, status=None, role=None, app=None, kind=None, before=None, limit=50, light=False):
+        """Newest first, `limit` rows before job id `before` (the cursor), without results. `light`: only the LIGHT_KEYS of the params, read in
+        the database (the prompts of 500 rows are tens of MB: the Jobs page and `strata-models jobs` never show them)."""
+        q = (
+            (self._light(sa.select) if light else sa.select(Job))
+            .order_by(Job.id.desc())
+            .limit(max(1, min(int(limit), 500)))
+        )
         for col, v in ((Job.status, status), (Job.role, role), (Job.app, app), (Job.kind, kind)):
             if v:
                 q = q.where(col == v)
         if before:
             q = q.where(Job.id < int(before))
+        if light:
+            return self._light_rows(q)
         with Session(self.engine) as s:
             return [row(j, False) for j in s.scalars(q)]
 
