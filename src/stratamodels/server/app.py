@@ -60,6 +60,7 @@ from strata_python import web
 from stratamodels import __version__, gpu, keys, memory, modelconfig, routing, runtimes, settings, spend
 from stratamodels.registry import Registry, RegistryError
 from stratamodels.scheduler import GROUP, QueueError, Scheduler
+from stratamodels.store import summary_row
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 LANDING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "landing.html")
@@ -229,6 +230,25 @@ class SettingsIn(BaseModel):
     openrouter_rollover: str | None = None
 
 
+class TtlCache:
+    """A small cache for the endpoints that are slow and asked for often (a page polling them): one computation per key at a time, the answer
+    kept `ttl` seconds. A second caller of a key being computed waits for it instead of repeating it."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.lock, self.items = clock, threading.Lock(), {}
+
+    def get(self, key, ttl, compute):
+        with self.lock:
+            slot = self.items.setdefault(key, dict(lock=threading.Lock(), at=None, value=None))
+        with slot["lock"]:  # the next caller of this key waits here and then finds the answer
+            now = self.clock()
+            if slot["at"] is None or now - slot["at"] >= ttl:
+                slot["value"], slot["at"] = compute(), now
+            return slot["value"]
+
+
+SPEND_TTL_S = 20.0  # how long a spend aggregate is reused (the Cloud page polls them)
+ALLOWANCES_TTL_S = 30.0  # the allowances read the CLIs, 4 s cold; Allowances itself keeps its reading 5 minutes
 API_THREADS = int(os.environ.get("STRATAMODELS_API_THREADS") or 100)  # threads for the API's plain `def` handlers
 
 
@@ -264,6 +284,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             await asyncio.sleep(min(delay, left))
             delay = min(delay * 1.5, 0.5)
 
+    cache = TtlCache()
+
     spend.bind(s.store)  # the cloud API runtimes count their calls in this store's ledger
 
     @app.exception_handler(RegistryError)
@@ -285,7 +307,13 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
     @app.get("/api/status")
     def get_status():
-        return s.status(latest())
+        d = s.status(latest())
+        # what is running and queued is shown by what it is: params summarised (a prompt is thousands of characters; full on GET /api/jobs/{id})
+        for k in ("running", "queued", "leases"):
+            d[k] = [summary_row(j) for j in d.get(k) or []]
+        d["current"] = summary_row(d.get("current"))
+        d["lease"] = summary_row(d.get("lease"))
+        return d
 
     @app.get("/api/gpu/history")
     def get_history():
@@ -572,8 +600,13 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         kind: str | None = None,
         before: int | None = None,
         limit: int = 50,
+        full: bool = False,
     ):
+        """Newest first, without results. Params are summarised (long strings cut, big lists and objects noted by size); `full=true` returns
+        them whole, as GET /api/jobs/{id} does."""
         items = s.store.list(status=status, role=role, app=app_name, kind=kind, before=before, limit=limit)
+        if not full:
+            items = [summary_row(j) for j in items]
         return dict(items=items, next=items[-1]["id"] if len(items) >= max(1, min(limit, 500)) else None)
 
     @app.get("/api/jobs/{job_id}")
@@ -624,6 +657,13 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         size = {"hour": 3600.0, "day": 86400.0}.get(bucket)
         if size is None:
             raise HTTPException(400, "bucket is hour or day")
+        return cache.get(
+            ("spend-series", days, bucket, provider, model, app_name),
+            SPEND_TTL_S,
+            lambda: spend_series(days, bucket, size, provider, model, app_name),
+        )
+
+    def spend_series(days, bucket, size, provider, model, app_name):
         now = s.clock()
         since = (now - max(min(days, 400.0), 0.0) * 86400.0) // size * size
         rows = s.store.api_breakdown(since)
@@ -657,13 +697,22 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         start = since if since is not None else s.clock() - max(min(days, 400.0), 0.0) * 86400.0
         if until is not None and until <= start:
             raise HTTPException(400, "until must be after since")
-        rows = s.store.api_rows(start, until, provider, model, app_name, ok, batch)
-        return dict(
-            by=keys,
-            since=start,
-            until=until,
-            groups=spend.groups(rows, keys),
-            options=dict(models=sorted({r["model"] for r in rows}), apps=sorted({r["app"] for r in rows if r["app"]})),
+
+        def compute():
+            rows = s.store.api_rows(start, until, provider, model, app_name, ok, batch)
+            return dict(
+                by=keys,
+                since=start,
+                until=until,
+                groups=spend.groups(rows, keys),
+                options=dict(
+                    models=sorted({r["model"] for r in rows}), apps=sorted({r["app"] for r in rows if r["app"]})
+                ),
+            )
+
+        # `since` moves with the clock when only `days` is given: the key is the request, so a repeat inside the TTL shares the answer
+        return cache.get(
+            ("spend-groups", by, since, until, days, provider, model, app_name, ok, batch), SPEND_TTL_S, compute
         )
 
     @app.get("/api/spend/calls")
@@ -697,14 +746,17 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
     @app.get("/api/allowances")
     def get_allowances():
-        cat = app.state.catalogue
-        out = {}
-        for b in cat.backends.values():
-            if b.kind == "local":
-                continue
-            models = sorted({o.model for o in cat.offers.values() if o.backend == b.key})
-            out[b.key] = app.state.allowances.left(b.key, models[0] if models else None)
-        return out
+        def compute():
+            cat = app.state.catalogue
+            out = {}
+            for b in cat.backends.values():
+                if b.kind == "local":
+                    continue
+                models = sorted({o.model for o in cat.offers.values() if o.backend == b.key})
+                out[b.key] = app.state.allowances.left(b.key, models[0] if models else None)
+            return out
+
+        return cache.get("allowances", ALLOWANCES_TTL_S, compute)
 
     @app.get("/api/route/{role}")
     def get_route(

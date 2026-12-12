@@ -491,7 +491,7 @@ class Scheduler:
         with self.cv:
             res = [dict(r.to_json(), busy=k in self.busy) for k, r in self.resident.items()]
             running = [dict(j, lane=lane) for j, lane in self.running.values()]
-        q = self.store.queued()
+        q = self.store.queued(light=True)  # the queue is shown by what it is, not by its prompts
         budget = None
         leases = [j for j in self.store.running() if j["kind"] == "lease"]
         if state:
@@ -623,7 +623,7 @@ class Scheduler:
             return
         since = self.clock() - self.idle_unload_s
         old = [(k, r) for k, r in self._idle() if max(r.last_used, r.loaded_at) < since]
-        wanted = {q["model"] for q in self.store.queued()} if old else set()
+        wanted = {q["model"] for q in self.store.queued(light=True)} if old else set()
         for k, _ in old:
             if k not in wanted:
                 self._unload(k, f"idle for {self.idle_unload_s / 60:g} min")
@@ -1014,7 +1014,7 @@ class Scheduler:
             if t is not None:
                 return t
         queued = [
-            q for q in self.store.queued() if not self._waiting_on_step(q) and not self.batcher.takes(q)
+            q for q in self.store.queued(light=True) if not self._waiting_on_step(q) and not self.batcher.takes(q)
         ]  # a job waits for its upsampling step; a batch job is the batcher's
         gpu_q, cpu_q = [], []
         for q in queued:
