@@ -173,10 +173,14 @@ class Batcher:
     def due(self):
         """{model key: (model, jobs to batch)}: the queued jobs marked for the batch API, by model (those waiting on a step stay)."""
         groups = {}
-        for j in self.store.queued():
+        for j in self.store.queued(
+            light=True
+        ):  # the scan reads no prompts; the few jobs that go in a batch are read in full
             if self.takes(j) and not self.s._waiting_on_step(j):
                 m = self.s._model_of(j)
-                groups.setdefault(m.key, (m, []))[1].append(j)
+                full = self.store.get(j["id"], result=False)
+                if full is not None and full["status"] == "queued":
+                    groups.setdefault(m.key, (m, []))[1].append(full)
         return groups
 
     def submit(self, model, jobs):

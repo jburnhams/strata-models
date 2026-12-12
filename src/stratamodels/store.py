@@ -4,6 +4,7 @@ and the web requests never share one; calls are also serialised by a lock, which
 store (one shared connection) safe across threads."""
 
 import functools
+import json
 import threading
 import time
 
@@ -74,6 +75,36 @@ def _files(s, job_id, direction, data, at):
 def _output(s, job_id):
     r = s.get(JobResult, job_id)
     return r.output if r else None
+
+
+# The params keys the scheduler reads from a queued row to decide what runs next (scheduler.OPTIONS, GROUP, AFTER; batches.BATCH; the
+# allowLarge reason; a lease's pid). The dispatcher's scan takes only these from the database, not the prompts and pictures beside them.
+LIGHT_KEYS = ("__options__", "__group__", "__after__", "batch", "allowLarge", "pid")
+SUMMARY_CHARS = 200  # a params value longer than this is cut in a summary (list and status responses)
+
+
+def summarise(params, limit=SUMMARY_CHARS):
+    """A job's params as the list and status responses show them: every top-level key kept, a long string cut with its length, a large list
+    or object replaced by a note of its size. The full params are on GET /api/jobs/{id}."""
+    if not isinstance(params, dict):
+        return params
+    out = {}
+    for k, v in params.items():
+        if isinstance(v, str) and len(v) > limit:
+            out[k] = f"{v[:limit]}... ({len(v)} chars)"
+        elif isinstance(v, (list, dict)):
+            n = len(json.dumps(v, default=str))
+            out[k] = v if n <= limit else f"<{type(v).__name__} of {len(v)}, {n} bytes>"
+        else:
+            out[k] = v
+    return out
+
+
+def summary_row(j):
+    """A job row with its params summarised (and `params_summary` true), for the list and status responses."""
+    if j is None or not isinstance(j.get("params"), dict):
+        return j
+    return {**j, "params": summarise(j["params"]), "params_summary": True}
 
 
 def locked(fn):
@@ -189,9 +220,24 @@ class Store:
             ]
 
     @locked
-    def queued(self):
+    def queued(self, light=False):
+        """The queued jobs, oldest first. `light`: only the params keys the scheduler decides on (LIGHT_KEYS), read in the database, so the
+        prompts and pictures of a long queue are neither fetched nor parsed (the dispatcher scans the queue at every step)."""
+        if not light:
+            with Session(self.engine) as s:
+                return [row(j, False) for j in s.scalars(sa.select(Job).where(Job.status == "queued").order_by(Job.id))]
+        cols = [c for c in Job.__table__.c if c.name != "params"]
+        q = sa.select(*cols, *[Job.params[k].label(f"p{i}") for i, k in enumerate(LIGHT_KEYS)])
+        q = q.where(Job.status == "queued").order_by(Job.id)
+        out = []
         with Session(self.engine) as s:
-            return [row(j, False) for j in s.scalars(sa.select(Job).where(Job.status == "queued").order_by(Job.id))]
+            for r in s.execute(q).mappings():
+                d = {c.name: r[c.name] for c in cols}
+                d["params"] = {k: r[f"p{i}"] for i, k in enumerate(LIGHT_KEYS) if r[f"p{i}"] is not None}
+                if d["started_at"] is not None:
+                    d["wait_s"] = round(d["started_at"] - d["submitted_at"], 3)
+                out.append(d)
+        return out
 
     @locked
     def api_call_times(self, provider, since, model=None, model_key=None):
@@ -320,6 +366,15 @@ class Store:
         with Session(self.engine) as s:
             usd, n = s.execute(q).one()
             return float(usd or 0.0), int(n)
+
+    @locked
+    def api_list_cost(self, provider, since):
+        """USD at list price of a provider's calls since `since`: what a free daily allowance (Cloudflare's Neurons) has used."""
+        q = sa.select(sa.func.coalesce(sa.func.sum(ApiCall.list_cost_usd), 0.0)).where(
+            ApiCall.provider == provider, ApiCall.at >= since
+        )
+        with Session(self.engine) as s:
+            return float(s.execute(q).scalar() or 0.0)
 
     @locked
     def api_breakdown(self, since):
@@ -470,6 +525,28 @@ class Store:
             q = q.where(ApiCall.batch.is_not(None) if batch else ApiCall.batch.is_(None))
         with Session(self.engine) as s:
             return [dict(r._mapping) for r in s.execute(q.order_by(ApiCall.at))]
+
+    @locked
+    def call_health(self, since):
+        """Per registry model, its cloud calls since `since` (epoch seconds): {model key: {n, failed, median_s}}. The ledger's rows (every
+        call made at once, a failed one too, not those sent through a batch API, whose seconds are the batch's wait: each a model of a group that
+        a job tried): the free group's speed and reliability, whatever the job's own row says after it moved on."""
+        q = sa.select(ApiCall.model_key, ApiCall.ok, ApiCall.seconds).where(
+            ApiCall.at >= since, ApiCall.model_key.is_not(None), ApiCall.batch.is_(None)
+        )  # a batched call's seconds are the batch's wait (hours), not the model's speed
+        by = {}
+        with Session(self.engine) as s:
+            for key, ok, secs in s.execute(q):
+                d = by.setdefault(key, dict(n=0, failed=0, secs=[]))
+                d["n"] += 1
+                d["failed"] += 0 if ok else 1
+                if ok and secs is not None:
+                    d["secs"].append(float(secs))
+        out = {}
+        for key, d in by.items():
+            secs = sorted(d["secs"])
+            out[key] = dict(n=d["n"], failed=d["failed"], median_s=round(secs[len(secs) // 2], 3) if secs else None)
+        return out
 
     @locked
     def model_stats(self):

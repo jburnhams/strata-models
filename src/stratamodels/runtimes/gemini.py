@@ -729,13 +729,13 @@ def _call(handle, job, b, log, post, generate, sleep):
                 daily = status == 429 and _per_day(e)
                 if daily:
                     _mark_day_spent(handle["model"])  # its next calls skip the free key until Google's day ends
-                elif waits < FREE_WAITS and wait is not None and wait <= MAX_WAIT_S:
+                elif not cloud.FAST.get() and waits < FREE_WAITS and wait is not None and wait <= MAX_WAIT_S:
                     waits += 1
                     sleep(wait + 1.0)  # a per-minute limit or a short overload: the free key again, not the paid one
                     queue.insert(0, provider)
                     continue
-                if "gemini" in queue:
-                    continue  # this model names the paid key after the free one (models.toml)
+                if "gemini" in queue and not cloud.FAST.get():
+                    continue  # this model names the paid key after the free one (models.toml); not for a free-group job, which a free model can take
                 raise RunError(
                     f"Google AI Studio free tier ({status}): {str(e)[:400]}. The paid key is not tried for {handle['key']}: "
                     "use a model whose keys name the paid key"

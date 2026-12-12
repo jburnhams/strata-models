@@ -24,8 +24,12 @@ function Budget({ p, hasKey }: { p: ProviderState; hasKey: boolean }) {
       </div>
     )
   }
+  const free = p.free_neurons ? (
+    <Meter label={`${p.label}: free Neurons today`} value={p.free_used_neurons ?? 0} max={p.free_neurons} thresholds={THRESHOLDS} valueText={`${format.count(Math.round(p.free_used_neurons ?? 0), 'Neuron')} of ${format.count(p.free_neurons, 'Neuron')} used`} detail={`${format.count(Math.round(p.free_left_neurons ?? 0), 'Neuron')} left until 00:00 UTC; used before the paid budget`} />
+  ) : null
   return (
     <div className="grid gap-2 rounded-control border p-4">
+      {free}
       {p.budget ? (
         <Meter label={p.label} value={p.spent} max={p.budget} thresholds={THRESHOLDS} valueText={`${usd(p.spent)} of ${usd(p.budget)} spent`} detail={`${usd(p.left)} left ${until} · ${format.count(p.calls, 'call')}${p.reserved ? ` · ${usd(p.reserved)} held for calls under way` : ''}`} />
       ) : null}
@@ -34,8 +38,8 @@ function Budget({ p, hasKey }: { p: ProviderState; hasKey: boolean }) {
       ) : null}
       {!p.budget && (
         <>
-          <p className="type-body font-medium">{p.label}</p>
-          <Status tone="danger">No budget set: every call is refused</Status>
+          {!p.free_neurons && <p className="type-body font-medium">{p.label}</p>}
+          <Status tone={p.free_neurons ? 'warning' : 'danger'}>{p.free_neurons ? 'No paid budget set: a call past the free Neurons is refused' : 'No budget set: every call is refused'}</Status>
         </>
       )}
       {noKey}
@@ -159,6 +163,7 @@ function CallDetail({ id }: { id: number }) {
           {c.error && <p className="text-danger">{c.error}</p>}
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
             <dt className="text-muted-foreground">Model</dt><dd className="font-mono">{c.model}{c.model_key ? ` (${c.model_key})` : ''}</dd>
+            {c.served_by && <><dt className="text-muted-foreground">Served by</dt><dd>{c.served_by}</dd></>}
             <dt className="text-muted-foreground">For</dt><dd>{c.app ?? '–'}{c.job_id ? `, job #${c.job_id}` : ''}</dd>
             <dt className="text-muted-foreground">Tokens</dt><dd>{format.integer(c.tokens_in)} in, {format.integer(c.cache_read)} from cache, {format.integer(c.cache_write)} written to cache, {format.integer(c.tokens_out)} out</dd>
             <dt className="text-muted-foreground">Ended</dt><dd>{c.finish ?? '–'}</dd>
@@ -217,7 +222,7 @@ export default function CloudPage() {
   const apps = series.status === 'ready' ? series.data.options.apps : []
   return (
     <div className="grid gap-8">
-      <PageHeader title="Cloud APIs" scope="What the Claude, Google, Meta, SubQ and NVIDIA keys spend, and every request they made" finding={spend.status === 'ready' ? { text: spendFinding(spend.data.providers) } : undefined} />
+      <PageHeader title="Cloud APIs" scope="What the Claude, Google, Meta, SubQ, OpenRouter and NVIDIA keys spend, and every request they made" finding={spend.status === 'ready' ? { text: spendFinding(spend.data.providers) } : undefined} />
       <DataView state={spend} isEmpty={() => false} skeleton={<Skeleton className="h-28 w-full" />} empty={null}>
         {s => (
           <div className="grid gap-6">

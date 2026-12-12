@@ -2,6 +2,60 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-11 (Cloudflare)
+
+**Cloudflare Workers AI as a cloud provider (branch `claude/cloudflare-provider`)**
+
+Jonathan: add Cloudflare as a provider, preferring its free allowance. Workers AI hosts open models (Gemma 4, GPT-OSS, Qwen, Llama, Nemotron, Moondream, ...) behind an OpenAI-compatible chat API, embeddings, Whisper, images and Cloudflare's own Clef decision models.
+- `src/stratamodels/runtimes/cloudflare.py`: runtime `cloudflare-api` (`https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1/chat/completions`): text, pictures as data URIs, schemas, tools, streamed, rate limits and `parallel` as for Meta and SubQ. Options `room` (extra output tokens for a model that thinks) and `efforts` (send `reasoning_effort`: only gpt-oss, whose levels are low/medium/high).
+- Keys `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (secrets file, chmod 600); provider `cloudflare`; settings `cloudflare_budget_usd`, `cloudflare_rollover` and `cloudflare_free_neurons` (default 10,000), in `/api/settings`, the CLI and the Cloud page.
+- A free daily allowance (`spend.py`): Workers AI gives 10,000 Neurons a UTC day ($0.011 per 1,000, about 11 US cents) on both Workers plans. The ledger counts it at list price, a call is charged only for the part past what the day has left, and a call whose worst case does not fit the day's allowance plus the paid budget is refused (with no paid budget, anything past the allowance is refused, so a Workers Paid account cannot be billed by surprise). `GET /api/spend` and the Cloud page show the Neurons used and left today and when they come back (00:00 UTC). `state()` reports `left` as the free plus the paid remainder, and routing reads that.
+- `models.toml`, `catalogue.toml`: backend `cloudflare-api` (order 2: after the GPU, NIM and the free Gemini key, before the paid keys) and eight chat models: small Gemma 4 26B-A4B, GPT-OSS 20B, Llama 4 Scout, Mistral Small 3.1; medium GPT-OSS 120B, Llama 3.3 70B fast, Qwen3.8 27B (all answered a live call on 2026-12-11, pictures too for Gemma 4 and Scout). Cloudflare's pricing page still lists Qwen3 30B-A3B and Nemotron 3 120B, which were deprecated on 2026-11-20, so they are not here; Llama 3.2 Vision needs a licence agreement submitted first; Moondream 3.1 answers empty through chat. Prices from the pricing page (tokens column), 300 requests a minute. The reply's `usage.neurons` is what is counted. Models that need Workers Paid or prepaid AI Gateway credits (Kimi K2.6/K2.7, GLM 5.x, DeepSeek V4.x, Inkling) are not listed. Tiers and groups are guesses: no eval has run on them.
+- `src/stratamodels/runtimes/cloudflareembed.py`: runtime `cloudflare-embed` for role `text-embed` (`/ai/v1/embeddings`), the same params as the local llama-embed models (texts, query + docs, corpus + pick); `bge-m3-cloudflare` and `qwen3-embedding-0.6b-cloudflare`, $0.012 per million tokens, so the free Neurons cover about nine million tokens a day. Eval candidates, no role default.
+- `tests/conftest.py`: a key in the developer's shell (`CLOUDFLARE_API_TOKEN`, ...) is no longer seen by a test.
+- Not done here: Clef decisions (needs the decide contract of #318; follows as its own PR), Whisper and image models, and the models that need Workers Paid.
+- Run live once (free Neurons, 2026-12-11): chat on the seven models, a JSON schema, a picture, and bge-m3 embeddings.
+- Tests: `tests/unit/test_cloudflare.py` (load, endpoint, request bodies, the free allowance and its day boundary, the setting); sqlite and fakes only.
+
+## 2026-12-12
+
+**Dispatcher pass looks each model up once (`claude/dispatch-loop`)**
+
+Jonathan, 2026-12-12: optimise the main loop. With 300 queued group jobs one dispatch pass took 13.2 ms; the CPU/wait pick asked the runtime whether a model waits (and its rate window) once per queued job.
+- `_pick_cpu` keeps a per-pass memo of `_waits` and `_rate_full` by model, and takes the first runnable job of the (priority, id) walk. One pass is 9.2 ms; the rest is the light queue read.
+
+**API lists and status show summaries; the queue scan reads no prompts; slow endpoints cached (`claude/api-summaries`, on top of `claude/api-threadpool`)**
+
+Jonathan, 2026-12-12: only return summaries / top level of each item; cache slow endpoints that are called often. Measured on the live service: `GET /api/jobs?limit=500` was 86 MB (the full prompts), `GET /api/status` 6.3 MB, and the dispatcher's `queued()` scan parsed every queued job's params (15-45 ms at 12 jobs) at every step, holding the store lock and the interpreter.
+- `GET /api/jobs` and the `running`, `queued` and `leases` of `GET /api/status` summarise params (`store.summarise`: a long string cut with its length, a big list or object noted by size; rows say `params_summary: true`). `GET /api/jobs/{id}` and `GET /api/jobs?full=true` return them whole. On the live ledger 500 jobs went from 94.8 MB to 0.42 MB.
+- `store.queued(light=True)` reads only the params keys the scheduler decides on (`LIGHT_KEYS`) in the database, so the dispatcher, the batcher's `due()` (which then reads the few jobs it sends in full) and the status page no longer fetch or parse prompts.
+- `TtlCache` (one computation per key, the answer kept a while) on `/api/allowances` (30 s; 4 s cold) and `/api/spend/series` and `/api/spend/groups` (20 s; 1.4 s and 2.8 s).
+- Not changed: `/api/registry` (1 s) and `/api/route/{role}` (0.8 s), asked for rarely and edited often.
+- Tests: `tests/unit/test_server.py` (summaries, the light scan against the full one, the cache computing a burst once).
+
+**API waits no longer hold a thread (`claude/api-threadpool`)**
+
+On 2026-12-12 after a restart `/api/health` took 2-22 s on and off: a chat completion held one of FastAPI's 40 pool threads until its job ended, and 14 running plus 26 queued chat jobs (strata-agent, reviewbench-judge) used all 40, so every other call waited for a thread. Jobs themselves were not delayed.
+- `server/app.py`: one `await_job` (async: a short threadpool check, then `asyncio.sleep`, 50 ms backing off to 0.5 s) now serves every wait: `/v1/chat/completions` (blocking and streaming), `/api/run/{role}`, `GET /api/jobs/{id}?wait=` and `GET /api/leases/{id}?wait=`. A waiting request holds a socket and a coroutine, no thread. The client library is unchanged (it still blocks at its edge).
+- The pool is also raised to 100 threads (`STRATAMODELS_API_THREADS`) as a margin for the handlers that still block.
+- Tests: `tests/unit/test_server.py` (60 waiting chat requests, health answers in under a second; fails on the old code at 2.2 s).
+
+- A free-group job no longer falls through to the paid Gemini key, and `call_health` leaves out batch calls (their seconds are the batch wait).
+
+**The free group is for throughput: all free models equal, fastest and most reliable first, fail over at once (branch `claude/free-throughput`)**
+
+Jonathan: a free group that uses every free / zero-cost model with equal priority, filtered only by capabilities; fail over fast without retrying a model; monitor latency and failure rate of model calls and prefer the fast and reliable ones, but only to the extent they have capacity (throughput most of all).
+- `routing.group_members` for `free`, `free-small`, `free-medium`, `free-large`: tier and priority no longer order them. Models with room first (`load` below 1: `parallel` and `limits` windows), the best `routing.health_score` of them leading (success rate with a one-and-one prior over median seconds; a model with no calls counts as the typical speed), then the full models, least loaded first. Note: a `large` request with no `allowLarge` reason that falls to the free group now gets the fastest free model, not the strongest.
+- `Store.call_health(since)` and `server.app.recent_health`: per model key, calls, failures and median seconds of the ledger's calls of the last 6 hours (a failed call that fell through to the next model is counted too), cached for 15 s; passed to the resolver.
+- Fast failover: the scheduler sets `cloud.FAST` while a free-group job that has other models left runs. `cloud.tries(n)` is 1 then: Meta, SubQ (and Snap), NIM, OpenCode, OpenRouter and the free Gemini key give up at the first 429, and `sse.retrying` does not repeat a stalled call. Claude's SDK retries are not changed (Claude is not free).
+- Stacked on the group queue (#324).
+
+**A group queue: a waiting group job takes the first model with room (branch `claude/group-queue`)**
+
+Jonathan: calls to a size group should wait in a queue for the group, not for the one model they were first given.
+- `Scheduler._rebalance` (called from `_pick_cpu`): a queued job that asked for a group (`small`, `medium`, `large`, `free...`) whose model is full (its `parallel` calls under way, or a rate window of its `limits` used up) moves to the first of the group's other hosted models that is not. The model it leaves goes to the end of its fallbacks, so failure fallback still works. One free slot takes one job per dispatch pass (no backlog is dumped on a single model). A job that named its model, and a batched job, never move; a local (GPU) model is not rebalanced.
+- Tests in `tests/unit/test_groups.py` (move, one slot one job, stays when nothing has room, rate window).
+
 ## 2026-12-11
 
 **Decide: the design document's API, Gemini Decision 1 and local logit models as candidates (branch `claude/decide-evals`)**
@@ -12,9 +66,32 @@ Jonathan: build a universal decide API regardless of which models serve it, foll
 - Eval `decide-kind` (292 hand-labelled book pictures, the image-kind dataset) with metrics `dkind_*`, `dgroup_right`, `dline_*` (accuracy, top-3, log loss, Brier, ECE; `evals/decide_metrics.py`). Result (docs `evals/2026-12-11-decide-kind.md`): keep Snap (81.5 % kind, 92 % group, 83 % line art); Gemini Decision 1 71 % (rejected), local Qwen3.5-9B, Gemma 4 12B and E4B 75-77 % on 100 pictures (unclear), and weak on yes/no.
 - `liquid-decide` runtime (Liquid System One decisions, d1.3-ultra, d1.3, d1.2-ultra, d1.2; pictures and audio; big pictures downscaled to fit the patch limit) with a `liquid` key and budget (`LIQUID_API_KEY`, `liquid_budget_usd`). The key has little credit, so Liquid is tried after Snap despite its scores.
 - Rotation evals `decide-orient` (asking "which clockwise turn") and `decide-orient-top` (asking "where is the top of the scene now") on 504 turned scans, baseline the strata-scan Savant prompt, metrics `orient_*`. Result: every model confuses the two quarter turns when asked for the turn; asked for the top, Liquid d1.3-ultra 89.9 % (adopt, +10.1 points over Savant's 79.8 %), Snap 83.9 % (unclear), Gemini 77 %, local Qwen3.5-9B 62 %, Gemma 4 12B 58 %, E4B 29 %. Reports in docs `evals/2026-12-12-decide-orient*.md`.
+- `openrouter-decide` runtime and 37 registry entries for the decision models OpenRouter lists (Cloudflare Clef family, Perplexity Decider, Microsoft Decision, TypeSafe Jev, Baseten, HeyGen, Nace, Morph, Respan, ScaleDown, OpenAI Luna, Clairic); evals `decide-kind-or`, `decide-orient-top-or`, `decide-fields-or` (kind on 150 pictures, rotation on 160, fields on 120). Baseten Mammoth-1 leads decide-kind (85.3 %, +8 points on Snap); Cloudflare Clef-2 (88.7 %) and Jev 1.14 (87.2 %) lead rotation; none beats photo-fields' Qwen. Clairic is served on OpenRouter's /extractions only, Luna refuses pictures. The OpenRouter key hit its total limit part-way through the fields run (Mammoth, Bison and the Clef family have no field results yet).
 - Eval `decide-fields` (the photo fields strata-stills tags, 120 photos, baseline today's `photo-fields-v2` call on local Qwen3.5-9B, 84.8 % agreement with Sonnet in 3.8 s): every decide model reads the same fields 2 to 3 points lower (Snap 82.5 %, Gemini 82.4 %, Liquid d1.3-ultra 81.8 %) but in 0.5 to 2 s; none clears the baseline, so `photo-fields` stays on Qwen. `qwen3.5-9b-vl` lists `decide` as an eval-candidate role for this baseline. The metric reads decide answers through `decide_metrics.flat_fields`. Report docs `evals/2026-12-12-decide-fields.md`.
 - Catalogue notes and priorities set from the evals; no model dropped. `decide` is also an eval-candidate role on `subq-savant-1.4-api`.
 - Models `gemini-decision-1-api`, `qwen3.5-9b-decide`, `gemma-4-12b-decide`, `gemma-4-e4b-decide` (eval candidates, small group). Not deployed.
+**OpenRouter provider (branch `claude/openrouter-provider`)**
+
+Jonathan: add OpenRouter as a cloud provider. One key and one OpenAI-compatible endpoint (openrouter.ai/api/v1) that routes to many vendors, so the new thing here is recording which vendor answered.
+- `src/stratamodels/runtimes/openrouter.py`: runtime `openrouter-api` (text, pictures as data URIs, schemas, tools, effort sent as `reasoning.effort`), streamed through `sse.openai_chat`, with `limits`/`parallel` like Meta and SubQ.
+- Key `OPENROUTER_API_KEY` (secrets file, chmod 600); provider `openrouter` with its own budget (`openrouter_budget_usd`, `openrouter_rollover`; $0 until set, so every call is refused), in `/api/settings`, the Cloud page and the CLI.
+- Routing is bounded: each call sends `provider.data_collection = "deny"` (only vendors whose policy says they do not keep or train on the prompt; this is not zero retention, which needs `zdr` and the account's privacy settings; a model option `provider` overrides, e.g. `order`, `only`, `zdr`) and `provider.max_price` at `max_price_factor` (default 2) times the model's listed price. The budget reserves at that ceiling, so a dearer vendor cannot take the key past its budget; with `max_price_factor = 0` there is no ceiling and it reserves at the listed price, which a dearer vendor can exceed. The ceiling is built per attempt, from the price in force at that attempt. A schema job adds `require_parameters` so a vendor that would ignore it is skipped.
+- Cost is what OpenRouter reports (`usage: {include: true}` gives `usage.cost`); the price table prices a call whose response has none, and gives `list_cost_usd`.
+- Which vendor served: `api_calls.served_by` (migration `5b7d9e1f3a46`, run at the next restart), `served_by` in the job result, `strata.served_by` in the chat answer, and "Served by" on a call in the Cloud page. `sse.openai_chat` keeps the `provider` field of a stream.
+- Free only (Jonathan): the one registered model is `openrouter-free-api`, model id `openrouter/free`, a router that picks a free model per request among those that support what it needs (pictures, tools, a JSON schema). Roles chat, text, summarise, write, vision-language, judge-text; small group, priority 15 (tried early, after Ember and SubQ). Price zero and a zero `max_price` ceiling, so it can never reach a paid endpoint. `limits` 20 a minute and 900 a day (OpenRouter's free cap is 1,000 a day with credit on the key, 50 without), `effort = "low"` (free reasoning models think inside max_tokens: without room a schema call came back empty), `idle_timeout = 30` and the new option `tries = 1`, so a 429 or a stall fails at once (no second attempt for a stall either; `sse.retrying(again=False)`) and the group's next model takes over. `groups.is_capacity` now counts a stalled call (`sse.Stalled`) as an availability failure for every runtime, so a model that goes quiet no longer fails the job when its group has others. With `data_collection = "deny"` the free pool was Google, NVIDIA and Recursive in trial calls. Perplexity routes for the `decide` evals are left to that work.
+- Not served: the Responses endpoint, web-search plugins, `models` fallbacks, OpenRouter's own account endpoints (credit balance); the ledger and budget are the only count.
+
+**OpenCode Go API as a runtime: `opencode-api`, `iceman-contributor-free` as an eval candidate (branch `claude/opencode-api`)**
+
+Jonathan: opencode has an API we could use instead of the CLI; it also serves free `*-contributor` models (fine to send personal material to those).
+- `src/stratamodels/runtimes/opencodeapi.py`: the Go (`/zen/go/v1`) or Zen (`/zen/v1`) OpenAI-compatible Chat Completions, streamed, with the key `OPENCODE_API_KEY` (secrets file). Probed live 2026-12-11: every Go request needs an `x-opencode-session` header (one id per call, else 400 MissingSessionID) and a non-urllib `user-agent` (Cloudflare answers 403 code 1010). Zen's own `opencode/*-free` models answer 429 "free usage limit" with an API key, so they stay on `opencode-cli`.
+- No budget: Go is a flat plan. Calls are counted in the ledger under provider `opencode` (cost 0) and the model's backend is `opencode`, so it is held to the same Go windows as the CLI models.
+- `models.toml`, `catalogue.toml`: `iceman-contributor-free-opencode-api`, tier and group guessed (medium), priority 1, no role's default until an eval says otherwise.
+- Free groups: a job may name `free`, `free-small`, `free-medium` or `free-large` instead of a model (routing.GROUPS, `Offer.free`, tagged in `catalogue.toml`): the free hosted models that take what the job needs, strongest tier first, equal tiers in turn, capacity failures move to the next (docs/routing.md).
+- A model also counts as free while its own price in `models.toml` is zero (`routing.zero_priced`: a promotional spell such as SubQ Savant's, or free for good); it leaves the free groups the day the price starts.
+- The size groups (small, medium, large) try the group's free models first, then the rest in priority order; so a free model of the tier a job needs is used before a paid one. A `large` request with no reason that already starts on a free model needs none.
+- Free models are exempt from `allowLarge` (`Scheduler.free_of`, `routing.model_free`); a `large` group request with no reason goes to the `free` group before it is refused. A named large model with no reason is still refused (no silent swap).
+- Tests: `tests/unit/test_opencode_api.py` (load, request body, headers, ledger), faked gateway.
 
 **SubQ API: Savant 1.4 as an eval candidate (branch `claude/subq-provider`)**
 

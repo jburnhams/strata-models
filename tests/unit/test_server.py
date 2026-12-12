@@ -5,6 +5,7 @@ import time
 
 import pytest
 import uvicorn
+from cloudfakes import ledger  # noqa: F401  (fixture)
 from fastapi.testclient import TestClient
 
 from stratamodels import gpu
@@ -383,3 +384,135 @@ def test_catalogue_route_and_allowances(client):
     a = client.get("/api/allowances").json()
     assert "local-gpu" not in a and "agy" not in a and a["codex"]["left"] == 0.5
     assert a["claude-api"]["detail"] == "claude-api claude-haiku-5-5" and a["gemini-free"]["left"] == 0.5
+
+
+def test_the_api_thread_pool_is_larger_than_the_work_that_can_wait_on_it(scheduler):
+    """Outstanding chat requests each hold a pool thread until their job ends; past the default 40 every other call waited (2026-12-12)."""
+    import anyio.to_thread
+
+    with TestClient(create_app(scheduler)) as c:  # the context runs the startup handler
+
+        async def tokens():
+            return anyio.to_thread.current_default_thread_limiter().total_tokens
+
+        pool = c.portal.call(tokens)
+        assert pool == server_app.API_THREADS
+        assert pool > 40  # past anyio's default, which the blocking handlers used up on 2026-12-12
+        assert c.get("/api/health").status_code == 200
+
+
+def test_waiting_chat_requests_hold_no_thread_so_other_calls_stay_fast(ledger, tmp_path):  # noqa: F811
+    """60 chat requests wait on queued jobs (more than the 40 default pool threads); /api/health still answers at once. When the wait held
+    a pool thread this took as long as the jobs (2-22 s on 2026-12-12)."""
+    import asyncio
+
+    import httpx
+
+    from stratamodels.registry import Model, Registry, Role
+    from stratamodels.scheduler import Scheduler
+
+    reg = Registry(
+        roles={"chat": Role(key="chat", model="fake-chat", description="chat")},
+        models={"fake-chat": Model(key="fake-chat", runtime="fake", name="Fake", vram_gb=0.0, roles=["chat"])},
+    )
+    app = create_app(Scheduler(ledger, reg, str(tmp_path), get_runtime=lambda _name: None))
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            body = dict(messages=[{"role": "user", "content": "hi"}])
+            waiting = [
+                asyncio.create_task(c.post("/v1/chat/completions", json=body, headers={"X-Strata-Timeout": "3"}))
+                for _ in range(60)
+            ]
+            await asyncio.sleep(1.0)  # all submitted and waiting
+            t0 = time.monotonic()
+            h = await c.get("/api/health")
+            fast = time.monotonic() - t0
+            done = await asyncio.gather(*waiting)
+            return h.status_code, fast, [r.status_code for r in done]
+
+    status, fast, codes = asyncio.run(go())
+    assert status == 200 and fast < 1.0, fast
+    assert set(codes) == {504}  # nothing ran the jobs: each timed out waiting, none hung
+
+
+def test_job_lists_and_status_show_params_in_summary_and_the_job_has_them_whole(client, scheduler):
+    big = "x" * 5000
+    j = scheduler.store.add(
+        kind="run",
+        role="text",
+        model="fake-text",
+        app="strata-agent",
+        priority="normal",
+        params=dict(prompt=big, max_tokens=50, messages=[{"role": "user", "content": big}], small=[1, 2], batch=True),
+    )
+    row = next(r for r in client.get("/api/jobs?limit=5").json()["items"] if r["id"] == j["id"])
+    p = row["params"]
+    assert row["params_summary"] is True and p["max_tokens"] == 50 and p["small"] == [1, 2] and p["batch"] is True
+    assert len(p["prompt"]) < 300 and p["prompt"].endswith("(5000 chars)") and p["messages"].startswith("<list of 1")
+    whole = client.get("/api/jobs?limit=5&full=true").json()["items"]
+    assert next(r for r in whole if r["id"] == j["id"])["params"]["prompt"] == big
+    assert client.get(f"/api/jobs/{j['id']}").json()["params"]["prompt"] == big  # one job: whole
+    queued = next(q for q in client.get("/api/status").json()["queued"] if q["id"] == j["id"])
+    assert "prompt" not in queued["params"] and bool(
+        queued["params"].get("batch")
+    )  # the queue scan keeps what decides, not the prompt
+
+
+def test_the_light_queue_scan_keeps_the_scheduling_keys_and_no_prompt(scheduler):
+    from stratamodels.store import LIGHT_KEYS
+
+    store = scheduler.store
+    j = store.add(
+        kind="run",
+        role="text",
+        model="fake-text",
+        app="a",
+        priority="normal",
+        params={
+            "prompt": "p" * 1000,
+            "__options__": {"k": 1},
+            "__after__": 7,
+            "allowLarge": "why",
+            "pid": 3,
+            "other": 1,
+        },
+    )
+    plain = next(q for q in store.queued() if q["id"] == j["id"])
+    light = next(q for q in store.queued(light=True) if q["id"] == j["id"])
+    assert light["params"] == {k: v for k, v in plain["params"].items() if k in LIGHT_KEYS}
+    assert {k: v for k, v in light.items() if k != "params"} == {k: v for k, v in plain.items() if k != "params"}
+
+
+def test_slow_endpoints_are_cached_and_a_burst_computes_once():
+    import threading
+
+    from stratamodels.server.app import TtlCache
+
+    now = [0.0]
+    cache = TtlCache(clock=lambda: now[0])
+    calls = []
+
+    def compute():
+        calls.append(1)
+        time.sleep(0.05)
+        return len(calls)
+
+    out = []
+    ts = [threading.Thread(target=lambda: out.append(cache.get("k", 10, compute))) for _ in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert out == [1] * 8 and len(calls) == 1  # eight callers, one computation
+    now[0] = 5.0
+    assert cache.get("k", 10, compute) == 1  # inside the TTL
+    now[0] = 11.0
+    assert cache.get("k", 10, compute) == 2  # after it
+    assert cache.get("other", 10, compute) == 3  # keys are separate
+
+
+def test_a_wait_on_an_expired_lease_or_finished_job_returns_at_once(client, scheduler):
+    j = scheduler.store.add(kind="lease", role="lease", model="", app="a", priority="normal", params={}, vram_gb=1.0)
+    scheduler.store.update(j["id"], status="expired")
+    t0 = time.monotonic()
+    r = client.get(f"/api/leases/{j['id']}?wait=30")
+    assert r.status_code == 200 and r.json()["status"] == "expired" and time.monotonic() - t0 < 2.0

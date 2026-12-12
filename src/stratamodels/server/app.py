@@ -46,10 +46,12 @@ API (JSON), for apps (through the client in client/) and for the web app:
 Every other path serves `server/static/index.html` when built (`cd web && npm run build`), else `landing.html` (strata_python.web.add_web)."""
 
 import asyncio
+import contextlib
 import json
 import os
 import threading
 import time
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -60,6 +62,7 @@ from strata_python import web
 from stratamodels import __version__, gpu, keys, memory, modelconfig, routing, runtimes, settings, spend
 from stratamodels.registry import Registry, RegistryError
 from stratamodels.scheduler import GROUP, QueueError, Scheduler
+from stratamodels.store import FINISHED, summary_row
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 LANDING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "landing.html")
@@ -227,11 +230,75 @@ class SettingsIn(BaseModel):
     subq_rollover: str | None = None
     liquid_budget_usd: float | None = None
     liquid_rollover: str | None = None
+    cloudflare_budget_usd: float | None = None
+    cloudflare_rollover: str | None = None
+    cloudflare_free_neurons: int | None = None
+    openrouter_budget_usd: float | None = None
+    openrouter_rollover: str | None = None
+
+
+class TtlCache:
+    """A small cache for the endpoints that are slow and asked for often (a page polling them): one computation per key at a time, the answer
+    kept `ttl` seconds. A second caller of a key being computed waits for it instead of repeating it."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.lock, self.items = clock, threading.Lock(), {}
+
+    def get(self, key, ttl, compute):
+        with self.lock:
+            slot = self.items.setdefault(key, dict(lock=threading.Lock(), at=None, value=None))
+        with slot["lock"]:  # the next caller of this key waits here and then finds the answer
+            now = self.clock()
+            if slot["at"] is None or now - slot["at"] >= ttl:
+                slot["value"], slot["at"] = compute(), now
+            return slot["value"]
+
+
+SPEND_TTL_S = 20.0  # how long a spend aggregate is reused (the Cloud page polls them)
+ALLOWANCES_TTL_S = 30.0  # the allowances read the CLIs, 4 s cold; Allowances itself keeps its reading 5 minutes
+API_THREADS = int(os.environ.get("STRATAMODELS_API_THREADS") or 100)  # threads for the API's plain `def` handlers
 
 
 def create_app(scheduler: Scheduler, history: gpu.History | None = None):
-    app = FastAPI(title="strata-models", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
+        """FastAPI runs every plain `def` handler on anyio's thread pool, 40 threads by default, and a chat completion (and `wait`) held its
+        thread until the job ended. Past 40 outstanding chat requests (running and queued) every other call, /api/health and /api/status
+        included, waited for a thread: 2-22 s on 2026-12-12 with 14 running and 26 queued chat jobs (strata-agent, reviewbench). Waits no
+        longer hold a thread (await_job); the larger pool (API_THREADS) is a margin for the handlers that still block."""
+        import anyio.to_thread
+
+        anyio.to_thread.current_default_thread_limiter().total_tokens = API_THREADS
+        yield
+
+    app = FastAPI(
+        title="strata-models",
+        version=__version__,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        lifespan=lifespan,
+    )
     s = scheduler
+
+    async def await_job(job_id: int, timeout: float):
+        """The job once it has finished, or as it stands after `timeout` seconds. Every wait the API does goes through here, so a waiting
+        request holds a socket and a coroutine, never a thread: each check borrows a pool thread for the few milliseconds the database read
+        takes, then sleeps on the event loop (50 ms, backing off to 0.5 s)."""
+        end = time.monotonic() + max(float(timeout or 0), 0.0)
+        delay = 0.05
+        while True:
+            # the check reads the row without its result (a chat answer can be large); the result is read once, when the job has ended
+            j = await run_in_threadpool(s.store.get, job_id, result=False)
+            if j is None:
+                raise HTTPException(404, "no job")
+            left = end - time.monotonic()
+            if j["status"] in FINISHED or left <= 0 or (j["kind"] == "lease" and j["status"] == "running"):
+                return await run_in_threadpool(s.wait, job_id, 0.0)
+            await asyncio.sleep(min(delay, left))
+            delay = min(delay * 1.5, 0.5)
+
+    cache = TtlCache()
+
     spend.bind(s.store)  # the cloud API runtimes count their calls in this store's ledger
 
     @app.exception_handler(RegistryError)
@@ -253,7 +320,13 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
     @app.get("/api/status")
     def get_status():
-        return s.status(latest())
+        d: dict[str, Any] = s.status(latest())
+        # what is running and queued is shown by what it is: params summarised (a prompt is thousands of characters; full on GET /api/jobs/{id})
+        for k in ("running", "queued", "leases"):
+            d[k] = [summary_row(j) for j in d.get(k) or []]
+        d["current"] = summary_row(d.get("current"))
+        d["lease"] = summary_row(d.get("lease"))
+        return d
 
     @app.get("/api/gpu/history")
     def get_history():
@@ -391,13 +464,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         return dict(ids=s.submit_many(b.role, b.items, b.app, b.priority, b.model, b.options, b.batch))
 
     @app.post("/api/run/{role}")
-    def post_run(role: str, b: RunIn):
-        j = s.submit(role, b.params, b.app, single(b.priority), b.model)
-        end = time.monotonic() + max(b.timeout, 0.0)
-        while True:
-            j = s.wait(j["id"], min(MAX_WAIT_S, max(end - time.monotonic(), 0.0)))
-            if j["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
-                break
+    async def post_run(role: str, b: RunIn):
+        j = await run_in_threadpool(s.submit, role, b.params, b.app, single(b.priority), b.model)
+        j = await await_job(j["id"], b.timeout)
         if j["status"] == "done":
             return j
         if j["status"] == "failed":
@@ -408,7 +477,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         )
 
     @app.post("/v1/chat/completions")
-    def post_chat_completions(b: ChatCompletionIn, request: Request):
+    async def post_chat_completions(b: ChatCompletionIn, request: Request):
         import json
 
         app_name = request.headers.get("X-Strata-App") or "openai-client"
@@ -437,7 +506,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         chosen_model = None
         if b.model:
             known = s.registry.models.get(b.model)
-            if known is None and b.model in routing.SIZES:
+            if known is None and b.model in routing.GROUPS:
                 # A size group (small, medium, large): the job runs on the group's first chat model that takes the request (tools
                 # when it sends them) and moves down the group on a capacity failure (docs/routing.md, Model groups).
                 chosen_model = b.model
@@ -454,7 +523,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         except ValueError:
             raise HTTPException(status_code=400, detail="X-Strata-Timeout is a number of seconds")
         priority = b.priority or request.headers.get("X-Strata-Priority") or "high"
-        j = s.submit("chat", params, app_name, priority, chosen_model)  # a bad priority is a QueueError: 400
+        j = await run_in_threadpool(
+            s.submit, "chat", params, app_name, priority, chosen_model
+        )  # a bad priority is a QueueError: 400
 
         def outcome(j: dict) -> tuple[int, dict]:
             """(200, the completion) for a job that answered, else the status and body of the failure."""
@@ -485,6 +556,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                         "model": j["model"],
                         "group": ((j.get("params") or {}).get(GROUP) or {}).get("group"),
                         "tried": ((j.get("params") or {}).get(GROUP) or {}).get("tried") or [],
+                        # where a routing provider (OpenRouter) sent the call: the vendor that really answered
+                        **({"served_by": res["served_by"]} if res.get("served_by") else {}),
                     },
                     "choices": [{"index": 0, "finish_reason": finish, "message": msg}],
                     "usage": {
@@ -511,11 +584,10 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             async def held(job_id: int):
                 end = time.monotonic() + max(timeout, 0.0)
                 while True:
-                    job = await run_in_threadpool(s.wait, job_id, 0.0)
+                    job = await await_job(job_id, min(KEEPALIVE_S, max(end - time.monotonic(), 0.0)))
                     if job["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
                         break
                     yield f": job {job_id} {job['status']}\n\n"
-                    await asyncio.sleep(KEEPALIVE_S)
                 code, content = outcome(job)
                 if code == 200:
                     for event in _chat_events(content, include_usage):
@@ -525,11 +597,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
             return StreamingResponse(held(j["id"]), media_type="text/event-stream")
 
-        end = time.monotonic() + max(timeout, 0.0)
-        while True:
-            j = s.wait(j["id"], min(MAX_WAIT_S, max(end - time.monotonic(), 0.0)))
-            if j["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
-                break
+        j = await await_job(j["id"], timeout)
         code, content = outcome(j)
         if code != 200:
             return JSONResponse(status_code=code, content=content)
@@ -545,15 +613,20 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         kind: str | None = None,
         before: int | None = None,
         limit: int = 50,
+        full: bool = False,
     ):
+        """Newest first, without results. Params are summarised (long strings cut, big lists and objects noted by size); `full=true` returns
+        them whole, as GET /api/jobs/{id} does."""
         items = s.store.list(status=status, role=role, app=app_name, kind=kind, before=before, limit=limit)
+        if not full:
+            items = [summary_row(j) for j in items]
         return dict(items=items, next=items[-1]["id"] if len(items) >= max(1, min(limit, 500)) else None)
 
     @app.get("/api/jobs/{job_id}")
-    def get_job(job_id: int, wait: float = 0.0):
-        if s.store.get(job_id, result=False) is None:
+    async def get_job(job_id: int, wait: float = 0.0):
+        if await run_in_threadpool(s.store.get, job_id, result=False) is None:
             raise HTTPException(404, "no job")
-        return s.wait(job_id, min(wait, MAX_WAIT_S))
+        return await await_job(job_id, min(wait, MAX_WAIT_S))
 
     @app.delete("/api/jobs/{job_id}")
     def delete_job(job_id: int):
@@ -564,9 +637,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         return s.lease(b.app, b.vram_gb, b.ttl_s, b.priority, b.note, b.pid)
 
     @app.get("/api/leases/{job_id}")
-    def get_lease(job_id: int, wait: float = 0.0):
-        s._lease_row(job_id)
-        return s.wait(job_id, min(wait, MAX_WAIT_S))
+    async def get_lease(job_id: int, wait: float = 0.0):
+        await run_in_threadpool(s._lease_row, job_id)
+        return await await_job(job_id, min(wait, MAX_WAIT_S))
 
     @app.post("/api/leases/{job_id}/heartbeat")
     def post_heartbeat(job_id: int):
@@ -597,6 +670,13 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         size = {"hour": 3600.0, "day": 86400.0}.get(bucket)
         if size is None:
             raise HTTPException(400, "bucket is hour or day")
+        return cache.get(
+            ("spend-series", days, bucket, provider, model, app_name),
+            SPEND_TTL_S,
+            lambda: spend_series(days, bucket, size, provider, model, app_name),
+        )
+
+    def spend_series(days, bucket, size, provider, model, app_name):
         now = s.clock()
         since = (now - max(min(days, 400.0), 0.0) * 86400.0) // size * size
         rows = s.store.api_breakdown(since)
@@ -630,13 +710,22 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         start = since if since is not None else s.clock() - max(min(days, 400.0), 0.0) * 86400.0
         if until is not None and until <= start:
             raise HTTPException(400, "until must be after since")
-        rows = s.store.api_rows(start, until, provider, model, app_name, ok, batch)
-        return dict(
-            by=keys,
-            since=start,
-            until=until,
-            groups=spend.groups(rows, keys),
-            options=dict(models=sorted({r["model"] for r in rows}), apps=sorted({r["app"] for r in rows if r["app"]})),
+
+        def compute():
+            rows = s.store.api_rows(start, until, provider, model, app_name, ok, batch)
+            return dict(
+                by=keys,
+                since=start,
+                until=until,
+                groups=spend.groups(rows, keys),
+                options=dict(
+                    models=sorted({r["model"] for r in rows}), apps=sorted({r["app"] for r in rows if r["app"]})
+                ),
+            )
+
+        # `since` moves with the clock when only `days` is given: the key is the request, so a repeat inside the TTL shares the answer
+        return cache.get(
+            ("spend-groups", by, since, until, days, provider, model, app_name, ok, batch), SPEND_TTL_S, compute
         )
 
     @app.get("/api/spend/calls")
@@ -670,14 +759,17 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
     @app.get("/api/allowances")
     def get_allowances():
-        cat = app.state.catalogue
-        out = {}
-        for b in cat.backends.values():
-            if b.kind == "local":
-                continue
-            models = sorted({o.model for o in cat.offers.values() if o.backend == b.key})
-            out[b.key] = app.state.allowances.left(b.key, models[0] if models else None)
-        return out
+        def compute():
+            cat = app.state.catalogue
+            out = {}
+            for b in cat.backends.values():
+                if b.kind == "local":
+                    continue
+                models = sorted({o.model for o in cat.offers.values() if o.backend == b.key})
+                out[b.key] = app.state.allowances.left(b.key, models[0] if models else None)
+            return out
+
+        return cache.get("allowances", ALLOWANCES_TTL_S, compute)
 
     @app.get("/api/route/{role}")
     def get_route(
@@ -770,6 +862,11 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             "subq_rollover",
             "liquid_budget_usd",
             "liquid_rollover",
+            "cloudflare_budget_usd",
+            "cloudflare_rollover",
+            "cloudflare_free_neurons",
+            "openrouter_budget_usd",
+            "openrouter_rollover",
         ):
             if getattr(b, k) is not None:
                 changes[k] = getattr(b, k)
@@ -896,6 +993,9 @@ def build(demo=False, sample_every_s=5.0):
         whole_card_gb=settings.whole_card_gb(),
         idle_unload_min=settings.idle_unload_min(),
         group_of=lambda key: modelconfig.size_of(store.engine, key),
+        free_of=lambda key: (
+            (m := sch.registry.models.get(key.split("~")[0])) is not None and routing.model_free(catalogue, m)
+        ),
         groups=group_resolver(
             catalogue,
             lambda: sch.registry,  # the registry reloads when a model or role is edited
@@ -904,6 +1004,7 @@ def build(demo=False, sample_every_s=5.0):
             ),  # what the card gives a model now; not the whole-card threshold
             store.engine,
             load=lambda: sch.load_of(),
+            health=recent_health(store),
         ),
     )
     sch.start()
@@ -924,7 +1025,29 @@ def gpu_card_gb(reserve_gb):
     return None if state is None else max(state["total_mb"] / 1024 - reserve_gb, 0.0)
 
 
-def group_resolver(catalogue, get_registry, card_gb, engine=None, load=None):
+HEALTH_WINDOW_S = 6 * 3600.0  # the calls a free group judges its models by
+HEALTH_EVERY_S = 15.0
+
+
+def recent_health(store, clock=time.time):
+    """A function giving {model key: {n, failed, median_s}} from the ledger's calls of the last HEALTH_WINDOW_S, read at most every HEALTH_EVERY_S."""
+    cache = [0.0, {}]
+    lock = threading.Lock()
+
+    def read():
+        with lock:
+            if clock() - cache[0] >= HEALTH_EVERY_S:
+                try:
+                    cache[1] = store.call_health(clock() - HEALTH_WINDOW_S)
+                except Exception:
+                    pass  # keep the last reading: a busy database must not stop jobs being placed
+                cache[0] = clock()
+            return cache[1]
+
+    return read
+
+
+def group_resolver(catalogue, get_registry, card_gb, engine=None, load=None, health=None):
     """The scheduler's view of the size groups: the group's served models for a role and the capabilities a job needs, cheapest first
     (routing.group_members). `card_gb` is what the GPU gives a model; a local model that cannot fit is left out, as the routing page does.
     The sizes and capabilities are read from the Model config table on every call, so an edit on the page applies to the next job."""
@@ -947,6 +1070,7 @@ def group_resolver(catalogue, get_registry, card_gb, engine=None, load=None):
             config=modelconfig.load(engine) if engine is not None else None,
             turn=turn,
             load=load() if load is not None else None,
+            health=health() if health is not None else None,
         )
 
     return keys

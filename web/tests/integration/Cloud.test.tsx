@@ -35,6 +35,21 @@ describe('Cloud APIs', () => {
     expect(await screen.findByText(/one budget, no rollover · 1,200 calls · \$0\.25 held for calls under way/)).toBeInTheDocument()
   })
 
+  it('shows a free daily allowance of Neurons before the paid budget, with or without a paid budget', async () => {
+    const s = spendFixtures.spend()
+    const free = { ...s.providers[0], provider: 'cloudflare' as const, label: 'Cloudflare Workers AI', free_neurons: 10000, free_used_neurons: 2500, free_left_neurons: 7500, free_resets: 1800000000 }
+    mock.spend = { ...s, providers: [{ ...free, budget: null, spent: 0, calls: 3, left: 0.0825, used_share: null, warn: null }] }
+    const { unmount } = setup(<App />, { route: '/cloud' })
+    expect(await screen.findByRole('meter', { name: 'Cloudflare Workers AI: free Neurons today' })).toBeInTheDocument()
+    expect(screen.getByText('No paid budget set: a call past the free Neurons is refused')).toBeInTheDocument()
+    expect(screen.getByText(/7,500 Neurons left until 00:00 UTC/)).toBeInTheDocument()
+    unmount()
+    mock.spend = { ...s, providers: [{ ...free, budget: 5, spent: 1, left: 4.08 }] }
+    setup(<App />, { route: '/cloud' })
+    expect(await screen.findByRole('meter', { name: 'Cloudflare Workers AI: free Neurons today' })).toBeInTheDocument()
+    expect(screen.getByRole('meter', { name: 'Cloudflare Workers AI' })).toBeInTheDocument()
+  })
+
   it('splits out what went through the batch API, in the budget, the breakdown, a chart and the log', async () => {
     const s = spendFixtures.spend()
     mock.spend = { ...s, providers: [{ ...s.providers[0], batch_spent: 12.5, batch_calls: 900, batch_saved: 12.5 }] }

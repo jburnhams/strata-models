@@ -139,6 +139,15 @@ allowance = "spend:meta"
 leaves = true
 note = "Meta trains on what a *-contributor model is sent (Jonathan, 2026-12-08: use them too); not on the others."
 
+[backends.cloudflare-api]
+kind = "api"
+name = "Cloudflare Workers AI (10,000 free Neurons a day, then the paid budget)"
+order = 2                                    # the free allowance first: after NIM and the free Gemini key, before codex and the paid keys
+use = "freely"
+allowance = "spend:cloudflare"
+leaves = true
+note = "Zero data retention on every model listed. The free Neurons (about 11 US cents a day) come back at 00:00 UTC; past them a call needs cloudflare_budget_usd."
+
 [backends.subq-api]
 kind = "api"
 name = "SubQ API key (api.subq.ai)"
@@ -156,6 +165,14 @@ use = "budget"
 allowance = "spend:liquid"
 leaves = true
 note = "Decision models d1.2 and d1.3 (text, pictures, audio); input tokens only: $0.02 per million, ultra $0.042."
+[backends.openrouter-api]
+kind = "api"
+name = "OpenRouter key (openrouter.ai)"
+order = 1                                    # free, with the other free ones: after the GPU
+use = "freely"
+allowance = "none"
+leaves = true
+note = "Only the free router is registered; it routes to many vendors, and calls ask for vendors whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention). The ledger names the vendor that answered."
 
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
@@ -187,6 +204,44 @@ note = "Decision models d1.2 and d1.3 (text, pictures, audio); input tokens only
 "qwen3.5-9b-decide" = { group = "small", priority = 40, note = "decide-kind (100 pictures): quality 76 % of kinds, calibrated best of the local ones (ECE 0.07); size 7.5 GB; speed 16 s a picture (3 questions); free; rotation 62 %; decide-fields: 78.2 % (as a reader of the same fields 84.8 %), 9.8 s, so use the vision-language call for fields" }
 "gemma-4-12b-decide" = { group = "small", priority = 30, note = "decide-kind (100 pictures): quality 77 % of kinds, weak on yes/no (58 % line art); size 9 GB; speed 2.3 s a picture; free; rotation 58 %, too weak for that; decide-fields: 80 %, 5.4 s" }
 "gemma-4-e4b-decide" = { group = "small", priority = 50, note = "decide-kind (100 pictures): quality 75 % of kinds, weak on yes/no (52 %) and badly calibrated; size 6.5 GB; speed 1.2 s a picture, the fastest; free; rotation 29 %, avoid for it; decide-fields: 78.5 %, 3.0 s" }
+# decide, OpenRouter decision models: unmeasured; priority by price, free ones last
+"antdigital-lingdt-decision-fast-1.0-free-or-decide" = { group = "small", priority = 300, note = "free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
+"perplexity-pplx-decider-flash-v1.3-free-or-decide" = { group = "small", priority = 300, note = "free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
+"perplexity-pplx-decider-v1.3-free-or-decide" = { group = "small", priority = 18, note = "free: decide-kind 73 %, decide-orient-top 84.4 %, decide-fields not run; free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
+"parallel-decisions-fast-or-decide" = { group = "small", priority = 60, note = "$0/M input; text only; not evaluated" }
+"respan-span-01-lite-or-decide" = { group = "small", priority = 61, note = "$0/M input; text only; not evaluated" }
+"respan-span-01-lite-free-or-decide" = { group = "small", priority = 300, note = "free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
+"baseten-joey-1-or-decide" = { group = "small", priority = 150, note = "decide-kind: 27 % of kinds (a different kind of model), decide-orient-top 63 %; $0.01/M input; pictures; not evaluated" }
+"perplexity-pplx-decider-flash-v1.2-or-decide" = { group = "small", priority = 63, note = "$0.01/M input; pictures; not evaluated" }
+"respan-span-02-or-decide" = { group = "small", priority = 64, note = "$0.01/M input; pictures; not evaluated" }
+"perplexity-pplx-decider-v1.2-or-decide" = { group = "small", priority = 65, note = "$0.02/M input; pictures; not evaluated" }
+"respan-span-01-or-decide" = { group = "small", priority = 66, note = "$0.02/M input; text only; not evaluated" }
+"baseten-groundhog-1-or-decide" = { group = "small", priority = 67, note = "$0.035/M input; pictures; not evaluated" }
+"baseten-elephant-1-or-decide" = { group = "small", priority = 68, note = "$0.035/M input; pictures; not evaluated" }
+"cloudflare-clef-flash-or-decide" = { group = "small", priority = 69, note = "$0.038/M input; pictures; not evaluated" }
+"scaledown-classify-1-or-decide" = { group = "small", priority = 70, note = "$0.04/M input; pictures; not evaluated" }
+"nace-ai-drex-v1.5-or-decide" = { group = "small", priority = 71, note = "$0.04/M input; text only; not evaluated" }
+"microsoft-microsoft-decision-1.1-or-decide" = { group = "small", priority = 72, note = "$0.042/M input; pictures; not evaluated" }
+"morph-reflex-or-decide" = { group = "small", priority = 73, note = "$0.042/M input; pictures; not evaluated" }
+"typesafe-jev-1.14-or-decide" = { group = "small", priority = 17, note = "decide-orient-top: 87.2 %; decide-kind 69 %, decide-fields 79.5 %; some thin pictures needed padding; $0.042/M input; pictures; not evaluated" }
+"microsoft-microsoft-decision-1-or-decide" = { group = "small", priority = 75, note = "$0.042/M input; text only; not evaluated" }
+"togethercomputer-tev1-4b-experimental-or-decide" = { group = "small", priority = 76, note = "$0.042/M input; text only; not evaluated" }
+"jaredpalmer-kev-4b-or-decide" = { group = "small", priority = 77, note = "$0.042/M input; text only; not evaluated" }
+"typesafe-jev-1.13-or-decide" = { group = "small", priority = 78, note = "$0.042/M input; pictures; not evaluated" }
+"upstage-solar-decide-flash-or-decide" = { group = "small", priority = 79, note = "$0.05/M input; text only; not evaluated" }
+"upstage-solar-decide-or-decide" = { group = "small", priority = 80, note = "$0.05/M input; text only; not evaluated" }
+"nace-ai-drex-max-finance-or-decide" = { group = "small", priority = 81, note = "$0.06/M input; pictures; not evaluated" }
+"nace-ai-drex-max-or-decide" = { group = "small", priority = 82, note = "$0.06/M input; pictures; not evaluated" }
+"nace-ai-drex-v2.0-or-decide" = { group = "small", priority = 83, note = "$0.06/M input; text only; not evaluated" }
+"heygen-heygen-decision-1-turbo-or-decide" = { group = "small", priority = 84, note = "$0.09/M input; pictures; not evaluated" }
+"baseten-bison-1-or-decide" = { group = "small", priority = 13, note = "decide-kind (150): 82 % of kinds, 83 % line art; decide-orient-top 70 %; $0.1/M input; pictures; not evaluated" }
+"cloudflare-clairic-or-decide" = { group = "small", priority = 86, note = "not served on the decisions endpoint (OpenRouter: use /extractions): a separate extraction role; $0.1/M input; pictures; not evaluated" }
+"baseten-mammoth-1-or-decide" = { group = "small", priority = 12, note = "decide-kind (150): 85.3 % of kinds, the best, +8 points on Snap; decide-orient-top 83.8 %; 4.7 s a call; $0.1/M input; pictures; not evaluated" }
+"openai-gpt-6-luna-decisions-or-decide" = { group = "small", priority = 88, note = "decide-kind: pictures refused (image moderation is not available on this endpoint), text only; $0.1/M input; not evaluated on text" }
+"heygen-heygen-decision-1-or-decide" = { group = "small", priority = 89, note = "$0.14/M input; pictures; not evaluated" }
+"cloudflare-clef-omni-or-decide" = { group = "small", priority = 90, note = "$0.15/M input; pictures; not evaluated" }
+"cloudflare-clef-2-or-decide" = { group = "small", priority = 16, note = "decide-orient-top (160): 88.7 % right turn, +8 points on the Savant call; decide-kind 74 %, best calibrated (ECE 0.08); 4.5 s; $0.24/M input; pictures; not evaluated" }
+"cloudflare-clef-or-decide" = { group = "small", priority = 92, note = "$0.24/M input; pictures; not evaluated" }
 # gemini-api
 "gemini-3.5-flash-lite-api" = { group = "small", priority = 160, note = "Flash-Lite, the cheapest Gemini" }
 # image-kind
@@ -399,6 +454,7 @@ tier = 4
 group = "medium"
 priority = 30
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "Free for a limited time, zero retention; text only."
 
 [offers."opencode-nemotron-3.5-super-vl-free"]
@@ -411,6 +467,7 @@ group = "small"
 priority = 130
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "NVIDIA's free trial endpoint: do not send personal or confidential material."
 
 [offers."opencode-glm-5.3"]
@@ -424,6 +481,19 @@ priority = 50
 price = { in = 0.0, out = 0.0 }
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
 note = "On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
+
+[offers."opencode-iceman-contributor-free"]
+backend = "opencode"
+model = "iceman-contributor-free"
+family = "iceman"
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+tier = 4                                     # guessed, not measured: an eval candidate (Jonathan, 2026-12-11)
+group = "medium"
+priority = 1
+price = { in = 0.0, out = 0.0 }
+free = true
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "Through the OpenCode Go API (opencode-api), free in Go. A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11)."
 
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.
@@ -477,6 +547,7 @@ roles = ["text", "judge-text"]
 tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-deepseek-v4.1-flash"]
 backend = "nvidia-nim"
@@ -486,6 +557,7 @@ roles = ["text", "judge-text"]
 tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-nemotron-3-ultra"]
 backend = "nvidia-nim"
@@ -495,6 +567,7 @@ roles = ["text", "judge-text"]
 tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-mistral-large-4"]
 backend = "nvidia-nim"
@@ -505,6 +578,7 @@ tier = 4
 group = "medium"
 priority = 60
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-nemotron-3.5-super-vl"]
 backend = "nvidia-nim"
@@ -516,6 +590,7 @@ group = "small"
 priority = 150
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-gemma-4-31b"]
 backend = "nvidia-nim"
@@ -527,6 +602,7 @@ group = "small"
 priority = 140
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "A Gemma 4 bigger than fits here (gemma-4-26b-a4b is the local one)."
 
 [offers."nim-nemotron-parse"]
@@ -536,6 +612,7 @@ family = "nemotron-parse-2.0"
 roles = ["ocr"]
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "Document parsing with boxes: an eval candidate against tesseract-eng."
 
 # ---- Google AI Studio keys -----------------------------------------------------------------------------------------------------------------
@@ -551,6 +628,7 @@ capabilities = ["tools"]
 images = true
 audio = true
 price = { in = 0.0, out = 0.0 }
+free = true
 evals = ["gemini-3.8-flash-photos-v1", "gemini-3.8-flash-transcribe-en-v1", "gemini-3.8-flash-transcribe-race-v1"]
 
 [offers."gemini-api-3.8-flash"]
@@ -588,6 +666,7 @@ priority = 70
 capabilities = ["tools"]
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."gemini-free-4-hydrogen"]
 backend = "gemini-free"
@@ -600,6 +679,7 @@ priority = 90
 capabilities = ["tools"]
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."gemini-api-3.6-flash"]
 backend = "gemini-api"
@@ -745,6 +825,115 @@ priority = 107
 capabilities = ["tools"]
 images = true
 note = "Meta trains on what is sent."
+
+# ---- Cloudflare Workers AI: tier and size guessed, not measured --------------------------------------------------------------------------------
+[offers."cloudflare-gemma-4-26b-a4b"]
+backend = "cloudflare-api"
+model = "@cf/google/gemma-4-26b-a4b-it"
+family = "gemma-4-26b-a4b"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+tier = 3
+group = "small"
+priority = 180
+capabilities = ["tools"]
+images = true
+
+[offers."cloudflare-gpt-oss-20b"]
+backend = "cloudflare-api"
+model = "@cf/openai/gpt-oss-20b"
+family = "gpt-oss-20b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 190
+capabilities = ["tools"]
+images = false
+
+[offers."cloudflare-llama-4-scout"]
+backend = "cloudflare-api"
+model = "@cf/meta/llama-4-scout-17b-16e-instruct"
+family = "llama-4-scout"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+tier = 3
+group = "small"
+priority = 200
+capabilities = ["tools"]
+images = true
+
+[offers."cloudflare-mistral-small-3.1"]
+backend = "cloudflare-api"
+model = "@cf/mistralai/mistral-small-3.1-24b-instruct"
+family = "mistral-small-3.1"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 205
+capabilities = ["tools"]
+images = false
+
+[offers."cloudflare-gpt-oss-120b"]
+backend = "cloudflare-api"
+model = "@cf/openai/gpt-oss-120b"
+family = "gpt-oss-120b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4
+group = "medium"
+priority = 110
+capabilities = ["tools"]
+images = false
+
+[offers."cloudflare-llama-3.3-70b"]
+backend = "cloudflare-api"
+model = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+family = "llama-3.3-70b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4
+group = "medium"
+priority = 114
+capabilities = ["tools"]
+images = false
+
+[offers."cloudflare-qwen3.8-27b"]
+backend = "cloudflare-api"
+model = "@cf/qwen/qwen3.8-27b"
+family = "qwen3.8-27b"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language", "judge-vision"]
+tier = 4
+group = "medium"
+priority = 116
+capabilities = ["tools"]
+images = true
+
+[offers."cloudflare-bge-m3"]
+backend = "cloudflare-api"
+model = "@cf/baai/bge-m3"
+family = "bge-m3"
+roles = ["text-embed"]
+tier = 2
+group = "small"
+capabilities = []
+
+[offers."cloudflare-qwen3-embedding-0.6b"]
+backend = "cloudflare-api"
+model = "@cf/qwen/qwen3-embedding-0.6b"
+family = "qwen3-embedding-0.6b"
+roles = ["text-embed"]
+tier = 2
+group = "small"
+capabilities = []
+
+# ---- OpenRouter: the free router only (Jonathan, 2026-12-11); a random free model that can do what the request needs ----------------------
+[offers."openrouter-free"]
+backend = "openrouter-api"
+model = "openrouter/free"
+family = "openrouter-free"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+tier = 2
+group = "small"
+priority = 15                                # tried early (free), after Ember and the free SubQ; a failure goes to the next at once
+capabilities = ["tools"]
+images = true
+note = "Whichever free model the router picks, so quality varies per call; the ledger names it. Daily cap on free requests."
 
 # ---- SubQ API: tier and size guessed, not measured ---------------------------------------------------------------------------------------
 [offers."subq-savant-1.4"]
