@@ -223,7 +223,7 @@ note = "Only the free router is registered; it routes to many vendors, and calls
 "nace-ai-drex-v1.5-or-decide" = { group = "small", priority = 71, note = "$0.04/M input; text only; not evaluated" }
 "microsoft-microsoft-decision-1.1-or-decide" = { group = "small", priority = 72, note = "$0.042/M input; pictures; not evaluated" }
 "morph-reflex-or-decide" = { group = "small", priority = 73, note = "$0.042/M input; pictures; not evaluated" }
-"typesafe-jev-1.14-or-decide" = { group = "small", priority = 17, note = "decide-orient-top: 87.2 %; decide-kind 69 %, decide-fields 79.5 %; some thin pictures needed padding; $0.042/M input; pictures; not evaluated" }
+"typesafe-jev-1.14-or-decide" = { group = "small", priority = 17, note = "decide-orient-top: 87.2 % of the 148 it answered (80.6 % counting the 12 thin pictures it still refused after padding); decide-kind 69 %; decide-fields 79.5 %; $0.042/M input; pictures; not evaluated" }
 "microsoft-microsoft-decision-1-or-decide" = { group = "small", priority = 75, note = "$0.042/M input; text only; not evaluated" }
 "togethercomputer-tev1-4b-experimental-or-decide" = { group = "small", priority = 76, note = "$0.042/M input; text only; not evaluated" }
 "jaredpalmer-kev-4b-or-decide" = { group = "small", priority = 77, note = "$0.042/M input; text only; not evaluated" }
