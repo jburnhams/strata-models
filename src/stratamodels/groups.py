@@ -34,6 +34,8 @@ BAD_REQUEST = re.compile(
     r"(?:HTTP|API|status|error|code)\s*:?\s*4(?!29)\d{2}(?!\d)|(?<![\w-])4(?!29)\d{2}:|invalid|malformed|validation",
     re.IGNORECASE,
 )
+# A model the provider no longer serves (NIM answers 410 Gone for a retired model): the next model may, whatever else the message says.
+GONE = re.compile(r"(?<!\d)410(?!\d)|\bgone\b", re.IGNORECASE)
 UNAVAILABLE = re.compile(
     r"no key|missing key|no \S*key\b|no longer served|not served", re.IGNORECASE
 )  # keys.get: "no ANTHROPIC_API_KEY: set it ..."
@@ -93,6 +95,8 @@ def is_capacity(exc):
     ):  # a call that went quiet with nothing usable: the model is not answering, so the next may
         return True
     msg = str(exc)
+    if GONE.search(msg):
+        return True
     if BAD_REQUEST.search(msg):
         return False
     return bool(CAPACITY.search(msg) or UNAVAILABLE.search(msg))

@@ -132,6 +132,7 @@ def test_claude_multi_turn_messages_vision_tools_and_batch(ledger):  # noqa: F81
             "meta-api",
             "subq-api",
             "openrouter-api",
+            "opencode-api",
             "cloudflare-api",
             "llama-server",
         )
