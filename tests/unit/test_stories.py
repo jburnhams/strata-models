@@ -459,7 +459,7 @@ GOOD = {
 
 
 def test_a_faithful_structure_passes_every_check_and_says_what_it_supports():
-    checks, problems = stories.structure_checks(HATS, GOOD)
+    _checks, problems = stories.structure_checks(HATS, GOOD)
     assert problems == []
     assert stories.structure_score(HATS, GOOD) == 1.0
     assert stories.structure_supports(GOOD) == {

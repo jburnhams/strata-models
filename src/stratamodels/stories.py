@@ -231,7 +231,9 @@ def false_alarm(judge):
 
 
 # ---- story structure (docs/stories.md, "What a story carries"): checked by code, with no reference to compare to ---------------------------------
-_NUMBER_WORDS = {w: i for i, w in enumerate(["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"])}
+_NUMBER_WORDS = {
+    w: i for i, w in enumerate(["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"])
+}
 _CAUSE_WORDS = re.compile(r"\b(because|so|that is why|that's why)\b", re.I)
 _PRONOUNS = re.compile(r"\b(he|she|it|they|him|her|them|his|its|their)\b", re.I)
 
