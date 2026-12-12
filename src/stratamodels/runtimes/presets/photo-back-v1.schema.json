@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "transcription": { "type": "string" },
+    "date": {
+      "type": "object",
+      "properties": {
+        "year": { "type": ["integer", "null"], "minimum": 1800, "maximum": 2100 },
+        "quarter": { "type": ["integer", "null"], "minimum": 1, "maximum": 4 },
+        "season": { "enum": ["spring", "summer", "autumn", "winter", null] },
+        "month": { "type": ["integer", "null"], "minimum": 1, "maximum": 12 },
+        "day": { "type": ["integer", "null"], "minimum": 1, "maximum": 31 },
+        "raw": { "type": ["string", "null"] }
+      },
+      "required": ["year", "quarter", "season", "month", "day", "raw"],
+      "additionalProperties": false
+    },
+    "location": { "type": ["string", "null"] },
+    "people": { "type": "array", "items": { "type": "string" } },
+    "notes": { "type": ["string", "null"] }
+  },
+  "required": ["transcription", "date", "location", "people", "notes"],
+  "additionalProperties": false
+}

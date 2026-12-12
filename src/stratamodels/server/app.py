@@ -985,6 +985,7 @@ def build(demo=False, sample_every_s=5.0):
             ),  # what the card gives a model now; not the whole-card threshold
             store.engine,
             load=lambda: sch.load_of(),
+            health=recent_health(store),
         ),
     )
     sch.start()
@@ -1005,7 +1006,29 @@ def gpu_card_gb(reserve_gb):
     return None if state is None else max(state["total_mb"] / 1024 - reserve_gb, 0.0)
 
 
-def group_resolver(catalogue, get_registry, card_gb, engine=None, load=None):
+HEALTH_WINDOW_S = 6 * 3600.0  # the calls a free group judges its models by
+HEALTH_EVERY_S = 15.0
+
+
+def recent_health(store, clock=time.time):
+    """A function giving {model key: {n, failed, median_s}} from the ledger's calls of the last HEALTH_WINDOW_S, read at most every HEALTH_EVERY_S."""
+    cache = [0.0, {}]
+    lock = threading.Lock()
+
+    def read():
+        with lock:
+            if clock() - cache[0] >= HEALTH_EVERY_S:
+                try:
+                    cache[1] = store.call_health(clock() - HEALTH_WINDOW_S)
+                except Exception:
+                    pass  # keep the last reading: a busy database must not stop jobs being placed
+                cache[0] = clock()
+            return cache[1]
+
+    return read
+
+
+def group_resolver(catalogue, get_registry, card_gb, engine=None, load=None, health=None):
     """The scheduler's view of the size groups: the group's served models for a role and the capabilities a job needs, cheapest first
     (routing.group_members). `card_gb` is what the GPU gives a model; a local model that cannot fit is left out, as the routing page does.
     The sizes and capabilities are read from the Model config table on every call, so an edit on the page applies to the next job."""
@@ -1028,6 +1051,7 @@ def group_resolver(catalogue, get_registry, card_gb, engine=None, load=None):
             config=modelconfig.load(engine) if engine is not None else None,
             turn=turn,
             load=load() if load is not None else None,
+            health=health() if health is not None else None,
         )
 
     return keys
