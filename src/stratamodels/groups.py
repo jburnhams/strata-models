@@ -4,9 +4,10 @@ takes what the job needs, then the rest of the group in order when a model runs 
 Jonathan, 2026-12-07: the groups are tagged by power, with Haiku, Sonnet and Opus as the guide (small = Haiku class, medium = Sonnet class,
 large = Opus class; local models by comparable quality). The tags are data in catalogue.toml (`group`, `capabilities`), read by
 routing.group_members; this module holds the rules that do not change with the catalogue: what a request needs, and which failures are
-worth another model. Only capacity and availability failures move on (a rate limit, a quota, a budget, an overloaded server, a model that
-is not served). A bad request (a 4xx validation error, malformed input, an auth failure) fails the job, because another model would fail
-the same way and hide the mistake."""
+worth another model. Every failure moves on: a capacity failure (a rate limit, a quota, a budget, an overloaded or failing server, a model
+that is not served) never ends a job, and a request failure (a 4xx, a validation error, anything unclassified) moves on too, because it can be
+one model's alone. A job fails when three different models refused it for a reason of the request (REQUEST_FAULTS: then the request is bad, and
+the next model would only hide the mistake), or when the group has no model left."""
 
 import re
 from contextvars import ContextVar
