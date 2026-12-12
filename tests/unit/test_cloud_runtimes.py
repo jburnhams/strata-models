@@ -1415,3 +1415,72 @@ def test_a_price_change_during_a_call_does_not_change_its_price_basis(ledger, tm
 
     out = subq.run(h, dict(prompt="hi"), post=slow)
     assert out["cost_usd"] == 0.0  # priced as the call began
+
+
+def test_a_free_group_job_makes_one_call_at_a_429_in_every_runtime_that_retries(ledger, tmp_path, monkeypatch):  # noqa: F811
+    """cloud.FAST (set by the scheduler for a free-group job with other models left) turns the wait-and-retry at a 429 into an immediate failure."""
+    key_file(tmp_path, monkeypatch, META_MODEL_API_KEY="LLM_0123456789", SUBQ_API_KEY="sq_fake_test_key")
+    settings.save(dict(meta_budget_usd=1.0, subq_budget_usd=1.0))
+    for mod, h, label in (
+        (meta, meta.load(muse(), "/m"), "Meta Model"),
+        (subq, subq.load(savant(), "/m"), "SubQ"),
+    ):
+        post = Post(cloud.HttpError(429, "slow"), muse_reply())
+        token = cloud.FAST.set(True)
+        try:
+            with pytest.raises(RunError, match=f"{label} API 429"):
+                mod.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+        finally:
+            cloud.FAST.reset(token)
+        assert len(post.calls) == 1
+        again = Post(cloud.HttpError(429, "slow"), muse_reply())  # without the flag the call is tried again
+        assert mod.run(h, dict(prompt="hi"), post=again, sleep=lambda s: None)["text"] == "ok" and len(again.calls) == 2
+    assert cloud.tries(3) == 3
+
+
+def test_a_free_group_job_never_falls_to_the_paid_gemini_key(ledger, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(gemini, "_day_spent_until", {})
+    key_file(tmp_path, monkeypatch, GEMINI_FREE_API_KEY="free-0123456789", GEMINI_API_KEY="paid-0123456789")
+    settings.save(dict(gemini_budget_usd=1.0))
+    h = gemini.load(model("flash", model="gemini-3.8-flash", price=G, keys=["gemini-free", "gemini"]), "/m")
+    post = Post(cloud.HttpError(429, "quota"), {"totalTokens": 100}, reply('{"a": 2}'))
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(RunError):
+            gemini.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+    finally:
+        cloud.FAST.reset(token)
+    assert [c[2]["x-goog-api-key"] for c in post.calls] == ["free-0123456789"]  # the paid key was not tried
+
+
+def test_sse_retrying_does_not_repeat_a_stalled_call_in_a_free_group_job():
+    calls = []
+
+    def once():
+        calls.append(1)
+        raise sse.Stalled("stalled")
+
+    with pytest.raises(sse.Stalled):
+        sse.retrying(once)
+    assert len(calls) == 2
+    calls.clear()
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(sse.Stalled):
+            sse.retrying(once)
+    finally:
+        cloud.FAST.reset(token)
+    assert len(calls) == 1
+
+
+def test_nim_makes_one_call_at_a_429_in_a_free_group_job(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, NVIDIA_API_KEY="nv-0123456789")
+    h = nim.load(model("nem", model="nvidia/x"), "/m")
+    post = Post(cloud.HttpError(429, "slow"), chat())
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(RunError, match="429"):
+            nim.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+    finally:
+        cloud.FAST.reset(token)
+    assert len(post.calls) == 1
