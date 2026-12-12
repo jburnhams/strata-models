@@ -33,6 +33,7 @@ RUNTIMES = {
     "nvidia-nim": "stratamodels.runtimes.nim",
     "meta-api": "stratamodels.runtimes.meta",
     "subq-api": "stratamodels.runtimes.subq",
+    "opencode-api": "stratamodels.runtimes.opencodeapi",
     "subq-decide": "stratamodels.runtimes.subqdecide",
     "openrouter-api": "stratamodels.runtimes.openrouter",
     "image-kind": "stratamodels.runtimes.imagekind",
@@ -68,6 +69,7 @@ NEEDS = {
     "nvidia-nim": (),
     "meta-api": (),
     "subq-api": (),
+    "opencode-api": (),
     "subq-decide": (),
     "openrouter-api": (),
     "nsfw": ("timm", "torch"),
@@ -143,6 +145,7 @@ def available():
         ("nvidia-nim", "nim"),
         ("meta-api", "meta"),
         ("subq-api", "subq"),
+        ("opencode-api", "opencode"),
         ("subq-decide", "subq"),
         ("openrouter-api", "openrouter"),
     ):

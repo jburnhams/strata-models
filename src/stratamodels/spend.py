@@ -8,6 +8,7 @@ Providers (one per key, see keys.py):
   meta          Meta Model API (paid): budget `meta_budget_usd`, rollover `meta_rollover`
   subq          SubQ API (paid): budget `subq_budget_usd`, rollover `subq_rollover`
   openrouter    OpenRouter (paid, credits): budget `openrouter_budget_usd`, rollover `openrouter_rollover`; the ledger also names the vendor that served each call
+  opencode      OpenCode Go/Zen API: a flat plan, no budget (its windows are read through the CLI), calls and tokens still counted
   nim           NVIDIA NIM (build.nvidia.com): free, rate-limited, no budget
 None of the vendors shows a key's remaining credit to that key (checked 2026-11-14), so the ledger is the only count: a budget is what the
 key may spend in the period, and the period runs from the last rollover (the rollover day, repeated monthly) to the next. With no rollover
@@ -47,6 +48,7 @@ PROVIDERS = {
     "meta": dict(label="Meta Model API", budgeted=True),
     "subq": dict(label="SubQ API", budgeted=True),
     "openrouter": dict(label="OpenRouter", budgeted=True),
+    "opencode": dict(label="OpenCode Go API (flat plan)", budgeted=False),
     "pangram": dict(label="Pangram (hosted MCP, API credits)", budgeted=False),
 }
 WARN_AT = (0.5, 0.8, 1.0)  # shares of a budget at which the web app warns

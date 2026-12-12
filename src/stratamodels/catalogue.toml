@@ -390,6 +390,7 @@ tier = 4
 group = "medium"
 priority = 30
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "Free for a limited time, zero retention; text only."
 
 [offers."opencode-nemotron-3.5-super-vl-free"]
@@ -402,6 +403,7 @@ group = "small"
 priority = 130
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "NVIDIA's free trial endpoint: do not send personal or confidential material."
 
 [offers."opencode-glm-5.3"]
@@ -415,6 +417,19 @@ priority = 50
 price = { in = 0.0, out = 0.0 }
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
 note = "On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
+
+[offers."opencode-iceman-contributor-free"]
+backend = "opencode"
+model = "iceman-contributor-free"
+family = "iceman"
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+tier = 4                                     # guessed, not measured: an eval candidate (Jonathan, 2026-12-11)
+group = "medium"
+priority = 1
+price = { in = 0.0, out = 0.0 }
+free = true
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "Through the OpenCode Go API (opencode-api), free in Go. A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11)."
 
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.
@@ -468,6 +483,7 @@ roles = ["text", "judge-text"]
 tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-deepseek-v4.1-flash"]
 backend = "nvidia-nim"
@@ -477,6 +493,7 @@ roles = ["text", "judge-text"]
 tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-nemotron-3-ultra"]
 backend = "nvidia-nim"
@@ -486,6 +503,7 @@ roles = ["text", "judge-text"]
 tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-mistral-large-4"]
 backend = "nvidia-nim"
@@ -496,6 +514,7 @@ tier = 4
 group = "medium"
 priority = 60
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-nemotron-3.5-super-vl"]
 backend = "nvidia-nim"
@@ -507,6 +526,7 @@ group = "small"
 priority = 150
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-gemma-4-31b"]
 backend = "nvidia-nim"
@@ -518,6 +538,7 @@ group = "small"
 priority = 140
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "A Gemma 4 bigger than fits here (gemma-4-26b-a4b is the local one)."
 
 [offers."nim-nemotron-parse"]
@@ -527,6 +548,7 @@ family = "nemotron-parse-2.0"
 roles = ["ocr"]
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "Document parsing with boxes: an eval candidate against tesseract-eng."
 
 # ---- Google AI Studio keys -----------------------------------------------------------------------------------------------------------------
@@ -542,6 +564,7 @@ capabilities = ["tools"]
 images = true
 audio = true
 price = { in = 0.0, out = 0.0 }
+free = true
 evals = ["gemini-3.8-flash-photos-v1", "gemini-3.8-flash-transcribe-en-v1", "gemini-3.8-flash-transcribe-race-v1"]
 
 [offers."gemini-api-3.8-flash"]
@@ -579,6 +602,7 @@ priority = 70
 capabilities = ["tools"]
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."gemini-free-4-hydrogen"]
 backend = "gemini-free"
@@ -591,6 +615,7 @@ priority = 90
 capabilities = ["tools"]
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."gemini-api-3.6-flash"]
 backend = "gemini-api"

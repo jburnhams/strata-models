@@ -11,6 +11,7 @@ machine can read is refused, not used. Nothing here prints a key; `redact` takes
   META_MODEL_API_KEY  meta-api (Meta Model API; Meta's docs call it MODEL_API_KEY, a name too general to keep here)
   SUBQ_API_KEY        subq-api (SubQ Savant, api.subq.ai)
   OPENROUTER_API_KEY  openrouter-api (openrouter.ai: many vendors' models behind one key)
+  OPENCODE_API_KEY    opencode-api (OpenCode Go/Zen, opencode.ai)
   AUDD_API_TOKEN      music-recognise, backend audd (AudD's api_token)"""
 
 import os
@@ -24,6 +25,7 @@ NAMES = {
     "meta": "META_MODEL_API_KEY",
     "subq": "SUBQ_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
+    "opencode": "OPENCODE_API_KEY",
     "audd": "AUDD_API_TOKEN",
 }
 

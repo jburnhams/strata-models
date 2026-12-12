@@ -489,3 +489,97 @@ def test_a_bulk_call_to_a_group_takes_the_turns_one_job_at_a_time(grouped):
     rows = [grouped.store.get(i) for i in ids]
     assert [r["model"] for r in rows] == ["a", "b", "c", "a"]  # the orders go round, as separate requests would
     assert [r["params"][GROUP]["next"] for r in rows[:3]] == [["b", "c"], ["c", "a"], ["a", "b"]]
+
+
+def test_the_free_groups_pick_free_models_by_capability_and_tier():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    assert routing.split_group("free") == (True, None) and routing.split_group("free-medium") == (True, "medium")
+    assert routing.split_group("small") == (False, "small")
+    opts = {o["key"]: o for o in routing.options(cat, reg, "text", missing={})}
+    free = routing.group_members(cat, reg, "text", "free", missing={})
+    assert free and all(opts[k]["free"] for k in free)
+    assert (
+        "iceman-contributor-free-opencode-api" in free and "glm-5.3-opencode-go" not in free
+    )  # a plan model is not free
+    tiers = [opts[k]["tier"] or 0 for k in free]
+    assert tiers == sorted(tiers, reverse=True)  # the strongest free model first
+    for size in routing.SIZES:  # free-<size> is the free models of that size
+        assert set(routing.group_members(cat, reg, "text", f"free-{size}", missing={})) == {
+            k for k in free if opts[k]["group"] == size
+        }
+    pics = routing.group_members(cat, reg, "vision-language", "free", needs=("images",), missing={})
+    vl = {o["key"]: o for o in routing.options(cat, reg, "vision-language", missing={})}
+    assert all("images" in vl[k]["capabilities"] and vl[k]["free"] for k in pics)
+    with pytest.raises(ValueError, match="free-large"):
+        routing.group_members(cat, reg, "text", "free-huge", missing={})
+
+
+def test_a_large_group_with_no_reason_tries_a_free_model_before_refusing(large):
+    large.group_of = lambda key: "large" if key == "c" else "small"
+    large.groups = lambda role, group, need: {"large": ["c"], "free": ["a", "b"]}.get(group, [])
+    j = large.submit("text", {}, "app", model="large")
+    assert j["model"] == "a" and j["params"][GROUP]["next"] == ["b"] and j["params"][GROUP]["group"] == "free"
+    assert (
+        large.submit("text", {"allowLarge": "a judge pass"}, "app", model="large")["model"] == "c"
+    )  # a reason keeps the large group
+    ids = large.submit_many(
+        "text", [{"allowLarge": "one"}, {}], "app", model="large"
+    )  # one job without a reason: the call goes free
+    assert [large.store.get(i)["model"] for i in ids] == ["a", "a"]
+    large.groups = lambda role, group, need: {"large": ["c"]}.get(
+        group, []
+    )  # no free model can serve it: the refusal stands
+    with pytest.raises(QueueError, match="allowLarge"):
+        large.submit("text", {}, "app", model="large")
+
+
+def test_a_free_model_is_exempt_from_allow_large_and_a_named_large_model_still_refuses(large):
+    large.free_of = lambda key: key == "c"
+    assert large.submit("text", {}, "app", model="c")["model"] == "c"
+    large.free_of = lambda key: False
+    with pytest.raises(QueueError, match="allowLarge"):
+        large.submit("text", {}, "app", model="c")
+
+
+def test_the_catalogue_marks_a_free_model_from_its_offer():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    assert routing.model_free(cat, reg.models["iceman-contributor-free-opencode-api"])
+    assert not routing.model_free(cat, reg.models["glm-5.3-opencode-go"])
+
+
+def test_a_model_with_a_zero_price_today_is_free_until_the_price_starts(monkeypatch):
+    from types import SimpleNamespace
+
+    promo = [
+        dict(**{"from": "2026-01-01"}, input=0.0, output=0.0),
+        dict(**{"from": "2026-12-14"}, input=0.1, output=0.5),
+    ]
+    m = SimpleNamespace(options=dict(price=promo))
+    monkeypatch.setattr(spend, "clock", lambda: 1797000000.0)  # 2026-12-11
+    assert routing.zero_priced(m)
+    monkeypatch.setattr(spend, "clock", lambda: 1797400000.0)  # 2026-12-16
+    assert not routing.zero_priced(m)
+    assert not routing.zero_priced(SimpleNamespace(options={})) and routing.zero_priced(
+        SimpleNamespace(options=dict(price=dict(input=0.0, output=0.0)))
+    )
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    monkeypatch.setattr(spend, "clock", lambda: 1797000000.0)
+    assert routing.model_free(cat, reg.models["subq-savant-1.4-api"])  # free to 2026-12-13
+    monkeypatch.setattr(spend, "clock", lambda: 1797400000.0)
+    assert not routing.model_free(cat, reg.models["subq-savant-1.4-api"])
+
+
+def test_a_size_group_tries_its_free_models_first_whatever_their_priority():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    opts = {o["key"]: o for o in routing.options(cat, reg, "text", missing={})}
+    for size in routing.SIZES:
+        members = routing.group_members(cat, reg, "text", size, missing={})
+        flags = [bool(opts[k]["free"]) for k in members]
+        assert flags == sorted(flags, reverse=True), (size, members)  # every free model before any other
+    assert any(opts[k]["free"] for k in routing.group_members(cat, reg, "text", "medium", missing={}))
+
+
+def test_a_large_group_whose_first_model_is_free_needs_no_reason(large):
+    large.groups = lambda role, group, need: {"large": ["c"], "free": ["a"]}.get(group, [])
+    large.free_of = lambda key: key == "c"
+    assert large.submit("text", {}, "app", model="large")["model"] == "c"

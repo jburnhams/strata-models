@@ -18,6 +18,7 @@ from stratamodels import routing, spend
 LARGE_REASON: ContextVar[str | None] = ContextVar("large_reason", default=None)
 
 SIZES = routing.SIZES
+GROUPS = routing.GROUPS  # small, medium, large, free, free-small, free-medium, free-large
 CAPACITY = re.compile(
     r"rate.?limit|usage limit|quota|resource[_ ]exhausted|too many requests|overloaded|out of capacity|budget"
     r"|try again (?:later|in)|try again after the reset|0% left|(?<!\d)(?:429|503|529)(?!\d)",

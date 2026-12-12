@@ -32,6 +32,19 @@ SIZES = (
     "medium",
     "large",
 )  # a model's power group (catalogue.toml `group`); groups.py takes a job's name for one
+FREE = "free"  # a job may ask for `free` (any size) or `free-small`, `free-medium`, `free-large`: the free hosted models, strongest tier first
+GROUPS = SIZES + (FREE,) + tuple(f"{FREE}-{s}" for s in SIZES)  # every name a job can give instead of a model
+
+
+def split_group(name):
+    """(free, size) of a group name: small -> (False, "small"); free -> (True, None); free-medium -> (True, "medium")."""
+    if name == FREE:
+        return True, None
+    if name.startswith(FREE + "-"):
+        return True, name[len(FREE) + 1 :]
+    return False, name
+
+
 IMAGES = {"vision-language", "judge-vision", "ocr"}  # roles whose input is a picture: a cloud model must take one
 AUDIO = {"transcribe", "transcribe-fast", "judge-audio"}
 EVAL_RANK = {"better": 1, "same": 0, "baseline": 0, "worse": -1}
@@ -78,6 +91,7 @@ class Offer:
     group: str = ""  # small | medium | large: the model's power, tagged by hand (catalogue.toml)
     capabilities: tuple = ()  # what the model takes beyond text: tools (images and audio come from the flags above)
     priority: int | None = None  # its place in its size group: lower is tried first
+    free: bool = False  # a hosted model that costs nothing per call (free tier or no-charge plan model): the `free` groups pick from these
 
     def to_json(self):
         d = dataclasses.asdict(self)
@@ -165,6 +179,7 @@ class Catalogue:
                     group=str(o.get("group", "")),
                     capabilities=tuple(str(c) for c in o.get("capabilities") or ()),
                     priority=None if o.get("priority") is None else int(o["priority"]),
+                    free=bool(o.get("free", False)),
                 )
             except (KeyError, TypeError, ValueError) as e:
                 raise CatalogueError(f"offer {k!r}: {e!r}")
@@ -362,6 +377,28 @@ def _backend_of(cat, m):
     return "local-gpu" if m.vram_gb > 0 else "local-cpu"
 
 
+def zero_priced(m):
+    """Whether a registry model's own price (options.price, a table or a list with `from` dates) is zero today: a promotional spell, or free
+    for good. Read at call time, so a model leaves the free groups the day its price starts. No price (a plan or local model): not."""
+    from stratamodels import spend
+
+    p = spend.price_now((m.options or {}).get("price"))
+    if not p:
+        return False
+    pin, pout = p.get("in", p.get("input")), p.get("out", p.get("output"))
+    return pin is not None and pout is not None and float(pin) == 0 and float(pout) == 0
+
+
+def model_free(cat, m):
+    """Whether a registry model is a free hosted model: its price is zero today (promotional or otherwise), or the catalogue offer for its backend
+    and model id is tagged `free`."""
+    if zero_priced(m):
+        return True
+    b = _backend_of(cat, m)
+    mid = (m.options or {}).get("model")
+    return any(o.free for o in cat.offers.values() if o.backend == b and o.model == mid)
+
+
 def _usd(price, tokens):
     from stratamodels import (
         spend,
@@ -433,6 +470,7 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
             group=_group(offer, cat, m.key),
             capabilities=sorted(_capabilities(offer, cat, m.key)),
             priority=_priority(offer, cat, m.key),
+            free=bool(offer and offer.free) or zero_priced(m),
         )
         if m.key in (config or {}):
             o["group"], o["capabilities"] = config[m.key]["size"], sorted(config[m.key]["capabilities"])
@@ -475,6 +513,7 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
                 group=offer.group,
                 capabilities=sorted(_capabilities(offer, cat, None)),
                 priority=offer.priority,
+                free=offer.free,
                 cost=_cost(cat, b, role, offer.price, offer.quota, {}, 0.0),
             )
         )
@@ -531,7 +570,8 @@ def model_groups(cat, reg):
 
 
 def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None, turn=0, load=None):
-    """The served models in size `group` that can serve `role` and take every capability in `needs`, in the order they are tried: by
+    """The served models in size `group` that can serve `role` and take every capability in `needs`, in the order they are tried: free models
+    of the group first (so a free model of the tier a job needs is used before any paid one; see `free`), then by
     `priority` (lower first; catalogue.toml, or the Model config page), then, between equal numbers and for a model with none (after every
     numbered one), cheapest first: the backend's `order` (the GPU, then the free but limited ones, codex, the paid keys), then the price of
     a call. A subscription's call costs nothing until its allowance runs out, so it sorts first in its order; a paid API call with no known
@@ -541,13 +581,18 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, c
     jobs take them in turn, then the least loaded goes first (`load`: {model key: open jobs as a share of the model's own limit}, so a
     provider near its rate limit gets fewer), and the others follow as the fallback when one runs out of capacity. Models with no priority
     keep the cost order."""
-    if group not in SIZES:
-        raise ValueError(f"a model group is one of {', '.join(SIZES)}, not {group!r}")
+    if group not in GROUPS:
+        raise ValueError(f"a model group is one of {', '.join(GROUPS)}, not {group!r}")
+    free, size = split_group(group)
     need = set(needs)
     picks = []
     for o in options(cat, reg, role, missing=missing, card_gb=card_gb, config=config):
         m = reg.models.get(o["key"])
-        if o["group"] != group or not o["registered"] or not o["callable"] or m is None or not m.served:
+        if size is not None and o["group"] != size:
+            continue
+        if free and not o.get("free"):
+            continue
+        if o["group"] not in SIZES or not o["registered"] or not o["callable"] or m is None or not m.served:
             continue
         if not need <= set(o["capabilities"]):
             continue
@@ -556,13 +601,16 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, c
         if price is None:
             price = math.inf if o["kind"] == "api" else 0.0
         first = math.inf if o["priority"] is None else o["priority"]
-        picks.append(((first, cost["order"], price, o["key"]), o["key"]))
+        if free:  # the strongest free model first; equal tiers share the work (round robin below)
+            first = -(o.get("tier") or 0)
+        lead = 0 if o.get("free") else 1  # a free model of the group is tried before the others (Jonathan, 2026-12-11)
+        picks.append(((lead, first, cost["order"], price, o["key"]), o["key"]))
     picks.sort()
     out, i = [], 0
     while i < len(picks):
         j = i + 1
-        numbered = picks[i][0][0] != math.inf
-        while numbered and j < len(picks) and picks[j][0][0] == picks[i][0][0]:
+        numbered = picks[i][0][1] != math.inf
+        while numbered and j < len(picks) and picks[j][0][:2] == picks[i][0][:2]:
             j += 1
         run = [k for _, k in picks[i:j]]
         r = turn % len(run)

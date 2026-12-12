@@ -437,7 +437,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         chosen_model = None
         if b.model:
             known = s.registry.models.get(b.model)
-            if known is None and b.model in routing.SIZES:
+            if known is None and b.model in routing.GROUPS:
                 # A size group (small, medium, large): the job runs on the group's first chat model that takes the request (tools
                 # when it sends them) and moves down the group on a capacity failure (docs/routing.md, Model groups).
                 chosen_model = b.model
@@ -898,6 +898,9 @@ def build(demo=False, sample_every_s=5.0):
         whole_card_gb=settings.whole_card_gb(),
         idle_unload_min=settings.idle_unload_min(),
         group_of=lambda key: modelconfig.size_of(store.engine, key),
+        free_of=lambda key: (
+            (m := sch.registry.models.get(key.split("~")[0])) is not None and routing.model_free(catalogue, m)
+        ),
         groups=group_resolver(
             catalogue,
             lambda: sch.registry,  # the registry reloads when a model or role is edited
