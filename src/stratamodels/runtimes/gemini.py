@@ -288,6 +288,12 @@ def _message_parts(content):
     return parts
 
 
+# Gemini 3 refuses (400, "missing a thought_signature") a conversation whose function call has no signature, which is the case for a call
+# another model made: a group such as `free` can answer one turn with one model and the next with Gemini. Google documents this value for
+# a call whose signature is not available (a history carried over from another model); it is the fallback, a call Gemini signed keeps its own.
+SKIP_SIGNATURE = "skip_thought_signature_validator"
+
+
 def _contents(messages, system):
     """OpenAI-style messages as Gemini contents. A tool result is a functionResponse under the name of the function it answers (Gemini
     matches by name, the OpenAI form gives only the call's id), and a tool call keeps the thought signature Gemini 3 asks back."""
@@ -327,8 +333,7 @@ def _contents(messages, system):
                 args = json.loads(raw) if isinstance(raw, str) else dict(raw or {})
                 names[str(tc.get("id") or "")] = str(fn.get("name") or "")
                 part = {"functionCall": {"name": str(fn.get("name") or ""), "args": args}}
-                if tc.get("thought_signature"):
-                    part["thoughtSignature"] = tc["thought_signature"]
+                part["thoughtSignature"] = tc.get("thought_signature") or SKIP_SIGNATURE
                 parts.append(part)
             out.append({"role": "model", "parts": parts or [{"text": ""}]})
             continue
