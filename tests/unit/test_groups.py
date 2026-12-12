@@ -825,3 +825,17 @@ def test_a_bulk_call_preferring_a_model_puts_it_first_in_every_order(grouped):
     ids = grouped.submit_many("text", [{}, {}], "app", model="small:b")
     first = [grouped.store.get(i)["model"] for i in ids]
     assert first == ["b", "b"]
+
+
+def test_a_bulk_call_with_an_upsample_step_still_passes_the_preference_to_each_job(grouped, monkeypatch):
+    grouped.registry.models["b"].options["upsample"] = {}  # the one-job-at-a-time branch
+    asked = []
+    real = grouped.submit
+
+    def spy(role, params, app, priority, model, options, **kw):
+        asked.append(model)
+        return real(role, params, app, priority, model, options, **kw)
+
+    monkeypatch.setattr(grouped, "submit", spy)
+    grouped.submit_many("text", [{}, {}], "app", model="small:b")
+    assert asked == ["small:b", "small:b"]

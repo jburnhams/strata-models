@@ -246,7 +246,10 @@ class Scheduler:
         )
         extra = {batches.BATCH: True} if mark else {}
         if isinstance(m.options.get("upsample"), dict):  # each job may need its own upsampling step: one at a time
-            ids = [self.submit(role, p, app, priority, model, options, _batch=mark)["id"] for p in items]
+            asking = (
+                f"{model}:{prefer}" if prefer else model
+            )  # each submit resolves the group again: it must hear the preference
+            ids = [self.submit(role, p, app, priority, asking, options, _batch=mark)["id"] for p in items]
         else:  # one transaction for the lot: tens of thousands of rows in seconds
             if options:
                 m = self.registry.variant(m.key, options)
