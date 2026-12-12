@@ -16,7 +16,7 @@ guards = { failed = 1.0 }
 name = "qwen-today"
 model = "qwen3.5-9b-vl"
 params = { preset = "photo-fields-v2", max_tokens = 800 }
-without = ["state", "questions"]
+without = ["state", "questions", "prompt"]
 note = "strata-stills' photo-fields call as it runs today (photo-fields-v2, local Qwen3.5-9B): the 84.8 % of eval photo-fields-v2"
 
 [[candidates]]

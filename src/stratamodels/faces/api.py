@@ -1172,7 +1172,18 @@ def mount(app, scheduler, store: FaceStore | None = None):
                 "birth_precision": "circa",
                 "birth_source": "inferred",
             }
-            fs.update_identity(identity_id, fields=updated_fields)
+            try:
+                fs.update_identity(identity_id, fields=updated_fields)
+            except ValueError:
+                return dict(
+                    identity_id=identity_id,
+                    birth_date=latest_dob,
+                    birth_precision=latest_fields.get("birth_precision"),
+                    birth_source=latest_src,
+                    n_faces=len(birth_ts_samples),
+                    saved=False,
+                    skipped=True,
+                )
             saved = True
 
         return dict(

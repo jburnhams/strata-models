@@ -79,6 +79,12 @@ def _post(url, body):
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         raise RunError(f"llama-server refused the request ({e.code}): {e.read()[:500]!r}")
+    except (
+        urllib.error.URLError,
+        OSError,
+        ValueError,
+    ) as e:  # not listening yet, a timeout, a reply that is not JSON: a failed job, not a model fault
+        raise RunError(f"llama-server did not answer: {e}")
 
 
 def _prompt_noul(name, q):
@@ -91,7 +97,7 @@ def _prompt_noul(name, q):
 
 def run(handle, params, post=None):
     """The universal decide request (runtimes/decide.py) answered from one token's logits per question."""
-    caps = dict(image=bool(handle.get("vision")), audio=False, video=False, document=False)
+    caps = dict(image=bool(handle.get("vision")), audio=False, video=False, document=False, shuffle=True)
     return decide.serve(lambda p: native_run(handle, p, post), params, caps, handle["key"], "local")
 
 

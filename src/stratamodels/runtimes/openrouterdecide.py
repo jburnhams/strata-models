@@ -24,9 +24,8 @@ PROVIDER = "openrouter"
 RUNTIME = "openrouter-decide"
 BASE = "https://openrouter.ai/api/alpha"
 PARAMS = {"state", "questions", "images", "image"}
-MAX_QUESTIONS, MAX_IMAGES, MAX_AUDIO, MAX_BODY = 64, 4, 8, int(4.4 * 1024 * 1024)
+MAX_QUESTIONS, MAX_IMAGES, MAX_BODY = 64, 4, int(4.4 * 1024 * 1024)
 IMAGE_MIME = {"image/png", "image/jpeg", "image/webp"}
-AUDIO = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".flac": "audio/flac", ".ogg": "audio/ogg"}
 PATCHES = 6000  # of 32 px: Liquid takes 10,000 across all a request's pictures; a larger one failed with a 500 after 22 s (2026-12-11)
 IMAGE_TOKENS = 1600  # a 1024 px picture is 1,536 tokens: patches of 32 px, 1.5 tokens each
 TRIES = 3
@@ -124,11 +123,15 @@ def body(handle, params):
     return b
 
 
+def _is_pic(p):
+    return isinstance(p, dict) and p.get("type") == "image_url"
+
+
 def input_bound(b):
     st = b["state"]
-    pics = [p for p in st if isinstance(p, dict)] if isinstance(st, list) else []
+    pics = [p for p in st if _is_pic(p)] if isinstance(st, list) else []
     text = json.dumps(
-        dict(b, state=[p for p in st if not isinstance(p, dict)] if isinstance(st, list) else st), ensure_ascii=False
+        dict(b, state=[p for p in st if not _is_pic(p)] if isinstance(st, list) else st), ensure_ascii=False
     )
     return len(text.encode()) + len(pics) * IMAGE_TOKENS
 
@@ -143,9 +146,9 @@ def native_run(handle, params, post=None, sleep=time.sleep):
     post = post or cloud.post
     st = b["state"]
     log = dict(
-        state=[p for p in st if not isinstance(p, dict)] if isinstance(st, list) else st,
+        state=[p for p in st if not _is_pic(p)] if isinstance(st, list) else st,
         questions=b["questions"],
-        images=len([p for p in st if isinstance(p, dict)]) if isinstance(st, list) else 0,
+        images=len([p for p in st if _is_pic(p)]) if isinstance(st, list) else 0,
     )
     now = spend.clock()
     ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), 0, now=now), now=now)
@@ -181,7 +184,7 @@ def _call(handle, b, post, sleep, ticket, log, t0, now):
             r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
             break
         except cloud.HttpError as e:
-            if e.status == 429 and attempt + 1 < TRIES:
+            if e.status == 429 and attempt + 1 < cloud.tries(TRIES):
                 sleep(min(e.retry_after or 5.0 * (attempt + 1), 60.0))
                 continue
             failed(e)

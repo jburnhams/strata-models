@@ -172,7 +172,7 @@ order = 1                                    # free, with the other free ones: a
 use = "freely"
 allowance = "none"
 leaves = true
-note = "Only the free router is registered; it routes to many vendors, and calls ask for vendors whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention). The ledger names the vendor that answered."
+note = "Only explicitly named free models are registered, never the random openrouter/free router. Calls ask for endpoints whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention); a model whose only endpoint is refused by that gets a 404 \"Filter by Data Policy\" and is taken out. The ledger names the model that answered."
 
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
@@ -204,7 +204,7 @@ note = "Only the free router is registered; it routes to many vendors, and calls
 "qwen3.5-9b-decide" = { group = "small", priority = 40, note = "decide-kind (100 pictures): quality 76 % of kinds, calibrated best of the local ones (ECE 0.07); size 7.5 GB; speed 16 s a picture (3 questions); free; rotation 62 %; decide-fields: 78.2 % (as a reader of the same fields 84.8 %), 9.8 s, so use the vision-language call for fields" }
 "gemma-4-12b-decide" = { group = "small", priority = 30, note = "decide-kind (100 pictures): quality 77 % of kinds, weak on yes/no (58 % line art); size 9 GB; speed 2.3 s a picture; free; rotation 58 %, too weak for that; decide-fields: 80 %, 5.4 s" }
 "gemma-4-e4b-decide" = { group = "small", priority = 50, note = "decide-kind (100 pictures): quality 75 % of kinds, weak on yes/no (52 %) and badly calibrated; size 6.5 GB; speed 1.2 s a picture, the fastest; free; rotation 29 %, avoid for it; decide-fields: 78.5 %, 3.0 s" }
-# decide, OpenRouter decision models: unmeasured; priority by price, free ones last
+# decide, OpenRouter decision models: unmeasured; priority by price. A free model is tried first in its group whatever its number (routing.free_order), so the free ones' 300 only orders them among themselves
 "antdigital-lingdt-decision-fast-1.0-free-or-decide" = { group = "small", priority = 300, note = "free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
 "perplexity-pplx-decider-flash-v1.3-free-or-decide" = { group = "small", priority = 300, note = "free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
 "perplexity-pplx-decider-v1.3-free-or-decide" = { group = "small", priority = 18, note = "free: decide-kind 73 %, decide-orient-top 84.4 %, decide-fields not run; free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
@@ -235,7 +235,7 @@ note = "Only the free router is registered; it routes to many vendors, and calls
 "nace-ai-drex-v2.0-or-decide" = { group = "small", priority = 83, note = "$0.06/M input; text only; not evaluated" }
 "heygen-heygen-decision-1-turbo-or-decide" = { group = "small", priority = 84, note = "$0.09/M input; pictures; not evaluated" }
 "baseten-bison-1-or-decide" = { group = "small", priority = 13, note = "decide-kind (150): 82 % of kinds, 83 % line art; decide-orient-top 70 %; $0.1/M input; pictures; not evaluated" }
-"cloudflare-clairic-or-decide" = { group = "small", priority = 86, note = "not served on the decisions endpoint (OpenRouter: use /extractions): a separate extraction role; $0.1/M input; pictures; not evaluated" }
+"cloudflare-clairic-or-decide" = { group = "small", priority = 999, note = "not served on the decisions endpoint (OpenRouter: use /extractions): a separate extraction role; $0.1/M input; pictures; not evaluated" }
 "baseten-mammoth-1-or-decide" = { group = "small", priority = 12, note = "decide-kind (150): 85.3 % of kinds, the best, +8 points on Snap; decide-orient-top 83.8 %; 4.7 s a call; $0.1/M input; pictures; not evaluated" }
 "openai-gpt-6-luna-decisions-or-decide" = { group = "small", priority = 88, note = "decide-kind: pictures refused (image moderation is not available on this endpoint), text only; $0.1/M input; not evaluated on text" }
 "heygen-heygen-decision-1-or-decide" = { group = "small", priority = 89, note = "$0.14/M input; pictures; not evaluated" }
@@ -449,7 +449,7 @@ evals = ["gpt-image-codex-image-v1"]
 backend = "opencode"
 model = "opencode/deepseek-v4.1-flash-free"
 family = "deepseek-v4.1-flash"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "judge-text"]
 tier = 4
 group = "medium"
 priority = 30
@@ -474,7 +474,7 @@ note = "NVIDIA's free trial endpoint: do not send personal or confidential mater
 backend = "opencode"
 model = "opencode-go/glm-5.3"
 family = "glm-5.3"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "judge-text"]
 tier = 5
 group = "medium"
 priority = 50
@@ -486,14 +486,57 @@ note = "On the Go plan (text only). The rolling (5 h), weekly and monthly window
 backend = "opencode"
 model = "iceman-contributor-free"
 family = "iceman"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "judge-text"]
 tier = 4                                     # guessed, not measured: an eval candidate (Jonathan, 2026-12-11)
 group = "medium"
 priority = 1
 price = { in = 0.0, out = 0.0 }
 free = true
+capabilities = ["tools"]
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
 note = "Through the OpenCode Go API (opencode-api), free in Go. A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11)."
+
+[offers."opencode-muse-ember-1.1-free"]
+backend = "opencode"
+model = "muse-ember-1.1-free"
+family = "muse-ember-1.1"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 23
+price = { in = 0.0, out = 0.0 }
+free = true
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "Ember through the OpenCode Go API: a second route to the model when the direct key is busy."
+
+[offers."opencode-subq-savant-1.4-free"]
+backend = "opencode"
+model = "subq-savant-1.4-free"
+family = "subq-savant-1.4"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 24
+price = { in = 0.0, out = 0.0 }
+free = true
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "Savant through the OpenCode Go API: a second route when the direct key is busy."
+
+[offers."opencode-beam-contributor"]
+backend = "opencode"
+model = "beam-contributor"
+family = "beam"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 25
+price = { in = 0.0, out = 0.0 }
+free = true
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11). Tier guessed, not measured."
 
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.
@@ -548,6 +591,7 @@ tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
 free = true
+note = "410 Gone from NIM on 2026-12-12 (a call fails over to the next model)."
 
 [offers."nim-deepseek-v4.1-flash"]
 backend = "nvidia-nim"
@@ -558,39 +602,44 @@ tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
 free = true
+note = "410 Gone from NIM on 2026-12-12 (a call fails over to the next model)."
 
 [offers."nim-nemotron-3-ultra"]
 backend = "nvidia-nim"
 model = "nvidia/nemotron-3-ultra-550b-a55b"
 family = "nemotron-3-ultra"
-roles = ["text", "judge-text"]
+roles = ["chat", "text", "judge-text"]
 tier = 4
 group = "medium"
+priority = 65
 price = { in = 0.0, out = 0.0 }
 free = true
+capabilities = ["tools"]
 
 [offers."nim-mistral-large-4"]
 backend = "nvidia-nim"
 model = "mistralai/mistral-large-4-1t-a52b"
 family = "mistral-large-4"
-roles = ["text", "judge-text"]
+roles = ["chat", "text", "judge-text"]
 tier = 4
 group = "medium"
 priority = 60
 price = { in = 0.0, out = 0.0 }
 free = true
+capabilities = ["tools"]
 
 [offers."nim-nemotron-3.5-super-vl"]
 backend = "nvidia-nim"
 model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 family = "nemotron-3.5-super-vl"
-roles = ["text", "vision-language", "judge-vision", "ocr"]
+roles = ["chat", "text", "vision-language", "judge-vision", "ocr"]
 tier = 3
 group = "small"
 priority = 150
 images = true
 price = { in = 0.0, out = 0.0 }
 free = true
+capabilities = ["tools"]
 
 [offers."nim-gemma-4-31b"]
 backend = "nvidia-nim"
@@ -603,7 +652,7 @@ priority = 140
 images = true
 price = { in = 0.0, out = 0.0 }
 free = true
-note = "A Gemma 4 bigger than fits here (gemma-4-26b-a4b is the local one)."
+note = "410 Gone from NIM on 2026-12-12 (a call fails over to the next model). A Gemma 4 bigger than fits here (gemma-4-26b-a4b is the local one)."
 
 [offers."nim-nemotron-parse"]
 backend = "nvidia-nim"
@@ -647,7 +696,7 @@ note = "A gemini-api model with keys [gemini-free, gemini] is routed as the free
 backend = "gemini-api"
 model = "gemini-4-argon"
 family = "gemini-4-argon"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 5
 group = "large"
 priority = 50
@@ -659,7 +708,7 @@ note = "Paid key only, no free tier. Tagged large (Jonathan, 2026-12-07) so a re
 backend = "gemini-free"
 model = "gemini-3.6-flash"
 family = "gemini-3.6-flash"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
 priority = 70
@@ -672,7 +721,7 @@ free = true
 backend = "gemini-free"
 model = "gemini-4-hydrogen"
 family = "gemini-4-hydrogen"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
 priority = 90
@@ -685,7 +734,7 @@ free = true
 backend = "gemini-api"
 model = "gemini-3.6-flash"
 family = "gemini-3.6-flash"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
 capabilities = ["tools"]
@@ -695,7 +744,7 @@ images = true
 backend = "gemini-api"
 model = "gemini-4-hydrogen"
 family = "gemini-4-hydrogen"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
 capabilities = ["tools"]
@@ -705,7 +754,7 @@ images = true
 backend = "gemini-api"
 model = "gemini-4-neon"
 family = "gemini-4-neon"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 5
 group = "large"
 priority = 70
@@ -716,7 +765,7 @@ images = true
 backend = "gemini-api"
 model = "gemini-4-carbon"
 family = "gemini-4-carbon"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 5
 group = "large"
 priority = 60
@@ -773,7 +822,7 @@ note = "Nano Banana Pro: native image generation & editing up to 4K ($0.134/1K; 
 backend = "meta-api"
 model = "muse-ember-1.1"
 family = "muse-ember-1.1"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 2
 group = "small"
 priority = 5
@@ -784,7 +833,7 @@ images = true
 backend = "meta-api"
 model = "muse-spark-1.3"
 family = "muse-spark-1.3"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
 priority = 5
@@ -795,7 +844,7 @@ images = true
 backend = "meta-api"
 model = "muse-wonder-1.0"
 family = "muse-wonder-1.0"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 5
 group = "large"
 priority = 80
@@ -806,7 +855,7 @@ images = true
 backend = "meta-api"
 model = "muse-spark-1.3-contributor"
 family = "muse-spark-1.3"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
 priority = 105
@@ -818,7 +867,7 @@ note = "Meta trains on what is sent."
 backend = "meta-api"
 model = "muse-spark-1.2-contributor"
 family = "muse-spark-1.2"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 4
 group = "medium"
 priority = 107
@@ -922,25 +971,49 @@ tier = 2
 group = "small"
 capabilities = []
 
-# ---- OpenRouter: the free router only (Jonathan, 2026-12-11); a random free model that can do what the request needs ----------------------
-[offers."openrouter-free"]
+# ---- OpenRouter free models, each named (Jonathan, 2026-12-12; the `openrouter/free` router, which picks one at random, was dropped 2026-12-12) -----------------------------------------------------------------------------
+[offers."openrouter-gemma-4-31b"]
 backend = "openrouter-api"
-model = "openrouter/free"
-family = "openrouter-free"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
-tier = 2
+model = "google/gemma-4-31b-it:free"
+family = "gemma-4-31b"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 3
 group = "small"
-priority = 15                                # tried early (free), after Ember and the free SubQ; a failure goes to the next at once
+priority = 19
 capabilities = ["tools"]
 images = true
-note = "Whichever free model the router picks, so quality varies per call; the ledger names it. Daily cap on free requests."
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
+
+[offers."openrouter-gemma-4-26b-a4b"]
+backend = "openrouter-api"
+model = "google/gemma-4-26b-a4b-it:free"
+family = "gemma-4-26b-a4b"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 2
+group = "small"
+priority = 21
+capabilities = ["tools"]
+images = true
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
+
+[offers."openrouter-flint-v1.1"]
+backend = "openrouter-api"
+model = "recursive/flint-v1.1:free"
+family = "flint-v1.1"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 22
+capabilities = ["tools"]
+images = false
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
 
 # ---- SubQ API: tier and size guessed, not measured ---------------------------------------------------------------------------------------
 [offers."subq-savant-1.4"]
 backend = "subq-api"
 model = "subq-savant-1.4"
 family = "subq-savant-1.4"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-story", "describe-story"]
 tier = 3
 group = "small"
 priority = 1                                 # top of small (Jonathan, 2026-12-11); free to 2026-12-13

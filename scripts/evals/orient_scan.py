@@ -73,7 +73,7 @@ def main():
         f.write(f"# {len(sources)} upright pictures and pages, each turned 0, 90, 180 and 270 degrees clockwise (scripts/evals/orient_scan.py), seed {a.seed}\n")
         for kind, r in sources:
             ins = PAGE_PROMPT if kind == "page" else PHOTO_PROMPT
-            q = ins.split(" Answer with ONLY")[0].replace("Look at this", "Look at this") + " Pick the turn."
+            q = ins.split(" Answer with ONLY")[0] + " Pick the turn."
             for angle in (0, 90, 180, 270):
                 iid = f"{kind}-{r['id']}-r{angle}"
                 dst = os.path.join(ev, "images", "orient-scan", f"{iid}.jpg")

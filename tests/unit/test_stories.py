@@ -52,8 +52,8 @@ STORY = dict(
             kind="sequence",
             skill="sequence",
             prompt="In order.",
-            choices=["Pip ran", "Pip hid"],
-            key="Pip ran > Pip hid",
+            choices=["Pip ran", "Pip hid", "Pip sat"],
+            key="Pip ran > Pip hid > Pip sat",
             evidence=[1, 2],
         ),
     ],
@@ -265,7 +265,7 @@ def test_output_to_story_judge_params_and_score():
     assert stories.story_of_output(write_item, dict(json=dict(x=1))) == (None, ["answer is not a story"])
     assert stories.story_of_output(write_item, None) == (None, ["no JSON answer"])
     jp = stories.judge_params(write_item, out)
-    assert jp["preset"] == "story-judge-v1" and "key" not in jp["context"]["questions"][0]
+    assert jp["preset"] == "story-judge-v5" and "key" not in jp["context"]["questions"][0]
     assert stories.judge_params(write_item, None) is None
     total, _ = stories.score_output(write_item, out)
     with_judge = dict(out, scored=dict(result=dict(json=JUDGE)))
@@ -360,7 +360,7 @@ def test_score_pass_params_for_stories():
     item = dict(reference=dict(spec=SPEC))
     out = dict(json=dict(title="T", paragraphs=STORY["paragraphs"], questions=STORY["questions"]))
     p = C.score_params(spec, out, item)
-    assert p["preset"] == "story-judge-v1"
+    assert p["preset"] == "story-judge-v5"
     assert C.score_params(spec, None, item) is None
     plain = type("S", (), dict(score=dict(role="audio-quality")))()
     assert C.score_params(plain, dict(path="/x.wav"), None)["path"] == "/x.wav"
@@ -432,3 +432,142 @@ def test_every_cfg_wrapper_routes_the_toml_weights(monkeypatch):
     )
     res = stories.best_of_n(spec, story, lambda s: None, lambda s, i, w: None, n=1)
     assert res.winner.total == stories.composite(stories.computed_scores(spec, story), None)[0]
+
+
+def test_sound_alike_counts_at_any_severity_but_others_need_a_blocker():
+    minor = {"issues": [{"where": "q2", "severity": "minor", "type": "sound-alike", "detail": "d", "fix": "f"}]}
+    assert stories.faults_caught([{"kind": "sound_alike", "where": "q2"}], minor) == (1, 1)
+    minor["issues"][0]["type"] = "distractor-also-true"
+    assert stories.faults_caught([{"kind": "also_true", "where": "q2"}], minor) == (0, 1)
+
+
+# ---- structure checks ------------------------------------------------------------------------------------------------------------------------
+HATS = {
+    "paragraphs": [
+        "Pip had two red hats. It was cold. So he put one on. The hat was warm. Pip felt glad under the sun."
+    ]
+}
+GOOD = {
+    "entities": [
+        {"id": "pip", "kind": "character", "name": "Pip", "plural": None},
+        {"id": "hat", "kind": "object", "name": "hat", "plural": "hats"},
+        {"id": "sun", "kind": "object", "name": "sun", "plural": None},
+    ],
+    "events": [
+        {"id": "e1", "action": "had", "sentence": "s1", "actor": "pip", "object": "hat", "place": None, "caption": "Pip has hats"},
+        {"id": "e2", "action": "put on", "sentence": "s3", "actor": "pip", "object": "hat", "place": None, "caption": None},
+        {"id": "e3", "action": "felt", "sentence": "s5", "actor": "pip", "object": None, "place": None, "caption": None},
+    ],
+    "facts": [{"id": "f1", "kind": "colour", "text": "The hats are red.", "must_say": ["red hats"], "evidence": ["s1"]}],
+    "quantities": [{"id": "q1", "kind": "count", "entity": "hat", "value": 2, "of": None, "sentence": "s1"}],
+    "relations": [
+        {"id": "r1", "kind": "cause", "a": "e1", "b": "e2", "detail": None},
+        {"id": "r2", "kind": "feeling", "a": "pip", "b": "e3", "detail": "glad"},
+        {"id": "r3", "kind": "position", "a": "pip", "b": "sun", "detail": "under"},
+    ],
+    "seeds": [{"fact": "f1", "wrong": ["The hats are blue.", "The hats are green."]}],
+}  # fmt: skip
+
+
+def test_a_faithful_structure_passes_every_check_and_says_what_it_supports():
+    _checks, problems = stories.structure_checks(HATS, GOOD)
+    assert problems == []
+    assert stories.structure_score(HATS, GOOD) == 1.0
+    assert stories.structure_supports(GOOD) == {
+        "order": True,
+        "scene": True,
+        "feelings": True,
+        "cause": True,
+        "maths": True,
+        "retell": True,
+    }
+    assert stories.structure_sentences(HATS)[2] == {"id": "s3", "text": "So he put one on."}
+
+
+def test_a_structure_is_checked_against_the_text_it_describes():
+    import copy
+
+    bad = copy.deepcopy(GOOD)
+    bad["entities"].append({"id": "cat", "kind": "character", "name": "cat", "plural": None})
+    bad["events"][0]["actor"] = "dog"
+    bad["events"][1]["sentence"] = "s9"
+    bad["facts"][0]["must_say"] = ["blue hat"]
+    bad["quantities"][0]["value"] = 7
+    bad["relations"][0] = {"id": "r1", "kind": "cause", "a": "e2", "b": "e1", "detail": None}
+    bad["relations"][1]["detail"] = "furious"
+    bad["seeds"][0]["wrong"] = ["The hats are blue."]
+    problems = stories.structure_checks(HATS, bad)[1]
+    for starts in ("entity", "reference", "event", "fact", "count", "cause", "feeling", "seed"):
+        assert any(p.startswith(starts) for p in problems), (starts, problems)
+    assert 0 < stories.structure_score(HATS, bad) < 1
+
+
+def test_no_structure_scores_nothing_and_supports_nothing():
+    assert stories.structure_score(HATS, None) == 0.0
+    assert not any(stories.structure_supports(None).values())
+    assert stories.structure_checks(HATS, {})[0][0] == ("entities", False)
+
+
+def test_an_empty_reading_does_not_score_full_marks():
+    empty = dict(entities=[], events=[], facts=[], quantities=[], relations=[], seeds=[])
+    problems = stories.structure_checks(HATS, empty)[1]
+    assert any(p.startswith("entities") for p in problems) and any(p.startswith("events") for p in problems)
+    assert stories.structure_score(HATS, empty) == 0.0
+
+
+def test_events_going_back_in_the_story_are_reported():
+    import copy
+
+    reading = copy.deepcopy(GOOD)
+    reading["events"][1]["sentence"], reading["events"][2]["sentence"] = "s5", "s3"
+    problems = [p for p in stories.structure_checks(HATS, reading)[1] if p.startswith("order")]
+    assert len(problems) == 1
+
+
+def test_a_reading_is_matched_against_a_hand_made_one():
+    hand = dict(
+        entities=["Pip", "hat", "sun"], events=[["s1", "Pip", "hat"], ["s3", "Pip", "hat"], ["s5", "Pip", None]]
+    )
+    assert stories.structure_match(GOOD, hand) == 1.0
+    assert stories.structure_match(None, hand) == 0.0
+    half = dict(GOOD, events=GOOD["events"][:1])
+    assert 0 < stories.structure_match(half, hand) < 1
+
+
+def test_the_structure_metrics_score_a_reading_a_failure_and_no_json():
+    from stratamodels.evals import metrics as M
+
+    item = dict(reference=dict(story=HATS, hand=dict(entities=["Pip"], events=[["s1", "Pip", "hat"]])))
+    assert M.METRICS["structure_valid"].score(item, dict(json=GOOD), None) == 1.0
+    assert M.METRICS["structure_valid"].score(item, dict(json=GOOD), "boom") == 0.0
+    assert M.METRICS["structure_valid"].score(item, "text", None) == 0.0
+    assert M.METRICS["structure_supports"].score(item, dict(json=GOOD), None) == 1.0
+    assert M.METRICS["structure_supports"].score(item, "text", None) == 0
+    assert M.METRICS["structure_supports"].score(item, dict(json=GOOD), "boom") == 0
+    assert 0 < M.METRICS["structure_match"].score(item, dict(json=GOOD), None) < 1
+    assert M.METRICS["structure_match"].score(item, dict(json=GOOD), "boom") == 0.0
+    assert M.METRICS["structure_match"].score(dict(reference=dict(story=HATS)), dict(json=GOOD), None) is None
+
+
+def test_a_reading_with_lists_or_objects_for_ids_scores_zero_instead_of_crashing():
+    bad = {
+        "entities": [{"id": ["x"], "name": "hat"}],
+        "events": [{"id": {"a": 1}, "sentence": ["s1"], "actor": ["p"], "object": None}],
+        "facts": [{"id": 1, "evidence": [["s1"]], "must_say": "red"}],
+        "quantities": [{"entity": [1], "sentence": {}}],
+        "relations": [{"a": [1], "b": {}, "kind": "cause"}, {"a": 1, "b": 2, "kind": "position", "detail": None}],
+        "seeds": [{"fact": [1], "wrong": "x"}],
+    }
+    story = {"paragraphs": ["The hat fell."]}
+    assert stories.structure_score(story, bad) == 0.0
+    assert not any(stories.structure_supports(bad).values())
+    assert stories.structure_match(bad, {"entities": ["hat"], "events": []}) == 0.0
+
+
+def test_a_story_score_is_cached_per_judge_preset_but_other_scores_are_not(monkeypatch):
+    from types import SimpleNamespace
+
+    story, plain = SimpleNamespace(score=dict(story=True)), SimpleNamespace(score=dict(metric="x"))
+    k_story, k_plain = C.score_key(story), C.score_key(plain)
+    monkeypatch.setattr(stories, "JUDGE_PRESET", "story-judge-v1")
+    assert C.score_key(story) != k_story and C.score_key(plain) == k_plain

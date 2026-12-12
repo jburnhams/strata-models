@@ -13,6 +13,7 @@ options (models.toml):
   effort    reasoning_effort sent when the job names none (low | medium | high); unset sends nothing
   min_left  the share of the Go plan's windows (rolling, weekly, monthly: read through the CLI's own server, as for `opencode-cli`) that must
             be left for a call to be made; default 0 (a free model: no check). A Go model that spends the plan sets its own (e.g. 0.10)
+  flatten_tools  send tool calls and tool results in the history as plain text (the free SubQ Savant's gateway refuses a non-empty tool result)
   limits, idle_timeout, price: as for runtimes/subq.py (price defaults to free)
 Every Go request must carry an `x-opencode-session` header, or the gateway answers 400 MissingSessionID: one id per call here.
 `-contributor` models: the provider may train on what is sent (Jonathan, 2026-12-11: personal material is fine for those)."""
@@ -58,11 +59,37 @@ def load(model, models_dir):
         effort=o.get("effort"),
         idle_timeout=o.get("idle_timeout"),
         min_left=float(o.get("min_left") or 0.0),
+        flatten_tools=bool(o.get("flatten_tools")),
         endpoint=o.get("endpoint", "go"),
         limits=cloud.limits_of(o),
         gate=cloud.gate_key("opencode-api", o["model"]),
         url=(o.get("base_url") or BASES[o.get("endpoint", "go")]).rstrip("/") + "/chat/completions",
     )
+
+
+def flattened(turns):
+    """A conversation with its tool history as plain text: an assistant turn's calls become a line of text and a tool result a user turn.
+    The free SubQ Savant gateway refuses (400 validation_error, input/N/output) any non-empty tool result message, so a model with
+    options.flatten_tools gets this; the tools are still offered, so it can answer with a new call."""
+    out = []
+    for t in turns:
+        if t.get("role") == "tool":
+            c = t.get("content")
+            if isinstance(c, list):
+                c = "".join(p.get("text", "") for p in c if isinstance(p, dict))
+            out.append({"role": "user", "content": f"[result of tool call {t.get('tool_call_id', '')}]\n{c or ''}"})
+        elif t.get("tool_calls"):
+            calls = "".join(
+                f"[called {c['function']['name']} {c['function'].get('arguments', '')} as {c.get('id', '')}]"
+                for c in t["tool_calls"]
+            )
+            c = t.get("content")
+            if isinstance(c, list):
+                c = "".join(p.get("text", "") for p in c if isinstance(p, dict))
+            out.append({"role": "assistant", "content": (c or "") + calls})
+        else:
+            out.append(t)
+    return out
 
 
 def body(handle, job):
@@ -86,6 +113,8 @@ def body(handle, job):
         turns = [
             {"role": "user", "content": content + [{"type": "text", "text": job["text"]}] if content else job["text"]}
         ]
+    if handle.get("flatten_tools"):
+        turns = flattened(turns)
     msgs = ([{"role": "system", "content": job["system"]}] if job["system"] else []) + turns
     effort = job["effort"] or handle["effort"]
     b = dict(model=handle["model"], messages=msgs, max_tokens=job["max_tokens"] + ROOM)

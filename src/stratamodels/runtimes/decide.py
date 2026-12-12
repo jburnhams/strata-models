@@ -61,7 +61,7 @@ def _opts(q, what="options"):
 
 
 def parse(params):
-    """(parts, questions, warnings) of a request, validated; RunError for a request that cannot be answered at all."""
+    """(parts, questions, warnings, policy) of a request, validated; RunError for a request that cannot be answered at all."""
     unknown = set(params) - TOP - {"shuffle"}
     if unknown:
         raise RunError(f"unknown params: {', '.join(sorted(unknown))} (decide takes {', '.join(sorted(TOP))})")
@@ -236,7 +236,14 @@ def plan(qs):
                 lo, hi = (q.get("range") or [None, None])[:2]
                 if not isinstance(lo, (int, float)) or not isinstance(hi, (int, float)) or hi <= lo:
                     raise RunError(f"question {name!r}: estimate takes range [lo, hi]")
-                b = int(q.get("bins") or 10)
+                try:
+                    b = int(q.get("bins") or 10)
+                except (TypeError, ValueError):
+                    raise RunError(f"question {name!r}: bins is a whole number from 2 to 10")
+                if not 2 <= b <= 10:
+                    raise RunError(
+                        f"question {name!r}: bins is a whole number from 2 to 10 (a score has at most 10 levels)"
+                    )
                 w = (hi - lo) / b
                 u = q.get("unit") or ""
                 edges = [(lo + k * w, lo + (k + 1) * w) for k in range(b)]
@@ -347,7 +354,7 @@ def _fold(name, t, kind, nq, info, native):
 
 def serve(native, params, caps, model_key, provider=None):
     """Answer a request: parse, expand the questions into the model's native ones, call `native(params) -> result` once, fold the answers.
-    `caps` {image, audio, video, document: bool} says what the model takes; a question about a part it cannot take is `unsupported`."""
+    `caps` {image, audio, video, document: bool} says what the model takes; a request with a part the model cannot take has every question `unsupported` (the whole state is what the model is shown), and `source_ids` is checked but does not narrow what is shown."""
     parts, qs, warnings, pol = parse(params)
     if pol.get("privacy") == "local_only" and provider not in (None, "local"):
         raise RunError(f"policy.privacy local_only: model {model_key} is hosted")
@@ -366,7 +373,9 @@ def serve(native, params, caps, model_key, provider=None):
             paths = [p["path"] for p in parts if p["type"] == p_type]
             if paths:
                 nparams[key] = paths
-        if params.get("shuffle") is not None:
+        if params.get("shuffle") is not None and caps.get(
+            "shuffle"
+        ):  # only a runtime that orders options itself takes it; the hosted ones ignore it
             nparams["shuffle"] = params["shuffle"]
         result = native(nparams)
     got = result.get("answers") or {}
@@ -395,7 +404,22 @@ def serve(native, params, caps, model_key, provider=None):
                 warnings=[f"the model does not take {', '.join(missing)}"],
             )
         else:
-            results[name] = _fold(name, t, kind, nq, info, got)
+            try:
+                results[name] = _fold(name, t, kind, nq, info, got)
+            except (
+                KeyError,
+                TypeError,
+                ValueError,
+                AttributeError,
+            ) as e:  # a reply without the field its type needs: this question fails, the rest stand
+                results[name] = dict(
+                    id=name,
+                    type=t,
+                    status="error",
+                    answer=None,
+                    distribution=None,
+                    warnings=[f"the model's answer could not be read ({type(e).__name__}: {e})"],
+                )
         if "execution" in results[name]:
             results[name]["execution"]["model"] = model_key
     ok = [r["status"] == "ok" for r in results.values()]

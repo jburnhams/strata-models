@@ -1,4 +1,4 @@
-# Stories: write-story, edit-story, judge-story
+# Stories: write-story, edit-story, judge-story, describe-story
 
 Short early-years read-aloud stories with listening questions. Three roles, all JSON in and out, run through the presets in
 `src/stratamodels/runtimes/presets/story-*-v*.md` (a caller passes the `preset` param; v1 is the version the evals kept, and the role descriptions in `models.toml` name it). The design of the
@@ -8,6 +8,7 @@ exercises themselves (round types, matrix, spec block) lives in learning-researc
 |---|---|---|---|
 | `write-story` | writes a story to a spec | the spec block (brief, key facts with `must_say` phrases, reading level, British English, limits, item types, required skills) | title, paragraphs, questions (key, evidence sentences) |
 | `judge-story` | reads the story blind (does not see keys), answers each question, and lists issues with a severity | spec + story + questions without keys | answers, key-fact check, reading-level estimate, 1-5 scores, issues |
+| `describe-story` | describes a finished story's structure sentence by sentence (the program owns the text and numbering) | the story | entities, events, states, counts, time, cause links, picturable sentences, up to three gap items (preset `story-structure-v2`); `stories.structure_checks` checks it against the text |
 | `edit-story` | fixes the issues with a minimal patch | spec + story + issues + the weakest scored categories | changes (where, before, after, because), evidence updates, declined |
 
 The verdict is derived in code, never taken from the model: a story passes when no issue is a blocker.
@@ -37,8 +38,16 @@ It is a check on the patch, not a proof of minimality: it cannot tell a faithful
 
 ## Evals
 
-`evals/specs/story-write.toml`, `story-edit.toml`, `story-judge.toml`; datasets built by `scripts/evals/story_write.py`, `story_edit.py`,
-`story_judge.py` (and `story_words.py` for the word list). Candidates are small models only (Ember, Spark, Haiku) each with three prompt
-versions, against a Sonnet baseline. Write and edit are scored by `story_total` (computed plus a fixed judge pass, Muse Ember, free; the Sonnet-judged reports are the cross-check: the `[score]`
-section with `story = true`); judge by `fault_catch` (planted faults caught as blockers) with `false_alarm` (a blocker on a clean story) as
-a guard. Run `./strata-models eval run story-write --candidate ember-v1` and read `eval report`. See `docs/evals.md`.
+`evals/specs/story-write.toml`, `story-edit.toml`, `story-judge.toml`, `story-structure.toml`; datasets built by `scripts/evals/story_write.py`, `story_edit.py`,
+`story_judge.py`, `story_structure.py` (and `story_words.py` for the word list). Candidates are small models (Ember, Spark, Haiku, and for the judge also the free OpenCode group's Iceman, glm-5.3, SubQ Savant; story-structure runs Ember, DeepSeek V4.1 Flash and Nemotron 3.5 Super, prompt v1 only) each with prompt
+versions v1 to v3 (v4 for the judge and edit roles, v5 for the judge too), against a Sonnet baseline. The false-alarm guard rests on 13 clean stories, so a move of two stories (31 % to 15 %) is not evidence. Write and edit are scored by `story_total` (computed plus a fixed judge pass, Muse Ember, free; the Sonnet-judged reports are the cross-check: the `[score]`
+section with `story = true`); judge by `fault_catch` (planted faults caught as blockers; a rhyming pair counts at any severity, as the prompts call it minor) with `false_alarm` (a blocker on a clean story) as
+a guard. The judge dataset plants every applicable fault in each of the 13 stories (`STORY_JUDGE_FAULTS` caps it); each planted fault must be unambiguous: an also-true plant says the wrong choice in the story, a sound-alike plant passes `sounds_alike`. Prompts: v1 is the default for write and edit; the score judge pass and the recommended judge preset is **`story-judge-v5`** (`stories.JUDGE_PRESET`; on Ember, Iceman and Haiku it caught more faults than v1 and flagged no more clean stories) (v4 plus: `where` is exactly `story`, `qN` or `set`, and a question answered only by supplying an unstated reason is reported; on Ember it caught 99 % of 101 held-out planted faults against v1's 90 %, and 95 % against 85 % on the 79 it was written against; no Sonnet confirmation, as the Claude budget was spent; Jonathan chose v5 on 2026-12-12 after the Iceman and Haiku runs). v4 (judge: may report sound-alikes and long sentences, set-level check; edit: new-word cap, validate-first-time rules) did not clearly beat v1 for either role; the edit role stays on v1. Run `./strata-models eval run story-write --candidate ember-v1` and read `eval report`. See `docs/evals.md`.
+
+## What a story carries
+
+A story's sentences and their ids (`s1`, `s2`, ...) are the program's (`stories.structure_sentences`); the `describe-story` role (preset `story-structure-v2`, `max_tokens` 6000; its model runs Haiku at low effort) returns JSON in the shape of `strata_python.stories.model`, to put into a `Story` with the sentences, title and level: `entities` (id, kind character|object|place, name, plural), `events` (id, action, sentence id, actor, object, place, caption), `facts` (id, kind, text, must_say, evidence), `quantities` (id, kind, entity, value, of, sentence), `relations` (id, kind cause|feeling|position|contains, a, b, detail) and `seeds` (fact, wrong answers). Code checks every reading against the text (`stories.structure_checks`): at least one entity and one event, every entity named in the story, every reference declared, events in story order, a stated number equal to the number said, evidence sentences and must-say words in the story, cause links only forward to a sentence saying "because" or "so", feeling and position words in the story, wrong answers two different ones. The score is the share passed (`structure_valid`); it measures consistency with the text, not correctness, so `structure_match` also compares with hand-made readings of four stories.
+
+## Round support is computed
+
+`stories.structure_supports` says which round kinds a reading can feed, with no model, by the rules of `strata_python.stories.supports` for the kinds a reading alone decides: **order** needs events in three different sentences, **scene** a position (with its preposition) or contains link between two entities, **feelings** a feeling link (with its word) from an entity to an event, **cause** a cause link between two events, **maths** a quantity of an entity, **retell** a fact with must-say words. Detail and gap rounds need questions, and timed rounds word timings, so the structure reading does not decide them.

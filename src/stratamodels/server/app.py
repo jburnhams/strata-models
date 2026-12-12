@@ -59,7 +59,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from strata_python import web
 
-from stratamodels import __version__, gpu, keys, memory, modelconfig, routing, runtimes, settings, spend
+from stratamodels import __version__, gpu, groups, keys, memory, modelconfig, routing, runtimes, settings, spend
 from stratamodels.registry import Registry, RegistryError
 from stratamodels.scheduler import GROUP, QueueError, Scheduler
 from stratamodels.store import FINISHED, summary_row
@@ -506,7 +506,11 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         chosen_model = None
         if b.model:
             known = s.registry.models.get(b.model)
-            if known is None and b.model in routing.GROUPS:
+            _group, preferred = groups.split_preference(b.model, s.registry.models)
+            if preferred is not None:
+                # "free:<model>": the group, with that model tried first if the group still has it (docs/routing.md, Model groups)
+                chosen_model = b.model
+            elif known is None and b.model in routing.GROUPS:
                 # A size group (small, medium, large): the job runs on the group's first chat model that takes the request (tools
                 # when it sends them) and moves down the group on a capacity failure (docs/routing.md, Model groups).
                 chosen_model = b.model
@@ -615,11 +619,15 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         limit: int = 50,
         full: bool = False,
     ):
-        """Newest first, without results. Params are summarised (long strings cut, big lists and objects noted by size); `full=true` returns
-        them whole, as GET /api/jobs/{id} does."""
-        items = s.store.list(status=status, role=role, app=app_name, kind=kind, before=before, limit=limit)
+        """Newest first, without results. Params are the scheduling keys only (read in the database, not the prompts: 500 jobs were 90 MB); `full=true`
+        returns them whole, as GET /api/jobs/{id} does."""
+        items = s.store.list(
+            status=status, role=role, app=app_name, kind=kind, before=before, limit=limit, light=not full
+        )
         if not full:
-            items = [summary_row(j) for j in items]
+            items = [
+                {**j, "params_scheduling_keys_only": True} for j in items
+            ]  # not the summarised params of /api/status: the prompt is not read
         return dict(items=items, next=items[-1]["id"] if len(items) >= max(1, min(limit, 500)) else None)
 
     @app.get("/api/jobs/{job_id}")
@@ -1027,6 +1035,7 @@ def gpu_card_gb(reserve_gb):
 
 HEALTH_WINDOW_S = 6 * 3600.0  # the calls a free group judges its models by
 HEALTH_EVERY_S = 15.0
+HEALTH_RECENT_S = 180.0  # the window `routing.free_order` reads for a model that has just started to fail every call
 
 
 def recent_health(store, clock=time.time):
@@ -1038,7 +1047,7 @@ def recent_health(store, clock=time.time):
         with lock:
             if clock() - cache[0] >= HEALTH_EVERY_S:
                 try:
-                    cache[1] = store.call_health(clock() - HEALTH_WINDOW_S)
+                    cache[1] = store.call_health(clock() - HEALTH_WINDOW_S, clock() - HEALTH_RECENT_S)
                 except Exception:
                     pass  # keep the last reading: a busy database must not stop jobs being placed
                 cache[0] = clock()

@@ -158,20 +158,8 @@ without = ["prompt"]
 note = "OpenRouter decision model"
 
 [[candidates]]
-name = "cloudflare-clairic"
-model = "cloudflare-clairic-or-decide"
-without = ["prompt"]
-note = "OpenRouter decision model"
-
-[[candidates]]
 name = "baseten-mammoth-1"
 model = "baseten-mammoth-1-or-decide"
-without = ["prompt"]
-note = "OpenRouter decision model"
-
-[[candidates]]
-name = "openai-gpt-6-luna-decisions"
-model = "openai-gpt-6-luna-decisions-or-decide"
 without = ["prompt"]
 note = "OpenRouter decision model"
 

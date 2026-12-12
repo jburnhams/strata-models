@@ -24,7 +24,6 @@ from stratamodels.runtimes import RunError, cloud, decide, subqdecide
 
 RUNTIME = "gemini-decide"
 BASE = "https://generativelanguage.googleapis.com/v1beta"
-MAX_QUESTIONS, MAX_OPTIONS = 1000, 255
 NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 PARAMS = {"state", "questions", "images", "image", "audios", "videos", "documents"}
 VIDEO = {".mp4": "video/mp4", ".mpeg": "video/mpeg", ".mov": "video/mov", ".webm": "video/webm"}
@@ -39,6 +38,7 @@ AUDIO = {
     ".opus": "audio/opus",
     ".webm": "audio/webm",
 }
+MAX_OPTIONS = 255
 IMAGE_TOKENS = 1120  # a safe upper bound per picture for the budget reservation
 TRIES = 3
 
@@ -52,6 +52,9 @@ def load(model, models_dir):
     if not o.get("model"):
         raise RunError(f"model {model.key} names no Gemini decision model id (options.model)")
     order = list(o.get("keys") or ["gemini-free"])
+    bad = [k for k in order if k not in ("gemini", "gemini-free")]
+    if bad:
+        raise RunError(f"model {model.key}: options.keys names {', '.join(bad)}; the keys are gemini and gemini-free")
     have = [k for k in order if keys.have(k)]
     if not have:
         raise RunError(f"none of the keys {order} is set ({keys.path()})")
@@ -72,7 +75,7 @@ def body(handle, params):
     unknown = set(params) - PARAMS
     if unknown:
         raise RunError(f"unknown params: {', '.join(sorted(unknown))} (decide takes {', '.join(sorted(PARAMS))})")
-    state, qs, imgs = subqdecide.check({k: v for k, v in params.items() if k != "audios"})
+    state, qs, imgs = subqdecide.check({k: v for k, v in params.items() if k not in ("audios", "videos", "documents")})
     blocks = []
     text = state if isinstance(state, str) else json.dumps(state, ensure_ascii=False)
     blocks.append(dict(type="text", text=text))
@@ -102,8 +105,6 @@ def body(handle, params):
         blocks.append(
             dict(type="document", mime_type="application/pdf", data=base64.b64encode(open(path, "rb").read()).decode())
         )
-    if len(qs) > MAX_QUESTIONS:
-        raise RunError(f"at most {MAX_QUESTIONS} questions")
     questions = {}
     for name, q in qs.items():
         if not NAME.match(name):
@@ -130,6 +131,9 @@ def input_bound(b):
         len(text.encode())
         + sum(IMAGE_TOKENS for x in b["input"] if x["type"] == "image")
         + sum(3000 for x in b["input"] if x["type"] == "audio")
+        + sum(
+            len(x["data"]) // 2 for x in b["input"] if x["type"] in ("video", "document")
+        )  # a token per two base64 characters, over any real count
     )
 
 
@@ -164,12 +168,27 @@ def native_run(handle, params, post=None, sleep=time.sleep):
             if e.status in (429, 503) and which != handle["order"][-1]:
                 continue
             raise RunError(f"Gemini Decisions API {e.status}: {e.body[:300]}")
+        except (RunError, keys.MissingKey) as e:
+            if ticket:
+                spend.record(
+                    ticket, handle["model"], ok=False, error=str(e)[:2000], model_key=handle["key"], request=log
+                )
+            raise
         finally:
             if ticket:
                 spend.release(ticket)
         seconds = round(time.perf_counter() - t0, 2)
         answers = r.get("answers")
         if not isinstance(answers, dict):
+            if ticket:
+                spend.record(
+                    ticket,
+                    handle["model"],
+                    ok=False,
+                    error="no answers in the reply",
+                    model_key=handle["key"],
+                    request=log,
+                )
             raise RunError(f"Gemini Decisions API answered without `answers`: {str(r)[:200]}")
         answers = decide.canonical(answers, b["questions"])
         tokens_in = int((r.get("usage") or {}).get("total_input_tokens") or 0)

@@ -81,7 +81,7 @@ def check(params):
             raise RunError(f"question {name!r}: a choice has 2 to 2,500 options in criteria (name: description)")
         if q["type"] == "score" and not (isinstance(c, list) and 2 <= len(c) <= 10):
             raise RunError(f"question {name!r}: a score has 2 to 10 ordered levels in criteria")
-    imgs = params.get("images") or ([params["image"]] if params.get("image") else [])
+    imgs = list(params.get("images") or []) + ([params["image"]] if params.get("image") else [])
     if not isinstance(imgs, list) or len(imgs) > MAX_IMAGES:
         raise RunError(f"images is a list of up to {MAX_IMAGES} paths")
     return state, qs, imgs

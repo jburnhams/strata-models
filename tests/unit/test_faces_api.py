@@ -410,19 +410,33 @@ def test_capture_metadata_and_identity_profile_routes(client):
     )
     assert bad_img.status_code == 400
 
-    p = client.post("/api/identities", json=dict(name="Ada", fields=dict(birth_date="1985"))).json()
+    p = client.post("/api/identities", json=dict(name="Ada", fields=dict(birth_date="1985", death_date="2024"))).json()
     assert (p["fields"]["birth_date"], p["fields"]["birth_precision"]) == ("1985", "year")
+    assert (p["fields"]["death_date"], p["fields"]["death_precision"]) == ("2024", "year")
 
     patched = client.patch(
         f"/api/identities/{p['id']}",
-        json=dict(fields=dict(birth_date="1985-06", birth_precision="circa", consent=dict(allow_compose=False))),
+        json=dict(
+            fields=dict(
+                birth_date="1985-06",
+                birth_precision="circa",
+                death_date="2024-03",
+                death_precision="month",
+                death_source="human",
+                consent=dict(allow_compose=False),
+            )
+        ),
     )
     assert patched.status_code == 200
     assert patched.json()["fields"]["birth_precision"] == "circa"
+    assert (patched.json()["fields"]["death_date"], patched.json()["fields"]["death_precision"]) == ("2024-03", "month")
+    assert patched.json()["fields"]["death_source"] == "human"
     assert patched.json()["fields"]["consent"] == dict(allow_compose=False)
 
     bad_patch = client.patch(f"/api/identities/{p['id']}", json=dict(fields=dict(birth_date="1985-13")))
     assert bad_patch.status_code == 400
+    bad_death = client.patch(f"/api/identities/{p['id']}", json=dict(fields=dict(death_date="1980")))
+    assert bad_death.status_code == 400
 
 
 def test_embeddings_upsert_and_backfill_routes(client, scheduler, tmp_path):

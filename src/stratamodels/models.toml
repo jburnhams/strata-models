@@ -76,8 +76,12 @@ description = "Return a minimal patch (exact before/after replacements) that cur
 model = "claude-sonnet-5-5-api"              # kept after the 2026-12-11 eval: Ember level, below minimum effect (docs repo tech/code/strata-models/evals/2026-12-11-story-edit.md)
 
 [roles.judge-story]
-description = "Review a story and its questions with the answer keys hidden: blind answers, key-fact check, reading level, issues with severity and scores 1-5, as JSON (preset story-judge-v1); the caller derives pass/revise and the composite score"
+description = "Review a story and its questions with the answer keys hidden: blind answers, key-fact check, reading level, issues with severity and scores 1-5, as JSON (preset story-judge-v5; v1 to v4 stay for comparison); the caller derives pass/revise and the composite score"
 model = "claude-sonnet-5-5-api"              # kept after the 2026-12-11 eval, and the fixed judge of the write and edit evals (docs repo tech/code/strata-models/evals/2026-12-11-story-judge.md)
+
+[roles.describe-story]
+description = "Describe a finished story's structure as data in the shape of strata_python.stories.model (entities, events, facts, quantities, relations, seeds) as JSON (preset story-structure-v2, max_tokens 6000); the program owns the sentences and their ids (s1, s2, ...) and `stories.structure_checks` checks the reading against the text"
+model = "claude-haiku-5-5-low-api"          # eval story-structure 2026-12-12: closest to hand-made readings of 4 stories (0.99 vs Ember 0.89, Iceman 0.93, Sonnet 0.80; intervals overlap, so chosen for cost as well: $0.0004 a story), code checks at ceiling for all (docs repo tech/code/strata-models/evals/2026-12-12-story-structure.md)
 
 [roles.judge-text]
 description = "Judge two answers to the same task, blind (transcripts, captions, JSON): an eval's model judge of kind text (evals.judges)"
@@ -257,7 +261,7 @@ vram_gb = 7.5
 licence = "Apache-2.0"
 source = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF"
 used_by = ["strata-360", "strata-reels"]
-options = { model = "unsloth/Qwen3.5-9B-GGUF:Qwen3.5-9B-Q4_K_M.gguf", mmproj = "unsloth/Qwen3.5-9B-GGUF:mmproj-F16.gguf", ctx = 16384 }
+options = { eval_roles = ["decide"], model = "unsloth/Qwen3.5-9B-GGUF:Qwen3.5-9B-Q4_K_M.gguf", mmproj = "unsloth/Qwen3.5-9B-GGUF:mmproj-F16.gguf", ctx = 16384 }
 
 # The PR reviewer's local candidate (Jonathan, 2026-12-07: "what about local models"): the same weights as qwen3.5-9b-vl with a context big enough
 # for a diff plus files and `--jinja` so llama-server applies the model's tool template. Not measured yet: run the review back-test on it
@@ -275,7 +279,7 @@ options = { model = "unsloth/Qwen3.5-9B-GGUF:Qwen3.5-9B-Q4_K_M.gguf", ctx = 6553
 [models."gemma-4-12b-vl"]
 runtime = "llama-server"
 name = "Gemma 4 12B QAT UD-Q4_K_XL"
-roles = ["vision-language", "text", "summarise", "judge-text", "judge-vision", "ocr"]   # decide: only as an eval candidate (decide-fields, the photo-fields baseline); ocr: only as an eval candidate (ocr-pages): it reads text but gives no boxes
+roles = ["vision-language", "text", "summarise", "judge-text", "judge-vision", "ocr"]   # ocr: only as an eval candidate (ocr-pages): it reads text but gives no boxes
 vram_gb = 9.0
 licence = "Gemma Terms of Use"
 source = "https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF"
@@ -314,7 +318,7 @@ vram_gb = 11.0
 licence = "Apache-2.0"
 source = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF"
 used_by = []
-options = { model = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", mmproj = "unsloth/Qwen4-35B-A3B-GGUF:mmproj-F16.gguf", ctx = 32768, build = "b13046", args = ["--jinja", "--fit", "on", "--load-mode", "mmap", "--lazy-mode", "on"] }
+options = { eval_roles = ["decide"], model = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", mmproj = "unsloth/Qwen4-35B-A3B-GGUF:mmproj-F16.gguf", ctx = 32768, build = "b13046", args = ["--jinja", "--fit", "on", "--load-mode", "mmap", "--lazy-mode", "on"] }
 
 [models.flux3-klein-pup]
 runtime = "llama-server"
@@ -1578,17 +1582,28 @@ options = { worker = "vectorise_starvector", venv = "starvector", model_id = "st
 [models.claude-haiku-5-5-api]
 runtime = "claude-api"
 name = "Claude Haiku 5.5 (Claude API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "photo-caption", "scene-describe", "chapter-name", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "photo-caption", "scene-describe", "chapter-name", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
 used_by = []
 options = { model = "claude-haiku-5-5", effort = "medium", price = { input = 0.10, output = 0.50, over = 100000, input_over = 0.50, output_over = 2.50 } }
 
+# The same Haiku at low effort, for the role that must not spend its tokens thinking (at medium effort a story reading came back empty at 6000 tokens).
+[models.claude-haiku-5-5-low-api]
+runtime = "claude-api"
+name = "Claude Haiku 5.5, low effort (Claude API)"
+roles = ["describe-story"]
+vram_gb = 0.0
+licence = "Anthropic commercial terms (paid per token)"
+source = "https://platform.claude.com/docs/en/about-claude/models/overview"
+used_by = []
+options = { model = "claude-haiku-5-5", effort = "low", price = { input = 0.10, output = 0.50, over = 100000, input_over = 0.50, output_over = 2.50 } }
+
 [models.claude-sonnet-5-5-api]
 runtime = "claude-api"
 name = "Claude Sonnet 5.5 (Claude API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
@@ -1598,7 +1613,7 @@ options = { model = "claude-sonnet-5-5", effort = "medium", price = { input = 2.
 [models.claude-opus-5-5-api]
 runtime = "claude-api"
 name = "Claude Opus 5.5 (Claude API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
@@ -1610,7 +1625,7 @@ options = { model = "claude-opus-5-5", effort = "low", price = { input = 4.00, o
 [models."gemini-3.8-flash-api"]
 runtime = "gemini-api"
 name = "Gemini 3.8 Flash (AI Studio API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "judge-audio", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "judge-audio", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1632,7 +1647,7 @@ options = { model = "gemini-3.5-flash-lite", price = { input = 0.30, output = 2.
 [models.gemini-4-argon-api]
 runtime = "gemini-api"
 name = "Gemini 4 Argon (AI Studio API, paid key only: no free tier)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # chat: function calling through gemini.py; ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Google AI Studio terms (paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1644,7 +1659,7 @@ options = { model = "gemini-4-argon", keys = ["gemini"], price = [{ input = 2.00
 [models."gemini-3.6-flash-api"]
 runtime = "gemini-api"
 name = "Gemini 3.6 Flash (AI Studio API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 vram_gb = 0.0
 licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1654,7 +1669,7 @@ options = { model = "gemini-3.6-flash", keys = ["gemini-free", "gemini"], price 
 [models."gemini-4-hydrogen-api"]
 runtime = "gemini-api"
 name = "Gemini 4 Hydrogen (AI Studio API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 vram_gb = 0.0
 licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1664,7 +1679,7 @@ options = { model = "gemini-4-hydrogen", keys = ["gemini-free", "gemini"], price
 [models."gemini-4-neon-api"]
 runtime = "gemini-api"
 name = "Gemini 4 Neon (AI Studio API, paid key only)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 vram_gb = 0.0
 licence = "Google AI Studio terms (paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1674,7 +1689,7 @@ options = { model = "gemini-4-neon", keys = ["gemini"], price = { input = 3.00, 
 [models."gemini-4-carbon-api"]
 runtime = "gemini-api"
 name = "Gemini 4 Carbon (AI Studio API, paid key only)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]
 vram_gb = 0.0
 licence = "Google AI Studio terms (paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
@@ -1730,7 +1745,7 @@ options = { model = "gemini-3-pro-image", mode = "image", max_image_size = "4K",
 [models."muse-ember-1.1-api"]
 runtime = "meta-api"
 name = "Muse Ember 1.1 (Meta Model API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
@@ -1746,7 +1761,7 @@ options = { model = "muse-ember-1.1", effort = "high", parallel = 12, price = [
 [models."muse-spark-1.3-api"]
 runtime = "meta-api"
 name = "Muse Spark 1.3 (Meta Model API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
@@ -1756,7 +1771,7 @@ options = { model = "muse-spark-1.3", effort = "medium", price = { input = 1.25,
 [models."muse-wonder-1.0-api"]
 runtime = "meta-api"
 name = "Muse Wonder 1.0 preview (Meta Model API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
@@ -1766,7 +1781,7 @@ options = { model = "muse-wonder-1.0", effort = "low", price = { input = 4.00, o
 [models."muse-spark-1.3-contributor-api"]
 runtime = "meta-api"
 name = "Muse Spark 1.3 contributor (Meta Model API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; contributor mode: Meta trains on what is sent)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
@@ -1776,7 +1791,7 @@ options = { model = "muse-spark-1.3-contributor", effort = "high", price = { inp
 [models."muse-spark-1.2-contributor-api"]
 runtime = "meta-api"
 name = "Muse Spark 1.2 contributor (Meta Model API)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; contributor mode: Meta trains on what is sent)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
@@ -1792,12 +1807,12 @@ options = { model = "muse-spark-1.2-contributor", effort = "high", price = { inp
 [models."subq-savant-1.4-api"]
 runtime = "subq-api"
 name = "SubQ Savant 1.4 (SubQ API)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "decide"]   # decide: only as an eval candidate (decide-orient baseline: strata-scan's rotation call as it runs today), never the role's model
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-story", "describe-story", "decide"]   # decide: only as an eval candidate (decide-orient baseline: strata-scan's rotation call as it runs today); options.eval_roles keeps it out of the routing
 vram_gb = 0.0
 licence = "SubQ API terms (paid per token; customer content is not used for training, inputs and outputs deleted within 60 days)"
 source = "https://docs.subq.ai/"
 used_by = []
-options = { model = "subq-savant-1.4", effort = "high", parallel = 8, limits = [{ calls = 250, per = "minute" }], price = [
+options = { eval_roles = ["decide"], model = "subq-savant-1.4", effort = "high", parallel = 8, limits = [{ calls = 250, per = "minute" }], price = [
   { from = "2026-01-01", promo = true, input = 0.0, output = 0.0, cache_read = 0.0 },
   { from = "2026-12-14", input = 0.10, output = 0.50, cache_read = 0.01 },
 ] }
@@ -2004,29 +2019,52 @@ licence = "Apache-2.0; Workers AI terms (zero data retention)"
 source = "https://developers.cloudflare.com/workers-ai/models/qwen3-embedding-0.6b/"
 used_by = []
 options = { model = "@cf/qwen/qwen3-embedding-0.6b", backend = "cloudflare-api", parallel = 8, limits = [{ calls = 3000, per = "minute" }], price = { input = 0.012, output = 0.0 }, query_prefix = "Instruct: Given a question about a person's emails or chat messages, retrieve the message that answers it\nQuery: " }
-# OpenRouter (runtimes/openrouter.py): one key, many vendors' models; paid calls count against openrouter_budget_usd. Only the free router is
-# registered (Jonathan, 2026-12-11): `openrouter/free` picks a free model at random from those that can do what the request needs (pictures, tools,
-# a JSON schema), so one entry serves the roles below. Free means the vendors may be slow or down and the account has a daily cap on free requests
-# (1,000 with credit on the key, 50 without; 20 a minute), so it is tried early in its group but `tries = 1` and a short idle_timeout hand a failing
-# call straight to the next model. `price` is zero and `max_price_factor` keeps the ceiling at zero, so OpenRouter can never route it to a paid
-# endpoint. Calls ask only for vendors whose policy says they do not keep or train on the prompt (data_collection = deny, not zero retention; the pool is smaller, about Google, NVIDIA, Recursive).
-# Free reasoning models think inside max_tokens, hence effort = "low" (2,048 tokens of room).
-[models."openrouter-free-api"]
+# OpenRouter (runtimes/openrouter.py): one key, many vendors' models; paid calls count against openrouter_budget_usd. Only free models are registered, each
+# by name (Jonathan, 2026-12-12): the `openrouter/free` router picks a different model each call, so a run could not stay on one and a record could not
+# say which model answered, and it was taken out. A run can prefer one of these (`free:<key>`, strata-models #331). Free means the vendors may be slow or
+# down and the account has a daily cap on free requests (1,000 with credit on the key, 50 without; 20 a minute), so each is tried early in its group but
+# `tries = 1` and a short idle_timeout hand a failing call straight to the next model. `price` is zero and `max_price_factor` keeps the ceiling at zero,
+# so OpenRouter can never route it to a paid endpoint. Calls ask only for endpoints that do not keep or train on the prompt (data_collection = deny), and a
+# model whose only endpoint is refused by that (a 404 "Filter by Data Policy") is taken out, as the two NVIDIA Nemotron models were (#334): no prompt
+# of Jonathan's goes into a public dataset. Free reasoning models think inside max_tokens, hence effort = "low" (2,048 tokens of room).
+# A vendor limits a model per account (cloud.gate_key), and the account has one daily cap on free requests, so each keeps a small per-minute limit.
+[models."openrouter-gemma-4-31b-api"]
 runtime = "openrouter-api"
-name = "OpenRouter free router (free models picked per request)"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+name = "Gemma 4 31B (OpenRouter free)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
 vram_gb = 0.0
-licence = "OpenRouter terms; each free model's own licence applies (hosted); free vendors' data terms vary, so only those whose policy says they do not keep or train on prompts are asked"
-source = "https://openrouter.ai/openrouter/free"
+licence = "OpenRouter terms; the model's own licence applies (hosted free endpoint)"
+source = "https://openrouter.ai/google/gemma-4-31b-it:free"
 used_by = []
-options = { model = "openrouter/free", effort = "low", tries = 1, idle_timeout = 30, parallel = 4, limits = [{ calls = 20, per = "minute" }, { calls = 900, per = "day" }], price = { input = 0.0, output = 0.0 } }
+options = { model = "google/gemma-4-31b-it:free", effort = "low", tries = 1, idle_timeout = 60, parallel = 2, limits = [{ calls = 8, per = "minute" }, { calls = 300, per = "day" }], price = { input = 0.0, output = 0.0 } }
+
+[models."openrouter-gemma-4-26b-a4b-api"]
+runtime = "openrouter-api"
+name = "Gemma 4 26B-A4B (OpenRouter free)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+vram_gb = 0.0
+licence = "OpenRouter terms; the model's own licence applies (hosted free endpoint)"
+source = "https://openrouter.ai/google/gemma-4-26b-a4b-it:free"
+used_by = []
+options = { model = "google/gemma-4-26b-a4b-it:free", effort = "low", tries = 1, idle_timeout = 60, parallel = 2, limits = [{ calls = 8, per = "minute" }, { calls = 300, per = "day" }], price = { input = 0.0, output = 0.0 } }
+
+[models."openrouter-flint-v1.1-api"]
+runtime = "openrouter-api"
+name = "Flint v1.1 (Recursive) (OpenRouter free)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenRouter terms; the model's own licence applies (hosted free endpoint)"
+source = "https://openrouter.ai/recursive/flint-v1.1:free"
+used_by = []
+options = { model = "recursive/flint-v1.1:free", effort = "low", tries = 1, idle_timeout = 60, parallel = 2, limits = [{ calls = 8, per = "minute" }, { calls = 300, per = "day" }], price = { input = 0.0, output = 0.0 } }
+
 
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
 [models."nim-nemotron-3.5-super-vl"]
 runtime = "nvidia-nim"
 name = "Nemotron 3.5 Super VL 120B-A12B (NVIDIA NIM)"
-roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes); chat: OpenAI function calling through nim.py
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes); chat: OpenAI function calling through nim.py
 vram_gb = 0.0
 licence = "NVIDIA Open Model License (hosted, free tier)"
 source = "https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -2042,6 +2080,16 @@ licence = "Mistral licence (hosted, free tier)"
 source = "https://build.nvidia.com/mistralai/mistral-large-4-1t-a52b"
 used_by = []
 options = { model = "mistralai/mistral-large-4-1t-a52b" }
+
+[models.nim-nemotron-3-ultra]
+runtime = "nvidia-nim"
+name = "Nemotron 3 Ultra 550B-A55B (NVIDIA NIM)"
+roles = ["chat", "text", "summarise", "judge-text"]   # chat: OpenAI function calling through nim.py (tried 2026-12-12: a tool call in 1.2 s)
+vram_gb = 0.0
+licence = "NVIDIA Open Model License (hosted, free tier)"
+source = "https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b"
+used_by = []
+options = { model = "nvidia/nemotron-3-ultra-550b-a55b" }
 
 [models.nim-gemma-4-31b]
 runtime = "nvidia-nim"
@@ -2062,7 +2110,7 @@ options = { model = "google/gemma-4-31b-it" }
 [models."gpt-6.1-sol-codex"]
 runtime = "codex-cli"
 name = "GPT-6.1 Sol through Codex CLI, ChatGPT Plus"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision"]
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision"]
 vram_gb = 0.0
 licence = "ChatGPT Plus plan terms (codex exec, the official binary only)"
 source = "https://developers.openai.com/codex/cli"
@@ -2072,7 +2120,7 @@ options = { model = "gpt-6.1-sol", timeout = 900 }    # slow (its own describe-p
 [models."gpt-6.1-terra-codex"]
 runtime = "codex-cli"
 name = "GPT-6.1 Terra through Codex CLI, ChatGPT Plus"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision"]
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision"]
 vram_gb = 0.0
 licence = "ChatGPT Plus plan terms (codex exec, the official binary only)"
 source = "https://developers.openai.com/codex/cli"
@@ -2087,7 +2135,7 @@ options = { model = "gpt-6.1-terra" }
 [models."deepseek-v4.1-flash-free-opencode"]
 runtime = "opencode-cli"
 name = "DeepSeek V4.1 Flash (free) through OpenCode"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "judge-text"]
 vram_gb = 0.0
 licence = "OpenCode free model terms (limited time, zero retention)"
 source = "https://opencode.ai/docs/zen/"
@@ -2097,7 +2145,7 @@ options = { model = "opencode/deepseek-v4.1-flash-free", timeout = 900 }    # te
 [models."nemotron-3.5-super-vl-free-opencode"]
 runtime = "opencode-cli"
 name = "Nemotron 3.5 Super VL (free) through OpenCode"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "vision-language", "judge-text", "judge-vision", "ocr"]   # ocr: as an eval candidate (no boxes)
 vram_gb = 0.0
 licence = "NVIDIA API Trial Terms (free endpoint; no personal or confidential data)"
 source = "https://opencode.ai/docs/zen/"
@@ -2107,7 +2155,7 @@ options = { model = "opencode/nemotron-3.5-super-vl-free", timeout = 900 }
 [models."glm-5.3-opencode-go"]
 runtime = "opencode-cli"
 name = "GLM-5.3 through OpenCode Go"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]    # text only: probed with a picture, the model itself declines image input
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "judge-text"]    # text only: probed with a picture, the model itself declines image input
 vram_gb = 0.0
 licence = "OpenCode Go plan terms (opencode run, the official binary only)"
 source = "https://opencode.ai/docs/console/go/"
@@ -2119,13 +2167,43 @@ options = { model = "opencode-go/glm-5.3", min_left = 0.10, timeout = 900 }    #
 [models."iceman-contributor-free-opencode-api"]
 runtime = "opencode-api"
 name = "Iceman contributor (free) through the OpenCode Go API"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "describe-story", "judge-text"]
 vram_gb = 0.0
 licence = "OpenCode Go terms (contributor model: inputs may be used for training)"
 source = "https://opencode.ai/docs/go/"
 used_by = []
 options = { model = "iceman-contributor-free", backend = "opencode", effort = "medium", parallel = 4 }
 
+
+[models."muse-ember-1.1-free-opencode-api"]
+runtime = "opencode-api"
+name = "Muse Ember 1.1 (free) through the OpenCode Go API"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "muse-ember-1.1-free", backend = "opencode", effort = "low", parallel = 4 }
+
+[models."subq-savant-1.4-free-opencode-api"]
+runtime = "opencode-api"
+name = "SubQ Savant 1.4 (free) through the OpenCode Go API"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "subq-savant-1.4-free", backend = "opencode", effort = "low", parallel = 4, flatten_tools = true }
+
+[models."beam-contributor-opencode-api"]
+runtime = "opencode-api"
+name = "Beam contributor (free) through the OpenCode Go API"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms; contributor model: inputs may be used for training"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "beam-contributor", backend = "opencode", effort = "low", parallel = 4 }
 
 # ---- Text embeddings (llama-server --embedding): the mail/chat retrieval eval (evals/specs/mail-retrieval.toml) picks the role's model ------------
 [roles.text-embed]
@@ -2301,7 +2379,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free"
 used_by = []
-options = { model = "antdigital/lingdt-decision-fast-1.0:free", price = { input = 0, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "antdigital/lingdt-decision-fast-1.0:free", price = { input = 0, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."perplexity-pplx-decider-flash-v1.3-free-or-decide"]
 runtime = "openrouter-decide"
@@ -2311,7 +2389,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free"
 used_by = []
-options = { model = "perplexity/pplx-decider-flash-v1.3:free", price = { input = 0, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "perplexity/pplx-decider-flash-v1.3:free", price = { input = 0, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."perplexity-pplx-decider-v1.3-free-or-decide"]
 runtime = "openrouter-decide"
@@ -2321,7 +2399,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/perplexity/pplx-decider-v1.3:free"
 used_by = []
-options = { model = "perplexity/pplx-decider-v1.3:free", price = { input = 0, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "perplexity/pplx-decider-v1.3:free", price = { input = 0, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."parallel-decisions-fast-or-decide"]
 runtime = "openrouter-decide"
@@ -2331,7 +2409,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/parallel/decisions-fast"
 used_by = []
-options = { model = "parallel/decisions-fast", price = { input = 0, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "parallel/decisions-fast", price = { input = 0, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."respan-span-01-lite-or-decide"]
 runtime = "openrouter-decide"
@@ -2341,7 +2419,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/respan/span-01-lite"
 used_by = []
-options = { model = "respan/span-01-lite", price = { input = 0, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "respan/span-01-lite", price = { input = 0, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."respan-span-01-lite-free-or-decide"]
 runtime = "openrouter-decide"
@@ -2351,7 +2429,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/respan/span-01-lite:free"
 used_by = []
-options = { model = "respan/span-01-lite:free", price = { input = 0, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "respan/span-01-lite:free", price = { input = 0, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."baseten-joey-1-or-decide"]
 runtime = "openrouter-decide"
@@ -2361,7 +2439,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/baseten/joey-1"
 used_by = []
-options = { model = "baseten/joey-1", price = { input = 0.01, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "baseten/joey-1", price = { input = 0.01, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."perplexity-pplx-decider-flash-v1.2-or-decide"]
 runtime = "openrouter-decide"
@@ -2371,7 +2449,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/perplexity/pplx-decider-flash-v1.2"
 used_by = []
-options = { model = "perplexity/pplx-decider-flash-v1.2", price = { input = 0.01, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "perplexity/pplx-decider-flash-v1.2", price = { input = 0.01, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."respan-span-02-or-decide"]
 runtime = "openrouter-decide"
@@ -2381,7 +2459,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/respan/span-02"
 used_by = []
-options = { model = "respan/span-02", price = { input = 0.01, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "respan/span-02", price = { input = 0.01, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."perplexity-pplx-decider-v1.2-or-decide"]
 runtime = "openrouter-decide"
@@ -2391,7 +2469,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/perplexity/pplx-decider-v1.2"
 used_by = []
-options = { model = "perplexity/pplx-decider-v1.2", price = { input = 0.02, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "perplexity/pplx-decider-v1.2", price = { input = 0.02, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."respan-span-01-or-decide"]
 runtime = "openrouter-decide"
@@ -2401,7 +2479,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/respan/span-01"
 used_by = []
-options = { model = "respan/span-01", price = { input = 0.02, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "respan/span-01", price = { input = 0.02, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."baseten-groundhog-1-or-decide"]
 runtime = "openrouter-decide"
@@ -2411,7 +2489,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/baseten/groundhog-1"
 used_by = []
-options = { model = "baseten/groundhog-1", price = { input = 0.035, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "baseten/groundhog-1", price = { input = 0.035, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."baseten-elephant-1-or-decide"]
 runtime = "openrouter-decide"
@@ -2421,7 +2499,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/baseten/elephant-1"
 used_by = []
-options = { model = "baseten/elephant-1", price = { input = 0.035, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "baseten/elephant-1", price = { input = 0.035, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."cloudflare-clef-flash-or-decide"]
 runtime = "openrouter-decide"
@@ -2431,7 +2509,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/cloudflare/clef-flash"
 used_by = []
-options = { model = "cloudflare/clef-flash", price = { input = 0.038, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "cloudflare/clef-flash", price = { input = 0.038, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."scaledown-classify-1-or-decide"]
 runtime = "openrouter-decide"
@@ -2441,7 +2519,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/scaledown/classify-1"
 used_by = []
-options = { model = "scaledown/classify-1", price = { input = 0.04, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "scaledown/classify-1", price = { input = 0.04, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."nace-ai-drex-v1.5-or-decide"]
 runtime = "openrouter-decide"
@@ -2451,7 +2529,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/nace-ai/drex-v1.5"
 used_by = []
-options = { model = "nace-ai/drex-v1.5", price = { input = 0.04, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "nace-ai/drex-v1.5", price = { input = 0.04, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."microsoft-microsoft-decision-1.1-or-decide"]
 runtime = "openrouter-decide"
@@ -2461,7 +2539,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/microsoft/microsoft-decision-1.1"
 used_by = []
-options = { model = "microsoft/microsoft-decision-1.1", price = { input = 0.042, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "microsoft/microsoft-decision-1.1", price = { input = 0.042, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."morph-reflex-or-decide"]
 runtime = "openrouter-decide"
@@ -2471,7 +2549,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/morph/reflex"
 used_by = []
-options = { model = "morph/reflex", price = { input = 0.042, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "morph/reflex", price = { input = 0.042, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."typesafe-jev-1.14-or-decide"]
 runtime = "openrouter-decide"
@@ -2481,7 +2559,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/typesafe/jev-1.14"
 used_by = []
-options = { model = "typesafe/jev-1.14", price = { input = 0.042, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "typesafe/jev-1.14", price = { input = 0.042, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."microsoft-microsoft-decision-1-or-decide"]
 runtime = "openrouter-decide"
@@ -2491,7 +2569,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/microsoft/microsoft-decision-1"
 used_by = []
-options = { model = "microsoft/microsoft-decision-1", price = { input = 0.042, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "microsoft/microsoft-decision-1", price = { input = 0.042, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."togethercomputer-tev1-4b-experimental-or-decide"]
 runtime = "openrouter-decide"
@@ -2501,7 +2579,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/togethercomputer/tev1-4b-experimental"
 used_by = []
-options = { model = "togethercomputer/tev1-4b-experimental", price = { input = 0.042, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "togethercomputer/tev1-4b-experimental", price = { input = 0.042, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."jaredpalmer-kev-4b-or-decide"]
 runtime = "openrouter-decide"
@@ -2511,7 +2589,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/jaredpalmer/kev-4b"
 used_by = []
-options = { model = "jaredpalmer/kev-4b", price = { input = 0.042, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "jaredpalmer/kev-4b", price = { input = 0.042, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."typesafe-jev-1.13-or-decide"]
 runtime = "openrouter-decide"
@@ -2521,7 +2599,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/typesafe/jev-1.13"
 used_by = []
-options = { model = "typesafe/jev-1.13", price = { input = 0.042, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "typesafe/jev-1.13", price = { input = 0.042, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."upstage-solar-decide-flash-or-decide"]
 runtime = "openrouter-decide"
@@ -2531,7 +2609,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/upstage/solar-decide-flash"
 used_by = []
-options = { model = "upstage/solar-decide-flash", price = { input = 0.05, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "upstage/solar-decide-flash", price = { input = 0.05, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."upstage-solar-decide-or-decide"]
 runtime = "openrouter-decide"
@@ -2541,7 +2619,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/upstage/solar-decide"
 used_by = []
-options = { model = "upstage/solar-decide", price = { input = 0.05, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "upstage/solar-decide", price = { input = 0.05, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."nace-ai-drex-max-finance-or-decide"]
 runtime = "openrouter-decide"
@@ -2551,7 +2629,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/nace-ai/drex-max-finance"
 used_by = []
-options = { model = "nace-ai/drex-max-finance", price = { input = 0.06, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "nace-ai/drex-max-finance", price = { input = 0.06, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."nace-ai-drex-max-or-decide"]
 runtime = "openrouter-decide"
@@ -2561,7 +2639,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/nace-ai/drex-max"
 used_by = []
-options = { model = "nace-ai/drex-max", price = { input = 0.06, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "nace-ai/drex-max", price = { input = 0.06, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."nace-ai-drex-v2.0-or-decide"]
 runtime = "openrouter-decide"
@@ -2571,7 +2649,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/nace-ai/drex-v2.0"
 used_by = []
-options = { model = "nace-ai/drex-v2.0", price = { input = 0.06, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "nace-ai/drex-v2.0", price = { input = 0.06, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."heygen-heygen-decision-1-turbo-or-decide"]
 runtime = "openrouter-decide"
@@ -2581,7 +2659,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/heygen/heygen-decision-1-turbo"
 used_by = []
-options = { model = "heygen/heygen-decision-1-turbo", price = { input = 0.09, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "heygen/heygen-decision-1-turbo", price = { input = 0.09, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."baseten-bison-1-or-decide"]
 runtime = "openrouter-decide"
@@ -2591,7 +2669,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/baseten/bison-1"
 used_by = []
-options = { model = "baseten/bison-1", price = { input = 0.1, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "baseten/bison-1", price = { input = 0.1, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."cloudflare-clairic-or-decide"]
 runtime = "openrouter-decide"
@@ -2601,7 +2679,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/cloudflare/clairic"
 used_by = []
-options = { model = "cloudflare/clairic", price = { input = 0.1, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "cloudflare/clairic", price = { input = 0.1, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."baseten-mammoth-1-or-decide"]
 runtime = "openrouter-decide"
@@ -2611,7 +2689,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/baseten/mammoth-1"
 used_by = []
-options = { model = "baseten/mammoth-1", price = { input = 0.1, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "baseten/mammoth-1", price = { input = 0.1, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."openai-gpt-6-luna-decisions-or-decide"]
 runtime = "openrouter-decide"
@@ -2621,7 +2699,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/openai/gpt-6-luna-decisions"
 used_by = []
-options = { model = "openai/gpt-6-luna-decisions", price = { input = 0.1, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "openai/gpt-6-luna-decisions", price = { input = 0.1, output = 0.0 }, images = false, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."heygen-heygen-decision-1-or-decide"]
 runtime = "openrouter-decide"
@@ -2631,7 +2709,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/heygen/heygen-decision-1"
 used_by = []
-options = { model = "heygen/heygen-decision-1", price = { input = 0.14, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "heygen/heygen-decision-1", price = { input = 0.14, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."cloudflare-clef-omni-or-decide"]
 runtime = "openrouter-decide"
@@ -2641,7 +2719,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/cloudflare/clef-omni"
 used_by = []
-options = { model = "cloudflare/clef-omni", price = { input = 0.15, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "cloudflare/clef-omni", price = { input = 0.15, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."cloudflare-clef-2-or-decide"]
 runtime = "openrouter-decide"
@@ -2651,7 +2729,7 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/cloudflare/clef-2"
 used_by = []
-options = { model = "cloudflare/clef-2", price = { input = 0.24, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "cloudflare/clef-2", price = { input = 0.24, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
 
 [models."cloudflare-clef-or-decide"]
 runtime = "openrouter-decide"
@@ -2661,4 +2739,4 @@ vram_gb = 0.0
 licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/cloudflare/clef"
 used_by = []
-options = { model = "cloudflare/clef", price = { input = 0.24, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+options = { backend = "openrouter-api", model = "cloudflare/clef", price = { input = 0.24, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }

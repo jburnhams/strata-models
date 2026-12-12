@@ -28,7 +28,9 @@ MAX_QUESTIONS, MAX_IMAGES, MAX_AUDIO, MAX_BODY = 128, 8, 8, int(4.4 * 1024 * 102
 IMAGE_MIME = {"image/png", "image/jpeg", "image/webp"}
 AUDIO = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".flac": "audio/flac", ".ogg": "audio/ogg"}
 PATCHES = 6000  # of 32 px: Liquid takes 10,000 across all a request's pictures; a larger one failed with a 500 after 22 s (2026-12-11)
-IMAGE_TOKENS = 1600  # a 1024 px picture is 1,536 tokens: patches of 32 px, 1.5 tokens each
+IMAGE_TOKENS = int(
+    PATCHES * 1.5
+)  # a picture is patches of 32 px at 1.5 tokens each: the reservation takes the most one can be
 TRIES = 3
 CAPS = dict(image=True, audio=True, video=False, document=False)
 
@@ -57,7 +59,7 @@ def load(model, models_dir):
     )
 
 
-def fit(path):
+def fit(path, patches=PATCHES):
     """(mime, base64) of a picture, scaled down with ffmpeg to at most PATCHES patches of 32 px when it is larger (a book plate is often 4000 px)."""
     try:
         w, h = (
@@ -82,8 +84,8 @@ def fit(path):
             .stdout.strip()
             .split("x")
         )
-        if -(-w // 32) * -(-h // 32) > PATCHES:
-            k = (PATCHES * 1024 / (w * h)) ** 0.5
+        if -(-w // 32) * -(-h // 32) > patches:
+            k = (patches * 1024 / (w * h)) ** 0.5 * 0.97  # the ceil per side adds a row and a column of patches
             out = subprocess.run(
                 [
                     "ffmpeg",
@@ -127,7 +129,7 @@ def body(handle, params):
     b = dict(model=handle["model"], state=state, questions=questions)
     pics = []
     for path in imgs:
-        mime, b64 = fit(path)
+        mime, b64 = fit(path, min(PATCHES, 9000 // len(imgs)))  # Liquid takes 10,000 patches across a request
         if mime not in IMAGE_MIME:
             raise RunError(f"{path}: Liquid takes png, jpeg or webp pictures, not {mime}")
         pics.append(f"data:{mime};base64,{b64}")
@@ -196,7 +198,7 @@ def _call(handle, b, post, sleep, ticket, log, t0, now):
             r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
             break
         except cloud.HttpError as e:
-            if e.status == 429 and attempt + 1 < TRIES:
+            if e.status == 429 and attempt + 1 < cloud.tries(TRIES):
                 sleep(min(e.retry_after or 5.0 * (attempt + 1), 60.0))
                 continue
             failed(e)

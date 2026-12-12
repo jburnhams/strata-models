@@ -183,8 +183,9 @@ class Scheduler:
         }  # the app's default params (preferences), its job's own over them
         params.pop(batches.BATCH, None)
         params.pop(GROUP, None)  # the service's own fallback state: a client cannot set it
+        model, prefer = groups.split_preference(model, self.registry.models)
         model = self._free_instead(role, model, [params.get(ALLOW_LARGE)], params)
-        m, left = self._resolve(role, model, app, params, options)
+        m, left = self._resolve(role, model, app, params, options, prefer)
         grouped = self._grouped(model, m)
         self._allow_large(m.key, params.get(ALLOW_LARGE))  # kept with the job, as sent, for later validation
         if left:
@@ -233,8 +234,9 @@ class Scheduler:
             # a malformed value (not a list) is left for the runtime's own validation, not raised here
             "messages": [m for p in eff if isinstance(p.get("messages"), list) for m in p["messages"]],
         }
+        model, prefer = groups.split_preference(model, self.registry.models)
         model = self._free_instead(role, model, [p.get(ALLOW_LARGE) for p in items], need)
-        m, left = self._resolve(role, model, app, need, options)
+        m, left = self._resolve(role, model, app, need, options, prefer)
         grouped = self._grouped(model, m)
         for p in items:  # a large model takes every job in the call only with that job's own reason
             self._allow_large(m.key, p.get(ALLOW_LARGE))
@@ -244,7 +246,10 @@ class Scheduler:
         )
         extra = {batches.BATCH: True} if mark else {}
         if isinstance(m.options.get("upsample"), dict):  # each job may need its own upsampling step: one at a time
-            ids = [self.submit(role, p, app, priority, model, options, _batch=mark)["id"] for p in items]
+            asking = (
+                f"{model}:{prefer}" if prefer else model
+            )  # each submit resolves the group again: it must hear the preference
+            ids = [self.submit(role, p, app, priority, asking, options, _batch=mark)["id"] for p in items]
         else:  # one transaction for the lot: tens of thousands of rows in seconds
             if options:
                 m = self.registry.variant(m.key, options)
@@ -256,7 +261,7 @@ class Scheduler:
                 for _ in range(min(len(items), len(left) + 1) - 1):
                     keys = self.groups(role, model, groups.needs(role, need))
                     if keys:
-                        orders.append(keys)
+                        orders.append(groups.prefer(keys, prefer))
             rows = []
             for i, p in enumerate(
                 items
@@ -313,7 +318,7 @@ class Scheduler:
         if not isinstance(reason, str) or not reason.strip():
             raise QueueError(f'{key} is a large model: send allowLarge="<the reason>" with the request to use it')
 
-    def _resolve(self, role, model, app, params, options=None):
+    def _resolve(self, role, model, app, params, options=None, prefer=None):
         """The model a job runs on, and the models left to try after it. A size group (small, medium, large) is the group's cheapest model
         that takes what the job needs (routing.group_members); the rest of the group follows it, for a job whose model runs out of capacity.
         Any other name is the registry's, as before, with nothing to fall back to."""
@@ -331,6 +336,7 @@ class Scheduler:
             raise QueueError(
                 f"no {model} model can serve {role!r}" + (f" with {', '.join(sorted(need))}" if need else "")
             )
+        keys = groups.prefer(keys, prefer)  # a model the caller already used, if the group still has it
         return self.registry.resolve(role, keys[0], app), keys[1:]
 
     def _upsample_step(self, m, params, app, priority):
@@ -1209,16 +1215,21 @@ class Scheduler:
             )
 
     def _next_in_group(self, j, error):
-        """A job asked for a size group whose model failed for lack of capacity (groups.is_capacity) goes back on the queue for the group's
-        next model, with the failure kept in its params. Any other failure, or the last model of the group, fails the job as before."""
+        """A job asked for a group whose model failed goes back on the queue for the group's next model, with the failure kept in its
+        params: whatever the error. A model's 400 may be that model's alone, so only the same kind of refusal from several different
+        models (groups.next_model) makes the request the fault and fails the job; so does the last model of the group."""
         grp = (j.get("params") or {}).get(GROUP)
-        if not grp or not grp.get("next") or not groups.is_capacity(error):
+        if not grp or not grp.get("next"):
+            return None
+        earlier = grp.get("tried", [])
+        if not groups.next_model(error, earlier):
             return None
         nxt, left = grp["next"][0], grp["next"][1:]
-        tried = [*grp.get("tried", []), {"model": j["model"], "error": str(error)[:300]}]
+        tried = [*earlier, {"model": j["model"], "error": str(error)[:300], "fault": groups.fault(error)}]
         params = {k: v for k, v in (j["params"] or {}).items() if k not in (GROUP, batches.BATCH)}
         params[GROUP] = {"next": left, "tried": tried, "group": grp.get("group")}
-        self.events.append(dict(at=self.clock(), job=j["id"], text=f"{j['model']} has no capacity: {nxt} next"))
+        why = "has no capacity" if tried[-1]["fault"] == "capacity" else "refused it"
+        self.events.append(dict(at=self.clock(), job=j["id"], text=f"{j['model']} {why}: {nxt} next"))
         self._notify()
         return self.store.update(j["id"], status="queued", model=nxt, params=params, error=None, started_at=None)
 
