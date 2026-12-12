@@ -16,7 +16,7 @@ options (models.toml):
 Params and result: runtimes/cloud.py. Calls are streamed (runtimes/sse.py). Uses no GPU here.
 
 Some models (Kimi K2.6, GLM 5.x, DeepSeek V4.x, Inkling) need a paid Workers plan or prepaid AI Gateway credits: on a Free plan Cloudflare
-refuses them, and the error says so. Workers AI keeps nothing it is sent for training (zero data retention is listed per model: Clef, Kimi, ...).
+refuses them, and the error says so. Every model in models.toml lists zero data retention on its Workers AI page (checked 2026-12-11).
 
 Workers AI has no free token count, so the budget reserves an upper bound before the call: a token per byte of the text sent, plus
 IMAGE_TOKENS a picture."""

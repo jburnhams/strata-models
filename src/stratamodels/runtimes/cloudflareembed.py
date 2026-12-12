@@ -1,11 +1,11 @@
-"""Cloudflare Workers AI text embeddings (runtime `cloudflare-embed`, role `text-embed`): bge-m3, Qwen3-Embedding, EmbeddingGemma on Workers AI's
+"""Cloudflare Workers AI text embeddings (runtime `cloudflare-embed`, role `text-embed`): bge-m3 and Qwen3-Embedding on Workers AI's
 OpenAI-compatible `/ai/v1/embeddings`, keys and budget as runtimes/cloudflare.py (the free Neurons first, spend.py). Embeddings are the cheapest thing Workers
 AI sells (bge-m3: $0.012 per million tokens, about 1,075 Neurons), so the 10,000 free Neurons a day cover around nine million tokens.
 
 options (models.toml): `model` (the Workers AI id), `price` ({ input = 0.012, output = 0.0 }), `limits` (embeddings: 3,000 requests a minute), `parallel`,
   `query_prefix`, `doc_prefix` and `dim` as runtimes/llamaembed.py, `base_url`
 params and result: exactly runtimes/llamaembed.py's (texts | query + docs | query + corpus + pick), plus cost_usd, list_cost_usd and provider.
-Uses no GPU here. Not run against the live API yet (shape from developers.cloudflare.com/workers-ai/features/openai-compatibility)."""
+Uses no GPU here. Run live 2026-12-11 with bge-m3 (the reply carries no `usage`, so tokens are estimated at three bytes each)."""
 
 import time
 

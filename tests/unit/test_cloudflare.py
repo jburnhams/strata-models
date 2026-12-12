@@ -181,7 +181,10 @@ def test_embeddings_texts_pairs_cache_and_spend(ledger, keyed):  # noqa: F811
     # retrieval pairs: the query is embedded, the documents (one already cached) are scored against it
     post = Post(vectors([1.0, 0.0]), vectors([1.0, 1.0]))
     out = cloudflareembed.run(h, dict(query="x", docs=["a", "c"]), post=post)
-    assert out["scores"] == [pytest.approx(0.8), pytest.approx(0.707107, abs=1e-6)] or len(out["scores"]) == 2
+    assert out["scores"] == [
+        pytest.approx(0.6, abs=1e-6),
+        pytest.approx(0.707107, abs=1e-6),
+    ]  # [1,0] against [0.6,0.8] and [1,1]/sqrt2
     assert [c[1]["input"] for c in post.calls] == [["q: x"], ["d: c"]]  # "d: a" came from the cache
     st = spend.state("cloudflare")
     assert st["calls"] == 3 and st["spent"] == 0.0 and st["free_used_neurons"] > 0
@@ -218,3 +221,81 @@ def test_neurons_reported_by_the_vendor_are_what_is_counted(ledger, keyed):  # n
     out = cloudflare.run(h, dict(prompt="hi"), post=Post(r))
     assert out["list_cost_usd"] == pytest.approx(100 * NEURON, abs=1e-6) and out["cost_usd"] == 0.0
     assert spend.state("cloudflare")["free_used_neurons"] == pytest.approx(100.0, abs=0.01)
+
+
+def test_chat_edge_paths(ledger, keyed):  # noqa: F811
+    settings.save(dict(cloudflare_free_neurons=100000))
+    h = cloudflare.load(llama(), "/m")
+    assert cloudflare.waits({}) is True
+    # a retry after a 429, a reply with no usage (estimated), an unusable (empty) answer recorded as failed
+    waits = []
+    cut = dict(choices=[dict(message=dict(content="partial"), finish_reason="length")], model="m")
+    out = cloudflare.run(h, dict(prompt="hi"), post=Post(cloud.HttpError(429, "slow"), cut), sleep=waits.append)
+    assert waits == [5.0] and out["text"] == "partial" and out["tokens_out"] > 0
+    with pytest.raises(RunError, match="empty response"):
+        cloudflare.run(h, dict(prompt="hi"), post=Post(reply(content="")))
+    with pytest.raises(RunError, match="Workers AI 500"):
+        cloudflare.run(h, dict(prompt="hi"), post=Post(cloud.HttpError(500, "boom")))
+    # a chat job with tools returns them in the chat shape
+    tools = dict(
+        choices=[
+            dict(
+                message=dict(
+                    content=None,
+                    tool_calls=[dict(id="1", type="function", function=dict(name="f", arguments="{}"))],
+                ),
+                finish_reason="tool_calls",
+            )
+        ],
+        usage=dict(prompt_tokens=5, completion_tokens=2),
+    )
+    out = cloudflare.run(h, dict(messages=[{"role": "user", "content": "go"}], tools=[{"name": "f"}]), post=Post(tools))
+    assert out["tool_calls"] and out["stop_reason"] == "tool_calls" and out["provider"] == "cloudflare"
+    cloudflare.unload(h)
+    assert h == {}
+
+
+def test_the_default_post_is_streamed(ledger, keyed, monkeypatch):  # noqa: F811
+    seen = {}
+
+    def fake(url, body, headers, idle_s=None):
+        seen.update(url=url, idle=idle_s)
+        return reply()
+
+    monkeypatch.setattr(cloudflare.sse, "openai_chat", fake)
+    settings.save(dict(cloudflare_free_neurons=100000))
+    cloudflare.run(cloudflare.load(llama(idle_timeout=30), "/m"), dict(prompt="hi"))
+    assert seen["url"].endswith("/accounts/acct0123/ai/v1/chat/completions") and seen["idle"] == 30
+
+
+def test_embedding_edge_paths(ledger, keyed, tmp_path, monkeypatch):  # noqa: F811
+    settings.save(dict(cloudflare_free_neurons=100000))
+    assert cloudflareembed.waits({}) is True
+    key_file(tmp_path, monkeypatch, CLOUDFLARE_API_TOKEN="cf-token-0123456789")
+    with pytest.raises(RunError, match="CLOUDFLARE_ACCOUNT_ID"):
+        cloudflareembed.load(embedder(), "/m")
+    key_file(tmp_path, monkeypatch, CLOUDFLARE_API_TOKEN="cf-token-0123456789", CLOUDFLARE_ACCOUNT_ID="acct0123")
+    h = cloudflareembed.load(embedder(dim=1), "/m")
+    out = cloudflareembed.run(h, dict(texts=["a"], out=str(tmp_path / "v.npz")), post=Post(vectors([3.0, 4.0])))
+    assert out["out"] == str(tmp_path / "v.npz") and "vectors" not in out
+    corpus = tmp_path / "c.json"
+    corpus.write_text('["x", "y", "z"]')
+    out = cloudflareembed.run(
+        h,
+        dict(query="q", corpus=str(corpus), pick=[0, 2]),
+        post=Post(vectors([1.0, 0.0]), vectors([1.0, 0.0], [0.0, 1.0])),
+    )
+    assert len(out["scores"]) == 2
+    # a failed key read mid-call is recorded; a full cache keeps its newest half
+    monkeypatch.setattr(cloudflareembed.keys, "get", lambda p: (_ for _ in ()).throw(keys.MissingKey("no key")))
+    with pytest.raises(RunError, match="no key"):
+        cloudflareembed.run(h, dict(texts=["zz"]), post=Post(vectors([1.0])))
+    monkeypatch.undo()
+    key_file(tmp_path, monkeypatch, CLOUDFLARE_API_TOKEN="cf-token-0123456789", CLOUDFLARE_ACCOUNT_ID="acct0123")
+    monkeypatch.setattr(cloudflareembed.llamaembed, "CACHE_MAX", 2)
+    cloudflareembed.run(h, dict(texts=["a1", "a2", "a3"]), post=Post(vectors([1.0], [2.0], [3.0])))
+    fresh = cloudflareembed.load(embedder(), "/m")
+    cloudflareembed.run(fresh, dict(texts=["a1", "a2", "a3"]), post=Post(vectors([1.0], [2.0], [3.0], tokens=3)))
+    assert list(fresh["cache"]) == ["a2", "a3"]  # over CACHE_MAX: the oldest half goes
+    cloudflareembed.unload(fresh)
+    assert fresh == {}
