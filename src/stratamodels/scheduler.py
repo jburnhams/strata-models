@@ -1209,16 +1209,21 @@ class Scheduler:
             )
 
     def _next_in_group(self, j, error):
-        """A job asked for a size group whose model failed for lack of capacity (groups.is_capacity) goes back on the queue for the group's
-        next model, with the failure kept in its params. Any other failure, or the last model of the group, fails the job as before."""
+        """A job asked for a group whose model failed goes back on the queue for the group's next model, with the failure kept in its
+        params: whatever the error. A model's 400 may be that model's alone, so only the same kind of refusal from several different
+        models (groups.next_model) makes the request the fault and fails the job; so does the last model of the group."""
         grp = (j.get("params") or {}).get(GROUP)
-        if not grp or not grp.get("next") or not groups.is_capacity(error):
+        if not grp or not grp.get("next"):
+            return None
+        earlier = grp.get("tried", [])
+        if not groups.next_model(error, earlier):
             return None
         nxt, left = grp["next"][0], grp["next"][1:]
-        tried = [*grp.get("tried", []), {"model": j["model"], "error": str(error)[:300]}]
+        tried = [*earlier, {"model": j["model"], "error": str(error)[:300], "fault": groups.fault(error)}]
         params = {k: v for k, v in (j["params"] or {}).items() if k not in (GROUP, batches.BATCH)}
         params[GROUP] = {"next": left, "tried": tried, "group": grp.get("group")}
-        self.events.append(dict(at=self.clock(), job=j["id"], text=f"{j['model']} has no capacity: {nxt} next"))
+        why = "has no capacity" if tried[-1]["fault"] == "capacity" else "refused it"
+        self.events.append(dict(at=self.clock(), job=j["id"], text=f"{j['model']} {why}: {nxt} next"))
         self._notify()
         return self.store.update(j["id"], status="queued", model=nxt, params=params, error=None, started_at=None)
 

@@ -22,6 +22,9 @@ from stratamodels.store import memory_store
         "HTTP 429: Too Many Requests",
         "HTTP 529: overloaded_error",
         "HTTP 503: the model is overloaded, try again later",
+        'Meta Model API 504: {"error":{"code":"backend_connection_lost","message":"request timed out"}}',
+        'Meta Model API 500: {"error":{"code":"backend_connection_lost","message":"internal server error"}}',
+        "HTTP 502: bad gateway",
         "You have hit your usage limit. Try again in 5 hours.",
         "quota exceeded for this key",
         "model 'b' is no longer served",
@@ -216,12 +219,41 @@ def test_a_capacity_error_requeues_the_job_for_the_next_model_with_the_failure_k
     assert done["status"] == "done" and done["model"] == "b" and grouped.ran == ["a", "b"]
 
 
-def test_a_bad_request_fails_the_job_and_does_not_try_the_next_model(grouped):
-    grouped.failing["a"] = "HTTP 400: the prompt is malformed"
+def test_one_models_bad_request_goes_on_to_the_next_model_and_it_is_kept_as_a_refusal(grouped):
+    grouped.failing["a"] = "HTTP 400: missing a thought_signature"
     j = grouped.submit("text", {}, "app", model="small")
+    back = grouped.step()  # a refused it, maybe for a reason of its own: b gets it
+    assert back["status"] == "queued" and back["model"] == "b"
+    assert grouped.store.get(j["id"])["params"][GROUP]["tried"][0]["fault"] == "request"
     done = grouped.step()
-    assert done["id"] == j["id"] and done["status"] == "failed" and "malformed" in done["error"]
-    assert grouped.ran == ["a"]
+    assert done["status"] == "done" and done["model"] == "b" and grouped.ran == ["a", "b"]
+
+
+def test_the_same_refusal_from_three_different_models_fails_the_job_as_a_bad_request(grouped):
+    for k in ("a", "b", "c"):
+        grouped.failing[k] = "HTTP 400: the prompt is malformed"
+    j = grouped.submit("text", {}, "app", model="small")
+    assert [grouped.step()["status"] for _ in range(3)] == ["queued", "queued", "failed"]
+    assert grouped.ran == ["a", "b", "c"] and len(grouped.store.get(j["id"])["params"][GROUP]["tried"]) == 2
+
+
+def test_capacity_failures_do_not_count_towards_a_bad_request(grouped):
+    grouped.failing["a"] = "HTTP 429: rate limit exceeded"
+    grouped.failing["b"] = "HTTP 400: the prompt is malformed"
+    j = grouped.submit("text", {}, "app", model="small")
+    assert [grouped.step()["status"] for _ in range(3)] == ["queued", "queued", "done"]
+    assert grouped.ran == ["a", "b", "c"] and j["id"]
+
+
+def test_the_fault_of_a_failure_and_when_a_group_stops_trying():
+    assert groups.fault(RunError("HTTP 500: backend_connection_lost")) == "capacity"
+    assert groups.fault(RunError("HTTP 400: nope")) == "request"
+    tried = [dict(model="a", error="x", fault="request"), dict(model="b", error="x", fault="capacity")]
+    assert groups.next_model(RunError("HTTP 400: nope"), tried)
+    assert not groups.next_model(RunError("HTTP 400: nope"), [*tried, dict(model="c", error="x", fault="request")])
+    assert groups.next_model(
+        RunError("HTTP 400: nope"), [dict(model="a", fault="request")] * 2
+    )  # the same model twice is one model
 
 
 def test_the_last_model_of_a_group_fails_the_job_with_its_error(grouped):

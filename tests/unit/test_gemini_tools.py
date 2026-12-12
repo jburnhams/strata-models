@@ -128,3 +128,32 @@ def test_same_name_results_follow_the_order_of_the_calls_not_their_arrival():
 def test_a_prompt_job_with_tools_is_refused_before_the_provider_is_called():
     with pytest.raises(RunError, match="chat"):
         gemini.body(_job(prompt="hi", tools=[TOOL]))
+
+
+def test_a_call_another_model_made_gets_the_documented_skip_signature():
+    """A `free` group can answer one turn with another model and the next with Gemini 3, which refuses an unsigned function call."""
+    msgs = [
+        {"role": "user", "content": "Weather in Leeds?"},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": "a",
+                    "type": "function",
+                    "function": {"name": "get_weather", "arguments": json.dumps({"city": "Leeds"})},
+                },
+                {
+                    "id": "b",
+                    "type": "function",
+                    "function": {"name": "get_time", "arguments": "{}"},
+                    "thought_signature": "sig-9",
+                },
+            ],
+        },
+        {"role": "tool", "tool_call_id": "a", "content": "11C"},
+        {"role": "tool", "tool_call_id": "b", "content": "noon"},
+    ]
+    parts = gemini.body(_job(messages=msgs, tools=[TOOL]))["contents"][1]["parts"]
+    assert parts[0]["thoughtSignature"] == gemini.SKIP_SIGNATURE  # no signature came with it: the documented fallback
+    assert parts[1]["thoughtSignature"] == "sig-9"  # one Gemini signed keeps its own

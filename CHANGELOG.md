@@ -2,6 +2,20 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-12
+
+**A group's job goes on to the next model on any failure, a bad request included**
+Jonathan: a 400 can mean a bad request for one model only, so every failure now moves the job on. Three different models refusing it for a reason of the request (4xx, validation, anything unclassified; capacity failures do not count) is taken to mean the request is bad and the job fails with the last error. Each `tried` entry now carries `fault` (capacity or request).
+- `src/stratamodels/groups.py` (`fault`, `next_model`, `REQUEST_FAULTS`), `scheduler.py` (`_next_in_group`); `docs/routing.md`.
+
+**Gemini 3: a function call another model made no longer gets the request refused (`thought_signature`)**
+Jonathan: replays on the `free` group failed with Gemini's HTTP 400 "Function call is missing a thought_signature". A group such as `free` can answer one turn of a conversation with another model and the next with Gemini 3, which then sees tool calls with no signature. `_contents` now sends Google's documented fallback `skip_thought_signature_validator` for any function call without one; a call Gemini signed keeps its own.
+- `src/stratamodels/runtimes/gemini.py` (`SKIP_SIGNATURE`), `tests/unit/test_gemini_tools.py`.
+
+**A provider's 500, 502 and 504 move a grouped job on to the next model**
+Only 429, 503, 529 and quota-like text counted as capacity, so a replay that hit Meta's `backend_connection_lost` (500/504) failed the job instead of trying the group's next model. A 5xx is the server's fault, so `is_capacity` now counts it; a 4xx stays the request's fault.
+- `src/stratamodels/groups.py`, `tests/unit/test_groups.py`.
+
 ## 2026-12-11 (Cloudflare)
 
 **Cloudflare Workers AI as a cloud provider (branch `claude/cloudflare-provider`)**
