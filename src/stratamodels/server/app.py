@@ -229,9 +229,41 @@ class SettingsIn(BaseModel):
     openrouter_rollover: str | None = None
 
 
+API_THREADS = int(os.environ.get("STRATAMODELS_API_THREADS") or 100)  # threads for the API's plain `def` handlers
+
+
 def create_app(scheduler: Scheduler, history: gpu.History | None = None):
     app = FastAPI(title="strata-models", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
     s = scheduler
+
+    @app.on_event("startup")
+    async def more_threads():
+        """FastAPI runs every plain `def` handler on anyio's thread pool, 40 threads by default, and a chat completion (and `wait`) holds its
+        thread until the job ends. Past 40 outstanding chat requests (running and queued) every other call, /api/health and /api/status
+        included, waited for a thread: 2-22 s on 2026-12-12 with 14 running and 26 queued chat jobs (strata-agent, reviewbench). Waits no
+        longer hold a thread (await_job); the larger pool (API_THREADS) is a margin for the handlers that still block."""
+        import anyio.to_thread
+
+        anyio.to_thread.current_default_thread_limiter().total_tokens = API_THREADS
+
+    async def await_job(job_id: int, timeout: float):
+        """The job once it has finished, or as it stands after `timeout` seconds. Every wait the API does goes through here, so a waiting
+        request holds a socket and a coroutine, never a thread: each check borrows a pool thread for the few milliseconds the database read
+        takes, then sleeps on the event loop (50 ms, backing off to 0.5 s)."""
+        end = time.monotonic() + max(float(timeout or 0), 0.0)
+        delay = 0.05
+        while True:
+            j = await run_in_threadpool(s.wait, job_id, 0.0)
+            left = end - time.monotonic()
+            if (
+                j["status"] in ("done", "failed", "cancelled")
+                or left <= 0
+                or (j["kind"] == "lease" and j["status"] == "running")
+            ):
+                return j
+            await asyncio.sleep(min(delay, left))
+            delay = min(delay * 1.5, 0.5)
+
     spend.bind(s.store)  # the cloud API runtimes count their calls in this store's ledger
 
     @app.exception_handler(RegistryError)
@@ -391,13 +423,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         return dict(ids=s.submit_many(b.role, b.items, b.app, b.priority, b.model, b.options, b.batch))
 
     @app.post("/api/run/{role}")
-    def post_run(role: str, b: RunIn):
-        j = s.submit(role, b.params, b.app, single(b.priority), b.model)
-        end = time.monotonic() + max(b.timeout, 0.0)
-        while True:
-            j = s.wait(j["id"], min(MAX_WAIT_S, max(end - time.monotonic(), 0.0)))
-            if j["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
-                break
+    async def post_run(role: str, b: RunIn):
+        j = await run_in_threadpool(s.submit, role, b.params, b.app, single(b.priority), b.model)
+        j = await await_job(j["id"], b.timeout)
         if j["status"] == "done":
             return j
         if j["status"] == "failed":
@@ -408,7 +436,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         )
 
     @app.post("/v1/chat/completions")
-    def post_chat_completions(b: ChatCompletionIn, request: Request):
+    async def post_chat_completions(b: ChatCompletionIn, request: Request):
         import json
 
         app_name = request.headers.get("X-Strata-App") or "openai-client"
@@ -454,7 +482,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         except ValueError:
             raise HTTPException(status_code=400, detail="X-Strata-Timeout is a number of seconds")
         priority = b.priority or request.headers.get("X-Strata-Priority") or "high"
-        j = s.submit("chat", params, app_name, priority, chosen_model)  # a bad priority is a QueueError: 400
+        j = await run_in_threadpool(
+            s.submit, "chat", params, app_name, priority, chosen_model
+        )  # a bad priority is a QueueError: 400
 
         def outcome(j: dict) -> tuple[int, dict]:
             """(200, the completion) for a job that answered, else the status and body of the failure."""
@@ -513,11 +543,10 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             async def held(job_id: int):
                 end = time.monotonic() + max(timeout, 0.0)
                 while True:
-                    job = await run_in_threadpool(s.wait, job_id, 0.0)
+                    job = await await_job(job_id, min(KEEPALIVE_S, max(end - time.monotonic(), 0.0)))
                     if job["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
                         break
                     yield f": job {job_id} {job['status']}\n\n"
-                    await asyncio.sleep(KEEPALIVE_S)
                 code, content = outcome(job)
                 if code == 200:
                     for event in _chat_events(content, include_usage):
@@ -527,11 +556,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
             return StreamingResponse(held(j["id"]), media_type="text/event-stream")
 
-        end = time.monotonic() + max(timeout, 0.0)
-        while True:
-            j = s.wait(j["id"], min(MAX_WAIT_S, max(end - time.monotonic(), 0.0)))
-            if j["status"] in ("done", "failed", "cancelled") or time.monotonic() >= end:
-                break
+        j = await await_job(j["id"], timeout)
         code, content = outcome(j)
         if code != 200:
             return JSONResponse(status_code=code, content=content)
@@ -552,10 +577,10 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         return dict(items=items, next=items[-1]["id"] if len(items) >= max(1, min(limit, 500)) else None)
 
     @app.get("/api/jobs/{job_id}")
-    def get_job(job_id: int, wait: float = 0.0):
-        if s.store.get(job_id, result=False) is None:
+    async def get_job(job_id: int, wait: float = 0.0):
+        if await run_in_threadpool(s.store.get, job_id, result=False) is None:
             raise HTTPException(404, "no job")
-        return s.wait(job_id, min(wait, MAX_WAIT_S))
+        return await await_job(job_id, min(wait, MAX_WAIT_S))
 
     @app.delete("/api/jobs/{job_id}")
     def delete_job(job_id: int):
@@ -566,9 +591,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         return s.lease(b.app, b.vram_gb, b.ttl_s, b.priority, b.note, b.pid)
 
     @app.get("/api/leases/{job_id}")
-    def get_lease(job_id: int, wait: float = 0.0):
-        s._lease_row(job_id)
-        return s.wait(job_id, min(wait, MAX_WAIT_S))
+    async def get_lease(job_id: int, wait: float = 0.0):
+        await run_in_threadpool(s._lease_row, job_id)
+        return await await_job(job_id, min(wait, MAX_WAIT_S))
 
     @app.post("/api/leases/{job_id}/heartbeat")
     def post_heartbeat(job_id: int):
