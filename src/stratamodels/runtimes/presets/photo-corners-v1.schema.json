@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "tl": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0, "maximum": 1000 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "tr": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0, "maximum": 1000 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "br": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0, "maximum": 1000 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "bl": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0, "maximum": 1000 },
+      "minItems": 2,
+      "maxItems": 2
+    }
+  },
+  "required": ["tl", "tr", "br", "bl"],
+  "additionalProperties": false
+}
