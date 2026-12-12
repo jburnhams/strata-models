@@ -508,34 +508,38 @@ free = true
 backend = "nvidia-nim"
 model = "nvidia/nemotron-3-ultra-550b-a55b"
 family = "nemotron-3-ultra"
-roles = ["text", "judge-text"]
+roles = ["chat", "text", "judge-text"]
 tier = 4
 group = "medium"
+priority = 65
 price = { in = 0.0, out = 0.0 }
 free = true
+capabilities = ["tools"]
 
 [offers."nim-mistral-large-4"]
 backend = "nvidia-nim"
 model = "mistralai/mistral-large-4-1t-a52b"
 family = "mistral-large-4"
-roles = ["text", "judge-text"]
+roles = ["chat", "text", "judge-text"]
 tier = 4
 group = "medium"
 priority = 60
 price = { in = 0.0, out = 0.0 }
 free = true
+capabilities = ["tools"]
 
 [offers."nim-nemotron-3.5-super-vl"]
 backend = "nvidia-nim"
 model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 family = "nemotron-3.5-super-vl"
-roles = ["text", "vision-language", "judge-vision", "ocr"]
+roles = ["chat", "text", "vision-language", "judge-vision", "ocr"]
 tier = 3
 group = "small"
 priority = 150
 images = true
 price = { in = 0.0, out = 0.0 }
 free = true
+capabilities = ["tools"]
 
 [offers."nim-gemma-4-31b"]
 backend = "nvidia-nim"
@@ -879,6 +883,67 @@ priority = 15                                # tried early (free), after Ember a
 capabilities = ["tools"]
 images = true
 note = "Whichever free model the router picks, so quality varies per call; the ledger names it. Daily cap on free requests."
+
+# ---- OpenRouter free models one by one (Jonathan, 2026-12-12) -----------------------------------------------------------------------------
+[offers."openrouter-nemotron-3-ultra"]
+backend = "openrouter-api"
+model = "nvidia/nemotron-3-ultra-550b-a55b:free"
+family = "openrouter-nemotron-3-ultra"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4
+group = "small"
+priority = 17
+capabilities = ["tools"]
+images = false
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
+
+[offers."openrouter-nemotron-3.5-lightning"]
+backend = "openrouter-api"
+model = "nvidia/nemotron-3.5-lightning:free"
+family = "openrouter-nemotron-3.5-lightning"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 18
+capabilities = ["tools"]
+images = false
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
+
+[offers."openrouter-gemma-4-31b"]
+backend = "openrouter-api"
+model = "google/gemma-4-31b-it:free"
+family = "openrouter-gemma-4-31b"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 3
+group = "small"
+priority = 19
+capabilities = ["tools"]
+images = true
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
+
+[offers."openrouter-gemma-4-26b-a4b"]
+backend = "openrouter-api"
+model = "google/gemma-4-26b-a4b-it:free"
+family = "openrouter-gemma-4-26b-a4b"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 2
+group = "small"
+priority = 21
+capabilities = ["tools"]
+images = true
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
+
+[offers."openrouter-flint-v1.1"]
+backend = "openrouter-api"
+model = "recursive/flint-v1.1:free"
+family = "openrouter-flint-v1.1"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 22
+capabilities = ["tools"]
+images = false
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
 
 # ---- SubQ API: tier and size guessed, not measured ---------------------------------------------------------------------------------------
 [offers."subq-savant-1.4"]
