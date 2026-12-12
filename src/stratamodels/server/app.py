@@ -51,6 +51,7 @@ import json
 import os
 import threading
 import time
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -314,7 +315,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
     @app.get("/api/status")
     def get_status():
-        d = s.status(latest())
+        d: dict[str, Any] = s.status(latest())
         # what is running and queued is shown by what it is: params summarised (a prompt is thousands of characters; full on GET /api/jobs/{id})
         for k in ("running", "queued", "leases"):
             d[k] = [summary_row(j) for j in d.get(k) or []]
