@@ -2117,6 +2117,22 @@ def _story_computed(item, output, error):
     return stories.composite(stories.computed_scores(ref.get("spec", {}), story), None)[0]
 
 
+def _structure_valid(item, output, error):
+    from stratamodels import stories
+
+    if error:
+        return 0.0
+    js = output.get("json") if isinstance(output, dict) else None
+    return stories.structure_score((item.get("reference") or {}).get("story", {}), js)
+
+
+def _structure_supports(item, output, error):
+    from stratamodels import stories
+
+    js = None if error or not isinstance(output, dict) else output.get("json")
+    return sum(stories.structure_supports(js).values()) / 5
+
+
 def _patch_valid(item, output, error):
     from stratamodels import stories
 
@@ -2506,6 +2522,22 @@ METRICS = {
             "A story's computed half alone (key-fact wording, length, word-list score, skills, choice form, British English), rescaled to 0..1",
             "",
             _story_computed,
+        ),
+        Metric(
+            "structure_valid",
+            "mean",
+            "higher",
+            "The share of a story-structure reading's checks against the story's own text that pass (stories.structure_checks): every sentence described once, entities declared and said, counts equal to the number said, time in order, cause links forward and stated, gap answers in their sentence; a failed job 0",
+            "",
+            _structure_valid,
+        ),
+        Metric(
+            "structure_supports",
+            "mean",
+            "higher",
+            "How many of the five round kinds (gap, sequence, count, cause, picture) a story-structure reading could feed, as a share; a reading is only worth this when structure_valid is high",
+            "",
+            _structure_supports,
         ),
         Metric(
             "patch_valid",

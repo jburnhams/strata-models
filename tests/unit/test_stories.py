@@ -265,7 +265,7 @@ def test_output_to_story_judge_params_and_score():
     assert stories.story_of_output(write_item, dict(json=dict(x=1))) == (None, ["answer is not a story"])
     assert stories.story_of_output(write_item, None) == (None, ["no JSON answer"])
     jp = stories.judge_params(write_item, out)
-    assert jp["preset"] == "story-judge-v1" and "key" not in jp["context"]["questions"][0]
+    assert jp["preset"] == "story-judge-v5" and "key" not in jp["context"]["questions"][0]
     assert stories.judge_params(write_item, None) is None
     total, _ = stories.score_output(write_item, out)
     with_judge = dict(out, scored=dict(result=dict(json=JUDGE)))
@@ -360,7 +360,7 @@ def test_score_pass_params_for_stories():
     item = dict(reference=dict(spec=SPEC))
     out = dict(json=dict(title="T", paragraphs=STORY["paragraphs"], questions=STORY["questions"]))
     p = C.score_params(spec, out, item)
-    assert p["preset"] == "story-judge-v1"
+    assert p["preset"] == "story-judge-v5"
     assert C.score_params(spec, None, item) is None
     plain = type("S", (), dict(score=dict(role="audio-quality")))()
     assert C.score_params(plain, dict(path="/x.wav"), None)["path"] == "/x.wav"
@@ -432,3 +432,113 @@ def test_every_cfg_wrapper_routes_the_toml_weights(monkeypatch):
     )
     res = stories.best_of_n(spec, story, lambda s: None, lambda s, i, w: None, n=1)
     assert res.winner.total == stories.composite(stories.computed_scores(spec, story), None)[0]
+
+
+def test_sound_alike_counts_at_any_severity_but_others_need_a_blocker():
+    minor = {"issues": [{"where": "q2", "severity": "minor", "type": "sound-alike", "detail": "d", "fix": "f"}]}
+    assert stories.faults_caught([{"kind": "sound_alike", "where": "q2"}], minor) == (1, 1)
+    minor["issues"][0]["type"] = "distractor-also-true"
+    assert stories.faults_caught([{"kind": "also_true", "where": "q2"}], minor) == (0, 1)
+
+
+# ---- structure checks ------------------------------------------------------------------------------------------------------------------------
+HATS = {"paragraphs": ["Pip had two red hats. It was cold. So he put one on. The hat was warm."]}
+GOOD = {
+    "entities": [
+        {"id": "pip", "name": "Pip", "kind": "character", "plural": "Pips"},
+        {"id": "hat", "name": "hat", "kind": "thing", "plural": "hats"},
+    ],
+    "sentences": [
+        {"n": 1, "events": [{"actor": "pip", "action": "had", "object": "hat", "place": None}], "states": [{"entity": "hat", "state": "red"}], "counts": [{"entity": "hat", "n": 2}], "time": 1, "cause_of": [], "picturable": True},
+        {"n": 2, "events": [], "states": [], "counts": [], "time": None, "cause_of": [3], "picturable": False},
+        {"n": 3, "events": [{"actor": "pip", "action": "put", "object": "hat", "place": None}], "states": [], "counts": [], "time": 2, "cause_of": [], "picturable": True},
+        {"n": 4, "events": [], "states": [{"entity": "hat", "state": "warm"}], "counts": [], "time": None, "cause_of": [], "picturable": False},
+    ],
+    "blanks": [{"sentence": 4, "answer": "warm", "near": ["wet", "big"]}],
+}  # fmt: skip
+
+
+def test_a_faithful_structure_passes_every_check_and_says_what_it_supports():
+    _checks, problems = stories.structure_checks(HATS, GOOD)
+    assert problems == []
+    assert stories.structure_score(HATS, GOOD) == 1.0
+    assert stories.structure_supports(GOOD) == {
+        "gap": True,
+        "sequence": False,
+        "count": True,
+        "cause": True,
+        "picture": True,
+    }
+
+
+def test_a_structure_is_checked_against_the_text_it_describes():
+    import copy
+
+    bad = copy.deepcopy(GOOD)
+    bad["sentences"].pop()  # a sentence not described
+    bad["sentences"][0]["counts"][0]["n"] = 3  # a number the sentence does not say
+    bad["sentences"][0]["events"][0]["object"] = "cap"  # an entity never declared
+    bad["sentences"][2]["time"] = 0  # back in time
+    bad["sentences"][1]["cause_of"] = [1]  # not a later sentence
+    bad["blanks"] = [{"sentence": 1, "answer": "zebra", "near": ["hats", "hats"]}]
+    problems = stories.structure_checks(HATS, bad)[1]
+    for expect in (
+        "not every numbered sentence",
+        "number 3",
+        "'cap', which is not an entity",
+        "goes back in time",
+        "not a later sentence",
+        "'zebra' is not a word",
+        "wrong words",
+    ):
+        assert any(expect in p for p in problems), expect
+    assert 0 < stories.structure_score(HATS, bad) < 1
+
+
+def test_no_structure_scores_nothing_and_supports_nothing():
+    assert stories.structure_score(HATS, None) == 0.0
+    assert not any(stories.structure_supports(None).values())
+    assert stories.structure_checks(HATS, {})[0][0] == ("sentences", False)
+
+
+def test_an_empty_reading_does_not_score_full_marks():
+    empty = dict(
+        entities=[],
+        sentences=[dict(n=i, events=[], states=[], counts=[], time=None, cause_of=[]) for i in range(1, 5)],
+        blanks=[],
+    )
+    problems = stories.structure_checks(HATS, empty)[1]
+    assert any(p.startswith("entities") for p in problems) and any(p.startswith("events") for p in problems)
+    assert stories.structure_score(HATS, empty) < 1.0
+
+
+def test_a_run_of_out_of_order_times_is_all_reported():
+    import copy
+
+    ev = [{"actor": "pip", "action": "x", "object": None, "place": None}]
+    reading = copy.deepcopy(GOOD)
+    for s, t in zip(reading["sentences"], (5, 3, 2, 1)):
+        s["events"], s["time"] = ev, t
+    problems = [p for p in stories.structure_checks(HATS, reading)[1] if p.startswith("time")]
+    assert len(problems) == 3  # 3, 2 and 1 are all earlier than 5
+
+
+def test_the_structure_metrics_score_a_reading_a_failure_and_no_json():
+    from stratamodels.evals import metrics as M
+
+    item = dict(reference=dict(story=HATS))
+    assert M.METRICS["structure_valid"].score(item, dict(json=GOOD), None) == 1.0
+    assert M.METRICS["structure_valid"].score(item, dict(json=GOOD), "boom") == 0.0
+    assert M.METRICS["structure_valid"].score(item, "text", None) == 0.0
+    assert M.METRICS["structure_supports"].score(item, dict(json=GOOD), None) > 0
+    assert M.METRICS["structure_supports"].score(item, "text", None) == 0
+    assert M.METRICS["structure_supports"].score(item, dict(json=GOOD), "boom") == 0
+
+
+def test_a_story_score_is_cached_per_judge_preset_but_other_scores_are_not(monkeypatch):
+    from types import SimpleNamespace
+
+    story, plain = SimpleNamespace(score=dict(story=True)), SimpleNamespace(score=dict(metric="x"))
+    k_story, k_plain = C.score_key(story), C.score_key(plain)
+    monkeypatch.setattr(stories, "JUDGE_PRESET", "story-judge-v1")
+    assert C.score_key(story) != k_story and C.score_key(plain) == k_plain

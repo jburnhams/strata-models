@@ -22,6 +22,9 @@ from stratamodels.store import memory_store
         "HTTP 429: Too Many Requests",
         "HTTP 529: overloaded_error",
         "HTTP 503: the model is overloaded, try again later",
+        'Meta Model API 504: {"error":{"code":"backend_connection_lost","message":"request timed out"}}',
+        'Meta Model API 500: {"error":{"code":"backend_connection_lost","message":"internal server error"}}',
+        "HTTP 502: bad gateway",
         "You have hit your usage limit. Try again in 5 hours.",
         "quota exceeded for this key",
         "model 'b' is no longer served",
@@ -216,12 +219,41 @@ def test_a_capacity_error_requeues_the_job_for_the_next_model_with_the_failure_k
     assert done["status"] == "done" and done["model"] == "b" and grouped.ran == ["a", "b"]
 
 
-def test_a_bad_request_fails_the_job_and_does_not_try_the_next_model(grouped):
-    grouped.failing["a"] = "HTTP 400: the prompt is malformed"
+def test_one_models_bad_request_goes_on_to_the_next_model_and_it_is_kept_as_a_refusal(grouped):
+    grouped.failing["a"] = "HTTP 400: missing a thought_signature"
     j = grouped.submit("text", {}, "app", model="small")
+    back = grouped.step()  # a refused it, maybe for a reason of its own: b gets it
+    assert back["status"] == "queued" and back["model"] == "b"
+    assert grouped.store.get(j["id"])["params"][GROUP]["tried"][0]["fault"] == "request"
     done = grouped.step()
-    assert done["id"] == j["id"] and done["status"] == "failed" and "malformed" in done["error"]
-    assert grouped.ran == ["a"]
+    assert done["status"] == "done" and done["model"] == "b" and grouped.ran == ["a", "b"]
+
+
+def test_the_same_refusal_from_three_different_models_fails_the_job_as_a_bad_request(grouped):
+    for k in ("a", "b", "c"):
+        grouped.failing[k] = "HTTP 400: the prompt is malformed"
+    j = grouped.submit("text", {}, "app", model="small")
+    assert [grouped.step()["status"] for _ in range(3)] == ["queued", "queued", "failed"]
+    assert grouped.ran == ["a", "b", "c"] and len(grouped.store.get(j["id"])["params"][GROUP]["tried"]) == 2
+
+
+def test_capacity_failures_do_not_count_towards_a_bad_request(grouped):
+    grouped.failing["a"] = "HTTP 429: rate limit exceeded"
+    grouped.failing["b"] = "HTTP 400: the prompt is malformed"
+    j = grouped.submit("text", {}, "app", model="small")
+    assert [grouped.step()["status"] for _ in range(3)] == ["queued", "queued", "done"]
+    assert grouped.ran == ["a", "b", "c"] and j["id"]
+
+
+def test_the_fault_of_a_failure_and_when_a_group_stops_trying():
+    assert groups.fault(RunError("HTTP 500: backend_connection_lost")) == "capacity"
+    assert groups.fault(RunError("HTTP 400: nope")) == "request"
+    tried = [dict(model="a", error="x", fault="request"), dict(model="b", error="x", fault="capacity")]
+    assert groups.next_model(RunError("HTTP 400: nope"), tried)
+    assert not groups.next_model(RunError("HTTP 400: nope"), [*tried, dict(model="c", error="x", fault="request")])
+    assert groups.next_model(
+        RunError("HTTP 400: nope"), [dict(model="a", fault="request")] * 2
+    )  # the same model twice is one model
 
 
 def test_the_last_model_of_a_group_fails_the_job_with_its_error(grouped):
@@ -791,3 +823,80 @@ def test_the_group_queue_leaves_a_job_alone_when_the_row_vanished_and_survives_u
     m = s.registry.models["b"]
     monkeypatch.setattr("stratamodels.scheduler.runtimes.get", lambda name: (_ for _ in ()).throw(KeyError(name)))
     assert s._seed_gate("b", m, [(5, 60.0)]) == "fake:x"
+
+
+# ---- a preferred model ---------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_group_name_followed_by_a_model_is_that_group_preferring_it():
+    assert groups.split_preference("free:muse-ember-1.1-api") == ("free", "muse-ember-1.1-api")
+    assert groups.split_preference("small:a") == ("small", "a")
+    assert groups.split_preference("small") == ("small", None)
+    assert groups.split_preference("a:b") == ("a:b", None)  # not a group: left for the registry to refuse or serve
+    assert groups.split_preference("small:") == ("small:", None)
+    assert groups.split_preference("small:a", registered={"small:a"}) == ("small:a", None)  # a registered name wins
+    assert groups.split_preference(None) == (None, None)
+
+
+def test_a_preferred_model_goes_first_only_if_the_group_has_it():
+    assert groups.prefer(["a", "b", "c"], "c") == ["c", "a", "b"]
+    assert groups.prefer(["a", "b", "c"], "z") == ["a", "b", "c"]
+    assert groups.prefer(["a", "b", "c"], None) == ["a", "b", "c"]
+
+
+def test_a_job_preferring_a_model_runs_there_first_and_falls_back_in_the_groups_order(grouped):
+    j = grouped.submit("text", {}, "app", model="small:c")
+    assert j["model"] == "c" and j["params"][GROUP]["next"] == ["a", "b"]
+    assert grouped.submit("text", {}, "app", model="small:zzz")["model"] == "a"  # no longer in the group: not preferred
+    grouped.failing["c"] = "HTTP 503: overloaded"
+    done = grouped.step()  # c is out of capacity: the group's own order takes over
+    assert done["status"] == "queued" and done["model"] == "a"
+
+
+def test_a_bulk_call_preferring_a_model_puts_it_first_in_every_order(grouped):
+    ids = grouped.submit_many("text", [{}, {}], "app", model="small:b")
+    first = [grouped.store.get(i)["model"] for i in ids]
+    assert first == ["b", "b"]
+
+
+def test_a_bulk_call_with_an_upsample_step_still_passes_the_preference_to_each_job(grouped, monkeypatch):
+    grouped.registry.models["b"].options["upsample"] = {}  # the one-job-at-a-time branch
+    asked = []
+    real = grouped.submit
+
+    def spy(role, params, app, priority, model, options, **kw):
+        asked.append(model)
+        return real(role, params, app, priority, model, options, **kw)
+
+    monkeypatch.setattr(grouped, "submit", spy)
+    grouped.submit_many("text", [{}, {}], "app", model="small:b")
+    assert asked == ["small:b", "small:b"]
+
+
+def test_a_model_the_provider_no_longer_serves_counts_as_no_capacity():
+    assert groups.is_capacity(RunError("NVIDIA NIM 410: Gone"))
+    assert groups.is_capacity(RunError("HTTP 410: the model is gone"))
+    assert not groups.is_capacity(RunError("HTTP 4100: no"))
+
+
+def test_the_free_chat_pool_names_every_model_that_calls_tools():
+    """The OpenRouter, NIM and OpenCode models added 2026-12-12 are registered models that hold `chat`, match an offer (so routing sees them
+    as callable, not "not registered") and are offered with the `tools` capability."""
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    opts = {o["key"]: o for o in routing.options(cat, reg, "chat", missing={})}
+    keys = [
+        "openrouter-gemma-4-31b-api",
+        "openrouter-gemma-4-26b-a4b-api",
+        "openrouter-flint-v1.1-api",
+        "nim-nemotron-3-ultra",
+        "nim-mistral-large-4",
+        "nim-nemotron-3.5-super-vl",
+        "iceman-contributor-free-opencode-api",
+        "muse-ember-1.1-free-opencode-api",
+        "subq-savant-1.4-free-opencode-api",
+        "beam-contributor-opencode-api",
+    ]
+    for key in keys:
+        assert key in opts, key
+        assert opts[key]["registered"], key
+        assert "tools" in (opts[key].get("capabilities") or ()), key

@@ -2,6 +2,35 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-12
+
+**Two OpenRouter free models are taken out again: the account's data policy refuses them**
+Tried live after the restart: Nemotron 3 Ultra and Nemotron 3.5 Lightning on OpenRouter answer 404 "No endpoints found matching your data policy (Free model training)", because their vendor trains on free-tier prompts and the account (and this service's `data_collection = deny`) refuses that. Flint v1.1 answers a tool call; the two Gemma models answered 429 (rate limited upstream) and fail over. Ultra stays available through NIM.
+- `src/stratamodels/models.toml`, `catalogue.toml`, `tests/unit/test_groups.py`.
+
+**A group's job goes on to the next model on any failure, a bad request included**
+Jonathan: a 400 can mean a bad request for one model only, so every failure now moves the job on. Three different models refusing it for a reason of the request (4xx, validation, anything unclassified; capacity failures do not count) is taken to mean the request is bad and the job fails with the last error. Each `tried` entry now carries `fault` (capacity or request).
+- `src/stratamodels/groups.py` (`fault`, `next_model`, `REQUEST_FAULTS`), `scheduler.py` (`_next_in_group`); `docs/routing.md`.
+
+**Gemini 3: a function call another model made no longer gets the request refused (`thought_signature`)**
+Jonathan: replays on the `free` group failed with Gemini's HTTP 400 "Function call is missing a thought_signature". A group such as `free` can answer one turn of a conversation with another model and the next with Gemini 3, which then sees tool calls with no signature. `_contents` now sends Google's documented fallback `skip_thought_signature_validator` for any function call without one; a call Gemini signed keeps its own.
+- `src/stratamodels/runtimes/gemini.py` (`SKIP_SIGNATURE`), `tests/unit/test_gemini_tools.py`.
+
+**A provider's 500, 502 and 504 move a grouped job on to the next model**
+Only 429, 503, 529 and quota-like text counted as capacity, so a replay that hit Meta's `backend_connection_lost` (500/504) failed the job instead of trying the group's next model. A 5xx is the server's fault, so `is_capacity` now counts it; a 4xx stays the request's fault.
+- `src/stratamodels/groups.py`, `tests/unit/test_groups.py`.
+
+**Five free OpenRouter models are registered individually, beside the free router**
+Jonathan: the router picks a different free model on every call, so a run cannot stay on one. Nemotron 3 Ultra, Nemotron 3.5 Lightning, Gemma 4 31B and 26B-A4B and Flint v1.1 (all with tool calling) are now models and offers of their own, so `free:<key>` can prefer one. Each is limited to 8 calls a minute and 300 a day here, because the account's free cap is shared.
+- `src/stratamodels/models.toml`, `catalogue.toml` (priorities 17-22; Ultra is tier 4, so group medium, priority 66; families named as the same model's other offers, so eval verdicts are shared).
+- A 410 Gone from a provider counts as no capacity (`groups.GONE`), so the retired NIM offers (Gemma 4 31B, Kimi K2.6, DeepSeek V4.1 Flash) fail over instead of failing a job.
+
+**NIM models that can call tools join the chat pool** (tried 2026-12-12 against the NIM API: Nemotron 3.5 Super VL, Mistral Large 4 and Nemotron 3 Ultra answer a tool call in about a second; Gemma 4 31B, Kimi K2.6 and DeepSeek V4.1 Flash now return 410 Gone). The three get the `chat` role and the `tools` capability, and Ultra is registered (it had an offer and no model).
+
+**OpenCode Go API models that call tools join the chat pool** (tried 2026-12-12 against `zen/go/v1`: all 31 chat models returned a tool call in 0.5-3.4 s)
+Iceman gets the `chat` role and `tools`; the free variants of Muse Ember 1.1 and SubQ Savant 1.4 (a second route to each, when the direct key is busy) and Beam (contributor) are registered. The Go plan's paid models (GLM, Kimi, Qwen, MiniMax, GPT Luna and the rest) also call tools but spend the plan's windows, so they are not in the free pool. The CLI free models (`opencode run`) have no tool calling, and the API refuses the Zen free models.
+- `src/stratamodels/models.toml`, `catalogue.toml` (priorities 23-25).
+
 ## 2026-12-11 (Cloudflare)
 
 **Cloudflare Workers AI as a cloud provider (branch `claude/cloudflare-provider`)**
@@ -23,6 +52,10 @@ Jonathan: add Cloudflare as a provider, preferring its free allowance. Workers A
 
 Jonathan, 2026-12-12: what calls /api/jobs, and is the table indexed? Only the Jobs page and `strata-models jobs` call it (the page opens a row with `GET /api/jobs/{id}`), and the id-ordered read is indexed (500 rows without params: 7-27 ms on the 626,000-row live table); the 1.4 s was fetching and parsing the params (0.55 s in the database, the rest in Python).
 - `store.list(light=True)` takes only the `LIGHT_KEYS` of the params in the database; the list response uses it unless `full=true`. `params_summary` stays true on those rows.
+
+**A group request can prefer a model: `free:<model>` tries that model first if the group still has it**
+Jonathan: an agent should be able to keep one conversation on the model that answered its first call (the same provider's cache, and no mixed-model history). `split_preference` reads `<group>:<model key>` from a request's model (the shared client sends only a model name), `groups.prefer` moves that model to the front of the group's order when the group still has it, and the group's own order follows for a failover. Applies to the chat endpoint, `submit` and `submit_many`; a preferred model the group no longer has (or that cannot take the job) is ignored.
+- `src/stratamodels/groups.py`, `scheduler.py`, `server/app.py`; `tests/unit/test_groups.py`, `test_chat_endpoint.py`.
 
 **Dispatcher pass looks each model up once (`claude/dispatch-loop`)**
 
@@ -62,6 +95,18 @@ Jonathan: calls to a size group should wait in a queue for the group, not for th
 - Tests in `tests/unit/test_groups.py` (move, one slot one job, stays when nothing has room, rate window).
 
 ## 2026-12-11
+
+**Story roles, round 2: judge v4 and v5, edit v4, a bigger planted-fault set; v1 stays the default, v5 is recommended for the judge (`claude/project-thread-bdlcvn`)**
+
+Jonathan asked for a second round on the free Ember: fix the known prompt faults and see if v4 beats v1. It does not, so no default changes.
+
+- `runtimes/presets/story-judge-v4.md`, `story-edit-v4.md` (+ schemas): **new**. Judge v4 may report sound-alike choices and long sentences (v1 listed them as "do not report" while the planted-fault eval needs them reported), counts every sentence and choice against the limits in step 2, and adds a set-level check (two questions settled by one sentence, one question giving away another, the question mix). Edit v4 caps new words as the patch validator does (6 new words in a reword, 3 in a split, none over the sentence limit), says how to make a patch validate first time, and asks for `evidence_updates` on order and sequence questions.
+- `evals/specs/story-judge.toml`, `story-edit.toml`: `ember-v4` and `sonnet-v4` candidates.
+- `scripts/evals/story_judge.py`: plants every fault that applies to a story, not three (`STORY_JUDGE_FAULTS` caps it): 92 items, 79 planted, from 53.
+- Follow-up in the same PR: two planted faults were not what they claimed. `f_also_true` now says the wrong choice in the sentence that settles the question (or adds "... , too."), where it used to drop a bare story word among phrases; `f_sound_alike` checks `sounds_alike`; and `stories.faults_caught` counts a sound-alike report at any severity (`MINOR_OK`: the judge prompts call a rhyming pair minor, the metric counted blockers only). `tests/unit/test_stories.py` covers it.
+- Judge v5 (`runtimes/presets/story-judge-v5.md` + schema, `ember-v5` candidate): v4 plus an exact `where` (`story`, `qN` or `set`; v4 wrote "story sentence 9", which no metric or program matches, so it lost real catches) and a report on any question answered only by supplying an unstated reason. The planted-fault set grew to 193 items: 13 clean, 79 faults v4 and v5 were written against and 101 new faults of the same kinds (`STORY_JUDGE_VARIANTS`, default 3). CodeRabbit's two also-true comments: the substitution matches the whole key phrase, and a noun-phrase wrong choice that cannot be said alone is not planted any more.
+- Results on Ember, v1 / v4 / v5: held-out faults 91/101 (90 %) / 95/101 (94 %) / 100/101 (99 %); the 79 tuned faults 85 % / 90 % / 95 %; false alarms 4/13, 2/13, 1/13. Pooled fault_catch v5 +9.4 points over v1 (interval +5.0 to +14.4). No Sonnet confirmation (the isolated service's budget is spent). Confirmed on Iceman (held-out faults 87 / 96 / 98 of 101) and Haiku (64 / 74 / 90); false alarms equal or better on both. Jonathan chose v5 on 2026-12-12: `stories.JUDGE_PRESET` and the `judge-story` role text say v5, and a story spec's score readings are cached per judge preset (`score_key`), so old v1 readings are re-judged rather than mixed. Report: docs repo `tech/code/strata-models/evals/2026-12-11-story-judge-v5-ember.md`.
+- Edit v4 on Ember: story_total +0.008 (below the 0.03 minimum), patch_valid 57 % to 54 %: v1 stays for edit. (The judge numbers above are the current ones: the first round's 72 % to 68 % was measured with the unfixed plants and a blocker-only count.)
 
 **OpenRouter provider (branch `claude/openrouter-provider`)**
 
