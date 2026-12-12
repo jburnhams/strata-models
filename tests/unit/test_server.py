@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from stratamodels import gpu
 from stratamodels.server import app as server_app
 from stratamodels.server.app import create_app
+from stratamodels.store import summary_row
 
 
 @pytest.fixture
@@ -436,7 +437,7 @@ def test_waiting_chat_requests_hold_no_thread_so_other_calls_stay_fast(ledger, t
     assert set(codes) == {504}  # nothing ran the jobs: each timed out waiting, none hung
 
 
-def test_job_lists_and_status_show_params_in_summary_and_the_job_has_them_whole(client, scheduler):
+def test_job_list_reads_the_scheduling_keys_only_and_the_job_has_its_params_whole(client, scheduler):
     big = "x" * 5000
     j = scheduler.store.add(
         kind="run",
@@ -448,9 +449,8 @@ def test_job_lists_and_status_show_params_in_summary_and_the_job_has_them_whole(
     )
     row = next(r for r in client.get("/api/jobs?limit=5").json()["items"] if r["id"] == j["id"])
     p = row["params"]
-    assert row["params_summary"] is True and bool(
-        p["batch"]
-    )  # the list reads only the scheduling keys: no prompt, no other params
+    assert row["params_scheduling_keys_only"] is True and "params_summary" not in row and bool(p["batch"])
+    # the list reads only the scheduling keys: no prompt, no other params
     assert "prompt" not in p and "messages" not in p and "max_tokens" not in p
     whole = client.get("/api/jobs?limit=5&full=true").json()["items"]
     assert next(r for r in whole if r["id"] == j["id"])["params"]["prompt"] == big
@@ -459,6 +459,22 @@ def test_job_lists_and_status_show_params_in_summary_and_the_job_has_them_whole(
     assert "prompt" not in queued["params"] and bool(
         queued["params"].get("batch")
     )  # the queue scan keeps what decides, not the prompt
+
+
+def test_status_summarises_a_long_prompt_and_a_big_list(scheduler):
+    big = "x" * 5000
+    j = scheduler.store.add(
+        kind="run",
+        role="text",
+        model="fake-text",
+        app="strata-agent",
+        priority="normal",
+        params=dict(prompt=big, max_tokens=50, messages=[{"role": "user", "content": big}], small=[1, 2]),
+    )
+    p = summary_row(scheduler.store.get(j["id"]))["params"]
+    assert p["max_tokens"] == 50 and p["small"] == [1, 2]
+    assert len(p["prompt"]) < 300 and p["prompt"].endswith("(5000 chars)") and p["messages"].startswith("<list of 1")
+    assert summary_row(dict(id=1, params=None))["params"] is None
 
 
 def test_the_light_queue_scan_keeps_the_scheduling_keys_and_no_prompt(scheduler):

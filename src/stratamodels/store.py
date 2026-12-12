@@ -80,11 +80,11 @@ def _output(s, job_id):
 # The params keys the scheduler reads from a queued row to decide what runs next (scheduler.OPTIONS, GROUP, AFTER; batches.BATCH; the
 # allowLarge reason; a lease's pid). The dispatcher's scan takes only these from the database, not the prompts and pictures beside them.
 LIGHT_KEYS = ("__options__", "__group__", "__after__", "batch", "allowLarge", "pid")
-SUMMARY_CHARS = 200  # a params value longer than this is cut in a summary (list and status responses)
+SUMMARY_CHARS = 200  # a params value longer than this is cut in a summary (the status response)
 
 
 def summarise(params, limit=SUMMARY_CHARS):
-    """A job's params as the list and status responses show them: every top-level key kept, a long string cut with its length, a large list
+    """A job's params as the status response shows them: every top-level key kept, a long string cut with its length, a large list
     or object replaced by a note of its size. The full params are on GET /api/jobs/{id}."""
     if not isinstance(params, dict):
         return params
@@ -101,7 +101,7 @@ def summarise(params, limit=SUMMARY_CHARS):
 
 
 def summary_row(j):
-    """A job row with its params summarised (and `params_summary` true), for the list and status responses."""
+    """A job row with its params summarised (and `params_summary` true), for the status response."""
     if j is None or not isinstance(j.get("params"), dict):
         return j
     return {**j, "params": summarise(j["params"]), "params_summary": True}
@@ -229,13 +229,17 @@ class Store:
         q = self._light(sa.select).where(Job.status == "queued").order_by(Job.id)
         return self._light_rows(q)
 
+    @staticmethod
+    def _light_cols():
+        return [c for c in Job.__table__.c if c.name != "params"]
+
     def _light(self, select):
-        """`select` of every column but the params, with only the LIGHT_KEYS values taken from them in the database."""
-        cols = [c for c in Job.__table__.c if c.name != "params"]
-        return select(*cols, *[Job.params[k].label(f"p{i}") for i, k in enumerate(LIGHT_KEYS)])
+        """`select` of every column but the params, with only the LIGHT_KEYS values taken from them in the database (labels p0, p1, ...)."""
+        return select(*self._light_cols(), *[Job.params[k].label(f"p{i}") for i, k in enumerate(LIGHT_KEYS)])
 
     def _light_rows(self, q):
-        cols = [c for c in Job.__table__.c if c.name != "params"]
+        """The rows of a `_light` query, the LIGHT_KEYS that are set as their `params`."""
+        cols = self._light_cols()
         out = []
         with Session(self.engine) as s:
             for r in s.execute(q).mappings():

@@ -115,3 +115,22 @@ def test_call_health_leaves_out_batch_calls_whose_seconds_are_the_wait():
     st.add_api_call(at=1000.0, provider="gemini", model="x", ok=True, seconds=3.0, model_key="a")
     st.add_api_call(at=1000.0, provider="gemini", model="x", ok=True, seconds=7200.0, model_key="a", batch="b1")
     assert st.call_health(since=900.0) == {"a": dict(n=1, failed=0, median_s=3.0)}
+
+
+def test_light_list_matches_the_plain_list_with_the_scheduling_keys_only(clock):
+    s = memory_store(clock)
+    for i in range(6):
+        s.add(
+            kind="run",
+            role="faces" if i % 2 else "text",
+            model="m",
+            app=f"app{i % 2}",
+            priority="batch",
+            params=dict(prompt="p" * 500, batch=True, n=i),
+        )
+    for kw in (dict(), dict(app="app0"), dict(role="faces", before=6), dict(before=4, limit=2), dict(status="done")):
+        plain, light = s.list(**kw), s.list(light=True, **kw)
+        assert [j["id"] for j in light] == [j["id"] for j in plain]
+        for a, b in zip(plain, light, strict=True):
+            assert {k: v for k, v in a.items() if k != "params"} == {k: v for k, v in b.items() if k != "params"}
+            assert set(b["params"]) <= {"batch"} and bool(b["params"].get("batch")) == bool(a["params"]["batch"])

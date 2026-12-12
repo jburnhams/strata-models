@@ -619,7 +619,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             status=status, role=role, app=app_name, kind=kind, before=before, limit=limit, light=not full
         )
         if not full:
-            items = [{**j, "params_summary": True} for j in items]
+            items = [
+                {**j, "params_scheduling_keys_only": True} for j in items
+            ]  # not the summarised params of /api/status: the prompt is not read
         return dict(items=items, next=items[-1]["id"] if len(items) >= max(1, min(limit, 500)) else None)
 
     @app.get("/api/jobs/{job_id}")
