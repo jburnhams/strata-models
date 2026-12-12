@@ -11,6 +11,8 @@ options (models.toml):
   model     the OpenCode model id on that endpoint (iceman-contributor-free, glm-5.3)
   endpoint  `go` (default, https://opencode.ai/zen/go/v1) or `zen` (https://opencode.ai/zen/v1); base_url overrides both
   effort    reasoning_effort sent when the job names none (low | medium | high); unset sends nothing
+  min_left  the share of the Go plan's windows (rolling, weekly, monthly: read through the CLI's own server, as for `opencode-cli`) that must
+            be left for a call to be made; default 0 (a free model: no check). A Go model that spends the plan sets its own (e.g. 0.10)
   limits, idle_timeout, price: as for runtimes/subq.py (price defaults to free)
 Every Go request must carry an `x-opencode-session` header, or the gateway answers 400 MissingSessionID: one id per call here.
 `-contributor` models: the provider may train on what is sent (Jonathan, 2026-12-11: personal material is fine for those)."""
@@ -55,6 +57,8 @@ def load(model, models_dir):
         price=o.get("price") or dict(input=0.0, output=0.0, cache_read=0.0),
         effort=o.get("effort"),
         idle_timeout=o.get("idle_timeout"),
+        min_left=float(o.get("min_left") or 0.0),
+        endpoint=o.get("endpoint", "go"),
         limits=cloud.limits_of(o),
         gate=cloud.gate_key("opencode-api", o["model"]),
         url=(o.get("base_url") or BASES[o.get("endpoint", "go")]).rstrip("/") + "/chat/completions",
@@ -131,7 +135,7 @@ def _usage(r):
     )
 
 
-def run(handle, params, post=None, sleep=time.sleep):
+def run(handle, params, post=None, sleep=time.sleep, usage=None, wall=time.time):
     job = cloud.parse(params)
     b = body(handle, job)
     log = cloud.logged(job)
@@ -140,6 +144,15 @@ def run(handle, params, post=None, sleep=time.sleep):
         post = functools.partial(sse.openai_chat, idle_s=idle)
 
     def once():
+        if handle.get(
+            "min_left"
+        ):  # the plan's windows, as the CLI runtime reads them (an explicit-model job bypasses routing's check)
+            from stratamodels.runtimes import subscription
+
+            prefix = "opencode-go" if handle.get("endpoint", "go") == "go" else "opencode"
+            subscription._check_allowance(
+                dict(cli="opencode", model=f"{prefix}/{handle['model']}", min_left=handle["min_left"]), usage, wall
+            )
         now = (
             spend.clock()
         )  # one price basis for the reservation and the record, whichever side of a price change the call ends

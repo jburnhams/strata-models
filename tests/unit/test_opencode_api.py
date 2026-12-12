@@ -70,3 +70,21 @@ def test_run_sends_a_session_header_counts_tokens_and_costs_nothing(ledger, tmp_
     tries = [cloud.HttpError(429, "limit")] * opencodeapi.TRIES
     with pytest.raises(RunError, match="OpenCode API 429"):
         opencodeapi.run(h, dict(prompt="hi"), post=Post(*tries), sleep=lambda s: None)
+
+
+def test_a_model_with_a_reserve_is_refused_when_the_go_windows_are_low(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, OPENCODE_API_KEY="oc_sk_0123456789")
+    h = opencodeapi.load(model(model="glm-5.3", min_left=0.10), "/m")
+    assert h["min_left"] == 0.10
+    low = lambda _m: [("monthly", 0.05, "in 3 days")]
+    plenty = lambda _m: [("monthly", 0.50, "in 3 days")]
+    from stratamodels.runtimes import subscription
+
+    subscription._allowance.clear()
+    post = Post(reply())
+    with pytest.raises(RunError, match="5% left"):
+        opencodeapi.run(h, dict(prompt="hi"), post=post, usage=low)
+    assert post.calls == []  # nothing was sent
+    subscription._allowance.clear()
+    assert opencodeapi.run(h, dict(prompt="hi"), post=post, usage=plenty)["provider"] == "opencode"
+    subscription._allowance.clear()
