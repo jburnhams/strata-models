@@ -353,7 +353,8 @@ def structure_checks(
     for f in facts.values():
         for sid in (_s(x) for x in f.get("evidence", [])):
             check(sid in text, f"fact: {f.get('id')!r} evidence {sid!r} is no sentence")
-        for w in f.get("must_say") if isinstance(f.get("must_say"), list) else []:
+        must = f.get("must_say")
+        for w in must if isinstance(must, list) else []:
             check(_has_word(body, str(w)), f"fact: must-say {w!r} is not in the story")
     for q in rows("quantities"):
         sid = _s(q.get("sentence"))
@@ -383,7 +384,8 @@ def structure_checks(
             if kind == "position":
                 check(_has_word(body, str(detail or "")), f"position: {detail!r} is not a word of the story")
     for sd in rows("seeds"):
-        wrong = [str(w).strip().lower() for w in (sd.get("wrong") if isinstance(sd.get("wrong"), list) else [])]
+        raw = sd.get("wrong")
+        wrong = [str(w).strip().lower() for w in (raw if isinstance(raw, list) else [])]
         fact = facts.get(_s(sd.get("fact")))
         check(fact is not None, f"seed: no fact {sd.get('fact')!r}")
         check(
