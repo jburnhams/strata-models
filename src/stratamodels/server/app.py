@@ -60,6 +60,7 @@ from strata_python import web
 from stratamodels import __version__, gpu, keys, memory, modelconfig, routing, runtimes, settings, spend
 from stratamodels.registry import Registry, RegistryError
 from stratamodels.scheduler import GROUP, QueueError, Scheduler
+from stratamodels.store import FINISHED
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 LANDING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "landing.html")
@@ -253,14 +254,13 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         end = time.monotonic() + max(float(timeout or 0), 0.0)
         delay = 0.05
         while True:
-            j = await run_in_threadpool(s.wait, job_id, 0.0)
+            # the check reads the row without its result (a chat answer can be large); the result is read once, when the job has ended
+            j = await run_in_threadpool(s.store.get, job_id, result=False)
+            if j is None:
+                raise HTTPException(404, "no job")
             left = end - time.monotonic()
-            if (
-                j["status"] in ("done", "failed", "cancelled")
-                or left <= 0
-                or (j["kind"] == "lease" and j["status"] == "running")
-            ):
-                return j
+            if j["status"] in FINISHED or left <= 0 or (j["kind"] == "lease" and j["status"] == "running"):
+                return await run_in_threadpool(s.wait, job_id, 0.0)
             await asyncio.sleep(min(delay, left))
             delay = min(delay * 1.5, 0.5)
 
