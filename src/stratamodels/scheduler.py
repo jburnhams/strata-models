@@ -1035,7 +1035,7 @@ class Scheduler:
             if waits[key]:  # beside the model's other waiting jobs, never beside its load from the Models page
                 if key not in rate_full:
                     rate_full[key] = self._rate_full(key)
-                if self.waiters[key] >= self._cap_of(key) or rate_full[key]:
+                if self._wait_capped(q) or rate_full[key]:
                     moved = self._rebalance(q, spare)
                     if moved is not None:
                         q = moved
