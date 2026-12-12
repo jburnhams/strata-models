@@ -46,6 +46,7 @@ API (JSON), for apps (through the client in client/) and for the web app:
 Every other path serves `server/static/index.html` when built (`cd web && npm run build`), else `landing.html` (strata_python.web.add_web)."""
 
 import asyncio
+import contextlib
 import json
 import os
 import threading
@@ -234,18 +235,25 @@ API_THREADS = int(os.environ.get("STRATAMODELS_API_THREADS") or 100)  # threads 
 
 
 def create_app(scheduler: Scheduler, history: gpu.History | None = None):
-    app = FastAPI(title="strata-models", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
-    s = scheduler
-
-    @app.on_event("startup")
-    async def more_threads():
-        """FastAPI runs every plain `def` handler on anyio's thread pool, 40 threads by default, and a chat completion (and `wait`) holds its
-        thread until the job ends. Past 40 outstanding chat requests (running and queued) every other call, /api/health and /api/status
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
+        """FastAPI runs every plain `def` handler on anyio's thread pool, 40 threads by default, and a chat completion (and `wait`) held its
+        thread until the job ended. Past 40 outstanding chat requests (running and queued) every other call, /api/health and /api/status
         included, waited for a thread: 2-22 s on 2026-12-12 with 14 running and 26 queued chat jobs (strata-agent, reviewbench). Waits no
         longer hold a thread (await_job); the larger pool (API_THREADS) is a margin for the handlers that still block."""
         import anyio.to_thread
 
         anyio.to_thread.current_default_thread_limiter().total_tokens = API_THREADS
+        yield
+
+    app = FastAPI(
+        title="strata-models",
+        version=__version__,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        lifespan=lifespan,
+    )
+    s = scheduler
 
     async def await_job(job_id: int, timeout: float):
         """The job once it has finished, or as it stands after `timeout` seconds. Every wait the API does goes through here, so a waiting
