@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**A `describe-story` role: a story's structure as data, in strata-python's Story shape**
+Jonathan: the stories themselves are just data, so build out the rest of the story work. The project thread asked for the reading in the shape of `strata_python.stories.model` so that `rounds.py` derives items from it with no translation.
+- `runtimes/presets/story-structure-v2.md` + `.schema.json` (v1 removed): entities, events, facts, quantities, relations (cause, feeling, position, contains) and seeds, with the model's own field names and kinds; the program passes the sentences as `{"id": "s1", "text": ...}` (`stories.structure_sentences`) and the reading refers to them by id. The Story's sentences, level and title are the caller's.
+- `stories.py`: `structure_checks` checks the reading against the text (entities named, references declared, events in order, a stated number equal to the number said, evidence and must-say words in the story, cause links forward and stated, wrong answers distinct); `structure_supports` for the round kinds a reading decides (order, scene, feelings, cause, maths, retell); `structure_match` against a hand-made reading.
+- `models.toml`, `catalogue.toml`: role `describe-story`, added to every model and offer that serves `judge-story`. Model: `claude-haiku-5-5-low-api`, Haiku 5.5 at low effort (at medium effort a reading came back empty); call it with `max_tokens: 6000`.
+- `evals/specs/story-structure.toml`, `scripts/evals/story_structure.py`: hand-made readings of four stories (hen-seed, pigs-washing, parcel-gate, button-bed). On them Haiku matches 0.99, Iceman 0.93, Ember 0.89, Sonnet 0.80, but on 4 items the intervals overlap, so the result is unclear and Haiku is chosen for cost as well; code checks are at ceiling (0.997 to 1.0) for all four. Report: docs repo `tech/code/strata-models/evals/2026-12-12-story-structure.md`.
+
 **Two OpenRouter free models are taken out again: the account's data policy refuses them**
 Tried live after the restart: Nemotron 3 Ultra and Nemotron 3.5 Lightning on OpenRouter answer 404 "No endpoints found matching your data policy (Free model training)", because their vendor trains on free-tier prompts and the account (and this service's `data_collection = deny`) refuses that. Flint v1.1 answers a tool call; the two Gemma models answered 429 (rate limited upstream) and fail over. Ultra stays available through NIM.
 - `src/stratamodels/models.toml`, `catalogue.toml`, `tests/unit/test_groups.py`.

@@ -1,4 +1,4 @@
-# Stories: write-story, edit-story, judge-story
+# Stories: write-story, edit-story, judge-story, describe-story
 
 Short early-years read-aloud stories with listening questions. Three roles, all JSON in and out, run through the presets in
 `src/stratamodels/runtimes/presets/story-*-v*.md` (a caller passes the `preset` param; v1 is the version the evals kept, and the role descriptions in `models.toml` name it). The design of the
@@ -8,6 +8,7 @@ exercises themselves (round types, matrix, spec block) lives in learning-researc
 |---|---|---|---|
 | `write-story` | writes a story to a spec | the spec block (brief, key facts with `must_say` phrases, reading level, British English, limits, item types, required skills) | title, paragraphs, questions (key, evidence sentences) |
 | `judge-story` | reads the story blind (does not see keys), answers each question, and lists issues with a severity | spec + story + questions without keys | answers, key-fact check, reading-level estimate, 1-5 scores, issues |
+| `describe-story` | describes a finished story's structure sentence by sentence (the program owns the text and numbering) | the story | entities, events, states, counts, time, cause links, picturable sentences, up to three gap items (preset `story-structure-v2`); `stories.structure_checks` checks it against the text |
 | `edit-story` | fixes the issues with a minimal patch | spec + story + issues + the weakest scored categories | changes (where, before, after, because), evidence updates, declined |
 
 The verdict is derived in code, never taken from the model: a story passes when no issue is a blocker.
@@ -45,8 +46,8 @@ a guard. The judge dataset plants every applicable fault in each of the 13 stori
 
 ## What a story carries
 
-A story's sentences and their numbers are the program's (`stories.sentences`); a model only describes them (the `story-structure-v1` preset): entities (id, name, kind, plural), per sentence the events (actor, action, object, place), states, counts, a time, which later sentence it is the reason for, and up to three gap items (answer plus two wrong words). Code checks every description against the text (`stories.structure_checks`): each sentence described once in order, at least one entity and events or states in at least half the sentences, every entity named in the story, every reference declared and said in its sentence or covered by a pronoun, counts equal to the number said, times never going back, cause links only forward to a sentence saying "because" or "so", gap answers a word of their sentence with two wrong words it lacks. The score is the share passed (`structure_valid`); it measures consistency with the text, not correctness.
+A story's sentences and their ids (`s1`, `s2`, ...) are the program's (`stories.structure_sentences`); the `describe-story` role (preset `story-structure-v2`, `max_tokens` 6000; its model runs Haiku at low effort) returns JSON in the shape of `strata_python.stories.model`, to put into a `Story` with the sentences, title and level: `entities` (id, kind character|object|place, name, plural), `events` (id, action, sentence id, actor, object, place, caption), `facts` (id, kind, text, must_say, evidence), `quantities` (id, kind, entity, value, of, sentence), `relations` (id, kind cause|feeling|position|contains, a, b, detail) and `seeds` (fact, wrong answers). Code checks every reading against the text (`stories.structure_checks`): at least one entity and one event, every entity named in the story, every reference declared, events in story order, a stated number equal to the number said, evidence sentences and must-say words in the story, cause links only forward to a sentence saying "because" or "so", feeling and position words in the story, wrong answers two different ones. The score is the share passed (`structure_valid`); it measures consistency with the text, not correctness, so `structure_match` also compares with hand-made readings of four stories.
 
 ## Round support is computed
 
-`stories.structure_supports` says which round kinds a reading can feed, with no model: a **gap** needs a blank with two wrong words, a **sequence** three sentences with events at distinct times, a **count** a stated number, a **cause** a stated cause link, a **picture** a picturable sentence.
+`stories.structure_supports` says which round kinds a reading can feed, with no model, by the rules of `strata_python.stories.supports` for the kinds a reading alone decides: **order** needs events in three different sentences, **scene** a position (with its preposition) or contains link between two entities, **feelings** a feeling link (with its word) from an entity to an event, **cause** a cause link between two events, **maths** a quantity of an entity, **retell** a fact with must-say words. Detail and gap rounds need questions, and timed rounds word timings, so the structure reading does not decide them.
