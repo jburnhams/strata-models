@@ -582,14 +582,25 @@ def health_score(h, typical=DEFAULT_LATENCY_S):
     return ok_rate / max(h.get("median_s") or typical, MIN_LATENCY_S)
 
 
+BROKEN_CALLS = 3  # a model whose latest this-many calls (inside the recent window) all failed is "broken": tried only after every other
+
+
+def broken(h):
+    """True for a model whose latest calls all failed, with nothing answered since (`recent_streak`, counted from the newest call back to its
+    last answer, inside the recent window): its quota or spending cap is used up, its key refused, its endpoint gone. It is tried after every
+    other model of the group, which is also how it is probed again once the window has passed without a call."""
+    return int((h or {}).get("recent_streak") or 0) >= BROKEN_CALLS
+
+
 def free_order(key, load, health):
-    """Sort key of a model in a free group: with room first (False), then the fastest and most reliable; a full one after, least loaded first."""
+    """Sort key of a model in a free group: working ones first; of those, with room first (False), then the fastest and most reliable; a
+    full one after, least loaded first. A model that has just failed every call is last of all (`broken`)."""
     used = (load or {}).get(key, 0.0)
     h = (health or {}).get(key)
     known = sorted(v["median_s"] for v in (health or {}).values() if v.get("median_s"))
     typical = known[len(known) // 2] if known else DEFAULT_LATENCY_S
     full = used >= 1.0
-    return (full, used if full else 0.0, -health_score(h, typical))
+    return (broken(h), full, used if full else 0.0, -health_score(h, typical))
 
 
 def group_members(

@@ -34,8 +34,13 @@ BAD_REQUEST = re.compile(
     r"(?:HTTP|API|status|error|code)\s*:?\s*4(?!29)\d{2}(?!\d)|(?<![\w-])4(?!29)\d{2}:|invalid|malformed|validation",
     re.IGNORECASE,
 )
-# A model the provider no longer serves (NIM answers 410 Gone for a retired model): the next model may, whatever else the message says.
-GONE = re.compile(r"(?<!\d)410(?!\d)|\bgone\b", re.IGNORECASE)
+# A model that cannot be used at all, whatever the request: retired (NIM 410 Gone), unknown to the provider or refused by the account's data
+# policy (OpenRouter 404 "No endpoints found"), or a key that is refused (401). Matched as a status (as BAD_REQUEST is), not as any number in the
+# text. A 403 is not here: providers refuse a request that way too (a content or parameter policy), so it counts towards REQUEST_FAULTS.
+GONE = re.compile(
+    r"(?:HTTP|API|NIM|status|code)\s*:?\s*(?:401|404|410)(?!\d)|(?<![\w-])(?:401|404|410):|no endpoints found",
+    re.IGNORECASE,
+)
 UNAVAILABLE = re.compile(
     r"no key|missing key|no \S*key\b|no longer served|not served", re.IGNORECASE
 )  # keys.get: "no ANTHROPIC_API_KEY: set it ..."

@@ -134,3 +134,21 @@ def test_light_list_matches_the_plain_list_with_the_scheduling_keys_only(clock):
         for a, b in zip(plain, light, strict=True):
             assert {k: v for k, v in a.items() if k != "params"} == {k: v for k, v in b.items() if k != "params"}
             assert set(b["params"]) <= {"batch"} and bool(b["params"].get("batch")) == bool(a["params"]["batch"])
+
+
+def test_call_health_counts_the_recent_calls_and_the_failures_since_the_last_answer():
+    st = memory_store()
+    now = 1000.0
+    for key, at, ok in (
+        ("a", 100.0, False),  # before the window
+        ("a", 940.0, True),
+        ("a", 950.0, False),
+        ("a", 960.0, False),
+        ("a", 970.0, False),  # three failures in a row since the answer
+        ("b", 950.0, False),
+        ("b", 990.0, True),  # failed, then answered
+    ):
+        st.add_api_call(at=at, provider="nim", model="m", ok=ok, seconds=1.0, model_key=key)
+    h = st.call_health(since=0.0, recent_since=now - 100)
+    assert (h["a"]["n"], h["a"]["recent_n"], h["a"]["recent_streak"]) == (5, 4, 3)
+    assert (h["b"]["recent_n"], h["b"]["recent_streak"]) == (2, 0)

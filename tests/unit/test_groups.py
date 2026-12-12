@@ -39,8 +39,8 @@ def test_capacity_and_availability_failures_move_on(msg):
     "msg",
     [
         "HTTP 400: quota value is invalid",  # a bad request names its 4xx, whatever else it says
-        "HTTP 401: invalid x-api-key",
-        "HTTP 403: forbidden",
+        "HTTP 403: forbidden",  # a request refused by policy can be any model's answer: it counts towards the three
+        "HTTP 400: the text mentions error 404 and gone",
         "HTTP 422: schema is malformed",
         "no JSON answer (finish length, 12 characters of text): 'x'",
         "ValueError: boom",
@@ -48,6 +48,19 @@ def test_capacity_and_availability_failures_move_on(msg):
 )
 def test_bad_requests_and_model_errors_do_not_move_on(msg):
     assert not groups.is_capacity(RunError(msg))
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        "HTTP 401: invalid x-api-key",  # this model's key is refused, not the request
+        'OpenRouter API 404: {"error":{"message":"No endpoints found matching your data policy"}}',
+        "NVIDIA NIM 410: Gone",
+    ],
+)
+def test_a_model_that_cannot_be_used_at_all_is_no_fault_of_the_request(msg):
+    assert groups.is_capacity(RunError(msg))
+    assert groups.fault(RunError(msg)) == "capacity"
 
 
 def test_a_budget_refusal_moves_on():
@@ -744,7 +757,7 @@ def test_the_recent_health_reader_reads_the_ledger_and_keeps_the_last_reading_on
     calls = []
 
     class Store:
-        def call_health(self, since):
+        def call_health(self, since, recent_since=None):
             calls.append(since)
             if len(calls) == 3:
                 raise RuntimeError("db busy")
@@ -900,3 +913,18 @@ def test_the_free_chat_pool_names_every_model_that_calls_tools():
         assert key in opts, key
         assert opts[key]["registered"], key
         assert "tools" in (opts[key].get("capabilities") or ()), key
+
+
+def test_a_model_that_has_just_failed_every_call_is_tried_after_all_the_others():
+    ok = dict(n=100, failed=1, median_s=5.0, recent_n=10, recent_streak=0)
+    dead = dict(n=100, failed=50, median_s=1.0, recent_n=6, recent_streak=6)  # fast, but its quota is gone
+    mixed = dict(
+        n=100, failed=50, median_s=1.0, recent_n=5, recent_streak=3
+    )  # answered twice, then three failures in a row: broken too
+    healed = dict(n=100, failed=50, median_s=1.0, recent_n=5, recent_streak=0)  # failed, then answered: not broken
+    probing = dict(n=100, failed=50, median_s=1.0, recent_n=2, recent_streak=2)  # too few failures in a row to say
+    assert routing.broken(dead) and routing.broken(mixed)
+    assert not any(routing.broken(h) for h in (ok, healed, probing, None))
+    health = {"ok": ok, "dead": dead, "full": ok}
+    order = sorted(["dead", "ok", "full"], key=lambda k: routing.free_order(k, {"full": 2.0}, health))
+    assert order == ["ok", "full", "dead"]  # even a full model comes before a broken one
