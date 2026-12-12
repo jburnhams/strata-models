@@ -395,7 +395,9 @@ def test_the_api_thread_pool_is_larger_than_the_work_that_can_wait_on_it(schedul
         async def tokens():
             return anyio.to_thread.current_default_thread_limiter().total_tokens
 
-        assert c.portal.call(tokens) == server_app.API_THREADS >= 100
+        pool = c.portal.call(tokens)
+        assert pool == server_app.API_THREADS
+        assert pool > 40  # past anyio's default, which the blocking handlers used up on 2026-12-12
         assert c.get("/api/health").status_code == 200
 
 
@@ -506,3 +508,11 @@ def test_slow_endpoints_are_cached_and_a_burst_computes_once():
     now[0] = 11.0
     assert cache.get("k", 10, compute) == 2  # after it
     assert cache.get("other", 10, compute) == 3  # keys are separate
+
+
+def test_a_wait_on_an_expired_lease_or_finished_job_returns_at_once(client, scheduler):
+    j = scheduler.store.add(kind="lease", role="lease", model="", app="a", priority="normal", params={}, vram_gb=1.0)
+    scheduler.store.update(j["id"], status="expired")
+    t0 = time.monotonic()
+    r = client.get(f"/api/leases/{j['id']}?wait=30")
+    assert r.status_code == 200 and r.json()["status"] == "expired" and time.monotonic() - t0 < 2.0
