@@ -169,3 +169,27 @@ def orient_flip(item, output, error):
     """Upside down when it should be upright, or the reverse: the 180 degree confusion (the costly one: a wrong quarter turn is seen at once)."""
     got, _ = turn_of(output) if not error else (None, None)
     return got is not None and got != item["reference"]["cw"] and (got - item["reference"]["cw"]) % 360 == 180
+
+
+# ---- photo fields asked as decisions (eval decide-fields): the answers read back as the flat photo-fields description ---------------------
+_PEOPLE_AT = {"0": 0, "1": 1, "2": 2, "3-5": 4, "6+": 6}  # a count standing for each bucket the reference is read in
+
+
+def flat_fields(output):
+    """A decide output's answers as the flat description the photo-fields preset gives (one key per question), or None when it is not one."""
+    res = output.get("results") if isinstance(output, dict) else None
+    if not isinstance(res, dict) or not res:
+        return None
+    out = {"caption": ""}
+    for name, r in res.items():
+        a = (r or {}).get("answer") if isinstance(r, dict) else None
+        if not isinstance(a, dict):
+            continue
+        if "option" in a:
+            v = str(a["option"])
+            out[name] = _PEOPLE_AT.get(v, v) if name == "people_count" else v
+        elif "value" in a:
+            out[name] = bool(a["value"])
+    if "children" in out and isinstance(out["children"], bool):
+        out["children"] = int(out["children"])
+    return out

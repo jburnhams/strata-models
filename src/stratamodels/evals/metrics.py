@@ -856,6 +856,9 @@ def description_of(output):
     """The parsed description of a vision-language output (its `json`), or a recorded one given whole."""
     if not isinstance(output, dict):
         return None
+    flat = DM.flat_fields(output)  # a decide output: one answer per question
+    if flat is not None:
+        return flat
     d = output.get("json", output if "caption" in output else None)
     return d if isinstance(d, dict) else None
 

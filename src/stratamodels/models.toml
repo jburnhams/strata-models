@@ -252,7 +252,7 @@ options = { worker = "asr", venv = "asr-cohere", engine = "parakeet" }
 [models."qwen3.5-9b-vl"]
 runtime = "llama-server"
 name = "Qwen3.5-9B Q4_K_M"
-roles = ["vision-language", "photo-fields", "scene-describe", "chapter-name", "text", "summarise", "judge-text", "judge-vision", "ocr"]   # ocr: only as an eval candidate (ocr-pages): it reads text but gives no boxes
+roles = ["vision-language", "decide", "photo-fields", "scene-describe", "chapter-name", "text", "summarise", "judge-text", "judge-vision", "ocr"]   # decide: only as an eval candidate (decide-fields, the photo-fields baseline); ocr: only as an eval candidate (ocr-pages): it reads text but gives no boxes
 vram_gb = 7.5
 licence = "Apache-2.0"
 source = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF"
@@ -275,7 +275,7 @@ options = { model = "unsloth/Qwen3.5-9B-GGUF:Qwen3.5-9B-Q4_K_M.gguf", ctx = 6553
 [models."gemma-4-12b-vl"]
 runtime = "llama-server"
 name = "Gemma 4 12B QAT UD-Q4_K_XL"
-roles = ["vision-language", "text", "summarise", "judge-text", "judge-vision", "ocr"]   # ocr: only as an eval candidate (ocr-pages): it reads text but gives no boxes
+roles = ["vision-language", "text", "summarise", "judge-text", "judge-vision", "ocr"]   # decide: only as an eval candidate (decide-fields, the photo-fields baseline); ocr: only as an eval candidate (ocr-pages): it reads text but gives no boxes
 vram_gb = 9.0
 licence = "Gemma Terms of Use"
 source = "https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF"
@@ -309,7 +309,7 @@ options = { model = "unsloth/Qwen3.8-27B-GGUF:Qwen3.8-27B-UD-IQ3_XXS.gguf", mmpr
 [models."qwen4-35b-a3b-vl"]
 runtime = "llama-server"
 name = "Qwen4-35B-A3B UD-Q4_K_M (MoE, experts partly on the CPU)"
-roles = ["vision-language", "photo-fields", "scene-describe", "chapter-name", "text", "summarise", "judge-text", "judge-vision"]   # not `chat`: it would be the only local `small` chat model and take those jobs unmeasured
+roles = ["vision-language", "decide", "photo-fields", "scene-describe", "chapter-name", "text", "summarise", "judge-text", "judge-vision"]   # not `chat`: it would be the only local `small` chat model and take those jobs unmeasured
 vram_gb = 11.0
 licence = "Apache-2.0"
 source = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF"
