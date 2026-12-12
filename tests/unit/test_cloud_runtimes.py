@@ -594,6 +594,20 @@ def test_schemas_sent_to_a_vendor_lose_their_bounds_but_keep_their_shape():
     for corner in ("tl", "tr", "br", "bl"):
         assert cor_schema["properties"][corner]["items"] == {"type": "integer", "minimum": 0, "maximum": 1000}
         assert cor_portable["properties"][corner] == {"type": "array", "items": {"type": "integer"}}
+    back_prompt, back_schema = llama.preset("photo-back-v1")
+    assert "NEVER guess" in back_prompt and "quarter" in back_prompt and back_schema is not None
+    back_portable = cloud.portable(back_schema)
+    assert set(back_portable["required"]) == {"transcription", "date", "location", "people", "notes"}
+    assert back_portable["additionalProperties"] is False
+    date_props = back_portable["properties"]["date"]["properties"]
+    assert set(back_portable["properties"]["date"]["required"]) == {"year", "quarter", "season", "month", "day", "raw"}
+    assert date_props["month"] == {"type": ["integer", "null"]}
+    assert back_schema["properties"]["date"]["properties"]["month"] == {
+        "type": ["integer", "null"],
+        "minimum": 1,
+        "maximum": 12,
+    }
+    assert date_props["season"]["enum"] == ["spring", "summer", "autumn", "winter", None]
 
 
 def test_a_picture_is_sent_as_the_type_its_bytes_are_not_its_name(tmp_path):
