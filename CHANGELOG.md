@@ -4,6 +4,8 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+- A free-group job no longer falls through to the paid Gemini key, and `call_health` leaves out batch calls (their seconds are the batch wait).
+
 **The free group is for throughput: all free models equal, fastest and most reliable first, fail over at once (branch `claude/free-throughput`)**
 
 Jonathan: a free group that uses every free / zero-cost model with equal priority, filtered only by capabilities; fail over fast without retrying a model; monitor latency and failure rate of model calls and prefer the fast and reliable ones, but only to the extent they have capacity (throughput most of all).

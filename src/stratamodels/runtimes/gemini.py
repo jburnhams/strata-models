@@ -734,8 +734,8 @@ def _call(handle, job, b, log, post, generate, sleep):
                     sleep(wait + 1.0)  # a per-minute limit or a short overload: the free key again, not the paid one
                     queue.insert(0, provider)
                     continue
-                if "gemini" in queue:
-                    continue  # this model names the paid key after the free one (models.toml)
+                if "gemini" in queue and not cloud.FAST.get():
+                    continue  # this model names the paid key after the free one (models.toml); not for a free-group job, which a free model can take
                 raise RunError(
                     f"Google AI Studio free tier ({status}): {str(e)[:400]}. The paid key is not tried for {handle['key']}: "
                     "use a model whose keys name the paid key"

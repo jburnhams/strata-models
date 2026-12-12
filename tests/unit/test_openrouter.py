@@ -274,3 +274,17 @@ def test_the_ceiling_is_built_for_each_attempt(ledger, tmp_path, monkeypatch):  
     openrouter.run(h, dict(prompt="hi"), post=post, sleep=lambda s: None)
     caps = [c[1]["provider"]["max_price"] for c in post.calls]
     assert caps == [{"prompt": 4.0, "completion": 8.0}, {"prompt": 2.0, "completion": 4.0}]
+
+
+def test_a_free_group_job_makes_one_call_at_a_429(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, OPENROUTER_API_KEY="sk-or-0123456789")
+    settings.save(dict(openrouter_budget_usd=1.0))
+    h = openrouter.load(sonar(), "/m")  # tries 3 by default
+    post = Post(cloud.HttpError(429, "slow"), reply())
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(RunError, match="OpenRouter API 429"):
+            openrouter.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+    finally:
+        cloud.FAST.reset(token)
+    assert len(post.calls) == 1

@@ -474,11 +474,11 @@ class Store:
     @locked
     def call_health(self, since):
         """Per registry model, its cloud calls since `since` (epoch seconds): {model key: {n, failed, median_s}}. The ledger's rows (every
-        call, a failed one too, each a model of a group that a job tried): the free group's speed and reliability, whatever the job's own
-        row says after it moved on."""
+        call made at once, a failed one too, not those sent through a batch API, whose seconds are the batch's wait: each a model of a group that
+        a job tried): the free group's speed and reliability, whatever the job's own row says after it moved on."""
         q = sa.select(ApiCall.model_key, ApiCall.ok, ApiCall.seconds).where(
-            ApiCall.at >= since, ApiCall.model_key.is_not(None)
-        )
+            ApiCall.at >= since, ApiCall.model_key.is_not(None), ApiCall.batch.is_(None)
+        )  # a batched call's seconds are the batch's wait (hours), not the model's speed
         by = {}
         with Session(self.engine) as s:
             for key, ok, secs in s.execute(q):

@@ -108,3 +108,10 @@ def test_call_health_counts_calls_failures_and_the_median_of_the_answered_ones_p
         "a": dict(n=4, failed=1, median_s=4.0),
         "b": dict(n=1, failed=1, median_s=None),
     }  # c is too old, no key is not a model
+
+
+def test_call_health_leaves_out_batch_calls_whose_seconds_are_the_wait():
+    st = memory_store()
+    st.add_api_call(at=1000.0, provider="gemini", model="x", ok=True, seconds=3.0, model_key="a")
+    st.add_api_call(at=1000.0, provider="gemini", model="x", ok=True, seconds=7200.0, model_key="a", batch="b1")
+    assert st.call_health(since=900.0) == {"a": dict(n=1, failed=0, median_s=3.0)}

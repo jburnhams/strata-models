@@ -88,3 +88,16 @@ def test_a_model_with_a_reserve_is_refused_when_the_go_windows_are_low(ledger, t
     subscription._allowance.clear()
     assert opencodeapi.run(h, dict(prompt="hi"), post=post, usage=plenty)["provider"] == "opencode"
     subscription._allowance.clear()
+
+
+def test_a_free_group_job_makes_one_call_at_a_429(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, OPENCODE_API_KEY="oc_sk_0123456789")
+    h = opencodeapi.load(model(model="iceman-contributor-free"), "/m")
+    post = Post(cloud.HttpError(429, "limit"), reply())
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(RunError, match="OpenCode API 429"):
+            opencodeapi.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+    finally:
+        cloud.FAST.reset(token)
+    assert len(post.calls) == 1
