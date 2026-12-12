@@ -80,8 +80,8 @@ description = "Review a story and its questions with the answer keys hidden: bli
 model = "claude-sonnet-5-5-api"              # kept after the 2026-12-11 eval, and the fixed judge of the write and edit evals (docs repo tech/code/strata-models/evals/2026-12-11-story-judge.md)
 
 [roles.describe-story]
-description = "Describe a finished story's structure sentence by sentence (entities, events, states, counts, time, cause links, picturable sentences, up to three gap items) as JSON (preset story-structure-v1); the program owns the text and numbering, and `stories.structure_checks` checks the description against the text, so it is data a round can be built from"
-model = "claude-sonnet-5-5-api"              # first pick, not yet measured against a hand-checked reference: Ember, DeepSeek and Nemotron all passed the code checks (0.998 to 1.0) on 13 stories, so a reference is needed to tell them apart (docs repo tech/code/strata-models/evals/)
+description = "Describe a finished story's structure as data in the shape of strata_python.stories.model (entities, events, facts, quantities, relations, seeds) as JSON (preset story-structure-v2, params effort low and max_tokens 6000); the program owns the sentences and their ids (s1, s2, ...) and `stories.structure_checks` checks the reading against the text"
+model = "claude-haiku-5-5-api"              # eval story-structure 2026-12-12: best match to hand-made readings of 4 stories (0.99 vs Ember 0.89, Iceman 0.93, Sonnet 0.80; 4 items, intervals overlap), code checks at ceiling for all, $0.0004 a story (docs repo tech/code/strata-models/evals/2026-12-12-story-structure.md)
 
 [roles.judge-text]
 description = "Judge two answers to the same task, blind (transcripts, captions, JSON): an eval's model judge of kind text (evals.judges)"

@@ -4,7 +4,14 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
-**A `describe-story` role: a story's structure as data, so rounds can be built from it**
+**A `describe-story` role: a story's structure as data, in strata-python's Story shape**
+Jonathan: the stories themselves are just data, so build out the rest of the story work. The project thread asked for the reading in the shape of `strata_python.stories.model` so that `rounds.py` derives items from it with no translation.
+- `runtimes/presets/story-structure-v2.md` + `.schema.json` (v1 removed): entities, events, facts, quantities, relations (cause, feeling, position, contains) and seeds, with the model's own field names and kinds; the program passes the sentences as `{"id": "s1", "text": ...}` (`stories.structure_sentences`) and the reading refers to them by id. The Story's sentences, level and title are the caller's.
+- `stories.py`: `structure_checks` checks the reading against the text (entities named, references declared, events in order, a stated number equal to the number said, evidence and must-say words in the story, cause links forward and stated, wrong answers distinct); `structure_supports` for the round kinds a reading decides (order, scene, feelings, cause, maths, retell); `structure_match` against a hand-made reading.
+- `models.toml`, `catalogue.toml`: role `describe-story`, added to every model and offer that serves `judge-story`. Model: Haiku 5.5 (call it with `effort: "low"`, `max_tokens: 6000`; at medium effort Haiku spends its tokens thinking).
+- `evals/specs/story-structure.toml`, `scripts/evals/story_structure.py`: hand-made readings of four stories (hen-seed, pigs-washing, parcel-gate, button-bed). On them Haiku matches 0.99, Iceman 0.93, Ember 0.89, Sonnet 0.80 (4 items, intervals overlap); code checks are at ceiling (0.997 to 1.0) for all four. Report: docs repo `tech/code/strata-models/evals/2026-12-12-story-structure.md`.
+
+**
 Jonathan: the stories themselves are just data, so build out the rest of the story work. The reading of a story's structure (entities, events, states, counts, time order, cause links, picturable sentences, gap items) ran under `judge-story` in the last eval; it is now a role of its own, with the same preset (`story-structure-v1`) and checks (`stories.structure_checks`, `structure_supports`).
 - `src/stratamodels/models.toml`, `catalogue.toml`: role `describe-story` (first pick Sonnet, not yet measured against a hand-checked reference: Ember, DeepSeek and Nemotron all passed the code checks on 13 stories, so those checks cannot tell them apart); added to every model and offer that already serves `judge-story`.
 - `evals/specs/story-structure.toml`: runs the new role. `docs/stories.md`: the role in the table.

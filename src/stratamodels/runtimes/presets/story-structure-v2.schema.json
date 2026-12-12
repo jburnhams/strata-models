@@ -1,0 +1,256 @@
+{
+ "type": "object",
+ "properties": {
+  "entities": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "character",
+       "object",
+       "place"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "plural": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "name",
+     "plural"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "events": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string"
+     },
+     "sentence": {
+      "type": "string"
+     },
+     "actor": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "object": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "place": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "caption": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "action",
+     "sentence",
+     "actor",
+     "object",
+     "place",
+     "caption"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "facts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "who",
+       "what",
+       "where",
+       "colour",
+       "count",
+       "order",
+       "cause",
+       "feeling",
+       "word"
+      ]
+     },
+     "text": {
+      "type": "string"
+     },
+     "must_say": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "evidence": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "text",
+     "must_say",
+     "evidence"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "quantities": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "count",
+       "comparison",
+       "share"
+      ]
+     },
+     "entity": {
+      "type": "string"
+     },
+     "value": {
+      "type": "number"
+     },
+     "of": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sentence": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "entity",
+     "value",
+     "of",
+     "sentence"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "relations": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "cause",
+       "feeling",
+       "position",
+       "contains"
+      ]
+     },
+     "a": {
+      "type": "string"
+     },
+     "b": {
+      "type": "string"
+     },
+     "detail": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "a",
+     "b",
+     "detail"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "seeds": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "fact": {
+      "type": "string"
+     },
+     "wrong": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "fact",
+     "wrong"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "entities",
+  "events",
+  "facts",
+  "quantities",
+  "relations",
+  "seeds"
+ ],
+ "additionalProperties": false
+}

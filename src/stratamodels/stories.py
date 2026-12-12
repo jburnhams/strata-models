@@ -49,6 +49,8 @@ __all__ = [
     "DEFAULT_SCORING",
     "JUDGE_PRESET",
     "SCAFFOLD",
+    "STRUCTURE_PRESET",
+    "STRUCTURE_ROUNDS",
     "BestOfN",
     "Candidate",
     "apply_patch",
@@ -78,7 +80,9 @@ __all__ = [
     "stem_ok",
     "story_of_output",
     "structure_checks",
+    "structure_match",
     "structure_score",
+    "structure_sentences",
     "structure_supports",
     "tokens",
     "weakest",
@@ -267,31 +271,51 @@ def false_alarm(judge):
     return any(isinstance(i, dict) and i.get("severity") == "blocker" for i in (judge or {}).get("issues", []))
 
 
-# ---- story structure (docs/stories.md, "What a story carries"): checked by code, with no reference to compare to ---------------------------------
+# ---- story structure (docs/stories.md, "What a story carries"): the shape of strata_python.stories.model, checked by code ---------------------
 _NUMBER_WORDS = {
     w: i for i, w in enumerate(["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"])
 }
 _CAUSE_WORDS = re.compile(r"\b(because|so|that is why|that's why)\b", re.I)
 _PRONOUNS = re.compile(r"\b(he|she|it|they|him|her|them|his|its|their)\b", re.I)
+STRUCTURE_PRESET = "story-structure-v2"
 
 
 def _has_word(text: str, word: str) -> bool:
     return bool(word) and re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text, re.I) is not None
 
 
+def structure_sentences(story: Mapping[str, Any]) -> list[dict[str, str]]:
+    """The story's sentences as the reading asks for them: {"id": "s1", "text": ...}; the ids are the pack's sentence ids."""
+    return [dict(id=f"s{i + 1}", text=t) for i, t in enumerate(sentences(story.get("paragraphs", [])))]
+
+
+def _entity_said(line: str, e: Mapping[str, Any]) -> bool:
+    return _has_word(line, str(e.get("name", ""))) or _has_word(line, str(e.get("plural") or ""))
+
+
 def structure_checks(
     story: Mapping[str, Any], structure: Mapping[str, Any] | None
 ) -> tuple[list[tuple[str, bool]], list[str]]:
-    """What a model's reading of a story's structure gets right, as (check, passed) pairs and the problems found. The sentences' text and
-    numbers are the program's (`sentences`); the model only describes them, so every check is of the description against the text: every
-    sentence described once in order, every entity named in the story and every one an event, state or count uses declared and (unless the
-    sentence points to it by pronoun) said in that sentence, a stated count equal to the number said there, times that never go backwards,
-    a cause link only forward and only where the sentence says "because" or "so", and each gap item's answer a word of its sentence with
-    two wrong words that are not."""
-    text = sentences(story.get("paragraphs", []))
+    """What a model's reading of a story's structure gets right, as (check, passed) pairs and the problems found. The sentences and their ids
+    are the program's (`structure_sentences`); the model only describes them, in the shape of strata_python.stories.model (entities, events,
+    facts, quantities, relations, seeds), so every check is of the description against the text: at least one entity and one event, every
+    entity named in the story, every reference an event, quantity or relation makes declared and (for an event's actor and object) said in
+    its sentence or covered by a pronoun, events in story order, a stated number equal to the number said there, a fact's evidence sentences
+    and must-say words in the story, a cause link only forward and only where the later sentence says "because" or "so", a feeling, position
+    or contains link between things that exist, a feeling or position word in the story, and wrong answers that are two different words
+    or phrases and not the fact itself."""
+    sents = structure_sentences(story)
+    text = {s["id"]: s["text"] for s in sents}
+    order = {s["id"]: i for i, s in enumerate(sents)}
+    body = " ".join(text.values())
     st = structure if isinstance(structure, Mapping) else {}
-    ents = {e.get("id"): e for e in st.get("entities", []) if isinstance(e, Mapping)}
-    described = [s for s in st.get("sentences", []) if isinstance(s, Mapping)]
+
+    def rows(key: str) -> list[Mapping[str, Any]]:
+        return [x for x in st.get(key, []) if isinstance(x, Mapping)]
+
+    ents = {e.get("id"): e for e in rows("entities")}
+    events = {e.get("id"): e for e in rows("events")}
+    facts = {f.get("id"): f for f in rows("facts")}
     checks: list[tuple[str, bool]] = []
     problems: list[str] = []
 
@@ -300,69 +324,67 @@ def structure_checks(
         if not ok:
             problems.append(why)
 
-    check(
-        [s.get("n") for s in described] == list(range(1, len(text) + 1)),
-        "sentences: not every numbered sentence described once, in order",
-    )
     check(bool(ents), "entities: the reading names no entity")
-    check(
-        2 * sum(1 for s in described if s.get("events") or s.get("states")) >= len(text),
-        "events: fewer than half the sentences say what happens",
-    )
-    body = " ".join(text)
+    check(bool(events), "events: the reading says no event")
     for e in ents.values():
-        nm = str(e.get("name", ""))
-        check(_has_word(body, nm) or _has_word(body, str(e.get("plural", ""))), f"entity: {nm!r} is not in the story")
-    last_time = 0
-    for s in described:
-        n = s.get("n")
-        if not isinstance(n, int) or not 1 <= n <= len(text):
+        check(_entity_said(body, e), f"entity: {e.get('name')!r} is not in the story")
+    last = -1
+    for ev in events.values():
+        sid = ev.get("sentence")
+        check(sid in text, f"event: {ev.get('id')!r} is in no sentence {sid!r}")
+        if sid not in text:
             continue
-        line = text[n - 1]
-        uses = [
-            ref
-            for ev in s.get("events", [])
-            if isinstance(ev, Mapping)
-            for ref in (ev.get("actor"), ev.get("object"), ev.get("place"))
-            if ref
-        ] + [x.get("entity") for k in ("states", "counts") for x in s.get(k, []) if isinstance(x, Mapping)]
-        for ref in uses:
-            check(ref in ents, f"reference: sentence {n} uses {ref!r}, which is not an entity")
-            e = ents.get(ref)
-            if e is not None:
-                said = _has_word(line, str(e.get("name", ""))) or _has_word(line, str(e.get("plural", "")))
-                check(said or _PRONOUNS.search(line) is not None, f"grounded: sentence {n} does not say {ref!r}")
-        for c in s.get("counts", []):
-            if isinstance(c, Mapping):
-                k = c.get("n")
-                said = str(k) in re.findall(r"\d+", line) or any(
-                    _NUMBER_WORDS.get(w) == k for w in re.findall(r"[a-z]+", line.lower())
+        check(order[sid] >= last, f"order: event {ev.get('id')!r} goes back in the story")
+        last = max(last, order[sid])
+        for role in ("actor", "object", "place"):
+            ref = ev.get(role)
+            if ref is None:
+                continue
+            check(ref in ents, f"reference: event {ev.get('id')!r} {role} {ref!r} is not an entity")
+            if ref in ents and role != "place":
+                check(
+                    _entity_said(text[sid], ents[ref]) or _PRONOUNS.search(text[sid]) is not None,
+                    f"grounded: sentence {sid} does not say {ref!r}",
                 )
-                check(said, f"count: sentence {n} does not say the number {k}")
-        t = s.get("time")
-        if s.get("events"):
-            check(isinstance(t, int) and t >= last_time, f"time: sentence {n} goes back in time")
-            last_time = max(last_time, t) if isinstance(t, int) else last_time
-        else:
-            check(t is None, f"time: sentence {n} has no event but a time")
-        for target in s.get("cause_of", []):
-            check(
-                isinstance(target, int)
-                and n < target <= len(text)
-                and _CAUSE_WORDS.search(text[target - 1]) is not None,
-                f"cause: sentence {n} is given as the reason for {target}, which is not a later sentence saying 'because' or 'so'",
+    for f in facts.values():
+        for sid in f.get("evidence", []):
+            check(sid in text, f"fact: {f.get('id')!r} evidence {sid!r} is no sentence")
+        for w in f.get("must_say", []):
+            check(_has_word(body, str(w)), f"fact: must-say {w!r} is not in the story")
+    for q in rows("quantities"):
+        sid = q.get("sentence")
+        check(q.get("entity") in ents, f"reference: quantity {q.get('id')!r} entity is not an entity")
+        if sid in text:
+            v = q.get("value")
+            said = str(v) in re.findall(r"\d+", text[sid]) or any(
+                _NUMBER_WORDS.get(w) == v for w in re.findall(r"[a-z]+", text[sid].lower())
             )
-    for b in st.get("blanks", []):
-        if not isinstance(b, Mapping):
-            continue
-        n, ans, near = b.get("sentence"), str(b.get("answer", "")), [str(w) for w in b.get("near", [])]
-        line = text[n - 1] if isinstance(n, int) and 1 <= n <= len(text) else ""
-        check(_has_word(line, ans), f"blank: {ans!r} is not a word of sentence {n}")
+            check(said, f"count: sentence {sid} does not say the number {v}")
+    for r in rows("relations"):
+        a, b, kind, detail = r.get("a"), r.get("b"), r.get("kind"), r.get("detail")
+        if kind == "cause":
+            ok = a in events and b in events
+            check(ok, f"cause: relation {r.get('id')!r} links things that are not events")
+            if ok:
+                sa, sb = events[a].get("sentence"), events[b].get("sentence")
+                check(
+                    sa in order and sb in order and order[sa] < order[sb] and _CAUSE_WORDS.search(text[sb]) is not None,
+                    f"cause: {a!r} is given as the reason for {b!r}, which is not a later sentence saying 'because' or 'so'",
+                )
+        elif kind == "feeling":
+            check(a in ents and b in events, f"feeling: relation {r.get('id')!r} needs an entity and an event")
+            check(_has_word(body, str(detail or "")), f"feeling: {detail!r} is not a word of the story")
+        else:  # position, contains
+            check(a in ents and b in ents, f"{kind}: relation {r.get('id')!r} links things that are not entities")
+            if kind == "position":
+                check(_has_word(body, str(detail or "")), f"position: {detail!r} is not a word of the story")
+    for sd in rows("seeds"):
+        wrong = [str(w).strip().lower() for w in sd.get("wrong", [])]
+        fact = facts.get(sd.get("fact"))
+        check(fact is not None, f"seed: no fact {sd.get('fact')!r}")
         check(
-            len(set(near)) >= 2
-            and ans.lower() not in {w.lower() for w in near}
-            and not any(_has_word(line, w) for w in near),
-            f"blank: the wrong words for sentence {n} are not two different words that the sentence lacks",
+            len(set(wrong)) >= 2 and (fact is None or str(fact.get("text", "")).strip().lower() not in wrong),
+            f"seed: the wrong answers for {sd.get('fact')!r} are not two different answers that differ from the fact",
         )
     return checks, problems
 
@@ -373,15 +395,56 @@ def structure_score(story: Mapping[str, Any], structure: Mapping[str, Any] | Non
     return sum(ok for _, ok in checks) / len(checks) if checks and structure else 0.0
 
 
+STRUCTURE_ROUNDS = ("order", "scene", "feelings", "cause", "maths", "retell")
+
+
 def structure_supports(structure: Mapping[str, Any] | None) -> dict[str, bool]:
-    """Which round kinds the structure can feed (docs/stories.md, "Round support is computed"): a gap needs a blank with two wrong words, a
-    sequence three sentences with events at distinct times, a count a stated number, a cause a stated cause link, a picture a picturable sentence."""
+    """Which round kinds a reading can feed, by the rules of strata_python.stories.supports for the kinds a reading alone decides (the others
+    need questions or word timings): order needs events in three different sentences; scene a position (with its preposition) or contains
+    link between two entities; feelings a feeling link (with its word) from an entity to an event; cause a cause link between two events;
+    maths a quantity of an entity; retell a fact with must-say words."""
     st = structure if isinstance(structure, Mapping) else {}
-    ss = [s for s in st.get("sentences", []) if isinstance(s, Mapping)]
+
+    def rows(key: str) -> list[Mapping[str, Any]]:
+        return [x for x in st.get(key, []) if isinstance(x, Mapping)]
+
+    ents = {e.get("id") for e in rows("entities")}
+    events = {e.get("id") for e in rows("events")}
+    rel = rows("relations")
     return {
-        "gap": any(len(b.get("near", [])) >= 2 for b in st.get("blanks", []) if isinstance(b, Mapping)),
-        "sequence": len({s.get("time") for s in ss if s.get("events") and isinstance(s.get("time"), int)}) >= 3,
-        "count": any(s.get("counts") for s in ss),
-        "cause": any(s.get("cause_of") for s in ss),
-        "picture": any(s.get("picturable") and s.get("events") for s in ss),
+        "order": len({e.get("sentence") for e in rows("events")}) >= 3,
+        "scene": any(
+            r.get("kind") in ("position", "contains")
+            and r.get("a") in ents
+            and r.get("b") in ents
+            and (r.get("kind") == "contains" or r.get("detail"))
+            for r in rel
+        ),
+        "feelings": any(
+            r.get("kind") == "feeling" and r.get("a") in ents and r.get("b") in events and r.get("detail") for r in rel
+        ),
+        "cause": any(r.get("kind") == "cause" and r.get("a") in events and r.get("b") in events for r in rel),
+        "maths": any(q.get("entity") in ents for q in rows("quantities")),
+        "retell": any(f.get("must_say") for f in rows("facts")),
     }
+
+
+def structure_match(reading: Mapping[str, Any] | None, hand: Mapping[str, Any]) -> float:
+    """How close a reading is to a hand-made one, 0..1: the mean of the F1 of its entity names and of its (sentence, actor, object) events,
+    with entities compared by lower-case name. `hand` is {"entities": [name, ...], "events": [[sentence id, actor name | None, object name | None], ...]}."""
+    st = reading if isinstance(reading, Mapping) else {}
+    names = {e.get("id"): str(e.get("name", "")).lower() for e in st.get("entities", []) if isinstance(e, Mapping)}
+
+    def f1(got: set[Any], want: set[Any]) -> float:
+        hit = len(got & want)
+        return 0.0 if not hit else 2 * hit / (len(got) + len(want))
+
+    ents = set(names.values())
+    evs = {
+        (e.get("sentence"), names.get(e.get("actor")), names.get(e.get("object")))
+        for e in st.get("events", [])
+        if isinstance(e, Mapping)
+    }
+    want_e = {n.lower() for n in hand.get("entities", [])}
+    want_v = {(s, a and a.lower(), o and o.lower()) for s, a, o in hand.get("events", [])}
+    return (f1(ents, want_e) + f1(evs, want_v)) / 2
