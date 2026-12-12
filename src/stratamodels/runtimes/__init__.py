@@ -33,6 +33,8 @@ RUNTIMES = {
     "nvidia-nim": "stratamodels.runtimes.nim",
     "meta-api": "stratamodels.runtimes.meta",
     "subq-api": "stratamodels.runtimes.subq",
+    "cloudflare-api": "stratamodels.runtimes.cloudflare",
+    "cloudflare-embed": "stratamodels.runtimes.cloudflareembed",
     "opencode-api": "stratamodels.runtimes.opencodeapi",
     "subq-decide": "stratamodels.runtimes.subqdecide",
     "openrouter-api": "stratamodels.runtimes.openrouter",
@@ -69,6 +71,8 @@ NEEDS = {
     "nvidia-nim": (),
     "meta-api": (),
     "subq-api": (),
+    "cloudflare-api": (),
+    "cloudflare-embed": (),
     "opencode-api": (),
     "subq-decide": (),
     "openrouter-api": (),
@@ -147,6 +151,10 @@ def available():
         ("subq-api", "subq"),
         ("opencode-api", "opencode"),
         ("subq-decide", "subq"),
+        ("cloudflare-api", "cloudflare"),
+        ("cloudflare-api", "cloudflare-account"),
+        ("cloudflare-embed", "cloudflare"),
+        ("cloudflare-embed", "cloudflare-account"),
         ("openrouter-api", "openrouter"),
     ):
         if not keys.have(provider):

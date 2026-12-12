@@ -7,6 +7,8 @@ Providers (one per key, see keys.py):
   gemini-free   Google AI Studio, the free tier: rate-limited, no budget
   meta          Meta Model API (paid): budget `meta_budget_usd`, rollover `meta_rollover`
   subq          SubQ API (paid): budget `subq_budget_usd`, rollover `subq_rollover`
+  cloudflare    Cloudflare Workers AI: a free allowance of Neurons each UTC day (`cloudflare_free_neurons`, 10,000 = $0.11 at $0.011 per 1,000),
+                used first, then a paid budget `cloudflare_budget_usd` (`cloudflare_rollover`); a call that fits neither is refused
   openrouter    OpenRouter (paid, credits): budget `openrouter_budget_usd`, rollover `openrouter_rollover`; the ledger also names the vendor that served each call
   opencode      OpenCode Go/Zen API: a flat plan, no budget (its windows are read through the CLI), calls and tokens still counted
   nim           NVIDIA NIM (build.nvidia.com): free, rate-limited, no budget
@@ -47,10 +49,14 @@ PROVIDERS = {
     "nim": dict(label="NVIDIA NIM (free)", budgeted=False),
     "meta": dict(label="Meta Model API", budgeted=True),
     "subq": dict(label="SubQ API", budgeted=True),
+    "cloudflare": dict(label="Cloudflare Workers AI", budgeted=True, free_neurons=True),
     "openrouter": dict(label="OpenRouter", budgeted=True),
     "opencode": dict(label="OpenCode Go API (flat plan)", budgeted=False),
     "pangram": dict(label="Pangram (hosted MCP, API credits)", budgeted=False),
 }
+NEURON_USD = (
+    0.011 / 1000
+)  # what a Neuron costs on Workers AI beyond the free allowance (developers.cloudflare.com/workers-ai/platform/pricing)
 WARN_AT = (0.5, 0.8, 1.0)  # shares of a budget at which the web app warns
 
 _store = None
@@ -178,6 +184,33 @@ def period(rollover, now=None):
     return ts(start), ts(nxt)
 
 
+# ---- a free daily allowance (Cloudflare's Neurons) -------------------------------------------------------------------------------------
+
+
+def _day_start(now):
+    t = datetime.datetime.fromtimestamp(now, datetime.UTC)
+    return datetime.datetime(t.year, t.month, t.day, tzinfo=datetime.UTC).timestamp()
+
+
+def free_day(provider, now=None):
+    """(free USD a UTC day, when the day began, when it ends) for a provider with a free daily allowance, else (0.0, None, None)."""
+    if not PROVIDERS[provider].get("free_neurons"):
+        return 0.0, None, None
+    free = settings.free_neurons(provider) * NEURON_USD
+    start = _day_start(now if now is not None else clock())
+    return free, start, start + 86400.0
+
+
+def _free_used(provider, start):
+    """What today's calls used of the free allowance, at list price (the ledger is the only count)."""
+    return _store.api_list_cost(provider, start) if _store is not None else 0.0
+
+
+def _paid_part(free, used, held, usd):
+    """The part of a call of `usd` (list price) that falls past the day's free allowance, given `used` already and `held` by calls under way."""
+    return max(0.0, used + held + usd - free) - max(0.0, used + held - free)
+
+
 # ---- the ledger --------------------------------------------------------------------------------------------------------------------------
 
 
@@ -213,12 +246,24 @@ def state(provider, now=None):
         warn=None,
     )
     if info["budgeted"]:
-        left = max((usd or 0.0) - spent - reserved, 0.0)
+        free, day0, day1 = free_day(provider, now)
+        held_paid = reserved  # a call under way holds its worst case against the budget
+        if info.get("free_neurons"):
+            used = _free_used(provider, day0)
+            held_paid = _paid_part(free, used, 0.0, reserved)  # calls under way that will pass the free allowance
+            free_left = max(free - used - reserved, 0.0)
+            out.update(
+                free_neurons=round(free / NEURON_USD),
+                free_used_neurons=round(min(used, free) / NEURON_USD, 2),
+                free_left_neurons=round(free_left / NEURON_USD, 2),
+                free_resets=day1,
+            )
+        left = max((usd or 0.0) - spent - held_paid, 0.0) + (free_left if info.get("free_neurons") else 0.0)
         share = spent / usd if usd else None
         out.update(
             left=round(left, 6),
             used_share=None if share is None else round(share, 4),
-            warn=1.0 if share is None else max([w for w in WARN_AT if share >= w], default=None),
+            warn=(None if free else 1.0) if share is None else max([w for w in WARN_AT if share >= w], default=None),
         )
     return out
 
@@ -263,11 +308,36 @@ def hold(provider, worst_usd):
 def reserve(provider, worst_usd, now=None):
     """Hold `worst_usd` of a provider's budget for a call about to be made; returns a ticket for `record`. Raises OverBudget if it does not fit."""
     with _budget:
-        if PROVIDERS[provider]["budgeted"]:
+        if PROVIDERS[provider].get("free_neurons"):
+            _reserve_free(provider, worst_usd, now)
+        elif PROVIDERS[provider]["budgeted"]:
             left, st = _left(provider, now)
             if worst_usd > left:
                 raise _refusal(st, worst_usd)
         return hold(provider, worst_usd)
+
+
+def _reserve_free(provider, worst_usd, now):
+    """A provider with a free daily allowance: the call's worst case may use what is left of it, and only the rest must fit the paid budget."""
+    now = now if now is not None else clock()
+    if _store is None:
+        raise OverBudget(f"no spend ledger: {PROVIDERS[provider]['label']} calls are refused")
+    free, day0, day1 = free_day(provider, now)
+    used = _free_used(provider, day0)
+    with _lock:
+        held = sum(_reserved.get(provider, {}).values())
+    need = _paid_part(free, used, held, worst_usd)
+    if need <= 1e-12:
+        return
+    st = state(provider, now)
+    paid_left = st["left"] - st["free_left_neurons"] * NEURON_USD  # what the paid budget has left
+    if need > paid_left + 1e-12:
+        until = datetime.datetime.fromtimestamp(day1, datetime.UTC).strftime("%H:%M UTC")
+        paid = f" and ${max(paid_left, 0.0):.4f} of the ${st['budget'] or 0:.2f} paid budget" if st["budget"] else ""
+        raise OverBudget(
+            f"{st['label']}: this call could use {worst_usd / NEURON_USD:,.0f} Neurons and {st['free_left_neurons']:,.0f} of the "
+            f"{st['free_neurons']:,} free ones are left today (until {until}){paid}: set {provider}_budget_usd to go past them"
+        )
 
 
 def reserve_many(provider, worsts, now=None):
@@ -298,12 +368,19 @@ def record(ticket, model, cost_usd=0.0, now=None, list_cost_usd=None, **fields):
     """Write a call's row (fields: tokens_in, tokens_out, cache_read, cache_write, ok, error, seconds, model_key, finish, request, response)
     and free its reservation, the row first so the spend never drops out of the count in between. Returns the row."""
     app, job_id = _job.get()
+    free_provider = PROVIDERS.get(ticket[0], {}).get("free_neurons")
     if fields.get("response") is not None:
         fields["response"] = str(fields["response"])[:100_000]
     with _budget:
         try:
             if _store is None:
                 return None
+            if free_provider:  # the free allowance pays first: what is charged is the part of the call past it
+                at = now if now is not None else clock()
+                free, day0, _ = free_day(ticket[0], at)
+                listed = float(cost_usd if list_cost_usd is None else list_cost_usd)
+                cost_usd = _paid_part(free, _free_used(ticket[0], day0), 0.0, listed)
+                list_cost_usd = listed
             return _store.add_api_call(
                 at=now if now is not None else clock(),
                 provider=ticket[0],

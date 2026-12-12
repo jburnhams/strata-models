@@ -153,3 +153,12 @@ def unbound_settings():
     settings.bind(None)
     yield
     settings.bind(None)
+
+
+@pytest.fixture(autouse=True)
+def no_provider_keys_in_the_environment(monkeypatch):
+    """A key in the developer's shell (CLOUDFLARE_API_TOKEN, ANTHROPIC_API_KEY, ...) is not seen by a test: keys come from a test's own secrets file."""
+    from stratamodels import keys
+
+    for name in keys.NAMES.values():
+        monkeypatch.delenv(name, raising=False)

@@ -2,6 +2,21 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-11 (Cloudflare)
+
+**Cloudflare Workers AI as a cloud provider (branch `claude/cloudflare-provider`)**
+
+Jonathan: add Cloudflare as a provider, preferring its free allowance. Workers AI hosts open models (Gemma 4, GPT-OSS, Qwen, Llama, Nemotron, Moondream, ...) behind an OpenAI-compatible chat API, embeddings, Whisper, images and Cloudflare's own Clef decision models.
+- `src/stratamodels/runtimes/cloudflare.py`: runtime `cloudflare-api` (`https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1/chat/completions`): text, pictures as data URIs, schemas, tools, streamed, rate limits and `parallel` as for Meta and SubQ. Options `room` (extra output tokens for a model that thinks) and `efforts` (send `reasoning_effort`: only gpt-oss, whose levels are low/medium/high).
+- Keys `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (secrets file, chmod 600); provider `cloudflare`; settings `cloudflare_budget_usd`, `cloudflare_rollover` and `cloudflare_free_neurons` (default 10,000), in `/api/settings`, the CLI and the Cloud page.
+- A free daily allowance (`spend.py`): Workers AI gives 10,000 Neurons a UTC day ($0.011 per 1,000, about 11 US cents) on both Workers plans. The ledger counts it at list price, a call is charged only for the part past what the day has left, and a call whose worst case does not fit the day's allowance plus the paid budget is refused (with no paid budget, anything past the allowance is refused, so a Workers Paid account cannot be billed by surprise). `GET /api/spend` and the Cloud page show the Neurons used and left today and when they come back (00:00 UTC). `state()` reports `left` as the free plus the paid remainder, and routing reads that.
+- `models.toml`, `catalogue.toml`: backend `cloudflare-api` (order 2: after the GPU, NIM and the free Gemini key, before the paid keys) and eight chat models: small Gemma 4 26B-A4B, GPT-OSS 20B, Llama 4 Scout, Mistral Small 3.1; medium GPT-OSS 120B, Llama 3.3 70B fast, Qwen3.8 27B (all answered a live call on 2026-12-11, pictures too for Gemma 4 and Scout). Cloudflare's pricing page still lists Qwen3 30B-A3B and Nemotron 3 120B, which were deprecated on 2026-11-20, so they are not here; Llama 3.2 Vision needs a licence agreement submitted first; Moondream 3.1 answers empty through chat. Prices from the pricing page (tokens column), 300 requests a minute. The reply's `usage.neurons` is what is counted. Models that need Workers Paid or prepaid AI Gateway credits (Kimi K2.6/K2.7, GLM 5.x, DeepSeek V4.x, Inkling) are not listed. Tiers and groups are guesses: no eval has run on them.
+- `src/stratamodels/runtimes/cloudflareembed.py`: runtime `cloudflare-embed` for role `text-embed` (`/ai/v1/embeddings`), the same params as the local llama-embed models (texts, query + docs, corpus + pick); `bge-m3-cloudflare` and `qwen3-embedding-0.6b-cloudflare`, $0.012 per million tokens, so the free Neurons cover about nine million tokens a day. Eval candidates, no role default.
+- `tests/conftest.py`: a key in the developer's shell (`CLOUDFLARE_API_TOKEN`, ...) is no longer seen by a test.
+- Not done here: Clef decisions (needs the decide contract of #318; follows as its own PR), Whisper and image models, and the models that need Workers Paid.
+- Run live once (free Neurons, 2026-12-11): chat on the seven models, a JSON schema, a picture, and bge-m3 embeddings.
+- Tests: `tests/unit/test_cloudflare.py` (load, endpoint, request bodies, the free allowance and its day boundary, the setting); sqlite and fakes only.
+
 ## 2026-12-12
 
 **API lists and status show summaries; the queue scan reads no prompts; slow endpoints cached (`claude/api-summaries`, on top of `claude/api-threadpool`)**
