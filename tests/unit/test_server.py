@@ -436,6 +436,80 @@ def test_waiting_chat_requests_hold_no_thread_so_other_calls_stay_fast(ledger, t
     assert set(codes) == {504}  # nothing ran the jobs: each timed out waiting, none hung
 
 
+def test_job_lists_and_status_show_params_in_summary_and_the_job_has_them_whole(client, scheduler):
+    big = "x" * 5000
+    j = scheduler.store.add(
+        kind="run",
+        role="text",
+        model="fake-text",
+        app="strata-agent",
+        priority="normal",
+        params=dict(prompt=big, max_tokens=50, messages=[{"role": "user", "content": big}], small=[1, 2], batch=True),
+    )
+    row = next(r for r in client.get("/api/jobs?limit=5").json()["items"] if r["id"] == j["id"])
+    p = row["params"]
+    assert row["params_summary"] is True and p["max_tokens"] == 50 and p["small"] == [1, 2] and p["batch"] is True
+    assert len(p["prompt"]) < 300 and p["prompt"].endswith("(5000 chars)") and p["messages"].startswith("<list of 1")
+    whole = client.get("/api/jobs?limit=5&full=true").json()["items"]
+    assert next(r for r in whole if r["id"] == j["id"])["params"]["prompt"] == big
+    assert client.get(f"/api/jobs/{j['id']}").json()["params"]["prompt"] == big  # one job: whole
+    queued = next(q for q in client.get("/api/status").json()["queued"] if q["id"] == j["id"])
+    assert "prompt" not in queued["params"] and bool(
+        queued["params"].get("batch")
+    )  # the queue scan keeps what decides, not the prompt
+
+
+def test_the_light_queue_scan_keeps_the_scheduling_keys_and_no_prompt(scheduler):
+    from stratamodels.store import LIGHT_KEYS
+
+    store = scheduler.store
+    j = store.add(
+        kind="run",
+        role="text",
+        model="fake-text",
+        app="a",
+        priority="normal",
+        params={
+            "prompt": "p" * 1000,
+            "__options__": {"k": 1},
+            "__after__": 7,
+            "allowLarge": "why",
+            "pid": 3,
+            "other": 1,
+        },
+    )
+    plain = next(q for q in store.queued() if q["id"] == j["id"])
+    light = next(q for q in store.queued(light=True) if q["id"] == j["id"])
+    assert light["params"] == {k: v for k, v in plain["params"].items() if k in LIGHT_KEYS}
+    assert {k: v for k, v in light.items() if k != "params"} == {k: v for k, v in plain.items() if k != "params"}
+
+
+def test_slow_endpoints_are_cached_and_a_burst_computes_once():
+    import threading
+
+    from stratamodels.server.app import TtlCache
+
+    now = [0.0]
+    cache = TtlCache(clock=lambda: now[0])
+    calls = []
+
+    def compute():
+        calls.append(1)
+        time.sleep(0.05)
+        return len(calls)
+
+    out = []
+    ts = [threading.Thread(target=lambda: out.append(cache.get("k", 10, compute))) for _ in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert out == [1] * 8 and len(calls) == 1  # eight callers, one computation
+    now[0] = 5.0
+    assert cache.get("k", 10, compute) == 1  # inside the TTL
+    now[0] = 11.0
+    assert cache.get("k", 10, compute) == 2  # after it
+    assert cache.get("other", 10, compute) == 3  # keys are separate
+
+
 def test_a_wait_on_an_expired_lease_or_finished_job_returns_at_once(client, scheduler):
     j = scheduler.store.add(kind="lease", role="lease", model="", app="a", priority="normal", params={}, vram_gb=1.0)
     scheduler.store.update(j["id"], status="expired")

@@ -608,6 +608,19 @@ def test_a_job_behind_a_full_model_moves_to_the_next_model_with_room(waiting_gro
     assert any("group queue" in e["text"] for e in s.events)
 
 
+def test_moving_a_group_job_from_the_light_queue_scan_keeps_its_whole_params(waiting_group):
+    """The dispatcher reads the queue with only the scheduling keys (store.queued(light=True)); the move must not store that thin row."""
+    s = waiting_group
+    j = s.submit("text", {"prompt": "p" * 3000, "max_tokens": 7, "images": ["/x.png"]}, "app", model="small")
+    s.waiters["a"] = 1
+    light = s.store.queued(light=True)
+    assert "prompt" not in light[0]["params"]
+    picked = s._pick_cpu(light)
+    assert picked["model"] == "b"
+    p = s.store.get(j["id"])["params"]
+    assert p["prompt"] == "p" * 3000 and p["max_tokens"] == 7 and p["images"] == ["/x.png"] and GROUP in p
+
+
 def test_each_free_slot_takes_one_job_not_the_whole_backlog(waiting_group):
     s = waiting_group
     ids = [s.submit("text", {}, "app", model="small")["id"] for _ in range(3)]

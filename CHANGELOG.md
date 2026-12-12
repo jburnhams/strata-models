@@ -4,6 +4,15 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**API lists and status show summaries; the queue scan reads no prompts; slow endpoints cached (`claude/api-summaries`, on top of `claude/api-threadpool`)**
+
+Jonathan, 2026-12-12: only return summaries / top level of each item; cache slow endpoints that are called often. Measured on the live service: `GET /api/jobs?limit=500` was 86 MB (the full prompts), `GET /api/status` 6.3 MB, and the dispatcher's `queued()` scan parsed every queued job's params (15-45 ms at 12 jobs) at every step, holding the store lock and the interpreter.
+- `GET /api/jobs` and the `running`, `queued` and `leases` of `GET /api/status` summarise params (`store.summarise`: a long string cut with its length, a big list or object noted by size; rows say `params_summary: true`). `GET /api/jobs/{id}` and `GET /api/jobs?full=true` return them whole. On the live ledger 500 jobs went from 94.8 MB to 0.42 MB.
+- `store.queued(light=True)` reads only the params keys the scheduler decides on (`LIGHT_KEYS`) in the database, so the dispatcher, the batcher's `due()` (which then reads the few jobs it sends in full) and the status page no longer fetch or parse prompts.
+- `TtlCache` (one computation per key, the answer kept a while) on `/api/allowances` (30 s; 4 s cold) and `/api/spend/series` and `/api/spend/groups` (20 s; 1.4 s and 2.8 s).
+- Not changed: `/api/registry` (1 s) and `/api/route/{role}` (0.8 s), asked for rarely and edited often.
+- Tests: `tests/unit/test_server.py` (summaries, the light scan against the full one, the cache computing a burst once).
+
 **API waits no longer hold a thread (`claude/api-threadpool`)**
 
 On 2026-12-12 after a restart `/api/health` took 2-22 s on and off: a chat completion held one of FastAPI's 40 pool threads until its job ended, and 14 running plus 26 queued chat jobs (strata-agent, reviewbench-judge) used all 40, so every other call waited for a thread. Jobs themselves were not delayed.
