@@ -1026,18 +1026,28 @@ class Scheduler:
             collections.Counter()
         )  # model key -> jobs moved onto it in this pass, so one free slot is not given to a whole backlog
         # the group queue gives a free slot to the highest priority job first, the oldest within a priority (the queue arrives in id order)
+        waits: dict[str, bool] = {}  # per pass: the facts of a model do not change between its queued jobs
+        rate_full: dict[str, bool] = {}
         for q in sorted(queued, key=lambda q: (rank(q["priority"]), q["id"])):
-            if self._waits(
-                self._model_of(q)
-            ):  # beside the model's other waiting jobs, never beside its load from the Models page
-                if self._wait_capped(q) or self._rate_full(q["model"]):
-                    q = self._rebalance(q, spare) or q
-                ok = not wait_full and (q["model"] not in busy or q["model"] in waiting) and not self._wait_capped(q)
+            key = q["model"]
+            if key not in waits:
+                waits[key] = self._waits(self._model_of(q))
+            if waits[key]:  # beside the model's other waiting jobs, never beside its load from the Models page
+                if key not in rate_full:
+                    rate_full[key] = self._rate_full(key)
+                if self.waiters[key] >= self._cap_of(key) or rate_full[key]:
+                    moved = self._rebalance(q, spare)
+                    if moved is not None:
+                        q = moved
+                        key = q["model"]
+                        if key not in waits:
+                            waits[key] = self._waits(self._model_of(q))
+                ok = not wait_full and (key not in busy or key in waiting) and not self._wait_capped(q)
             else:
-                ok = not cpu_full and q["model"] not in busy
+                ok = not cpu_full and key not in busy
             if ok:
                 cands.append(q)
-        return min(cands, key=lambda q: (rank(q["priority"]), q["id"]), default=None)
+        return cands[0] if cands else None  # the queue is walked in (priority, id) order: the first job that can run
 
     def _take(self, j, model, lane):
         """Mark `model` busy for job `j` (None: a load asked from the Models page) and return the ticket its thread runs."""

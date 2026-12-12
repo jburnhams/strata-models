@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**Dispatcher pass looks each model up once (`claude/dispatch-loop`)**
+
+Jonathan, 2026-12-12: optimise the main loop. With 300 queued group jobs one dispatch pass took 13.2 ms; the CPU/wait pick asked the runtime whether a model waits (and its rate window) once per queued job.
+- `_pick_cpu` keeps a per-pass memo of `_waits` and `_rate_full` by model, and takes the first runnable job of the (priority, id) walk. One pass is 9.2 ms; the rest is the light queue read.
+
 **API lists and status show summaries; the queue scan reads no prompts; slow endpoints cached (`claude/api-summaries`, on top of `claude/api-threadpool`)**
 
 Jonathan, 2026-12-12: only return summaries / top level of each item; cache slow endpoints that are called often. Measured on the live service: `GET /api/jobs?limit=500` was 86 MB (the full prompts), `GET /api/status` 6.3 MB, and the dispatcher's `queued()` scan parsed every queued job's params (15-45 ms at 12 jobs) at every step, holding the store lock and the interpreter.
