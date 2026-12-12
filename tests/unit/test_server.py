@@ -448,8 +448,10 @@ def test_job_lists_and_status_show_params_in_summary_and_the_job_has_them_whole(
     )
     row = next(r for r in client.get("/api/jobs?limit=5").json()["items"] if r["id"] == j["id"])
     p = row["params"]
-    assert row["params_summary"] is True and p["max_tokens"] == 50 and p["small"] == [1, 2] and p["batch"] is True
-    assert len(p["prompt"]) < 300 and p["prompt"].endswith("(5000 chars)") and p["messages"].startswith("<list of 1")
+    assert row["params_summary"] is True and bool(
+        p["batch"]
+    )  # the list reads only the scheduling keys: no prompt, no other params
+    assert "prompt" not in p and "messages" not in p and "max_tokens" not in p
     whole = client.get("/api/jobs?limit=5&full=true").json()["items"]
     assert next(r for r in whole if r["id"] == j["id"])["params"]["prompt"] == big
     assert client.get(f"/api/jobs/{j['id']}").json()["params"]["prompt"] == big  # one job: whole
