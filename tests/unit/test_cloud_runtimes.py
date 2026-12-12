@@ -595,7 +595,8 @@ def test_schemas_sent_to_a_vendor_lose_their_bounds_but_keep_their_shape():
         assert cor_schema["properties"][corner]["items"] == {"type": "integer", "minimum": 0, "maximum": 1000}
         assert cor_portable["properties"][corner] == {"type": "array", "items": {"type": "integer"}}
     back_prompt, back_schema = llama.preset("photo-back-v1")
-    assert "NEVER guess" in back_prompt and "quarter" in back_prompt and back_schema is not None
+    assert "NEVER guess" in back_prompt and "`date`" in back_prompt and "1800..2100" in back_prompt
+    assert back_schema is not None
     back_portable = cloud.portable(back_schema)
     assert set(back_portable["required"]) == {"transcription", "date", "location", "people", "notes"}
     assert back_portable["additionalProperties"] is False
