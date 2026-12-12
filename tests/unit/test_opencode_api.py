@@ -117,3 +117,25 @@ def test_flatten_tools_sends_tool_history_as_text():
     assert [t["role"] for t in out] == ["user", "assistant", "user"]
     assert "read" in out[1]["content"] and "tool_calls" not in out[1]
     assert "file" in out[2]["content"] and "c1" in out[2]["content"]
+
+
+def test_flatten_tools_is_read_by_load_and_applied_by_body(tmp_path, monkeypatch):
+    key_file(tmp_path, monkeypatch, OPENCODE_API_KEY="oc_sk_0123456789")
+    assert opencodeapi.load(model(model="m", flatten_tools=True), "/m")["flatten_tools"] is True
+    assert opencodeapi.load(model(model="m"), "/m")["flatten_tools"] is False
+    history = [
+        {"role": "user", "content": "go"},
+        {
+            "role": "assistant",
+            "content": [{"type": "text", "text": "ok"}],
+            "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read", "arguments": "{}"}}],
+        },
+        {"role": "tool", "tool_call_id": "c1", "content": "file"},
+    ]
+    job = cloud.parse(dict(messages=history))
+    flat = opencodeapi.body(dict(model="m", effort=None, flatten_tools=True), job)["messages"]
+    assert [t["role"] for t in flat] == ["user", "assistant", "user"] and flat[1]["content"].startswith(
+        "ok[called read"
+    )
+    plain = opencodeapi.body(dict(model="m", effort=None), cloud.parse(dict(messages=history)))["messages"]
+    assert plain[2]["role"] == "tool"

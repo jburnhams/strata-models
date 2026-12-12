@@ -13,6 +13,7 @@ options (models.toml):
   effort    reasoning_effort sent when the job names none (low | medium | high); unset sends nothing
   min_left  the share of the Go plan's windows (rolling, weekly, monthly: read through the CLI's own server, as for `opencode-cli`) that must
             be left for a call to be made; default 0 (a free model: no check). A Go model that spends the plan sets its own (e.g. 0.10)
+  flatten_tools  send tool calls and tool results in the history as plain text (the free SubQ Savant's gateway refuses a non-empty tool result)
   limits, idle_timeout, price: as for runtimes/subq.py (price defaults to free)
 Every Go request must carry an `x-opencode-session` header, or the gateway answers 400 MissingSessionID: one id per call here.
 `-contributor` models: the provider may train on what is sent (Jonathan, 2026-12-11: personal material is fine for those)."""
@@ -82,7 +83,10 @@ def flattened(turns):
                 f"[called {c['function']['name']} {c['function'].get('arguments', '')} as {c.get('id', '')}]"
                 for c in t["tool_calls"]
             )
-            out.append({"role": "assistant", "content": (t.get("content") or "") + calls})
+            c = t.get("content")
+            if isinstance(c, list):
+                c = "".join(p.get("text", "") for p in c if isinstance(p, dict))
+            out.append({"role": "assistant", "content": (c or "") + calls})
         else:
             out.append(t)
     return out
