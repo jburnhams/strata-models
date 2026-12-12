@@ -179,14 +179,14 @@ note = "Decision models d1.2 and d1.3 (text, pictures, audio); input tokens only
 # fontfit
 "fontfit" = { group = "small" }
 # decide (eval candidates; notes and priority from eval decide-kind, 2026-12-11: no model dropped, the order says who is tried first and cost still counts)
-"liquid-d1.3-ultra-api" = { group = "small", priority = 5, note = "Liquid d1.3-ultra decisions: $0.042/M input; not evaluated here yet" }
-"liquid-d1.3-api" = { group = "small", priority = 6, note = "Liquid d1.3: $0.02/M input; not evaluated here yet" }
-"liquid-d1.2-ultra-api" = { group = "small", priority = 7, note = "Liquid d1.2-ultra: $0.042/M input; not evaluated here yet" }
-"liquid-d1.2-api" = { group = "small", priority = 8, note = "Liquid d1.2: $0.02/M input; not evaluated here yet" }
-"gemini-decision-1-api" = { group = "small", priority = 20, note = "decide-kind: 71 % of kinds (Snap 81.5 %), 60 % on yes/no line art, but the best calibrated (ECE 0.08 against 0.21) and free on the free key; the one for audio, video and PDF" }
-"qwen3.5-9b-decide" = { group = "small", priority = 40, note = "decide-kind (100 pictures): quality 76 % of kinds, calibrated best of the local ones (ECE 0.07); size 7.5 GB; speed 16 s a picture (3 questions); free" }
-"gemma-4-12b-decide" = { group = "small", priority = 30, note = "decide-kind (100 pictures): quality 77 % of kinds, weak on yes/no (58 % line art); size 9 GB; speed 2.3 s a picture; free" }
-"gemma-4-e4b-decide" = { group = "small", priority = 50, note = "decide-kind (100 pictures): quality 75 % of kinds, weak on yes/no (52 %) and badly calibrated; size 6.5 GB; speed 1.2 s a picture, the fastest; free" }
+"liquid-d1.3-ultra-api" = { group = "small", priority = 15, note = "decide-kind: 79.5 % of kinds (Snap 81.5 %), best on line art (85 %), 1.3 s; decide-orient-top: 89.9 % right turn against 79.8 % for the Savant prompt, 0.5 s, the best of all on rotation; $0.042/M input, but the key has little credit so it is tried after Snap" }
+"liquid-d1.3-api" = { group = "small", priority = 25, note = "decide-kind: 66 % of kinds but 91 % of groups, 0.8 s; decide-orient (turn question): 69 %; $0.02/M input, the cheapest Liquid; little credit on the key" }
+"liquid-d1.2-ultra-api" = { group = "small", priority = 26, note = "$0.042/M input; not evaluated in a full eval yet (key has little credit)" }
+"liquid-d1.2-api" = { group = "small", priority = 27, note = "$0.02/M input; not evaluated in a full eval yet (key has little credit)" }
+"gemini-decision-1-api" = { group = "small", priority = 20, note = "decide-kind: 71 % of kinds (Snap 81.5 %), 60 % on yes/no line art, but the best calibrated (ECE 0.08 against 0.21) and free on the free key; the one for audio, video and PDF; decide-orient-top: 77 % right turn (Savant 79.8 %), 5.3 s" }
+"qwen3.5-9b-decide" = { group = "small", priority = 40, note = "decide-kind (100 pictures): quality 76 % of kinds, calibrated best of the local ones (ECE 0.07); size 7.5 GB; speed 16 s a picture (3 questions); free; rotation 62 %" }
+"gemma-4-12b-decide" = { group = "small", priority = 30, note = "decide-kind (100 pictures): quality 77 % of kinds, weak on yes/no (58 % line art); size 9 GB; speed 2.3 s a picture; free; rotation 58 %, too weak for that" }
+"gemma-4-e4b-decide" = { group = "small", priority = 50, note = "decide-kind (100 pictures): quality 75 % of kinds, weak on yes/no (52 %) and badly calibrated; size 6.5 GB; speed 1.2 s a picture, the fastest; free; rotation 29 %, avoid for it" }
 # gemini-api
 "gemini-3.5-flash-lite-api" = { group = "small", priority = 160, note = "Flash-Lite, the cheapest Gemini" }
 # image-kind

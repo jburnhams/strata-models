@@ -60,15 +60,3 @@ name = "liquid-d1.3"
 model = "liquid-d1.3-api"
 without = ["prompt"]
 note = "Liquid AI API, hosted"
-
-[[candidates]]
-name = "liquid-d1.2-ultra"
-model = "liquid-d1.2-ultra-api"
-without = ["prompt"]
-note = "Liquid AI API, hosted"
-
-[[candidates]]
-name = "liquid-d1.2"
-model = "liquid-d1.2-api"
-without = ["prompt"]
-note = "Liquid AI API, hosted"

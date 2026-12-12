@@ -14,6 +14,7 @@ roles. Docs: docs.liquid.ai/lfm/models/d1 (read 2026-12-11)."""
 import base64
 import json
 import os
+import subprocess
 import time
 
 from stratamodels import keys, spend
@@ -26,6 +27,7 @@ PARAMS = {"state", "questions", "images", "image", "audios"}
 MAX_QUESTIONS, MAX_IMAGES, MAX_AUDIO, MAX_BODY = 128, 8, 8, int(4.4 * 1024 * 1024)
 IMAGE_MIME = {"image/png", "image/jpeg", "image/webp"}
 AUDIO = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".flac": "audio/flac", ".ogg": "audio/ogg"}
+PATCHES = 6000  # of 32 px: Liquid takes 10,000 across all a request's pictures; a larger one failed with a 500 after 22 s (2026-12-11)
 IMAGE_TOKENS = 1600  # a 1024 px picture is 1,536 tokens: patches of 32 px, 1.5 tokens each
 TRIES = 3
 CAPS = dict(image=True, audio=True, video=False, document=False)
@@ -55,6 +57,60 @@ def load(model, models_dir):
     )
 
 
+def fit(path):
+    """(mime, base64) of a picture, scaled down with ffmpeg to at most PATCHES patches of 32 px when it is larger (a book plate is often 4000 px)."""
+    try:
+        w, h = (
+            int(x)
+            for x in subprocess.run(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream=width,height",
+                    "-of",
+                    "csv=p=0:s=x",
+                    path,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            .stdout.strip()
+            .split("x")
+        )
+        if -(-w // 32) * -(-h // 32) > PATCHES:
+            k = (PATCHES * 1024 / (w * h)) ** 0.5
+            out = subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-i",
+                    path,
+                    "-vf",
+                    f"scale=trunc(iw*{k:.4f}/2)*2:trunc(ih*{k:.4f}/2)*2",
+                    "-f",
+                    "image2pipe",
+                    "-vcodec",
+                    "mjpeg",
+                    "-q:v",
+                    "3",
+                    "-",
+                ],
+                capture_output=True,
+                timeout=60,
+            ).stdout
+            if out:
+                return "image/jpeg", base64.b64encode(out).decode()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return cloud.encode(path)
+
+
 def body(handle, params):
     unknown = set(params) - PARAMS
     if unknown:
@@ -71,7 +127,7 @@ def body(handle, params):
     b = dict(model=handle["model"], state=state, questions=questions)
     pics = []
     for path in imgs:
-        mime, b64 = cloud.encode(path)
+        mime, b64 = fit(path)
         if mime not in IMAGE_MIME:
             raise RunError(f"{path}: Liquid takes png, jpeg or webp pictures, not {mime}")
         pics.append(f"data:{mime};base64,{b64}")

@@ -23,6 +23,13 @@ PHOTO_PROMPT = (
     "makes the photograph or handwriting right-side up? Answer with ONLY a single number: 0, 90, 180, or 270."
 )
 FILTERS = {0: "null", 90: "transpose=1", 180: "hflip,vflip", 270: "transpose=2"}
+TOP_OPTIONS = [
+    {"id": "top", "label": "the top of the scene is at the top edge: the picture is the right way up"},
+    {"id": "right", "label": "the top of the scene is at the right edge: the picture is turned a quarter turn clockwise"},
+    {"id": "bottom", "label": "the top of the scene is at the bottom edge: the picture is upside down"},
+    {"id": "left", "label": "the top of the scene is at the left edge: the picture is turned a quarter turn anticlockwise"},
+]
+TOP_QUESTION = "Look at where the top of the scene is now: where is the sky, the top of the page or the top of the head? Is the picture the right way up, or is it turned so that the top of the scene is at another edge?"
 OPTIONS = [{"id": str(a), "label": f"turn {a} degrees clockwise" if a else "already upright: no turn"} for a in (0, 90, 180, 270)]
 
 
@@ -85,6 +92,17 @@ def main():
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
                 n += 1
     print(f"{n} items -> {out}")
+    # the same pictures asked another way (dataset orient-scan-top): where the top of the scene is now, which a model sees, instead of which clockwise
+    # turn puts it right, which it must work out: the first run confused the two quarter turns (docs evals/2026-12-11-decide-orient.md)
+    top = os.path.join(ev, "datasets", "orient-scan-top.jsonl")
+    with open(out, encoding="utf8") as f, open(top, "w", encoding="utf8") as g:
+        for line in f:
+            if line.startswith("#"):
+                g.write(line.rstrip() + "; questions: where is the top of the scene now\n")
+                continue
+            row = json.loads(line)
+            row["input"]["questions"] = dict(turn=dict(type="choice", instructions=TOP_QUESTION, options=TOP_OPTIONS))
+            g.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 if __name__ == "__main__":

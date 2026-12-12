@@ -81,9 +81,9 @@ def line_brier(item, output, error):
 
 
 def ece(pairs):
-    """Expected calibration error of (confidence, correct) pairs over BINS equal bins; None for no pairs."""
+    """Expected calibration error of (confidence, correct) pairs over BINS equal bins; nan for no pairs (a model that gives no probabilities)."""
     if not pairs:
-        return None
+        return float("nan")
     bins = [[] for _ in range(BINS)]
     for c, ok in pairs:
         bins[min(int(c * BINS), BINS - 1)].append((c, ok))
@@ -125,13 +125,23 @@ def line_ece(items, outputs):
 _ANGLE = re.compile(r"\b(0|90|180|270)\b")
 
 
+TOP_AT = {
+    "top": 0,
+    "right": 270,
+    "bottom": 180,
+    "left": 90,
+}  # where the top of the scene is now -> the clockwise turn that puts it back
+
+
 def turn_of(output):
-    """(the turn answered, {turn: p} or None) of a decide or a vision-language output; (None, None) when it gave none."""
+    """(the turn answered, {turn: p} or None) of a decide or a vision-language output; (None, None) when it gave none. A decide question may ask
+    for the turn (options 0, 90, 180, 270) or where the top of the scene is now (options top, right, bottom, left: TOP_AT)."""
     if not isinstance(output, dict):
         return None, None
     r = (output.get("results") or {}).get("turn")
     if isinstance(r, dict) and r.get("status") == "ok":
-        return int(r["answer"]["option"]), {int(k): v for k, v in r["distribution"].items()}
+        conv = (lambda k: TOP_AT[k]) if str(r["answer"]["option"]) in TOP_AT else int
+        return conv(r["answer"]["option"]), {conv(k): v for k, v in r["distribution"].items()}
     m = _ANGLE.search(str(output.get("text") or ""))
     return (int(m.group(1)), None) if m else (None, None)
 
