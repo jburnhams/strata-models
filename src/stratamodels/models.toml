@@ -1911,6 +1911,18 @@ source = "https://opencode.ai/docs/console/go/"
 used_by = []
 options = { model = "opencode-go/glm-5.3", min_left = 0.10, timeout = 900 }    # Go's rolling (5 h), weekly and monthly windows are checked first
 
+# OpenCode API (runtimes/opencodeapi.py): the Go endpoint called directly, no `opencode run` process. Same plan and windows as the CLI models
+# above (backend "opencode"). Probed 2026-12-11. The `-contributor` models may be trained on what is sent; Jonathan: personal material is fine.
+[models."iceman-contributor-free-opencode-api"]
+runtime = "opencode-api"
+name = "Iceman contributor (free) through the OpenCode Go API"
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms (contributor model: inputs may be used for training)"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "iceman-contributor-free", backend = "opencode", effort = "medium", parallel = 4 }
+
 
 # ---- Text embeddings (llama-server --embedding): the mail/chat retrieval eval (evals/specs/mail-retrieval.toml) picks the role's model ------------
 [roles.text-embed]
