@@ -2096,13 +2096,43 @@ options = { model = "opencode-go/glm-5.3", min_left = 0.10, timeout = 900 }    #
 [models."iceman-contributor-free-opencode-api"]
 runtime = "opencode-api"
 name = "Iceman contributor (free) through the OpenCode Go API"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
 vram_gb = 0.0
 licence = "OpenCode Go terms (contributor model: inputs may be used for training)"
 source = "https://opencode.ai/docs/go/"
 used_by = []
 options = { model = "iceman-contributor-free", backend = "opencode", effort = "medium", parallel = 4 }
 
+
+[models."muse-ember-1.1-free-opencode-api"]
+runtime = "opencode-api"
+name = "Muse Ember 1.1 (free) through the OpenCode Go API"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "muse-ember-1.1-free", backend = "opencode", effort = "low", parallel = 4 }
+
+[models."subq-savant-1.4-free-opencode-api"]
+runtime = "opencode-api"
+name = "SubQ Savant 1.4 (free) through the OpenCode Go API"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "subq-savant-1.4-free", backend = "opencode", effort = "low", parallel = 4 }
+
+[models."beam-contributor-opencode-api"]
+runtime = "opencode-api"
+name = "Beam contributor (free) through the OpenCode Go API"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms; contributor model: inputs may be used for training"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "beam-contributor", backend = "opencode", effort = "low", parallel = 4 }
 
 # ---- Text embeddings (llama-server --embedding): the mail/chat retrieval eval (evals/specs/mail-retrieval.toml) picks the role's model ------------
 [roles.text-embed]

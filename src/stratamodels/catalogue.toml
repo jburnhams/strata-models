@@ -431,14 +431,57 @@ note = "On the Go plan (text only). The rolling (5 h), weekly and monthly window
 backend = "opencode"
 model = "iceman-contributor-free"
 family = "iceman"
-roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+roles = ["chat", "text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
 tier = 4                                     # guessed, not measured: an eval candidate (Jonathan, 2026-12-11)
 group = "medium"
 priority = 1
 price = { in = 0.0, out = 0.0 }
 free = true
+capabilities = ["tools"]
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
 note = "Through the OpenCode Go API (opencode-api), free in Go. A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11)."
+
+[offers."opencode-muse-ember-1.1-free"]
+backend = "opencode"
+model = "muse-ember-1.1-free"
+family = "muse-ember-1.1"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 23
+price = { in = 0.0, out = 0.0 }
+free = true
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "Ember through the OpenCode Go API: a second route to the model when the direct key is busy."
+
+[offers."opencode-subq-savant-1.4-free"]
+backend = "opencode"
+model = "subq-savant-1.4-free"
+family = "subq-savant-1.4"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 24
+price = { in = 0.0, out = 0.0 }
+free = true
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "Savant through the OpenCode Go API: a second route when the direct key is busy."
+
+[offers."opencode-beam-contributor"]
+backend = "opencode"
+model = "beam-contributor"
+family = "beam"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 25
+price = { in = 0.0, out = 0.0 }
+free = true
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11). Tier guessed, not measured."
 
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.

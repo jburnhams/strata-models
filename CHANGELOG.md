@@ -22,6 +22,10 @@ Jonathan: the router picks a different free model on every call, so a run cannot
 
 **NIM models that can call tools join the chat pool** (tried 2026-12-12 against the NIM API: Nemotron 3.5 Super VL, Mistral Large 4 and Nemotron 3 Ultra answer a tool call in about a second; Gemma 4 31B, Kimi K2.6 and DeepSeek V4.1 Flash now return 410 Gone). The three get the `chat` role and the `tools` capability, and Ultra is registered (it had an offer and no model).
 
+**OpenCode Go API models that call tools join the chat pool** (tried 2026-12-12 against `zen/go/v1`: all 31 chat models returned a tool call in 0.5-3.4 s)
+Iceman gets the `chat` role and `tools`; the free variants of Muse Ember 1.1 and SubQ Savant 1.4 (a second route to each, when the direct key is busy) and Beam (contributor) are registered. The Go plan's paid models (GLM, Kimi, Qwen, MiniMax, GPT Luna and the rest) also call tools but spend the plan's windows, so they are not in the free pool. The CLI free models (`opencode run`) have no tool calling, and the API refuses the Zen free models.
+- `src/stratamodels/models.toml`, `catalogue.toml` (priorities 23-25).
+
 ## 2026-12-11 (Cloudflare)
 
 **Cloudflare Workers AI as a cloud provider (branch `claude/cloudflare-provider`)**
