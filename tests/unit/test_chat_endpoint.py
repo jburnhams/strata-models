@@ -338,6 +338,11 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path, monkeypat
         )
         assert grp.status_code == 400
         assert "not set up" in grp.json()["detail"]
+        pref = client.post(  # a group with a preferred model reaches the scheduler the same way (not "not in the registry")
+            "/v1/chat/completions", json={"model": "small:fake-chat", "messages": [{"role": "user", "content": "hi"}]}
+        )
+        assert pref.status_code == 400
+        assert "not set up" in pref.json()["detail"]
     finally:
         t.join(timeout=5)
 

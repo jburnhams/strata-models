@@ -59,7 +59,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from strata_python import web
 
-from stratamodels import __version__, gpu, keys, memory, modelconfig, routing, runtimes, settings, spend
+from stratamodels import __version__, gpu, groups, keys, memory, modelconfig, routing, runtimes, settings, spend
 from stratamodels.registry import Registry, RegistryError
 from stratamodels.scheduler import GROUP, QueueError, Scheduler
 from stratamodels.store import FINISHED, summary_row
@@ -504,7 +504,11 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         chosen_model = None
         if b.model:
             known = s.registry.models.get(b.model)
-            if known is None and b.model in routing.GROUPS:
+            _group, preferred = groups.split_preference(b.model, s.registry.models)
+            if preferred is not None:
+                # "free:<model>": the group, with that model tried first if the group still has it (docs/routing.md, Model groups)
+                chosen_model = b.model
+            elif known is None and b.model in routing.GROUPS:
                 # A size group (small, medium, large): the job runs on the group's first chat model that takes the request (tools
                 # when it sends them) and moves down the group on a capacity failure (docs/routing.md, Model groups).
                 chosen_model = b.model

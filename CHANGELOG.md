@@ -19,6 +19,10 @@ Jonathan: add Cloudflare as a provider, preferring its free allowance. Workers A
 
 ## 2026-12-12
 
+**A group request can prefer a model: `free:<model>` tries that model first if the group still has it**
+Jonathan: an agent should be able to keep one conversation on the model that answered its first call (the same provider's cache, and no mixed-model history). `split_preference` reads `<group>:<model key>` from a request's model (the shared client sends only a model name), `groups.prefer` moves that model to the front of the group's order when the group still has it, and the group's own order follows for a failover. Applies to the chat endpoint, `submit` and `submit_many`; a preferred model the group no longer has (or that cannot take the job) is ignored.
+- `src/stratamodels/groups.py`, `scheduler.py`, `server/app.py`; `tests/unit/test_groups.py`, `test_chat_endpoint.py`.
+
 **Dispatcher pass looks each model up once (`claude/dispatch-loop`)**
 
 Jonathan, 2026-12-12: optimise the main loop. With 300 queued group jobs one dispatch pass took 13.2 ms; the CPU/wait pick asked the runtime whether a model waits (and its rate window) once per queued job.
