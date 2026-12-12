@@ -179,3 +179,23 @@ def test_estimate_birth_date_surfaces_job_failure_and_preserves_concurrent_human
     assert r_race.json()["skipped"] is True
     assert r_race.json()["birth_date"] == "1945-01-02"
     assert fs_race.identity(p_race["id"])["fields"]["birth_date"] == "1945-01-02"
+
+    # Case C: inferred birth year after recorded death_date -> skips cleanly instead of 500
+    p_dead = fs_race.create_identity("EarlyDeath", fields={"death_date": "1930"})
+    im3 = fs_race.save_image(
+        app="strata-reels",
+        ref="f3",
+        path=str(img_path),
+        width=640,
+        height=480,
+        taken_at=ts_1989,
+        faces=[{"bbox": [100, 100, 200, 200], "det_score": 0.9}],
+        model="buffalo_l",
+    )
+    fs_race.assign([im3["faces"][0]["id"]], p_dead["id"], app="strata-reels", status="confirmed")
+    r_dead = c_race.post(f"/api/identities/{p_dead['id']}/estimate-birth-date", json={"app": "strata-reels"})
+    assert r_dead.status_code == 200
+    assert r_dead.json()["skipped"] is True
+    assert r_dead.json()["saved"] is False
+    assert r_dead.json()["birth_date"] is None
+    assert "birth_date" not in fs_race.identity(p_dead["id"])["fields"]

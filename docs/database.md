@@ -62,7 +62,7 @@ One face store for every app (design, survey and decisions: the face database pr
   model's embedding; `FaceStore.save_embeddings` backfills another model by `face_id` without re-running detection. Searches compare only
   one model's embeddings.
 - **People** (`identities`) are global; `fields` holds validated shared profile data (`birth_date`, `birth_precision`, `birth_source`,
-  `relatives` as `[{identity_id, relation}]`, `consent.allow_compose`) alongside any app-specific keys, and `identity_app_metadata` holds
+  `death_date`, `death_precision`, `death_source`, `relatives` as `[{identity_id, relation}]`, `consent.allow_compose`) alongside any app-specific keys, and `identity_app_metadata` holds
   an app's own fields and its id for the person, which override the global fields when that app reads them. A merge points `merged_into` at
   the surviving person and is undone with an unmerge; nothing merges by itself: `merge-suggestions` ranks pairs whose centroids are close,
   minus pairs marked `identity_not_same`.

@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**Optional date of death on people (`death_date`, `death_precision`, `death_source`)**
+Added symmetric optional date-of-death profile fields alongside `birth_*` on face identities (validated in `strata-python>=0.7.18,<0.8`, rejecting a death date strictly before birth date), displayed in the People table (`Died` column) and editable in both the People quick date editor and the Person details disclosure.
+- `pyproject.toml`, `uv.lock` (`strata-python>=0.7.18,<0.8`), `docs/database.md`, `web/src/faces.ts` (`readDeath`, `readDateSource`, `datedFields`), `web/src/components/PersonPage.tsx`, `web/src/components/FacesPage.tsx`, `tests/unit/test_faces_store.py`, `tests/unit/test_faces_api.py`, `tests/unit/test_stories.py`, `web/tests/integration/Faces.test.tsx`.
+
 **Free SubQ Savant on OpenCode: tool history is sent as text, because the gateway refuses tool results**
 Jonathan, from the free-group monitor: 402 of 448 calls to it failed in 24 h with `400 validation_error input/N/output`. Probed live: the gateway turns the chat into Responses-API items and rejects any non-empty `role: tool` message (an empty one passes), whatever its shape; a conversation with the same history as plain text answers.
 - `runtimes/opencodeapi.py` (`flattened`, option `flatten_tools`), `models.toml` (set on the free Savant), `tests/unit/test_opencode_api.py`.

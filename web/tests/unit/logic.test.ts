@@ -131,3 +131,14 @@ describe('cloud spend', () => {
     expect(spendUrl('/api/spend/series', {}, { days: undefined })).toBe('/api/spend/series?')
   })
 })
+
+import { dateFieldError } from '../../src/faces'
+describe('dateFieldError', () => {
+  it('routes death-related errors to the death field and other errors to birth', () => {
+    expect(dateFieldError(null, 'birth')).toBeUndefined()
+    expect(dateFieldError("death_date '1980' cannot be before birth_date '1985'", 'death')).toContain('death_date')
+    expect(dateFieldError("death_date '1980' cannot be before birth_date '1985'", 'birth')).toBeUndefined()
+    expect(dateFieldError('invalid partial date', 'birth')).toBe('invalid partial date')
+    expect(dateFieldError('invalid partial date', 'death')).toBeUndefined()
+  })
+})

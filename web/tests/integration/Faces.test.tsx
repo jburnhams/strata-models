@@ -15,7 +15,7 @@ describe('Faces: people', () => {
     expect(rows.map(r => within(r).getByRole('link').textContent)).toEqual(['Ada', 'Cy', 'Person 2'])
     expect(within(rows[0]).getByText('bright-horizons')).toBeInTheDocument()
     expect(within(rows[1]).getByRole('gridcell', { name: '3' })).toBeInTheDocument() // Cy's suggested faces
-    expect(within(rows[2]).getAllByText('–')).toHaveLength(4) // nothing suggested, no DOB, no relatives, named in no app
+    expect(within(rows[2]).getAllByText('–')).toHaveLength(5) // nothing suggested, no DOB, no death date, no relatives, named in no app
     await user.type(screen.getByRole('searchbox', { name: 'Find a person' }), 'cy')
     await waitFor(() => expect(within(screen.getByRole('grid', { name: 'People' })).getAllByRole('row')).toHaveLength(2))
     await user.clear(screen.getByRole('searchbox', { name: 'Find a person' }))
@@ -434,12 +434,14 @@ describe('Faces: one source at a time', () => {
     setup(<App />, { route: '/faces?tab=groups&source=nursery' })
     expect(await screen.findByText('Every face from nursery has been decided')).toBeInTheDocument()
   })
-  it('saves a person\'s birth date, relative and compose consent, and loads existing details', async () => {
+  it('saves a person\'s birth date, death date, relative and compose consent, and loads existing details', async () => {
     const { user } = setup(<App />, { route: '/faces/people/1' })
     await user.click(await screen.findByRole('button', { name: /Details/ }))
     const birth = screen.getByLabelText('Birth date')
     await user.type(birth, '1985-06')
-    await user.click(screen.getByRole('checkbox', { name: 'Approximate' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Approximate birth date' }))
+    const death = screen.getByLabelText('Death date')
+    await user.type(death, '2024-03-15')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Relative person' }), '2')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Relationship' }), 'sibling')
     await user.click(screen.getByRole('button', { name: 'Add relative' }))
@@ -451,41 +453,47 @@ describe('Faces: one source at a time', () => {
       birth_date: '1985-06',
       birth_precision: 'circa',
       birth_source: 'human',
+      death_date: '2024-03-15',
+      death_precision: 'day',
+      death_source: 'human',
       relatives: [{ identity_id: 2, relation: 'sibling' }],
       consent: { allow_compose: false },
     })
 
-    // Re-open with persisted details, verify summary + remove relative + clear birth date
+    // Re-open with persisted details, verify summary + remove relative + clear birth & death dates
     const second = setup(<App />, { route: '/faces/people/1' })
-    await second.user.click(await second.findByRole('button', { name: /Born c\. 1985-06.*1\srelative.*reference use off/ }))
+    await second.user.click(await second.findByRole('button', { name: /Born c\. 1985-06.*Died 2024-03-15.*1\srelative.*reference use off/ }))
     await second.user.click(second.getByRole('button', { name: 'Remove' }))
     await second.user.clear(second.getByLabelText('Birth date'))
+    await second.user.clear(second.getByLabelText('Death date'))
     await second.user.click(second.getByRole('button', { name: 'Save details' }))
     await waitFor(() => expect(faceMock.calls.filter(c => c.startsWith('fields 1 ')).length).toBe(2))
     const cleared = JSON.parse(faceMock.calls.filter(c => c.startsWith('fields 1 '))[1].slice('fields 1 '.length))
-    expect(cleared).toMatchObject({ birth_date: null, relatives: [], consent: { allow_compose: false } })
+    expect(cleared).toMatchObject({ birth_date: null, death_date: null, relatives: [], consent: { allow_compose: false } })
   })
-  it('preserves an inferred birth source when editing unrelated details', async () => {
-    faceMock.people = faceMock.people.map(p => (p.id === 1 ? { ...p, fields: { birth_date: '1985', birth_precision: 'circa', birth_source: 'inferred' } } : p))
+  it('preserves an inferred birth and death source when editing unrelated details', async () => {
+    faceMock.people = faceMock.people.map(p => (p.id === 1 ? { ...p, fields: { birth_date: '1985', birth_precision: 'circa', birth_source: 'inferred', death_date: '2020', death_precision: 'year', death_source: 'inferred' } } : p))
     const { user } = setup(<App />, { route: '/faces/people/1' })
-    await user.click(await screen.findByRole('button', { name: /Born c\. 1985/ }))
+    await user.click(await screen.findByRole('button', { name: /Born c\. 1985.*Died 2020/ }))
     await user.click(screen.getByRole('checkbox', { name: /Allow using confirmed faces/ }))
     await user.click(screen.getByRole('button', { name: 'Save details' }))
     await waitFor(() => expect(faceMock.calls.some(c => c.startsWith('fields 1 '))).toBe(true))
     const preserved = JSON.parse(faceMock.calls.find(c => c.startsWith('fields 1 '))!.slice('fields 1 '.length))
-    expect(preserved).toMatchObject({ birth_date: '1985', birth_precision: 'circa', birth_source: 'inferred', consent: { allow_compose: false } })
+    expect(preserved).toMatchObject({ birth_date: '1985', birth_precision: 'circa', birth_source: 'inferred', death_date: '2020', death_precision: 'year', death_source: 'inferred', consent: { allow_compose: false } })
   })
-  it('filters people missing a DOB and saves a DOB inline from the People table', async () => {
+  it('filters people missing a DOB and saves dates inline from the People table', async () => {
     faceMock.people = faceMock.people.map(p =>
       p.id === 1
-        ? { ...p, fields: { birth_date: '1988-04-12', relatives: [{ identity_id: 2, relation: 'sibling' }] } }
+        ? { ...p, fields: { birth_date: '1988-04-12', death_date: '2023-07', relatives: [{ identity_id: 2, relation: 'sibling' }] } }
         : p,
     )
     const { user } = setup(<App />, { route: '/faces' })
     const grid = await screen.findByRole('grid', { name: 'People' })
     expect(within(grid).getByText(/1988/)).toBeInTheDocument()
+    expect(within(grid).getByText(/2023-07/)).toBeInTheDocument()
 
     await user.click(within(grid).getByRole('columnheader', { name: 'Born' }))
+    await user.click(within(grid).getByRole('columnheader', { name: 'Died' }))
     await user.click(within(grid).getByRole('columnheader', { name: 'Relatives' }))
 
     await user.click(screen.getByRole('checkbox', { name: 'Missing DOB only' }))
@@ -493,15 +501,18 @@ describe('Faces: one source at a time', () => {
     expect(within(grid).getByText('Cy')).toBeInTheDocument()
 
     await user.click(within(grid).getAllByRole('button', { name: 'Set DOB' })[0])
-    const form = await screen.findByRole('form', { name: /Set birth date for/ })
+    const form = await screen.findByRole('form', { name: /Set dates for/ })
     await user.click(within(form).getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('form', { name: /Set birth date for/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: /Set dates for/ })).not.toBeInTheDocument()
 
     await user.click(within(grid).getAllByRole('button', { name: 'Set DOB' })[0])
-    const form2 = await screen.findByRole('form', { name: /Set birth date for/ })
+    const form2 = await screen.findByRole('form', { name: /Set dates for/ })
     await user.type(within(form2).getByLabelText(/Birth date/), '1992-04')
-    await user.click(within(form2).getByRole('button', { name: 'Save DOB' }))
+    await user.type(within(form2).getByLabelText('Death date'), '2025')
+    await user.click(within(form2).getByRole('button', { name: 'Save dates' }))
     await waitFor(() => expect(faceMock.calls.some(c => c.startsWith('fields '))).toBe(true))
+    const saved = JSON.parse(faceMock.calls.find(c => c.startsWith('fields '))!.replace(/^fields \d+ /, ''))
+    expect(saved).toMatchObject({ birth_date: '1992-04', birth_precision: 'month', birth_source: 'human', death_date: '2025', death_precision: 'year', death_source: 'human' })
   })
   it('groups confirmed faces by age band or decade and confirms age in bulk', async () => {
     faceMock.faces[1] = [
