@@ -6,6 +6,9 @@ options (models.toml):
   model     the Meta model id (muse-spark-1.3). A *-contributor id is far cheaper because Meta trains on what it is sent.
   price     USD per million tokens (spend.py)
   effort    how hard it thinks when the job does not say (low | medium | high)
+  limits    the vendor's rate limits: [{ calls = 250, per = "minute" }, { calls = 5000, per = "day" }] (`per`: second, minute, hour, day, week or a
+            number of seconds); `rpm = 250` is short for the first. A call that would pass one waits (a wait of over five minutes fails as
+            a rate limit, so a group moves on); the share used counts in the group balancing. See runtimes/cloud.py
   idle_timeout  seconds without data before a call is cancelled, when the job does not say
   base_url  another endpoint (default the one above)
 Params and result: runtimes/cloud.py. Calls are streamed (runtimes/sse.py). Uses no GPU here.
@@ -58,6 +61,8 @@ def load(model, models_dir):
         price=o["price"],
         effort=o.get("effort"),
         idle_timeout=o.get("idle_timeout"),
+        limits=cloud.limits_of(o),
+        gate=cloud.gate_key("meta-api", o["model"]),
         url=(o.get("base_url") or BASE).rstrip("/") + "/chat/completions",
     )
 
@@ -135,9 +140,14 @@ def run(handle, params, post=None, sleep=time.sleep):
         post = functools.partial(sse.openai_chat, idle_s=idle)
 
     def once():
-        ticket = spend.reserve(PROVIDER, spend.worst(handle["price"], input_bound(b), b["max_completion_tokens"]))
+        now = (
+            spend.clock()
+        )  # one price basis for the reservation and the record, whichever side of a price change the call ends
+        ticket = spend.reserve(
+            PROVIDER, spend.worst(handle["price"], input_bound(b), b["max_completion_tokens"], now=now), now=now
+        )
         try:
-            return _call(handle, job, b, log, ticket, post, sleep)
+            return _call(handle, job, b, log, ticket, post, sleep, now)
         finally:
             spend.release(
                 ticket
@@ -146,7 +156,7 @@ def run(handle, params, post=None, sleep=time.sleep):
     return sse.retrying(once)
 
 
-def _call(handle, job, b, log, ticket, post, sleep):
+def _call(handle, job, b, log, ticket, post, sleep, now):
     t0 = time.perf_counter()
 
     def failed(e):
@@ -162,10 +172,16 @@ def _call(handle, job, b, log, ticket, post, sleep):
 
     for attempt in range(TRIES):
         try:
+            cloud.wait_turn(
+                handle.get("gate") or handle["model"],
+                handle.get("limits") or [],
+                sleep,
+                lambda since: spend.call_times(PROVIDER, since, handle["model"], handle["key"]),
+            )
             r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
             break
         except cloud.HttpError as e:
-            if e.status == 429 and attempt + 1 < TRIES:
+            if e.status == 429 and attempt + 1 < cloud.tries(TRIES):
                 sleep(min(e.retry_after or 5.0 * (attempt + 1), 60.0))
                 continue
             failed(e)
@@ -185,16 +201,24 @@ def _call(handle, job, b, log, ticket, post, sleep):
     if not r.get("usage"):  # cut before the vendor said what it used: count an estimate rather than nothing
         tin, tout = sse.estimate(b, text)
         u = dict(tokens_in=tin, tokens_out=tout, cache_read=0)
-    usd = spend.cost(handle["price"], **u)
-    list_usd = spend.list_cost(handle["price"], **u)
+    usd = spend.cost(handle["price"], now=now, **u)
+    list_usd = spend.list_cost(handle["price"], now=now, **u)
     lost = cut is not None and not sse.usable(text, tool_calls, job["schema"])
+    answer, unusable = None, None
+    if (
+        not lost and not tool_calls
+    ):  # an empty or unparseable answer is a failed call in the ledger, though it is charged
+        try:
+            answer = cloud.answer(job, text, finish)
+        except RunError as e:
+            unusable = str(e)
     spend.record(
         ticket,
         resolved,
         usd,
         list_cost_usd=list_usd,
-        ok=not lost,
-        error=f"stalled: {cut} (tokens estimated)" if cut else None,
+        ok=not lost and unusable is None,
+        error=unusable or (f"stalled: {cut} (tokens estimated)" if cut else None),
         seconds=seconds,
         model_key=handle["key"],
         finish=finish,
@@ -204,8 +228,10 @@ def _call(handle, job, b, log, ticket, post, sleep):
     )
     if lost:
         raise sse.Stalled(f"Meta Model API stalled with nothing usable: {cut}")
+    if unusable is not None:
+        raise RunError(unusable)
     out = dict(
-        dict(text=text) if tool_calls else cloud.answer(job, text, finish),
+        dict(text=text) if tool_calls else answer,
         tokens_in=u["tokens_in"] + u["cache_read"],
         tokens_out=u["tokens_out"],
         cost_usd=round(usd, 6),

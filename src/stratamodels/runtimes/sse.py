@@ -56,11 +56,13 @@ def idle_timeout(job_value, model_value=None, default=IDLE_S):
     return v
 
 
-def retrying(once):
-    """`once()`, and once more if it stalled with nothing usable."""
+def retrying(once, again=True):
+    """`once()`, and once more if it stalled with nothing usable (`again=False`: a model with others behind it in its group gives up at once)."""
     try:
         return once()
     except Stalled:
+        if not again or cloud.FAST.get():
+            raise
         return once()
 
 
@@ -183,6 +185,7 @@ def _whole_arguments(call):
 def openai_chat(url, body, headers, idle_s=IDLE_S, total_s=TOTAL_S):
     """An OpenAI-style chat completion, streamed and put back together."""
     text, calls, usage, model, finish, cut = [], {}, None, None, None, None
+    served = None
     try:
         for kind, ev in events(
             url, dict(body, stream=True, stream_options={"include_usage": True}), headers, idle_s, total_s
@@ -193,6 +196,9 @@ def openai_chat(url, body, headers, idle_s=IDLE_S, total_s=TOTAL_S):
                 raise _error(ev["error"])
             model = ev.get("model") or model
             usage = ev.get("usage") or usage
+            served = (
+                ev.get("provider") if isinstance(ev.get("provider"), str) else served
+            )  # OpenRouter: the vendor it routed to
             for choice in ev.get("choices") or []:
                 delta = choice.get("delta") or {}
                 if delta.get("content"):
@@ -222,6 +228,8 @@ def openai_chat(url, body, headers, idle_s=IDLE_S, total_s=TOTAL_S):
     reply = {"choices": [{"message": message, "finish_reason": CUT_FINISH if cut else finish}], "model": model}
     if usage:
         reply["usage"] = usage
+    if served:
+        reply["provider"] = served
     if cut:
         reply["cut"] = cut
     return reply

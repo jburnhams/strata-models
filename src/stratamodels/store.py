@@ -194,6 +194,29 @@ class Store:
             return [row(j, False) for j in s.scalars(sa.select(Job).where(Job.status == "queued").order_by(Job.id))]
 
     @locked
+    def api_call_times(self, provider, since, model=None, model_key=None):
+        """Epoch times of the ledger's calls to `provider` since `since`, for the vendor's model id `model` or the registry key `model_key`
+        (cloud.seed: a rate limit counts from them again after a restart)."""
+        q = sa.select(ApiCall.at).where(ApiCall.provider == provider, ApiCall.at >= since)
+        match = [ApiCall.model == model] if model else []
+        match += [ApiCall.model_key == model_key] if model_key else []
+        if match:
+            q = q.where(sa.or_(*match))
+        with Session(self.engine) as s:
+            return [float(t) for t in s.scalars(q)]
+
+    @locked
+    def open_by_model(self):
+        """{model key: its queued and running run jobs}: what balances equal-priority models in a group (Scheduler.load_of)."""
+        with Session(self.engine) as s:
+            q = (
+                sa.select(Job.model, sa.func.count())
+                .where(Job.status.in_(("queued", "running")), Job.kind == "run")
+                .group_by(Job.model)
+            )
+            return dict(map(tuple, s.execute(q).all()))
+
+    @locked
     def running(self):
         with Session(self.engine) as s:
             return [row(j, False) for j in s.scalars(sa.select(Job).where(Job.status == "running").order_by(Job.id))]
@@ -447,6 +470,28 @@ class Store:
             q = q.where(ApiCall.batch.is_not(None) if batch else ApiCall.batch.is_(None))
         with Session(self.engine) as s:
             return [dict(r._mapping) for r in s.execute(q.order_by(ApiCall.at))]
+
+    @locked
+    def call_health(self, since):
+        """Per registry model, its cloud calls since `since` (epoch seconds): {model key: {n, failed, median_s}}. The ledger's rows (every
+        call made at once, a failed one too, not those sent through a batch API, whose seconds are the batch's wait: each a model of a group that
+        a job tried): the free group's speed and reliability, whatever the job's own row says after it moved on."""
+        q = sa.select(ApiCall.model_key, ApiCall.ok, ApiCall.seconds).where(
+            ApiCall.at >= since, ApiCall.model_key.is_not(None), ApiCall.batch.is_(None)
+        )  # a batched call's seconds are the batch's wait (hours), not the model's speed
+        by = {}
+        with Session(self.engine) as s:
+            for key, ok, secs in s.execute(q):
+                d = by.setdefault(key, dict(n=0, failed=0, secs=[]))
+                d["n"] += 1
+                d["failed"] += 0 if ok else 1
+                if ok and secs is not None:
+                    d["secs"].append(float(secs))
+        out = {}
+        for key, d in by.items():
+            secs = sorted(d["secs"])
+            out[key] = dict(n=d["n"], failed=d["failed"], median_s=round(secs[len(secs) // 2], 3) if secs else None)
+        return out
 
     @locked
     def model_stats(self):

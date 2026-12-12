@@ -15,9 +15,12 @@ params:
 Result: {text, json (when a schema was used and the answer parses), tokens_in, tokens_out, cost_usd, seconds, model, provider, finish}."""
 
 import base64
+import contextvars
 import json
 import mimetypes
 import os
+import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -303,3 +306,104 @@ def post(url, body, headers, timeout=600):
     """POST JSON, return the parsed reply; HttpError on a non-2xx answer (its text redacted of every key)."""
     data, _ = send(url, json.dumps(body).encode(), {"content-type": "application/json", **headers}, timeout=timeout)
     return json.loads(data)
+
+
+# ---- a vendor's rate limits: calls per window (the model option `limits`; `parallel` is its limit on calls at once) --------------------------
+# limits = [{ calls = 250, per = "minute" }, { calls = 5000, per = "day" }]   `per`: second | minute | hour | day | week, or a number of seconds
+# rpm = 250 is short for the first. The windows roll (the last minute, the last day), which is never more generous than a vendor that resets
+# at midnight. Counted in this process, and filled again from the spend ledger (every call is a row) the first time a model is used or
+# balanced after a start, so a restart keeps a daily cap.
+WINDOWS = dict(second=1, minute=60, hour=3600, day=86400, week=604800)
+MAX_HOLD_S = 300.0  # a call held longer than this fails as a rate limit instead, so a group moves on to its next model (groups.CAPACITY)
+_calls = {}  # gate key -> monotonic times of the calls begun inside the longest window
+_seeded = set()  # gate keys already filled from the ledger
+_gate_lock = threading.Lock()
+clock = time.monotonic  # tests set it
+
+
+def limits_of(options):
+    """[(calls, seconds)] from a model's options (`limits`, and `rpm` as one per minute); raises RunError for one that cannot be read."""
+    out = []
+    raw = list((options or {}).get("limits") or [])
+    if (options or {}).get("rpm"):
+        raw.append(dict(calls=options["rpm"], per="minute"))
+    for item in raw:
+        try:
+            calls, per = int(item["calls"]), item["per"]
+            secs = WINDOWS[per] if isinstance(per, str) else float(per)
+        except (KeyError, TypeError, ValueError):
+            raise RunError(f"a limit is {{ calls = N, per = {' | '.join(WINDOWS)} or seconds }}, not {item!r}")
+        if calls < 1 or secs <= 0:
+            raise RunError(f"a limit needs calls of 1 or more and a window above 0 seconds, not {item!r}")
+        out.append((calls, secs))
+    return out
+
+
+# Set by the scheduler around a call that has other models to go to (a job for a free group): the runtime gives up at the first 429 or
+# stall instead of waiting and trying again, so the group's next model takes the job at once.
+FAST = contextvars.ContextVar("stratamodels_fast_failover", default=False)
+
+
+def tries(n):
+    """How many calls a runtime makes at a 429: `n`, or 1 while the job is a free-group job that can go to another model."""
+    return 1 if FAST.get() else n
+
+
+def gate_key(runtime, model_id):
+    """A vendor limits a model per account, whatever registry entries name it: one key for the runtime and the vendor's model id."""
+    return f"{runtime}:{model_id}"
+
+
+def seed(key, limits, fetch):
+    """Once per key: count the calls the ledger already holds inside the longest window. `fetch(since_epoch)` gives their epoch times
+    (spend.call_times); they are put on the monotonic clock this module counts with. A ledger that cannot be read leaves the count empty."""
+    if not limits:
+        return
+    with _gate_lock:
+        if key in _seeded:
+            return
+        _seeded.add(key)
+    wall = time.time()
+    try:
+        times = list(fetch(wall - max(secs for _, secs in limits)))
+    except Exception:
+        return
+    with _gate_lock:
+        now = clock()
+        _calls[key] = sorted([*_calls.get(key, ()), *(now - (wall - t) for t in times if t <= wall)])
+
+
+def used(key, seconds=60.0):
+    """Calls begun on `key` in the last `seconds`."""
+    with _gate_lock:
+        now = clock()
+        return len([t for t in _calls.get(key, ()) if now - t < seconds])
+
+
+def share(key, limits):
+    """The largest share of any of `limits` already used (1.0: at a limit)."""
+    return max((used(key, secs) / calls for calls, secs in limits), default=0.0)
+
+
+def wait_turn(key, limits, sleep=time.sleep, fetch=None):
+    """Block until a call may begin without passing any of `limits` ([(calls, seconds)]), and count it. With none, count only. A wait of
+    over MAX_HOLD_S is a RunError ("rate limit ...") instead, and the call is not counted. `fetch`: where to seed the count from (`seed`)."""
+    if fetch is not None:
+        seed(key, limits, fetch)
+    while True:
+        with _gate_lock:
+            now = clock()
+            longest = max((secs for _, secs in limits), default=60.0)
+            recent = [t for t in _calls.get(key, ()) if now - t < longest]
+            wait = 0.0
+            for calls, secs in limits:
+                inside = [t for t in recent if now - t < secs]
+                if len(inside) >= calls:
+                    wait = max(wait, secs - (now - inside[-calls]))
+            if wait <= 0:
+                _calls[key] = recent + [now]
+                return
+            _calls[key] = recent
+        if wait > MAX_HOLD_S:
+            raise RunError(f"rate limit reached: wait {int(wait)} s for the next call (limits {limits})")
+        sleep(max(wait, 0.05))

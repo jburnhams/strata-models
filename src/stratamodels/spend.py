@@ -6,6 +6,9 @@ Providers (one per key, see keys.py):
   gemini        Google AI Studio, the paid key: budget `gemini_budget_usd`, rollover `gemini_rollover`; only for a model whose keys name it
   gemini-free   Google AI Studio, the free tier: rate-limited, no budget
   meta          Meta Model API (paid): budget `meta_budget_usd`, rollover `meta_rollover`
+  subq          SubQ API (paid): budget `subq_budget_usd`, rollover `subq_rollover`
+  openrouter    OpenRouter (paid, credits): budget `openrouter_budget_usd`, rollover `openrouter_rollover`; the ledger also names the vendor that served each call
+  opencode      OpenCode Go/Zen API: a flat plan, no budget (its windows are read through the CLI), calls and tokens still counted
   nim           NVIDIA NIM (build.nvidia.com): free, rate-limited, no budget
 None of the vendors shows a key's remaining credit to that key (checked 2026-11-14), so the ledger is the only count: a budget is what the
 key may spend in the period, and the period runs from the last rollover (the rollover day, repeated monthly) to the next. With no rollover
@@ -43,6 +46,9 @@ PROVIDERS = {
     "gemini-free": dict(label="Google AI Studio (free tier)", budgeted=False),
     "nim": dict(label="NVIDIA NIM (free)", budgeted=False),
     "meta": dict(label="Meta Model API", budgeted=True),
+    "subq": dict(label="SubQ API", budgeted=True),
+    "openrouter": dict(label="OpenRouter", budgeted=True),
+    "opencode": dict(label="OpenCode Go API (flat plan)", budgeted=False),
     "pangram": dict(label="Pangram (hosted MCP, API credits)", budgeted=False),
 }
 WARN_AT = (0.5, 0.8, 1.0)  # shares of a budget at which the web app warns
@@ -276,6 +282,11 @@ def reserve_many(provider, worsts, now=None):
             total += w
             tickets.append(hold(provider, w))
         return tickets, None
+
+
+def call_times(provider, since, model=None, model_key=None):
+    """Epoch times of the calls the ledger holds for a provider's model since `since` (none without a ledger)."""
+    return _store.api_call_times(provider, since, model, model_key) if _store is not None else []
 
 
 def release(ticket):

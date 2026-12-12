@@ -159,6 +159,10 @@ model = "image-kind-qwen"                    # eval image-kind, 2026-11-28: best
 description = "A picture redrawn as an SVG over its own pixels: book illustrations (engravings, woodcuts, line drawings, ornaments, coloured plates) printed sharp at any size"
 model = "vectorise-potrace-tones"            # eval vectorise-plates, 2026-11-28: both judges' pick (Gemini 8-0, Codex 6-1 against potrace), best SSIM (0.89); vectorise-potrace for pure line art (smaller); no LLM drawing beat potrace
 
+[roles.decide]
+description = "Answer named questions about a text (and pictures) with probabilities, not prose: yes/no, a pick from options, a rating (SubQ Snap; params state, questions, images)"
+model = "subq-snap-1.3-api"
+
 [roles.chat]
 description = "Multi-turn chat and tool calling for agentic loops (strata-agent)"
 model = "claude-haiku-5-5-api"
@@ -712,13 +716,14 @@ source = "https://docs.ultralytics.com/tasks/pose/"
 used_by = ["strata-360"]
 
 [models.realplksr-nomos]
-runtime = "spandrel"
+runtime = "venv-worker"
 name = "4xNomosWebPhoto_RealPLKSR.pth"
 roles = ["upscale"]
 vram_gb = 1.5
 licence = "CC-BY-4.0 (Phhofm)"
 source = "https://github.com/Phhofm/models/releases/tag/4xNomosWebPhoto_RealPLKSR"
-used_by = ["strata-360"]
+used_by = ["strata-360", "strata-scan"]
+options = { worker = "image_upscale", venv = "video", file = "4xNomosWebPhoto_RealPLKSR.pth", tile = 512, pad = 32 }
 
 [models.scunet-real]
 runtime = "spandrel"
@@ -1778,6 +1783,59 @@ source = "https://dev.meta.ai/docs/pricing-rate-limits"
 used_by = []
 options = { model = "muse-spark-1.2-contributor", effort = "high", price = { input = 0.10, output = 0.20, cache_read = 0.002 } }
 
+# SubQ (runtimes/subq.py): Subquadratic's Savant, a 4M-token reasoning model; paid per token against subq_budget_usd; an eval candidate, no
+# role's default. Id, context, features and rates from docs.subq.ai and subq.ai, 2026-12-11. Free to 2026-12-13 (subq.ai: "Free until December 13"),
+# then $0.10 in, $0.50 out, $0.01 cached input per million (the docs' models page says "Free" without numbers: confirm at console.subq.ai). A price
+# list with `from` dates (day-granular, UTC: Jonathan confirmed the spell ends Sunday 2026-12-13 23:59 PT, i.e. 08:00 UTC on the 14th, so the paid table starts up to 8 h early, which only over-counts). As for Muse Ember: the ledger counts nothing in the free spell, and `list_cost_usd` the rates that follow it.
+# Reasoning is always on (low | high | max; medium is sent as high); temperature is fixed at 1. Default limits (docs.subq.ai, per organisation): 10 concurrent calls
+# (`parallel` 8, to leave room), 250 requests a minute (`limits`), 5.5M tokens a minute (not enforced here).
+[models."subq-savant-1.4-api"]
+runtime = "subq-api"
+name = "SubQ Savant 1.4 (SubQ API)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+vram_gb = 0.0
+licence = "SubQ API terms (paid per token; customer content is not used for training, inputs and outputs deleted within 60 days)"
+source = "https://docs.subq.ai/"
+used_by = []
+options = { model = "subq-savant-1.4", effort = "high", parallel = 8, limits = [{ calls = 250, per = "minute" }], price = [
+  { from = "2026-01-01", promo = true, input = 0.0, output = 0.0, cache_read = 0.0 },
+  { from = "2026-12-14", input = 0.10, output = 0.50, cache_read = 0.01 },
+] }
+
+# SubQ Snap (runtimes/subqdecide.py): the Decisions API, a role of its own (`decide`): it answers typed questions with probabilities and writes no
+# text. Free until 2026-12-13 23:59 PT (Jonathan, 2026-12-11); the docs list its rates as "Free" with no numbers, so after that the price is unknown:
+# the paid rates are Jonathan's, from SubQ's pricing page (2026-12-11): text input $0.04, image input $0.08, output free, per million tokens.
+# Limits are SubQ's defaults for it.
+[models."subq-snap-1.3-api"]
+runtime = "subq-decide"
+name = "SubQ Snap 1.3 decisions (SubQ API)"
+roles = ["decide"]
+vram_gb = 0.0
+licence = "SubQ API terms (paid per input token; customer content is not used for training, deleted within 60 days)"
+source = "https://docs.subq.ai/endpoints/decisions-api/"
+used_by = []
+options = { model = "subq-snap-1.3", backend = "subq-api", parallel = 50, limits = [{ calls = 1200, per = "minute" }], price = [
+  { from = "2026-01-01", promo = true, input = 0.0, image_input = 0.0, output = 0.0 },
+  { from = "2026-12-14", input = 0.04, image_input = 0.08, output = 0.0 },
+] }
+
+# OpenRouter (runtimes/openrouter.py): one key, many vendors' models; paid calls count against openrouter_budget_usd. Only the free router is
+# registered (Jonathan, 2026-12-11): `openrouter/free` picks a free model at random from those that can do what the request needs (pictures, tools,
+# a JSON schema), so one entry serves the roles below. Free means the vendors may be slow or down and the account has a daily cap on free requests
+# (1,000 with credit on the key, 50 without; 20 a minute), so it is tried early in its group but `tries = 1` and a short idle_timeout hand a failing
+# call straight to the next model. `price` is zero and `max_price_factor` keeps the ceiling at zero, so OpenRouter can never route it to a paid
+# endpoint. Calls ask only for vendors whose policy says they do not keep or train on the prompt (data_collection = deny, not zero retention; the pool is smaller, about Google, NVIDIA, Recursive).
+# Free reasoning models think inside max_tokens, hence effort = "low" (2,048 tokens of room).
+[models."openrouter-free-api"]
+runtime = "openrouter-api"
+name = "OpenRouter free router (free models picked per request)"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+vram_gb = 0.0
+licence = "OpenRouter terms; each free model's own licence applies (hosted); free vendors' data terms vary, so only those whose policy says they do not keep or train on prompts are asked"
+source = "https://openrouter.ai/openrouter/free"
+used_by = []
+options = { model = "openrouter/free", effort = "low", tries = 1, idle_timeout = 30, parallel = 4, limits = [{ calls = 20, per = "minute" }, { calls = 900, per = "day" }], price = { input = 0.0, output = 0.0 } }
+
 # NVIDIA NIM (build.nvidia.com): free, rate-limited (runtimes/nim.py). Tried 2026-11-14: Nemotron Super VL answers in under a second,
 # Mistral Large 4 in two, Gemma 4 31B took 45 s; Kimi K2.6 is listed but not served to this account, DeepSeek V4.1 Flash timed out.
 [models."nim-nemotron-3.5-super-vl"]
@@ -1870,6 +1928,18 @@ licence = "OpenCode Go plan terms (opencode run, the official binary only)"
 source = "https://opencode.ai/docs/console/go/"
 used_by = []
 options = { model = "opencode-go/glm-5.3", min_left = 0.10, timeout = 900 }    # Go's rolling (5 h), weekly and monthly windows are checked first
+
+# OpenCode API (runtimes/opencodeapi.py): the Go endpoint called directly, no `opencode run` process. Same plan and windows as the CLI models
+# above (backend "opencode"). Probed 2026-12-11. The `-contributor` models may be trained on what is sent; Jonathan: personal material is fine.
+[models."iceman-contributor-free-opencode-api"]
+runtime = "opencode-api"
+name = "Iceman contributor (free) through the OpenCode Go API"
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms (contributor model: inputs may be used for training)"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "iceman-contributor-free", backend = "opencode", effort = "medium", parallel = 4 }
 
 
 # ---- Text embeddings (llama-server --embedding): the mail/chat retrieval eval (evals/specs/mail-retrieval.toml) picks the role's model ------------

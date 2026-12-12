@@ -139,6 +139,24 @@ allowance = "spend:meta"
 leaves = true
 note = "Meta trains on what a *-contributor model is sent (Jonathan, 2026-12-08: use them too); not on the others."
 
+[backends.subq-api]
+kind = "api"
+name = "SubQ API key (api.subq.ai)"
+order = 5                                    # after the other paid keys; a new vendor, so tried last
+use = "budget"
+allowance = "spend:subq"
+leaves = true
+note = "SubQ does not train on customer content; inputs and outputs are deleted within 60 days (docs.subq.ai)."
+
+[backends.openrouter-api]
+kind = "api"
+name = "OpenRouter key (openrouter.ai)"
+order = 1                                    # free, with the other free ones: after the GPU
+use = "freely"
+allowance = "none"
+leaves = true
+note = "Only the free router is registered; it routes to many vendors, and calls ask for vendors whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention). The ledger names the vendor that answered."
+
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
 "qwen3.5-9b-vl" = { tier = 2, group = "small", priority = 20, capabilities = ["images"] }
@@ -372,6 +390,7 @@ tier = 4
 group = "medium"
 priority = 30
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "Free for a limited time, zero retention; text only."
 
 [offers."opencode-nemotron-3.5-super-vl-free"]
@@ -384,6 +403,7 @@ group = "small"
 priority = 130
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "NVIDIA's free trial endpoint: do not send personal or confidential material."
 
 [offers."opencode-glm-5.3"]
@@ -397,6 +417,19 @@ priority = 50
 price = { in = 0.0, out = 0.0 }
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
 note = "On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
+
+[offers."opencode-iceman-contributor-free"]
+backend = "opencode"
+model = "iceman-contributor-free"
+family = "iceman"
+roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-text"]
+tier = 4                                     # guessed, not measured: an eval candidate (Jonathan, 2026-12-11)
+group = "medium"
+priority = 1
+price = { in = 0.0, out = 0.0 }
+free = true
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "Through the OpenCode Go API (opencode-api), free in Go. A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11)."
 
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.
@@ -450,6 +483,7 @@ roles = ["text", "judge-text"]
 tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-deepseek-v4.1-flash"]
 backend = "nvidia-nim"
@@ -459,6 +493,7 @@ roles = ["text", "judge-text"]
 tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-nemotron-3-ultra"]
 backend = "nvidia-nim"
@@ -468,6 +503,7 @@ roles = ["text", "judge-text"]
 tier = 4
 group = "medium"
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-mistral-large-4"]
 backend = "nvidia-nim"
@@ -478,6 +514,7 @@ tier = 4
 group = "medium"
 priority = 60
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-nemotron-3.5-super-vl"]
 backend = "nvidia-nim"
@@ -489,6 +526,7 @@ group = "small"
 priority = 150
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."nim-gemma-4-31b"]
 backend = "nvidia-nim"
@@ -500,6 +538,7 @@ group = "small"
 priority = 140
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "A Gemma 4 bigger than fits here (gemma-4-26b-a4b is the local one)."
 
 [offers."nim-nemotron-parse"]
@@ -509,6 +548,7 @@ family = "nemotron-parse-2.0"
 roles = ["ocr"]
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 note = "Document parsing with boxes: an eval candidate against tesseract-eng."
 
 # ---- Google AI Studio keys -----------------------------------------------------------------------------------------------------------------
@@ -524,6 +564,7 @@ capabilities = ["tools"]
 images = true
 audio = true
 price = { in = 0.0, out = 0.0 }
+free = true
 evals = ["gemini-3.8-flash-photos-v1", "gemini-3.8-flash-transcribe-en-v1", "gemini-3.8-flash-transcribe-race-v1"]
 
 [offers."gemini-api-3.8-flash"]
@@ -561,6 +602,7 @@ priority = 70
 capabilities = ["tools"]
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."gemini-free-4-hydrogen"]
 backend = "gemini-free"
@@ -573,6 +615,7 @@ priority = 90
 capabilities = ["tools"]
 images = true
 price = { in = 0.0, out = 0.0 }
+free = true
 
 [offers."gemini-api-3.6-flash"]
 backend = "gemini-api"
@@ -718,3 +761,41 @@ priority = 107
 capabilities = ["tools"]
 images = true
 note = "Meta trains on what is sent."
+
+# ---- OpenRouter: the free router only (Jonathan, 2026-12-11); a random free model that can do what the request needs ----------------------
+[offers."openrouter-free"]
+backend = "openrouter-api"
+model = "openrouter/free"
+family = "openrouter-free"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+tier = 2
+group = "small"
+priority = 15                                # tried early (free), after Ember and the free SubQ; a failure goes to the next at once
+capabilities = ["tools"]
+images = true
+note = "Whichever free model the router picks, so quality varies per call; the ledger names it. Daily cap on free requests."
+
+# ---- SubQ API: tier and size guessed, not measured ---------------------------------------------------------------------------------------
+[offers."subq-savant-1.4"]
+backend = "subq-api"
+model = "subq-savant-1.4"
+family = "subq-savant-1.4"
+roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
+tier = 3
+group = "small"
+priority = 1                                 # top of small (Jonathan, 2026-12-11); free to 2026-12-13
+capabilities = ["tools"]
+images = true
+note = "4M-token context, reasoning always on."
+
+[offers."subq-snap-1.3"]
+backend = "subq-api"
+model = "subq-snap-1.3"
+family = "subq-snap-1.3"
+roles = ["decide"]
+tier = 2
+group = "small"
+priority = 1
+capabilities = []
+images = true
+note = "Decisions only: typed questions answered with probabilities, no text. Free until 2026-12-13 23:59 PT."

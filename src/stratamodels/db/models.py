@@ -155,7 +155,9 @@ class ApiCall(Base):
     __tablename__ = "api_calls"
     id: Mapped[int] = mapped_column(primary_key=True, init=False)
     at: Mapped[float] = mapped_column(index=True)
-    provider: Mapped[str] = mapped_column(sa.String(16), index=True)  # claude | gemini | nim (the key it spent)
+    provider: Mapped[str] = mapped_column(
+        sa.String(16), index=True
+    )  # claude | gemini | nim | meta | subq | openrouter (the key it spent)
     model: Mapped[str] = mapped_column(sa.String(128))  # the vendor's model id
     app: Mapped[str | None] = mapped_column(sa.String(64), default=None)
     job_id: Mapped[int | None] = mapped_column(
@@ -183,6 +185,9 @@ class ApiCall(Base):
     batch: Mapped[str | None] = mapped_column(
         sa.String(128), default=None, index=True
     )  # the vendor's batch id when it went through a batch API (at its discount); None: a call made at once
+    served_by: Mapped[str | None] = mapped_column(
+        sa.String(64), default=None
+    )  # the vendor that actually answered, where the key's provider routes (OpenRouter: "Perplexity", "DeepInfra"...)
 
 
 class ApiBatch(Base):

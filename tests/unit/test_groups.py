@@ -1,6 +1,7 @@
 """Model groups (stratamodels.groups, routing.group_members, the scheduler's fallback): a job names small, medium or large; it runs on the
 group's cheapest model that takes what it needs, and moves to the next one only when a model is out of capacity."""
 
+import collections
 import dataclasses
 
 import pytest
@@ -416,3 +417,364 @@ def test_transcribe_offers_one_local_model_a_size(size, model):
     """Audio stays on this machine: no cloud model is in a transcribe group to fall back to."""
     keys = routing.group_members(routing.Catalogue.load(), Registry.load(), "transcribe", size, {"audio"}, card_gb=11.0)
     assert keys == [model]
+
+
+def test_equal_priorities_take_turns_and_the_others_are_the_fallback():
+    cat, reg = _catalogue(), _registry()
+    config = {
+        k: dict(size="small", capabilities=[], priority=p) for k, p in (("b", 10), ("c", 10), ("loc", 10), ("vl", 20))
+    }
+    runs = [routing.group_members(cat, reg, "text", "small", config=config, turn=t) for t in range(4)]
+    firsts = [r[0] for r in runs]
+    tied = routing.group_members(cat, reg, "text", "small", config=config)[:3]
+    assert firsts[:3] == tied and firsts[3] == tied[0]  # each takes its turn, then it starts over
+    assert all(r[3] == "vl" and set(r[:3]) == set(tied) for r in runs)  # a lower priority never jumps the queue
+    # no priority number: the cost order stands, whatever the turn
+    plain = {k: dict(size="small", capabilities=[], priority=None) for k in ("b", "c", "loc", "vl")}
+    assert len({tuple(routing.group_members(cat, reg, "text", "small", config=plain, turn=t)) for t in range(4)}) == 1
+
+
+def test_a_busy_model_among_equals_goes_after_the_idle_ones():
+    cat, reg = _catalogue(), _registry()
+    config = {k: dict(size="small", capabilities=[], priority=10) for k in ("b", "c", "loc", "vl")}
+    # c is at its limit (1.0 of its `parallel`), b half way: equal priorities are ordered by load, then by turn
+    for t in range(4):
+        got = routing.group_members(cat, reg, "text", "small", config=config, turn=t, load={"c": 1.0, "b": 0.5})
+        assert got[-2:] == ["b", "c"] and set(got[:2]) == {"loc", "vl"}
+
+
+def test_load_of_counts_open_jobs_against_each_models_own_limit(grouped, monkeypatch):
+    m = grouped.registry.models["a"]
+    caps = dict(a=4, b=1)  # a takes four at once, b one: two jobs on a are a lighter load than one on b
+    monkeypatch.setattr(
+        type(m),
+        "options",
+        property(lambda self: dict(parallel=caps[self.key]) if self.key in caps else {}),
+        raising=False,
+    )
+    grouped.submit("text", dict(prompt="x"), "t", model="a")
+    grouped.submit("text", dict(prompt="x"), "t", model="a")
+    grouped.submit("text", dict(prompt="x"), "t", model="b")
+    load = grouped.load_of()
+    assert load["a"] == pytest.approx(0.5) and load["b"] == pytest.approx(1.0) and "c" not in load
+
+
+def test_load_counts_the_vendors_requests_a_minute_too(grouped, monkeypatch):
+    from stratamodels.runtimes import cloud
+
+    m = grouped.registry.models["a"]
+    monkeypatch.setattr(
+        type(m),
+        "options",
+        property(
+            lambda self: (
+                dict(model="v", limits=[dict(calls=10, per="minute"), dict(calls=1000, per="day")])
+                if self.key == "a"
+                else {}
+            )
+        ),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        cloud,
+        "used",
+        lambda key, seconds=60.0: (8 if seconds == 60 else 900) if key == cloud.gate_key(m.runtime, "v") else 0,
+    )
+    assert grouped.load_of()["a"] == pytest.approx(0.9)  # the day is the nearer limit
+
+
+def test_a_bulk_call_to_a_group_takes_the_turns_one_job_at_a_time(grouped):
+    turns = iter([["a", "b", "c"], ["b", "c", "a"], ["c", "a", "b"]])
+    grouped.groups = lambda role, group, need: next(turns)
+    ids = grouped.submit_many("text", [dict(prompt=str(i)) for i in range(4)], "t", model="small")
+    rows = [grouped.store.get(i) for i in ids]
+    assert [r["model"] for r in rows] == ["a", "b", "c", "a"]  # the orders go round, as separate requests would
+    assert [r["params"][GROUP]["next"] for r in rows[:3]] == [["b", "c"], ["c", "a"], ["a", "b"]]
+
+
+def test_the_free_groups_pick_free_models_by_capability():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    assert routing.split_group("free") == (True, None) and routing.split_group("free-medium") == (True, "medium")
+    assert routing.split_group("small") == (False, "small")
+    opts = {o["key"]: o for o in routing.options(cat, reg, "text", missing={})}
+    free = routing.group_members(cat, reg, "text", "free", missing={})
+    assert free and all(opts[k]["free"] for k in free)
+    assert (
+        "iceman-contributor-free-opencode-api" in free and "glm-5.3-opencode-go" not in free
+    )  # a plan model is not free
+    for size in routing.SIZES:  # free-<size> is the free models of that size
+        assert set(routing.group_members(cat, reg, "text", f"free-{size}", missing={})) == {
+            k for k in free if opts[k]["group"] == size
+        }
+    pics = routing.group_members(cat, reg, "vision-language", "free", needs=("images",), missing={})
+    vl = {o["key"]: o for o in routing.options(cat, reg, "vision-language", missing={})}
+    assert all("images" in vl[k]["capabilities"] and vl[k]["free"] for k in pics)
+    with pytest.raises(ValueError, match="free-large"):
+        routing.group_members(cat, reg, "text", "free-huge", missing={})
+
+
+def test_a_large_group_with_no_reason_tries_a_free_model_before_refusing(large):
+    large.group_of = lambda key: "large" if key == "c" else "small"
+    large.groups = lambda role, group, need: {"large": ["c"], "free": ["a", "b"]}.get(group, [])
+    j = large.submit("text", {}, "app", model="large")
+    assert j["model"] == "a" and j["params"][GROUP]["next"] == ["b"] and j["params"][GROUP]["group"] == "free"
+    assert (
+        large.submit("text", {"allowLarge": "a judge pass"}, "app", model="large")["model"] == "c"
+    )  # a reason keeps the large group
+    ids = large.submit_many(
+        "text", [{"allowLarge": "one"}, {}], "app", model="large"
+    )  # one job without a reason: the call goes free
+    assert [large.store.get(i)["model"] for i in ids] == ["a", "a"]
+    large.groups = lambda role, group, need: {"large": ["c"]}.get(
+        group, []
+    )  # no free model can serve it: the refusal stands
+    with pytest.raises(QueueError, match="allowLarge"):
+        large.submit("text", {}, "app", model="large")
+
+
+def test_a_free_model_is_exempt_from_allow_large_and_a_named_large_model_still_refuses(large):
+    large.free_of = lambda key: key == "c"
+    assert large.submit("text", {}, "app", model="c")["model"] == "c"
+    large.free_of = lambda key: False
+    with pytest.raises(QueueError, match="allowLarge"):
+        large.submit("text", {}, "app", model="c")
+
+
+def test_the_catalogue_marks_a_free_model_from_its_offer():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    assert routing.model_free(cat, reg.models["iceman-contributor-free-opencode-api"])
+    assert not routing.model_free(cat, reg.models["glm-5.3-opencode-go"])
+
+
+def test_a_model_with_a_zero_price_today_is_free_until_the_price_starts(monkeypatch):
+    from types import SimpleNamespace
+
+    promo = [
+        dict(**{"from": "2026-01-01"}, input=0.0, output=0.0),
+        dict(**{"from": "2026-12-14"}, input=0.1, output=0.5),
+    ]
+    m = SimpleNamespace(options=dict(price=promo))
+    monkeypatch.setattr(spend, "clock", lambda: 1797000000.0)  # 2026-12-11
+    assert routing.zero_priced(m)
+    monkeypatch.setattr(spend, "clock", lambda: 1797400000.0)  # 2026-12-16
+    assert not routing.zero_priced(m)
+    assert not routing.zero_priced(SimpleNamespace(options={})) and routing.zero_priced(
+        SimpleNamespace(options=dict(price=dict(input=0.0, output=0.0)))
+    )
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    monkeypatch.setattr(spend, "clock", lambda: 1797000000.0)
+    assert routing.model_free(cat, reg.models["subq-savant-1.4-api"])  # free to 2026-12-13
+    monkeypatch.setattr(spend, "clock", lambda: 1797400000.0)
+    assert not routing.model_free(cat, reg.models["subq-savant-1.4-api"])
+
+
+def test_a_size_group_tries_its_free_models_first_whatever_their_priority():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    opts = {o["key"]: o for o in routing.options(cat, reg, "text", missing={})}
+    for size in routing.SIZES:
+        members = routing.group_members(cat, reg, "text", size, missing={})
+        flags = [bool(opts[k]["free"]) for k in members]
+        assert flags == sorted(flags, reverse=True), (size, members)  # every free model before any other
+    assert any(opts[k]["free"] for k in routing.group_members(cat, reg, "text", "medium", missing={}))
+
+
+def test_a_large_group_whose_first_model_is_free_needs_no_reason(large):
+    large.groups = lambda role, group, need: {"large": ["c"], "free": ["a"]}.get(group, [])
+    large.free_of = lambda key: key == "c"
+    assert large.submit("text", {}, "app", model="large")["model"] == "c"
+
+
+# ---- the group queue: a waiting group job moves to the first model with room ---------------------------------------------------------------
+
+
+@pytest.fixture
+def waiting_group(grouped, monkeypatch):
+    """The grouped scheduler with fake as a hosted API (wait lane), every model taking one call at a time."""
+    monkeypatch.setattr(fake, "waits", lambda options: True, raising=False)
+    for m in grouped.registry.models.values():
+        m.options["parallel"] = 1
+    return grouped
+
+
+def test_a_job_behind_a_full_model_moves_to_the_next_model_with_room(waiting_group):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small")
+    assert j["model"] == "a"
+    s.waiters["a"] = 1  # a's one call is under way
+    picked = s._pick_cpu(s.store.queued())
+    assert picked["id"] == j["id"] and picked["model"] == "b"
+    row = s.store.get(j["id"])
+    assert row["model"] == "b" and row["params"][GROUP]["next"] == ["c", "a"]  # a stays as a fallback, at the end
+    assert any("group queue" in e["text"] for e in s.events)
+
+
+def test_each_free_slot_takes_one_job_not_the_whole_backlog(waiting_group):
+    s = waiting_group
+    ids = [s.submit("text", {}, "app", model="small")["id"] for _ in range(3)]
+    s.waiters["a"] = 1
+    s._pick_cpu(s.store.queued())
+    on = sorted(s.store.get(i)["model"] for i in ids)
+    assert on == ["a", "b", "c"]  # one each: a stays full, b and c each get one of the waiting jobs
+
+
+def test_a_job_stays_when_its_model_has_room_or_no_other_model_does(waiting_group):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small")
+    assert s._pick_cpu(s.store.queued())["model"] == "a"  # room on a: nothing moves
+    s.waiters.update(a=1, b=1, c=1)
+    assert s._pick_cpu(s.store.queued()) is None and s.store.get(j["id"])["model"] == "a"  # everything full: it waits
+    named = s.submit("text", {}, "app", model="a")  # a job that named its model never moves
+    assert GROUP not in named["params"] and s._rebalance(named, collections.Counter()) is None
+
+
+def test_a_model_whose_rate_window_is_used_up_counts_as_full(waiting_group, monkeypatch):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small")
+    monkeypatch.setattr(s, "_rate_full", lambda key: key == "a")
+    assert s._pick_cpu(s.store.queued())["model"] == "b" and s.store.get(j["id"])["model"] == "b"
+
+
+# ---- the free group is for throughput: equal models, ordered by room, then speed and reliability --------------------------------------------
+
+
+def test_the_free_group_puts_models_with_room_first_and_the_fastest_most_reliable_of_them_first():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    plain = routing.group_members(cat, reg, "text", "free", missing={})
+    assert len(plain) >= 3
+    a, b, c = plain[:3]
+    health = {
+        a: dict(n=40, failed=0, median_s=9.0),
+        b: dict(n=40, failed=0, median_s=2.0),
+        c: dict(n=40, failed=30, median_s=3.0),
+    }
+    ordered = routing.group_members(cat, reg, "text", "free", missing={}, health=health)
+    assert (
+        ordered.index(b) < ordered.index(a) < ordered.index(c)
+    )  # b fast and reliable, a slow, c fast but failing three in four
+    full = routing.group_members(cat, reg, "text", "free", missing={}, health=health, load={b: 1.0, a: 0.4})
+    assert full.index(a) < full.index(b) and full.index(c) < full.index(
+        b
+    )  # b has no room: it goes after those that have
+    jammed = routing.group_members(cat, reg, "text", "free", missing={}, load={k: 1.0 + i for i, k in enumerate(plain)})
+    assert jammed == plain  # all full: the least loaded first
+
+
+def test_health_score_prefers_fast_and_reliable_and_gives_a_new_model_a_neutral_start():
+    fast, slow = dict(n=20, failed=0, median_s=1.0), dict(n=20, failed=0, median_s=8.0)
+    assert routing.health_score(fast) > routing.health_score(slow)
+    flaky = dict(n=20, failed=15, median_s=1.0)
+    assert routing.health_score(flaky) < routing.health_score(fast)
+    assert routing.health_score(None, 5.0) == routing.health_score(
+        dict(n=0, failed=0, median_s=None), 5.0
+    )  # no calls: the typical speed
+    assert routing.health_score(dict(n=1, failed=1, median_s=None), 5.0) < routing.health_score(None, 5.0)
+
+
+def test_a_free_group_job_gives_up_at_a_429_instead_of_trying_again(grouped, monkeypatch):
+    from stratamodels.runtimes import cloud
+
+    seen = []
+
+    def run(handle, params):
+        seen.append((handle["model"], cloud.FAST.get(), cloud.tries(3)))
+        return dict(model=handle["model"])
+
+    monkeypatch.setattr(fake, "run", run)
+    grouped.groups = lambda role, group, need: ["a", "b"] if group == "free" else []
+    grouped.submit("text", {}, "app", model="free")
+    grouped.submit("text", {}, "app", model="a")
+    grouped.step()
+    grouped.step()
+    assert seen == [
+        ("a", True, 1),
+        ("a", False, 3),
+    ]  # a job for the free group makes one call; a job for a model keeps its retries
+    assert cloud.FAST.get() is False
+
+
+def test_the_recent_health_reader_reads_the_ledger_and_keeps_the_last_reading_on_a_failure():
+    from stratamodels.server.app import recent_health
+
+    now = [1000.0]
+    calls = []
+
+    class Store:
+        def call_health(self, since):
+            calls.append(since)
+            if len(calls) == 3:
+                raise RuntimeError("db busy")
+            return {"m": dict(n=len(calls), failed=0, median_s=1.0)}
+
+    read = recent_health(Store(), clock=lambda: now[0])
+    assert read()["m"]["n"] == 1 and read()["m"]["n"] == 1 and len(calls) == 1  # cached
+    now[0] += 20
+    assert read()["m"]["n"] == 2
+    now[0] += 20
+    assert read()["m"]["n"] == 2  # the failed read keeps the last one
+
+
+def test_the_free_slot_goes_to_the_highest_priority_job_not_the_oldest(waiting_group):
+    s = waiting_group
+    low = s.submit("text", {}, "app", priority="low", model="small")  # older, low priority
+    high = s.submit("text", {}, "app", priority="high", model="small")
+    s.waiters.update(a=1, c=1)  # a and c are full: b has the only free slot
+    picked = s._pick_cpu(s.store.queued())
+    assert picked["id"] == high["id"] and s.store.get(high["id"])["model"] == "b"
+    assert s.store.get(low["id"])["model"] == "a"  # the low priority job waits on a
+
+
+def test_a_rate_window_is_seeded_from_the_ledger_before_it_is_read(waiting_group, monkeypatch):
+    s = waiting_group
+    seeded = []
+    monkeypatch.setattr(s, "_seed_gate", lambda key, m, limits: seeded.append(key) or "gate")
+    s.registry.models["a"].options.update(model="x", limits=[dict(calls=1, per="minute")])
+    from stratamodels.runtimes import cloud
+
+    monkeypatch.setattr(cloud, "share", lambda gate, limits: 1.0)
+    assert s._rate_full("a") and seeded == ["a"]
+
+
+def test_the_group_queue_skips_models_it_cannot_use_and_reads_limits_it_cannot_parse_as_not_full(
+    waiting_group, monkeypatch
+):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small")
+    s.waiters["a"] = 1
+    s.registry.models["b"].options["limits"] = [
+        dict(calls=0, per="minute")
+    ]  # unreadable: not a reason to refuse the model
+    s.registry.models["b"].options["model"] = "x"
+    assert s._rate_full("b") is False and s._rate_full("nope") is False
+    monkeypatch.setattr(type(s.registry.models["c"]), "served", property(lambda self: self.key != "b"), raising=False)
+    s._pick_cpu(s.store.queued())
+    assert s.store.get(j["id"])["model"] in {"b", "c"}
+
+
+def test_a_gate_is_seeded_from_the_ledger_of_the_models_provider(waiting_group, monkeypatch):
+    from stratamodels.runtimes import cloud
+
+    s = waiting_group
+    m = s.registry.models["a"]
+    m.options.update(model="x", limits=[dict(calls=5, per="minute")])
+    seeded = []
+    monkeypatch.setattr(cloud, "seed", lambda gate, limits, fetch: seeded.append((gate, limits)))
+    monkeypatch.setattr(fake, "PROVIDER", "nim", raising=False)
+    assert s._seed_gate("a", m, cloud.limits_of(m.options)) == cloud.gate_key("fake", "x") and seeded
+
+
+def test_the_group_queue_leaves_a_job_alone_when_the_row_vanished_and_survives_unreadable_registry_entries(
+    waiting_group, monkeypatch
+):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small")
+    s.waiters["a"] = 1
+    monkeypatch.setattr(s.store, "update", lambda *a, **k: None)  # withdrawn between the read and the move
+    assert s._rebalance(s.store.get(j["id"]), collections.Counter()) is None
+    monkeypatch.undo()
+    # a model whose limits cannot be read does not stop the load figures; one whose runtime is unknown seeds nothing
+    s.registry.models["c"].options.update(model="y", limits=[dict(calls="many", per="minute")])
+    s.registry.models["b"].options.update(model="x")
+    assert isinstance(s.load_of(), dict)
+    m = s.registry.models["b"]
+    monkeypatch.setattr("stratamodels.scheduler.runtimes.get", lambda name: (_ for _ in ()).throw(KeyError(name)))
+    assert s._seed_gate("b", m, [(5, 60.0)]) == "fake:x"

@@ -1,5 +1,6 @@
-"""The cloud API runtimes (claude-api, gemini-api, nvidia-nim, meta-api) and what they share (runtimes/cloud.py), with the vendors faked."""
+"""The cloud API runtimes (claude-api, gemini-api, nvidia-nim, meta-api, subq-api) and what they share (runtimes/cloud.py), with the vendors faked."""
 
+import datetime
 import io
 import json
 import urllib.error
@@ -11,7 +12,7 @@ import pytest
 from cloudfakes import FakeAnthropic, Post, claude_reply, key_file, ledger  # noqa: F401  (ledger: fixture)
 
 from stratamodels import runtimes, settings, spend
-from stratamodels.runtimes import RunError, claude, cloud, gemini, meta, nim
+from stratamodels.runtimes import RunError, claude, cloud, gemini, meta, nim, sse, subq, subqdecide
 
 
 def model(key="m", **options):
@@ -580,6 +581,34 @@ def test_schemas_sent_to_a_vendor_lose_their_bounds_but_keep_their_shape():
         cloud.portable(llama.preset("photo-describe-v1")[1])
     )  # the schema the cloud describe-photos candidates failed on
     assert '"minimum"' not in photo and '"maxItems"' not in photo and '"additionalProperties": false' in photo
+    ctx_prompt, ctx_schema = llama.preset("photo-context-v1")
+    assert "side" in ctx_prompt and ctx_schema is not None
+    ctx_portable = cloud.portable(ctx_schema)
+    assert set(ctx_portable["required"]) == {"side", "era", "medium", "lighting", "setting", "issues"}
+    assert ctx_portable["additionalProperties"] is False
+    cor_prompt, cor_schema = llama.preset("photo-corners-v1")
+    assert "tl" in cor_prompt and "0..1000" in cor_prompt and cor_schema is not None
+    cor_portable = cloud.portable(cor_schema)
+    assert set(cor_portable["required"]) == {"tl", "tr", "br", "bl"}
+    assert cor_portable["additionalProperties"] is False
+    for corner in ("tl", "tr", "br", "bl"):
+        assert cor_schema["properties"][corner]["items"] == {"type": "integer", "minimum": 0, "maximum": 1000}
+        assert cor_portable["properties"][corner] == {"type": "array", "items": {"type": "integer"}}
+    back_prompt, back_schema = llama.preset("photo-back-v1")
+    assert "NEVER guess" in back_prompt and "`date`" in back_prompt and "1800..2100" in back_prompt
+    assert back_schema is not None
+    back_portable = cloud.portable(back_schema)
+    assert set(back_portable["required"]) == {"transcription", "date", "location", "people", "notes"}
+    assert back_portable["additionalProperties"] is False
+    date_props = back_portable["properties"]["date"]["properties"]
+    assert set(back_portable["properties"]["date"]["required"]) == {"year", "quarter", "season", "month", "day", "raw"}
+    assert date_props["month"] == {"type": ["integer", "null"]}
+    assert back_schema["properties"]["date"]["properties"]["month"] == {
+        "type": ["integer", "null"],
+        "minimum": 1,
+        "maximum": 12,
+    }
+    assert date_props["season"]["enum"] == ["spring", "summer", "autumn", "winter", None]
 
 
 def test_a_picture_is_sent_as_the_type_its_bytes_are_not_its_name(tmp_path):
@@ -711,6 +740,83 @@ def test_meta_run_prices_the_usage_and_records(ledger, tmp_path, monkeypatch):  
     settings.save(dict(meta_budget_usd=0.001))
     with pytest.raises(spend.OverBudget):
         meta.run(h, dict(prompt="hi", max_tokens=1000), post=Post())
+
+
+# ---- subq-api ----------------------------------------------------------------------------------------------------------------------------
+
+
+def savant(**extra):
+    return model("savant", model="subq-savant-1.4", price=dict(input=1.0, output=4.0, cache_read=0.1), **extra)
+
+
+def test_subq_load_refuses_what_it_cannot_serve(tmp_path, monkeypatch):
+    for options, msg in (
+        (dict(price=MUSE_PRICE), "no SubQ model id"),
+        (dict(model="s"), "no price"),
+        (dict(model="s", price=MUSE_PRICE, effort="none"), "effort is one of"),
+        (dict(model="s", price=MUSE_PRICE), "SUBQ_API_KEY"),
+    ):
+        key_file(tmp_path, monkeypatch)
+        with pytest.raises(RunError, match=msg):
+            subq.load(model(**options), "/m")
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    h = subq.load(savant(base_url="http://local/v1/", effort="max"), "/m")
+    assert h["url"] == "http://local/v1/chat/completions" and h["effort"] == "max"
+    assert runtimes.get("subq-api") is subq and runtimes.available()["subq-api"] == []
+
+
+def test_subq_request_bodies(tmp_path):
+    h = dict(model="subq-savant-1.4", effort="low")
+    img = tmp_path / "a.png"
+    img.write_bytes(b"\x89PNG")
+    b = subq.body(h, cloud.parse(dict(prompt="what", image=str(img), system="s", schema={"type": "object"})))
+    # SubQ's limit is max_tokens (it counts the reasoning), and thinking cannot be switched off
+    assert (
+        b["max_tokens"] == 2048 + subq.ROOM["low"]
+        and "max_completion_tokens" not in b
+        and b["reasoning_effort"] == "low"
+    )
+    assert b["messages"][1]["content"][0]["image_url"]["url"] == "data:image/png;base64,iVBORw=="
+    assert b["response_format"]["json_schema"] == {"name": "answer", "schema": {"type": "object"}}
+    assert subq.IMAGE_TOKENS < subq.input_bound(b) < subq.IMAGE_TOKENS + 1000
+
+    # medium is sent as SubQ maps it (high); max is its own; temperature is fixed at 1, so a job's is not sent
+    chat = dict(messages=[{"role": "user", "content": "go"}], tools=[{"name": "f"}], temperature=0.2)
+    b = subq.body(h, cloud.parse(dict(chat, effort="medium", tool_choice="auto")))
+    assert b["tools"] == [{"type": "function", "function": {"name": "f"}}] and b["tool_choice"] == "auto"
+    assert (b["reasoning_effort"], "temperature" in b) == ("high", False)
+    assert subq.body(dict(model="m", effort="max"), cloud.parse(dict(prompt="x")))["reasoning_effort"] == "max"
+    assert "tools" not in subq.body(h, cloud.parse(dict(chat, tool_choice="none")))
+    bare = subq.body(dict(model="m", effort=None), cloud.parse(dict(prompt="x")))
+    assert "reasoning_effort" not in bare and bare["max_tokens"] == 2048 + subq.ROOM["high"]
+    with pytest.raises(RunError, match="tools need a chat"):
+        subq.body(h, cloud.parse(dict(prompt="x", tools=[{"name": "f"}])))
+
+
+def test_subq_run_prices_the_usage_and_records(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    h = subq.load(savant(), "/m")
+    with pytest.raises(spend.OverBudget, match="no budget is set for SubQ"):
+        subq.run(h, dict(prompt="hi"), post=Post())
+    settings.save(dict(subq_budget_usd=1.0))
+    waits = []
+    post = Post(cloud.HttpError(429, "slow"), muse_reply())
+    out = subq.run(h, dict(prompt="hi"), post=post, sleep=waits.append)
+    usd = (60 * 1.0 + 10 * 4.0 + 40 * 0.1) / 1e6
+    assert out["cost_usd"] == round(usd, 6) and out["provider"] == "subq" and out["model"] == "savant"
+    assert (out["tokens_in"], out["tokens_out"], out["finish"]) == (100, 10, "stop")
+    assert waits == [5.0] and post.calls[0][2] == {"authorization": "Bearer sq_0123456789"}
+    assert spend.state("subq")["spent"] == pytest.approx(usd, abs=1e-6)
+
+    with pytest.raises(RunError, match="SubQ API 402"):
+        subq.run(h, dict(prompt="hi"), post=Post(cloud.HttpError(402, "insufficient_credits")))
+    with pytest.raises(RunError, match="tool_choice auto or none"):
+        subq.run(h, dict(messages=[{"role": "user", "content": "go"}], tools=[{"name": "f"}], tool_choice="required"))
+    assert [c["ok"] for c in ledger.api_log()].count(False) == 1 and spend.state("subq")["reserved"] == 0
+
+    settings.save(dict(subq_budget_usd=0.001))
+    with pytest.raises(spend.OverBudget):
+        subq.run(h, dict(prompt="hi", max_tokens=1000), post=Post())
 
 
 def test_a_gemini_model_can_name_its_default_effort(ledger, tmp_path, monkeypatch):  # noqa: F811
@@ -1072,3 +1178,309 @@ def test_gemini_image_and_cache_edge_cases_and_validation(ledger, tmp_path, monk
     with pytest.raises(RunError, match="no budget"):
         gemini.run(h_txt, dict(prompt="q", system="brand new prefix", cache_ttl=600), post=spy_post)
     assert gemini.CACHES_URL not in posted_urls
+
+
+def test_limits_are_read_from_the_options():
+    assert cloud.limits_of({}) == []
+    assert cloud.limits_of(dict(rpm=250)) == [(250, 60)]
+    got = cloud.limits_of(
+        dict(limits=[dict(calls=10, per="hour"), dict(calls=100, per="day"), dict(calls=3, per=2.5)], rpm=5)
+    )
+    assert got == [(10, 3600), (100, 86400), (3, 2.5), (5, 60)]
+    for bad in (dict(calls=0, per="day"), dict(calls=1, per="fortnight"), dict(per="day"), dict(calls=1, per=0)):
+        with pytest.raises(RunError, match="limit"):
+            cloud.limits_of(dict(limits=[bad]))
+
+
+def test_rate_gate_holds_a_call_that_would_pass_a_limit(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(cloud, "clock", lambda: now[0])
+    key, naps = "x:gate", []
+
+    def nap(s):
+        naps.append(s)
+        now[0] += s
+
+    limits = [(3, 60)]
+    for _ in range(3):
+        cloud.wait_turn(key, limits, nap)
+    assert naps == [] and cloud.used(key) == 3 and cloud.share(key, limits) == 1.0
+    cloud.wait_turn(key, limits, nap)  # the fourth waits for the first to leave the minute
+    assert naps and 59.9 < sum(naps) <= 60.1 and cloud.used(key) == 1  # the first three have left the minute
+    cloud.wait_turn(key, [], nap)  # no limit: counted, never held
+    assert cloud.used(key) == 2
+
+
+def test_a_long_window_fails_as_a_rate_limit_instead_of_holding_the_job(monkeypatch):
+    from stratamodels import groups
+
+    now = [0.0]
+    monkeypatch.setattr(cloud, "clock", lambda: now[0])
+    key, limits = "x:day", [(2, 86400), (100, 60)]
+    cloud.wait_turn(key, limits, lambda s: None)
+    cloud.wait_turn(key, limits, lambda s: None)
+    now[0] = 3600.0
+    with pytest.raises(RunError, match="rate limit") as e:
+        cloud.wait_turn(key, limits, lambda s: pytest.fail("held"))
+    assert (
+        groups.is_capacity(e.value) and cloud.used(key, 86400) == 2
+    )  # a group moves on; the refused call was not counted
+    now[0] = 86401.0
+    cloud.wait_turn(key, limits, lambda s: pytest.fail("held"))  # the day has passed
+
+
+def test_subq_waits_its_turn_before_each_call(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=1.0))
+    calls = []
+    monkeypatch.setattr(cloud, "wait_turn", lambda k, limits, sleep=None, fetch=None: calls.append((k, limits)))
+    h = subq.load(savant(limits=[dict(calls=250, per="minute"), dict(calls=9000, per="day")]), "/m")
+    subq.run(h, dict(prompt="hi"), post=Post(cloud.HttpError(429, "slow"), muse_reply()), sleep=lambda s: None)
+    assert calls == [("subq-api:subq-savant-1.4", [(250, 60), (9000, 86400)])] * 2  # the retry after a 429 counts too
+
+
+def test_subq_refuses_picture_links_and_estimates_tool_calls(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=1.0))
+    h = subq.load(savant(), "/m")
+    link = [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "https://x/a.png"}}]}]
+    with pytest.raises(RunError, match="data: URIs"):
+        subq.run(h, dict(messages=link), post=Post())
+    uri = [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}}]}]
+    assert subq.body(h, cloud.parse(dict(messages=uri)))["messages"] == uri
+
+
+def test_subq_default_path_is_the_stream(ledger, tmp_path, monkeypatch):  # noqa: F811
+    """Without an injected `post` the call goes through sse.openai_chat: a streamed request with usage asked for, put back together."""
+    from test_sse import Response, delta
+
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=1.0))
+    sent = []
+
+    def urlopen(req, timeout=None):
+        sent.append((req.full_url, json.loads(req.data), dict(req.header_items())))
+        usage = dict(model="subq-savant-1.4", choices=[], usage=dict(prompt_tokens=20, completion_tokens=5))
+        return Response(delta("po"), delta("ng", finish="stop"), usage, b"data: [DONE]\n")
+
+    monkeypatch.setattr(sse.urllib.request, "urlopen", urlopen)
+    out = subq.run(subq.load(savant(), "/m"), dict(prompt="ping"))
+    url, body, headers = sent[0]
+    assert (
+        url == "https://api.subq.ai/v1/chat/completions"
+        and body["stream"]
+        and body["stream_options"] == {"include_usage": True}
+    )
+    assert "max_completion_tokens" not in body and headers["Authorization"] == "Bearer sq_0123456789"
+    assert (out["text"], out["tokens_in"], out["tokens_out"]) == ("pong", 20, 5)
+
+
+# ---- subq-decide -------------------------------------------------------------------------------------------------------------------------
+
+QUESTIONS = {
+    "escalate": {"type": "noul", "instructions": "Should a nurse see this today?"},
+    "queue": {"type": "choice", "instructions": "Where?", "criteria": {"nurse": "phone", "pharmacy": None}},
+    "acuity": {"type": "score", "instructions": "How urgent?", "criteria": ["week", "day", "hour"]},
+}
+
+
+def snap(**extra):
+    return model("snap", model="subq-snap-1.3", price=dict(input=0.5, output=0.0), **extra)
+
+
+def test_decide_checks_its_params_before_a_call_is_made(tmp_path, monkeypatch):
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    h = subqdecide.load(snap(), "/m")
+    assert h["url"] == "https://api.subq.ai/v1/systemone" and h["gate"] == "subq-decide:subq-snap-1.3"
+    for params, msg in (
+        (dict(questions=QUESTIONS), "give a state"),
+        (dict(state="x"), "1 to 256"),
+        (dict(state="x", questions=QUESTIONS, prompt="y"), "unknown params"),
+        (dict(state="x", questions={"q": {"type": "maybe", "instructions": "i"}}), "type is one of"),
+        (dict(state="x", questions={"q": {"type": "noul"}}), "instructions"),
+        (
+            dict(state="x", questions={"q": {"type": "choice", "instructions": "i", "criteria": {"a": None}}}),
+            "2 to 2,500",
+        ),
+        (dict(state="x", questions={"q": {"type": "score", "instructions": "i", "criteria": ["a"]}}), "2 to 10"),
+        (dict(state="x", questions=QUESTIONS, images=["a"] * 17), "up to 16"),
+    ):
+        with pytest.raises(RunError, match=msg):
+            subqdecide.body(h, params)
+
+
+def test_decide_sends_pictures_as_media_type_and_base64(tmp_path, monkeypatch):
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    h = subqdecide.load(snap(), "/m")
+    png = tmp_path / "a.png"
+    png.write_bytes(b"\x89PNG")
+    b = subqdecide.body(h, dict(state={"a": 1}, questions=QUESTIONS, images=[str(png)]))
+    assert b["images"] == [dict(mediaType="image/png", base64="iVBORw==")] and b["state"] == {"a": 1}
+    assert subqdecide.IMAGE_TOKENS < subqdecide.input_bound(b) < subqdecide.IMAGE_TOKENS + 1500
+
+
+def test_decide_prices_input_tokens_only_and_records(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    h = subqdecide.load(snap(), "/m")
+    with pytest.raises(spend.OverBudget, match="no budget is set for SubQ"):
+        subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=Post())
+    settings.save(dict(subq_budget_usd=1.0))
+    reply = dict(
+        model="subq-snap-1.3",
+        answers={"escalate": {"type": "noul", "noul": 0.9}},
+        usage=dict(input_tokens=2000, output_tokens=0),
+    )
+    post = Post(cloud.HttpError(429, "slow"), reply)
+    out = subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=post, sleep=lambda s: None)
+    assert out["answers"]["escalate"]["noul"] == 0.9 and out["json"] == out["answers"]
+    assert (out["tokens_in"], out["tokens_out"], out["provider"], out["model"]) == (2000, 0, "subq", "snap")
+    assert out["cost_usd"] == pytest.approx(2000 * 0.5 / 1e6) and spend.state("subq")["calls"] == 1
+    assert post.calls[0][2] == {"authorization": "Bearer sq_0123456789"}
+    with pytest.raises(RunError, match="SubQ Decisions API 422"):
+        subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=Post(cloud.HttpError(422, "not a decision model")))
+    with pytest.raises(RunError, match="without `answers`"):
+        subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=Post(dict(model="m")))
+    assert spend.state("subq")["reserved"] == 0
+
+
+def test_the_limit_counts_again_from_the_ledger_after_a_restart(ledger, monkeypatch):  # noqa: F811
+    """Every call is a ledger row: the first use of a model after a start fills its windows from them, so a daily cap survives a restart."""
+    wall = 1_000_000.0
+    monkeypatch.setattr(cloud.time, "time", lambda: wall)
+    monkeypatch.setattr(cloud, "clock", lambda: 5000.0)
+    for ago in (
+        100.0,
+        3600.0,
+        90_000.0,
+    ):  # inside the minute? no: 100 s ago is outside it, 3600 s inside the day, 90,000 s outside
+        spend.record(spend.reserve("nim", 0.0, now=wall), "vendor-model", now=wall - ago, model_key="mine")
+    spend.record(spend.reserve("nim", 0.0, now=wall), "other-model", now=wall - 10, model_key="other")
+    key, limits = "x:seeded", [(5, 60), (2, 86400)]
+    fetch = lambda since: spend.call_times("nim", since, "vendor-model", "mine")
+    cloud.seed(key, limits, fetch)
+    assert (
+        cloud.used(key, 60) == 0 and cloud.used(key, 86400) == 2
+    )  # the day's two, not the third nor the other model's
+    cloud.seed(key, limits, fetch)  # once only
+    assert cloud.used(key, 86400) == 2
+    with pytest.raises(
+        RunError, match="rate limit"
+    ):  # the day's cap is reached, 3,600 s in: the oldest leaves in about 82,800 s
+        cloud.wait_turn(key, limits, lambda s: None, fetch)
+
+
+def test_decide_prices_a_call_with_pictures_at_the_image_rate(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=1.0))
+    png = tmp_path / "a.png"
+    png.write_bytes(b"\x89PNG")
+    price = dict(input=0.04, image_input=0.08, output=0.0)
+    h = subqdecide.load(model("snap", model="subq-snap-1.3", price=price), "/m")
+    reply = dict(answers={"q": {"type": "noul", "noul": 0.5}}, usage=dict(input_tokens=1_000_000, output_tokens=0))
+    text = subqdecide.run(h, dict(state="x", questions=QUESTIONS), post=Post(reply))
+    pic = subqdecide.run(h, dict(state="x", questions=QUESTIONS, images=[str(png)]), post=Post(reply))
+    assert (text["cost_usd"], pic["cost_usd"]) == (0.04, 0.08)
+
+
+def test_subq_records_an_empty_answer_as_a_failed_call_and_keeps_the_charge(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=1.0))
+    h = subq.load(savant(), "/m")
+    with pytest.raises(RunError, match="empty response"):
+        subq.run(h, dict(prompt="hi"), post=Post(muse_reply("", "length")))
+    row = ledger.api_log()[0]
+    assert (
+        row["ok"] is False and "empty response" in row["error"] and row["cost_usd"] > 0
+    )  # charged, and shown as a failure
+    with pytest.raises(RunError, match="no JSON answer"):
+        subq.run(h, dict(prompt="hi", schema={"type": "object"}), post=Post(muse_reply("not json")))
+    assert [c["ok"] for c in ledger.api_log()] == [False, False]
+
+
+def test_a_price_change_during_a_call_does_not_change_its_price_basis(ledger, tmp_path, monkeypatch):  # noqa: F811
+    """Reserved at the price of the minute the call began, recorded at the same: a call that ends after the free spell does not go over."""
+    key_file(tmp_path, monkeypatch, SUBQ_API_KEY="sq_0123456789")
+    settings.save(dict(subq_budget_usd=0.001))
+    price = [
+        dict(**{"from": "2026-01-01"}, promo=True, input=0.0, output=0.0),
+        dict(**{"from": "2026-12-14"}, input=1.0, output=5.0),
+    ]
+    h = subq.load(model("savant", model="subq-savant-1.4", price=price), "/m")
+    day = [datetime.datetime(2026, 12, 13, 23, 59, 59, tzinfo=datetime.UTC).timestamp()]
+    monkeypatch.setattr(spend, "clock", lambda: day[0])
+
+    def slow(url, body, headers):
+        day[0] += 5  # the call ends after midnight
+        return muse_reply()
+
+    out = subq.run(h, dict(prompt="hi"), post=slow)
+    assert out["cost_usd"] == 0.0  # priced as the call began
+
+
+def test_a_free_group_job_makes_one_call_at_a_429_in_every_runtime_that_retries(ledger, tmp_path, monkeypatch):  # noqa: F811
+    """cloud.FAST (set by the scheduler for a free-group job with other models left) turns the wait-and-retry at a 429 into an immediate failure."""
+    key_file(tmp_path, monkeypatch, META_MODEL_API_KEY="LLM_0123456789", SUBQ_API_KEY="sq_fake_test_key")
+    settings.save(dict(meta_budget_usd=1.0, subq_budget_usd=1.0))
+    for mod, h, label in (
+        (meta, meta.load(muse(), "/m"), "Meta Model"),
+        (subq, subq.load(savant(), "/m"), "SubQ"),
+    ):
+        post = Post(cloud.HttpError(429, "slow"), muse_reply())
+        token = cloud.FAST.set(True)
+        try:
+            with pytest.raises(RunError, match=f"{label} API 429"):
+                mod.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+        finally:
+            cloud.FAST.reset(token)
+        assert len(post.calls) == 1
+        again = Post(cloud.HttpError(429, "slow"), muse_reply())  # without the flag the call is tried again
+        assert mod.run(h, dict(prompt="hi"), post=again, sleep=lambda s: None)["text"] == "ok" and len(again.calls) == 2
+    assert cloud.tries(3) == 3
+
+
+def test_a_free_group_job_never_falls_to_the_paid_gemini_key(ledger, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(gemini, "_day_spent_until", {})
+    key_file(tmp_path, monkeypatch, GEMINI_FREE_API_KEY="free-0123456789", GEMINI_API_KEY="paid-0123456789")
+    settings.save(dict(gemini_budget_usd=1.0))
+    h = gemini.load(model("flash", model="gemini-3.8-flash", price=G, keys=["gemini-free", "gemini"]), "/m")
+    post = Post(cloud.HttpError(429, "quota"), {"totalTokens": 100}, reply('{"a": 2}'))
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(RunError):
+            gemini.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+    finally:
+        cloud.FAST.reset(token)
+    assert [c[2]["x-goog-api-key"] for c in post.calls] == ["free-0123456789"]  # the paid key was not tried
+
+
+def test_sse_retrying_does_not_repeat_a_stalled_call_in_a_free_group_job():
+    calls = []
+
+    def once():
+        calls.append(1)
+        raise sse.Stalled("stalled")
+
+    with pytest.raises(sse.Stalled):
+        sse.retrying(once)
+    assert len(calls) == 2
+    calls.clear()
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(sse.Stalled):
+            sse.retrying(once)
+    finally:
+        cloud.FAST.reset(token)
+    assert len(calls) == 1
+
+
+def test_nim_makes_one_call_at_a_429_in_a_free_group_job(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, NVIDIA_API_KEY="nv-0123456789")
+    h = nim.load(model("nem", model="nvidia/x"), "/m")
+    post = Post(cloud.HttpError(429, "slow"), chat())
+    token = cloud.FAST.set(True)
+    try:
+        with pytest.raises(RunError, match="429"):
+            nim.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+    finally:
+        cloud.FAST.reset(token)
+    assert len(post.calls) == 1

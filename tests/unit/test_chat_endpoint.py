@@ -124,7 +124,9 @@ def test_claude_multi_turn_messages_vision_tools_and_batch(ledger):  # noqa: F81
     reg_default = Registry.load()
     chat_models = [m for m in reg_default.models.values() if "chat" in m.roles]
     assert chat_models and all(
-        m.runtime in ("claude-api", "gemini-api", "nvidia-nim", "meta-api", "llama-server") for m in chat_models
+        m.runtime
+        in ("claude-api", "gemini-api", "nvidia-nim", "meta-api", "subq-api", "openrouter-api", "llama-server")
+        for m in chat_models
     )
 
     with pytest.raises(RunError, match="non-empty list"):
@@ -232,6 +234,7 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path, monkeypat
         body = r.json()
         assert body["object"] == "chat.completion"
         assert body["model"] == "claude-haiku-5-5-20261101"
+        assert body["strata"] == {"model": "fake-chat", "group": None, "tried": []}  # the registry model that served it
         assert body["choices"][0]["finish_reason"] == "tool_calls"
         assert body["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "Complete"
         assert body["usage"]["cache_read_input_tokens"] == 80
