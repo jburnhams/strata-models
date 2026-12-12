@@ -472,6 +472,28 @@ class Store:
             return [dict(r._mapping) for r in s.execute(q.order_by(ApiCall.at))]
 
     @locked
+    def call_health(self, since):
+        """Per registry model, its cloud calls since `since` (epoch seconds): {model key: {n, failed, median_s}}. The ledger's rows (every
+        call, a failed one too, each a model of a group that a job tried): the free group's speed and reliability, whatever the job's own
+        row says after it moved on."""
+        q = sa.select(ApiCall.model_key, ApiCall.ok, ApiCall.seconds).where(
+            ApiCall.at >= since, ApiCall.model_key.is_not(None)
+        )
+        by = {}
+        with Session(self.engine) as s:
+            for key, ok, secs in s.execute(q):
+                d = by.setdefault(key, dict(n=0, failed=0, secs=[]))
+                d["n"] += 1
+                d["failed"] += 0 if ok else 1
+                if ok and secs is not None:
+                    d["secs"].append(float(secs))
+        out = {}
+        for key, d in by.items():
+            secs = sorted(d["secs"])
+            out[key] = dict(n=d["n"], failed=d["failed"], median_s=round(secs[len(secs) // 2], 3) if secs else None)
+        return out
+
+    @locked
     def model_stats(self):
         """Per model: jobs run, mean run seconds, last finished time."""
         q = (

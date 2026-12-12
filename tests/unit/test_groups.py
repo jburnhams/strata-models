@@ -492,7 +492,7 @@ def test_a_bulk_call_to_a_group_takes_the_turns_one_job_at_a_time(grouped):
     assert [r["params"][GROUP]["next"] for r in rows[:3]] == [["b", "c"], ["c", "a"], ["a", "b"]]
 
 
-def test_the_free_groups_pick_free_models_by_capability_and_tier():
+def test_the_free_groups_pick_free_models_by_capability():
     cat, reg = routing.Catalogue.load(), Registry.load()
     assert routing.split_group("free") == (True, None) and routing.split_group("free-medium") == (True, "medium")
     assert routing.split_group("small") == (False, "small")
@@ -502,8 +502,6 @@ def test_the_free_groups_pick_free_models_by_capability_and_tier():
     assert (
         "iceman-contributor-free-opencode-api" in free and "glm-5.3-opencode-go" not in free
     )  # a plan model is not free
-    tiers = [opts[k]["tier"] or 0 for k in free]
-    assert tiers == sorted(tiers, reverse=True)  # the strongest free model first
     for size in routing.SIZES:  # free-<size> is the free models of that size
         assert set(routing.group_members(cat, reg, "text", f"free-{size}", missing={})) == {
             k for k in free if opts[k]["group"] == size
@@ -634,6 +632,85 @@ def test_a_model_whose_rate_window_is_used_up_counts_as_full(waiting_group, monk
     j = s.submit("text", {}, "app", model="small")
     monkeypatch.setattr(s, "_rate_full", lambda key: key == "a")
     assert s._pick_cpu(s.store.queued())["model"] == "b" and s.store.get(j["id"])["model"] == "b"
+
+
+# ---- the free group is for throughput: equal models, ordered by room, then speed and reliability --------------------------------------------
+
+
+def test_the_free_group_puts_models_with_room_first_and_the_fastest_most_reliable_of_them_first():
+    cat, reg = routing.Catalogue.load(), Registry.load()
+    plain = routing.group_members(cat, reg, "text", "free", missing={})
+    assert len(plain) >= 3
+    a, b, c = plain[:3]
+    health = {
+        a: dict(n=40, failed=0, median_s=9.0),
+        b: dict(n=40, failed=0, median_s=2.0),
+        c: dict(n=40, failed=30, median_s=3.0),
+    }
+    ordered = routing.group_members(cat, reg, "text", "free", missing={}, health=health)
+    assert (
+        ordered.index(b) < ordered.index(a) < ordered.index(c)
+    )  # b fast and reliable, a slow, c fast but failing three in four
+    full = routing.group_members(cat, reg, "text", "free", missing={}, health=health, load={b: 1.0, a: 0.4})
+    assert full.index(a) < full.index(b) and full.index(c) < full.index(
+        b
+    )  # b has no room: it goes after those that have
+    jammed = routing.group_members(cat, reg, "text", "free", missing={}, load={k: 1.0 + i for i, k in enumerate(plain)})
+    assert jammed == plain  # all full: the least loaded first
+
+
+def test_health_score_prefers_fast_and_reliable_and_gives_a_new_model_a_neutral_start():
+    fast, slow = dict(n=20, failed=0, median_s=1.0), dict(n=20, failed=0, median_s=8.0)
+    assert routing.health_score(fast) > routing.health_score(slow)
+    flaky = dict(n=20, failed=15, median_s=1.0)
+    assert routing.health_score(flaky) < routing.health_score(fast)
+    assert routing.health_score(None, 5.0) == routing.health_score(
+        dict(n=0, failed=0, median_s=None), 5.0
+    )  # no calls: the typical speed
+    assert routing.health_score(dict(n=1, failed=1, median_s=None), 5.0) < routing.health_score(None, 5.0)
+
+
+def test_a_free_group_job_gives_up_at_a_429_instead_of_trying_again(grouped, monkeypatch):
+    from stratamodels.runtimes import cloud
+
+    seen = []
+
+    def run(handle, params):
+        seen.append((handle["model"], cloud.FAST.get(), cloud.tries(3)))
+        return dict(model=handle["model"])
+
+    monkeypatch.setattr(fake, "run", run)
+    grouped.groups = lambda role, group, need: ["a", "b"] if group == "free" else []
+    grouped.submit("text", {}, "app", model="free")
+    grouped.submit("text", {}, "app", model="a")
+    grouped.step()
+    grouped.step()
+    assert seen == [
+        ("a", True, 1),
+        ("a", False, 3),
+    ]  # a job for the free group makes one call; a job for a model keeps its retries
+    assert cloud.FAST.get() is False
+
+
+def test_the_recent_health_reader_reads_the_ledger_and_keeps_the_last_reading_on_a_failure():
+    from stratamodels.server.app import recent_health
+
+    now = [1000.0]
+    calls = []
+
+    class Store:
+        def call_health(self, since):
+            calls.append(since)
+            if len(calls) == 3:
+                raise RuntimeError("db busy")
+            return {"m": dict(n=len(calls), failed=0, median_s=1.0)}
+
+    read = recent_health(Store(), clock=lambda: now[0])
+    assert read()["m"]["n"] == 1 and read()["m"]["n"] == 1 and len(calls) == 1  # cached
+    now[0] += 20
+    assert read()["m"]["n"] == 2
+    now[0] += 20
+    assert read()["m"]["n"] == 2  # the failed read keeps the last one
 
 
 def test_the_free_slot_goes_to_the_highest_priority_job_not_the_oldest(waiting_group):

@@ -729,7 +729,7 @@ def _call(handle, job, b, log, post, generate, sleep):
                 daily = status == 429 and _per_day(e)
                 if daily:
                     _mark_day_spent(handle["model"])  # its next calls skip the free key until Google's day ends
-                elif waits < FREE_WAITS and wait is not None and wait <= MAX_WAIT_S:
+                elif not cloud.FAST.get() and waits < FREE_WAITS and wait is not None and wait <= MAX_WAIT_S:
                     waits += 1
                     sleep(wait + 1.0)  # a per-minute limit or a short overload: the free key again, not the paid one
                     queue.insert(0, provider)

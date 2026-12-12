@@ -4,6 +4,14 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**The free group is for throughput: all free models equal, fastest and most reliable first, fail over at once (branch `claude/free-throughput`)**
+
+Jonathan: a free group that uses every free / zero-cost model with equal priority, filtered only by capabilities; fail over fast without retrying a model; monitor latency and failure rate of model calls and prefer the fast and reliable ones, but only to the extent they have capacity (throughput most of all).
+- `routing.group_members` for `free`, `free-small`, `free-medium`, `free-large`: tier and priority no longer order them. Models with room first (`load` below 1: `parallel` and `limits` windows), the best `routing.health_score` of them leading (success rate with a one-and-one prior over median seconds; a model with no calls counts as the typical speed), then the full models, least loaded first. Note: a `large` request with no `allowLarge` reason that falls to the free group now gets the fastest free model, not the strongest.
+- `Store.call_health(since)` and `server.app.recent_health`: per model key, calls, failures and median seconds of the ledger's calls of the last 6 hours (a failed call that fell through to the next model is counted too), cached for 15 s; passed to the resolver.
+- Fast failover: the scheduler sets `cloud.FAST` while a free-group job that has other models left runs. `cloud.tries(n)` is 1 then: Meta, SubQ (and Snap), NIM, OpenCode, OpenRouter and the free Gemini key give up at the first 429, and `sse.retrying` does not repeat a stalled call. Claude's SDK retries are not changed (Claude is not free).
+- Stacked on the group queue (#324).
+
 **A group queue: a waiting group job takes the first model with room (branch `claude/group-queue`)**
 
 Jonathan: calls to a size group should wait in a queue for the group, not for the one model they were first given.

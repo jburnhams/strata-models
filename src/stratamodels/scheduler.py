@@ -40,7 +40,7 @@ import collections
 import threading
 import time
 
-from stratamodels import batches, gpu, groups, memory, runtimes, spend
+from stratamodels import batches, gpu, groups, memory, routing, runtimes, spend
 from stratamodels.runtimes import cloud
 from stratamodels.store import FINISHED
 
@@ -1138,7 +1138,8 @@ class Scheduler:
     def _run(self, j, model):
         params = dict(j["params"] or {})
         params.pop(OPTIONS, None)
-        params.pop(GROUP, None)
+        grp = params.pop(GROUP, None)
+        free_group = bool(grp and grp.get("next") and routing.split_group(grp.get("group") or "")[0])
         reason = params.pop(
             ALLOW_LARGE, None
         )  # stored for validation, not a runtime param; a delegated call carries it on
@@ -1155,11 +1156,13 @@ class Scheduler:
             t0 = time.perf_counter()
             try:
                 token = groups.LARGE_REASON.set(reason)
+                fast = cloud.FAST.set(free_group)  # a free-group job goes to the next model at the first 429 or stall
                 try:
                     with spend.job(j.get("app"), j["id"]):  # a cloud API call's ledger row names the app and the job
                         result = self.get_runtime(model.runtime).run(r.handle, params)
                 finally:
                     groups.LARGE_REASON.reset(token)
+                    cloud.FAST.reset(fast)
                 if upsampled is not None and isinstance(result, dict):
                     result = {**result, "upsampled": upsampled}  # what was typed, what the picture was made from
             except runtimes.RunError:

@@ -221,7 +221,7 @@ def run(handle, params, post=None, sleep=time.sleep):
                 ticket
             )  # a reply that cannot be read must not keep its hold on the budget; recorded calls hold none
 
-    return sse.retrying(once, again=handle.get("tries", TRIES) > 1)
+    return sse.retrying(once, again=cloud.tries(handle.get("tries", TRIES)) > 1)
 
 
 def _call(handle, job, b, log, ticket, post, sleep, now):
@@ -250,7 +250,7 @@ def _call(handle, job, b, log, ticket, post, sleep, now):
             r = post(handle["url"], b, {"authorization": f"Bearer {keys.get(PROVIDER)}"})
             break
         except cloud.HttpError as e:
-            if e.status == 429 and attempt + 1 < tries:
+            if e.status == 429 and attempt + 1 < cloud.tries(tries):
                 sleep(min(e.retry_after or 5.0 * (attempt + 1), 60.0))
                 continue
             failed(e)

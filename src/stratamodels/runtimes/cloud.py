@@ -15,6 +15,7 @@ params:
 Result: {text, json (when a schema was used and the answer parses), tokens_in, tokens_out, cost_usd, seconds, model, provider, finish}."""
 
 import base64
+import contextvars
 import json
 import mimetypes
 import os
@@ -336,6 +337,16 @@ def limits_of(options):
             raise RunError(f"a limit needs calls of 1 or more and a window above 0 seconds, not {item!r}")
         out.append((calls, secs))
     return out
+
+
+# Set by the scheduler around a call that has other models to go to (a job for a free group): the runtime gives up at the first 429 or
+# stall instead of waiting and trying again, so the group's next model takes the job at once.
+FAST = contextvars.ContextVar("stratamodels_fast_failover", default=False)
+
+
+def tries(n):
+    """How many calls a runtime makes at a 429: `n`, or 1 while the job is a free-group job that can go to another model."""
+    return 1 if FAST.get() else n
 
 
 def gate_key(runtime, model_id):

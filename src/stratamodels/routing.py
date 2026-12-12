@@ -569,7 +569,32 @@ def model_groups(cat, reg):
     return {k: t["size"] for k, t in model_tags(cat, reg).items() if t["size"]}
 
 
-def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None, turn=0, load=None):
+DEFAULT_LATENCY_S = 10.0  # what a model with no calls yet is assumed to take: neither first nor last, so it gets tried
+MIN_LATENCY_S = 0.5
+
+
+def health_score(h, typical=DEFAULT_LATENCY_S):
+    """Calls it should finish a second: its success rate (a prior of one success and one failure, so a few calls do not decide) over its median
+    seconds (`typical` when it has none yet). Higher is better."""
+    h = h or {}
+    n, failed = int(h.get("n") or 0), int(h.get("failed") or 0)
+    ok_rate = (n - failed + 1) / (n + 2)
+    return ok_rate / max(h.get("median_s") or typical, MIN_LATENCY_S)
+
+
+def free_order(key, load, health):
+    """Sort key of a model in a free group: with room first (False), then the fastest and most reliable; a full one after, least loaded first."""
+    used = (load or {}).get(key, 0.0)
+    h = (health or {}).get(key)
+    known = sorted(v["median_s"] for v in (health or {}).values() if v.get("median_s"))
+    typical = known[len(known) // 2] if known else DEFAULT_LATENCY_S
+    full = used >= 1.0
+    return (full, used if full else 0.0, -health_score(h, typical))
+
+
+def group_members(
+    cat, reg, role, group, needs=(), card_gb=None, missing=None, config=None, turn=0, load=None, health=None
+):
     """The served models in size `group` that can serve `role` and take every capability in `needs`, in the order they are tried: free models
     of the group first (so a free model of the tier a job needs is used before any paid one; see `free`), then by
     `priority` (lower first; catalogue.toml, or the Model config page), then, between equal numbers and for a model with none (after every
@@ -580,7 +605,11 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, c
     Models with the same priority number share the work: each run of them is rotated by `turn` (the service counts the group's jobs), so
     jobs take them in turn, then the least loaded goes first (`load`: {model key: open jobs as a share of the model's own limit}, so a
     provider near its rate limit gets fewer), and the others follow as the fallback when one runs out of capacity. Models with no priority
-    keep the cost order."""
+    keep the cost order.
+    A free group (`free`, `free-small`...) is for throughput (Jonathan, 2026-12-12): every free hosted model that takes what the job needs is
+    equal, whatever its tier or priority number; the order is the models with room first (their open jobs below their own limit, `load`), the
+    fastest and most reliable of them leading (`health`: {model key: {n, failed, median_s}} from the ledger's recent calls; `health_score`), then
+    the full ones, least loaded first, as the fallback. Speed counts only among models with room."""
     if group not in GROUPS:
         raise ValueError(f"a model group is one of {', '.join(GROUPS)}, not {group!r}")
     free, size = split_group(group)
@@ -601,8 +630,8 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, c
         if price is None:
             price = math.inf if o["kind"] == "api" else 0.0
         first = math.inf if o["priority"] is None else o["priority"]
-        if free:  # the strongest free model first; equal tiers share the work (round robin below)
-            first = -(o.get("tier") or 0)
+        if free:  # all equal (the order within the run is by room, speed and reliability, below)
+            first = 0
         lead = 0 if o.get("free") else 1  # a free model of the group is tried before the others (Jonathan, 2026-12-11)
         picks.append(((lead, first, cost["order"], price, o["key"]), o["key"]))
     picks.sort()
@@ -615,7 +644,9 @@ def group_members(cat, reg, role, group, needs=(), card_gb=None, missing=None, c
         run = [k for _, k in picks[i:j]]
         r = turn % len(run)
         run = run[r:] + run[:r]  # round robin between equal priorities
-        if load:
+        if free:
+            run.sort(key=lambda k: free_order(k, load, health))  # stable: equals keep their turn
+        elif load:
             run.sort(
                 key=lambda k: load.get(k, 0.0)
             )  # stable: equally loaded models keep their turn; the rest of the run is the fallback
