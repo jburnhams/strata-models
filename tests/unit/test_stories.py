@@ -533,3 +533,12 @@ def test_the_structure_metrics_score_a_reading_a_failure_and_no_json():
     assert M.METRICS["structure_supports"].score(item, dict(json=GOOD), None) > 0
     assert M.METRICS["structure_supports"].score(item, "text", None) == 0
     assert M.METRICS["structure_supports"].score(item, dict(json=GOOD), "boom") == 0
+
+
+def test_a_story_score_is_cached_per_judge_preset_but_other_scores_are_not(monkeypatch):
+    from types import SimpleNamespace
+
+    story, plain = SimpleNamespace(score=dict(story=True)), SimpleNamespace(score=dict(metric="x"))
+    k_story, k_plain = C.score_key(story), C.score_key(plain)
+    monkeypatch.setattr(stories, "JUDGE_PRESET", "story-judge-v1")
+    assert C.score_key(story) != k_story and C.score_key(plain) == k_plain
