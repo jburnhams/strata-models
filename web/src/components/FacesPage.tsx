@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AsyncButton, BulkBar, Button, Checkbox, DataTable, DataView, EmptyState, Field, Input, NativeSelect, PageHeader, PartialDateField, SelectableGrid, Status, Switch, TableSkeleton, Tabs, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type Column, type PartialDateValue } from 'strata-react'
-import { facesApi, personName, readBirth, type Group, type Person, type Suggestion, type Tag } from '../faces'
+import { datedFields, facesApi, personName, readBirth, readDateSource, readDeath, type Group, type Person, type Suggestion, type Tag } from '../faces'
 import { SourcePicker, useSource, withSource } from './SourcePicker'
 
 const tabs = [
@@ -23,6 +23,7 @@ const crop = (faceId: number) => <Thumbnail src={facesApi.cropUrl(faceId)} alt="
 
 // ---- people --------------------------------------------------------------------------------------------------------------------------------
 const birthKey = (p: Person) => readBirth(p.fields)?.date ?? ''
+const deathKey = (p: Person) => readDeath(p.fields)?.date ?? ''
 const relativeCount = (p: Person) => (Array.isArray(p.fields.relatives) ? p.fields.relatives.length : 0)
 
 const peopleColumns = (source: string, onEditDob: (p: Person) => void): Column<Person>[] => [
@@ -43,18 +44,31 @@ const peopleColumns = (source: string, onEditDob: (p: Person) => void): Column<P
       )
     },
   },
+  {
+    key: 'died',
+    header: 'Died',
+    sort: (a, b) => deathKey(a).localeCompare(deathKey(b)),
+    cell: p => {
+      const d = readDeath(p.fields)
+      return d ? formatPartialDate(d) : format.missing
+    },
+  },
   { key: 'relatives', header: 'Relatives', numeric: true, cell: p => (relativeCount(p) ? format.integer(relativeCount(p)) : format.missing), sort: (a, b) => relativeCount(a) - relativeCount(b) },
   { key: 'apps', header: 'Named in', cell: p => Object.keys(p.apps).sort().join(', ') || format.missing },
 ]
 
 function QuickDobEditor({ person, onClose }: { person: Person; onClose: () => void }) {
   const qc = useQueryClient()
-  const [birth, setBirth] = useState<PartialDateValue>(() => readBirth(person.fields))
+  const initialBirth = readBirth(person.fields)
+  const initialBirthSource = readDateSource(person.fields, 'birth')
+  const initialDeath = readDeath(person.fields)
+  const initialDeathSource = readDateSource(person.fields, 'death')
+  const [birth, setBirth] = useState<PartialDateValue>(() => initialBirth)
+  const [death, setDeath] = useState<PartialDateValue>(() => initialDeath)
   const save = useAsyncAction(async () => {
     await facesApi.updateFields(person.id, {
-      birth_date: birth?.date ?? null,
-      birth_precision: birth?.precision ?? null,
-      birth_source: birth ? 'human' : null,
+      ...datedFields('birth', birth, initialBirth, initialBirthSource),
+      ...datedFields('death', death, initialDeath, initialDeathSource),
     })
     await qc.invalidateQueries({ queryKey: ['faces'] })
     onClose()
@@ -62,13 +76,16 @@ function QuickDobEditor({ person, onClose }: { person: Person; onClose: () => vo
   return (
     <form
       onSubmit={e => { e.preventDefault(); save.run() }}
-      aria-label={`Set birth date for ${personName(person)}`}
+      aria-label={`Set dates for ${personName(person)}`}
       className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-muted/40 p-3"
     >
       <Field label={`Birth date — ${personName(person)}`} hint="Year, month or exact day; tick Approximate if uncertain." error={save.error}>
         <PartialDateField value={birth} onChange={setBirth} />
       </Field>
-      <AsyncButton type="submit" variant="default" phase={save.phase} error={save.error} labels={{ idle: 'Save DOB', pending: 'Saving…', done: 'Saved' }} />
+      <Field label="Death date" hint="Optional. Year, month or exact day; tick Approximate if uncertain.">
+        <PartialDateField value={death} onChange={setDeath} />
+      </Field>
+      <AsyncButton type="submit" variant="default" phase={save.phase} error={save.error} labels={{ idle: 'Save dates', pending: 'Saving…', done: 'Saved' }} />
       <Button type="button" variant="ghost" onPress={onClose}>Cancel</Button>
     </form>
   )

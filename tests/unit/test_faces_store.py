@@ -694,31 +694,50 @@ def test_capture_metadata_geometry_embedding_norm_and_identity_profile(fs):
         with pytest.raises(ValueError, match="invalid"):
             fs.save_image(app="archive", ref="scan:bad", faces=[f0], model="buffalo_l", **kw)
 
-    # Identity profile validation (birth_date, relatives, consent)
+    # Identity profile validation (birth_date, death_date, relatives, consent)
     sib = fs.create_identity(name="Sibling")["id"]
     p = fs.create_identity(
         name="Ada",
         fields=dict(
             birth_date="1985-06",
             birth_source="human",
+            death_date="2024-03-15",
+            death_source="human",
             relatives=[dict(identity_id=sib, relation="sibling")],
             consent=dict(allow_compose=True),
         ),
     )
     assert p["fields"]["birth_date"] == "1985-06"
     assert p["fields"]["birth_precision"] == "month"
+    assert p["fields"]["death_date"] == "2024-03-15"
+    assert p["fields"]["death_precision"] == "day"
+    assert p["fields"]["death_source"] == "human"
     assert p["fields"]["relatives"] == [dict(identity_id=sib, relation="sibling")]
     assert p["fields"]["consent"] == dict(allow_compose=True)
 
-    p2 = fs.update_identity(p["id"], fields=dict(birth_date="1985", birth_precision="circa"))
+    p2 = fs.update_identity(
+        p["id"],
+        fields=dict(birth_date="1985", birth_precision="circa", death_date="2024", death_precision="circa"),
+    )
     assert (p2["fields"]["birth_date"], p2["fields"]["birth_precision"]) == ("1985", "circa")
+    assert (p2["fields"]["death_date"], p2["fields"]["death_precision"]) == ("2024", "circa")
 
-    # Clearing birth_date removes birth_precision too
-    p3 = fs.update_identity(p["id"], fields=dict(birth_date="", birth_precision=None))
+    # Clearing birth_date or death_date removes its precision too
+    p3 = fs.update_identity(
+        p["id"],
+        fields=dict(birth_date="", birth_precision=None, death_date="", death_precision=None, death_source=None),
+    )
     assert "birth_date" not in p3["fields"] and "birth_precision" not in p3["fields"]
+    assert (
+        "death_date" not in p3["fields"]
+        and "death_precision" not in p3["fields"]
+        and "death_source" not in p3["fields"]
+    )
 
     with pytest.raises(ValueError, match="out of range"):
         fs.update_identity(p["id"], fields=dict(birth_date="1985-02-29"))
+    with pytest.raises(ValueError, match="cannot be before"):
+        fs.update_identity(p["id"], fields=dict(birth_date="1985", death_date="1980"))
 
 
 def test_identities_query_count_is_bounded_and_rolls_up_merges(fs):

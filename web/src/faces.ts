@@ -150,13 +150,37 @@ export type ReferencePack = {
 /** A person's name as a sentence uses it: an unnamed person is still someone ("Person 12"). */
 export const personName = (p: Pick<Person, 'id' | 'name'> | undefined, id?: number) => p?.name || `Person ${p?.id ?? id}`
 
-/** Read a `PartialDateValue` (`birth_date` + `birth_precision`) from a person's `fields`. */
-export function readBirth(fields: Record<string, unknown>): PartialDateValue {
-  const date = typeof fields.birth_date === 'string' ? fields.birth_date : ''
+function readPartialDate(fields: Record<string, unknown>, prefix: 'birth' | 'death'): PartialDateValue {
+  const date = typeof fields[`${prefix}_date`] === 'string' ? (fields[`${prefix}_date`] as string) : ''
   if (!date) return null
-  const rawPrec = typeof fields.birth_precision === 'string' ? fields.birth_precision : ''
+  const rawPrec = typeof fields[`${prefix}_precision`] === 'string' ? (fields[`${prefix}_precision`] as string) : ''
   const precision: PartialDatePrecision = rawPrec === 'day' || rawPrec === 'month' || rawPrec === 'year' || rawPrec === 'circa'
     ? rawPrec
     : date.length === 10 ? 'day' : date.length === 7 ? 'month' : 'year'
   return { date, precision }
+}
+
+/** Read a `PartialDateValue` (`birth_date` + `birth_precision`) from a person's `fields`. */
+export const readBirth = (fields: Record<string, unknown>): PartialDateValue => readPartialDate(fields, 'birth')
+
+/** Read a `PartialDateValue` (`death_date` + `death_precision`) from a person's `fields`. */
+export const readDeath = (fields: Record<string, unknown>): PartialDateValue => readPartialDate(fields, 'death')
+
+/** Read a person's `birth_source` or `death_source` string, or `null` when unset. */
+export const readDateSource = (fields: Record<string, unknown>, prefix: 'birth' | 'death'): string | null =>
+  typeof fields[`${prefix}_source`] === 'string' ? (fields[`${prefix}_source`] as string) : null
+
+/** Build `{prefix}_{date,precision,source}` for `updateFields`, preserving the prior source when the date is unchanged. */
+export function datedFields(
+  prefix: 'birth' | 'death',
+  next: PartialDateValue,
+  initial: PartialDateValue,
+  initialSource: string | null,
+): Record<string, string | null> {
+  const unchanged = next?.date === initial?.date && next?.precision === initial?.precision
+  return {
+    [`${prefix}_date`]: next?.date ?? null,
+    [`${prefix}_precision`]: next?.precision ?? null,
+    [`${prefix}_source`]: !next ? null : unchanged ? initialSource : 'human',
+  }
 }
