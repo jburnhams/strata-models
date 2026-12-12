@@ -183,8 +183,9 @@ class Scheduler:
         }  # the app's default params (preferences), its job's own over them
         params.pop(batches.BATCH, None)
         params.pop(GROUP, None)  # the service's own fallback state: a client cannot set it
+        model, prefer = groups.split_preference(model, self.registry.models)
         model = self._free_instead(role, model, [params.get(ALLOW_LARGE)], params)
-        m, left = self._resolve(role, model, app, params, options)
+        m, left = self._resolve(role, model, app, params, options, prefer)
         grouped = self._grouped(model, m)
         self._allow_large(m.key, params.get(ALLOW_LARGE))  # kept with the job, as sent, for later validation
         if left:
@@ -233,8 +234,9 @@ class Scheduler:
             # a malformed value (not a list) is left for the runtime's own validation, not raised here
             "messages": [m for p in eff if isinstance(p.get("messages"), list) for m in p["messages"]],
         }
+        model, prefer = groups.split_preference(model, self.registry.models)
         model = self._free_instead(role, model, [p.get(ALLOW_LARGE) for p in items], need)
-        m, left = self._resolve(role, model, app, need, options)
+        m, left = self._resolve(role, model, app, need, options, prefer)
         grouped = self._grouped(model, m)
         for p in items:  # a large model takes every job in the call only with that job's own reason
             self._allow_large(m.key, p.get(ALLOW_LARGE))
@@ -244,7 +246,10 @@ class Scheduler:
         )
         extra = {batches.BATCH: True} if mark else {}
         if isinstance(m.options.get("upsample"), dict):  # each job may need its own upsampling step: one at a time
-            ids = [self.submit(role, p, app, priority, model, options, _batch=mark)["id"] for p in items]
+            asking = (
+                f"{model}:{prefer}" if prefer else model
+            )  # each submit resolves the group again: it must hear the preference
+            ids = [self.submit(role, p, app, priority, asking, options, _batch=mark)["id"] for p in items]
         else:  # one transaction for the lot: tens of thousands of rows in seconds
             if options:
                 m = self.registry.variant(m.key, options)
@@ -256,7 +261,7 @@ class Scheduler:
                 for _ in range(min(len(items), len(left) + 1) - 1):
                     keys = self.groups(role, model, groups.needs(role, need))
                     if keys:
-                        orders.append(keys)
+                        orders.append(groups.prefer(keys, prefer))
             rows = []
             for i, p in enumerate(
                 items
@@ -313,7 +318,7 @@ class Scheduler:
         if not isinstance(reason, str) or not reason.strip():
             raise QueueError(f'{key} is a large model: send allowLarge="<the reason>" with the request to use it')
 
-    def _resolve(self, role, model, app, params, options=None):
+    def _resolve(self, role, model, app, params, options=None, prefer=None):
         """The model a job runs on, and the models left to try after it. A size group (small, medium, large) is the group's cheapest model
         that takes what the job needs (routing.group_members); the rest of the group follows it, for a job whose model runs out of capacity.
         Any other name is the registry's, as before, with nothing to fall back to."""
@@ -331,6 +336,7 @@ class Scheduler:
             raise QueueError(
                 f"no {model} model can serve {role!r}" + (f" with {', '.join(sorted(need))}" if need else "")
             )
+        keys = groups.prefer(keys, prefer)  # a model the caller already used, if the group still has it
         return self.registry.resolve(role, keys[0], app), keys[1:]
 
     def _upsample_step(self, m, params, app, priority):

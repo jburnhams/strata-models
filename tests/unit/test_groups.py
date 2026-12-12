@@ -823,3 +823,51 @@ def test_the_group_queue_leaves_a_job_alone_when_the_row_vanished_and_survives_u
     m = s.registry.models["b"]
     monkeypatch.setattr("stratamodels.scheduler.runtimes.get", lambda name: (_ for _ in ()).throw(KeyError(name)))
     assert s._seed_gate("b", m, [(5, 60.0)]) == "fake:x"
+
+
+# ---- a preferred model ---------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_group_name_followed_by_a_model_is_that_group_preferring_it():
+    assert groups.split_preference("free:muse-ember-1.1-api") == ("free", "muse-ember-1.1-api")
+    assert groups.split_preference("small:a") == ("small", "a")
+    assert groups.split_preference("small") == ("small", None)
+    assert groups.split_preference("a:b") == ("a:b", None)  # not a group: left for the registry to refuse or serve
+    assert groups.split_preference("small:") == ("small:", None)
+    assert groups.split_preference("small:a", registered={"small:a"}) == ("small:a", None)  # a registered name wins
+    assert groups.split_preference(None) == (None, None)
+
+
+def test_a_preferred_model_goes_first_only_if_the_group_has_it():
+    assert groups.prefer(["a", "b", "c"], "c") == ["c", "a", "b"]
+    assert groups.prefer(["a", "b", "c"], "z") == ["a", "b", "c"]
+    assert groups.prefer(["a", "b", "c"], None) == ["a", "b", "c"]
+
+
+def test_a_job_preferring_a_model_runs_there_first_and_falls_back_in_the_groups_order(grouped):
+    j = grouped.submit("text", {}, "app", model="small:c")
+    assert j["model"] == "c" and j["params"][GROUP]["next"] == ["a", "b"]
+    assert grouped.submit("text", {}, "app", model="small:zzz")["model"] == "a"  # no longer in the group: not preferred
+    grouped.failing["c"] = "HTTP 503: overloaded"
+    done = grouped.step()  # c is out of capacity: the group's own order takes over
+    assert done["status"] == "queued" and done["model"] == "a"
+
+
+def test_a_bulk_call_preferring_a_model_puts_it_first_in_every_order(grouped):
+    ids = grouped.submit_many("text", [{}, {}], "app", model="small:b")
+    first = [grouped.store.get(i)["model"] for i in ids]
+    assert first == ["b", "b"]
+
+
+def test_a_bulk_call_with_an_upsample_step_still_passes_the_preference_to_each_job(grouped, monkeypatch):
+    grouped.registry.models["b"].options["upsample"] = {}  # the one-job-at-a-time branch
+    asked = []
+    real = grouped.submit
+
+    def spy(role, params, app, priority, model, options, **kw):
+        asked.append(model)
+        return real(role, params, app, priority, model, options, **kw)
+
+    monkeypatch.setattr(grouped, "submit", spy)
+    grouped.submit_many("text", [{}, {}], "app", model="small:b")
+    assert asked == ["small:b", "small:b"]

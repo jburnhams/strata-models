@@ -39,6 +39,26 @@ UNAVAILABLE = re.compile(
 )  # keys.get: "no ANTHROPIC_API_KEY: set it ..."
 
 
+def split_preference(model, registered=()):
+    """(group, preferred model key) of a request's model: `"free:muse-ember-1.1-api"` is the `free` group with that model tried first if it is
+    still in the group. The shared client sends only a model name, so the preference rides in it. Anything else (a group, a registered
+    model, a name with a colon that is not a group followed by a key) comes back as it is, with no preference."""
+    if not isinstance(model, str) or ":" not in model or model in registered:
+        return model, None
+    group, _, key = model.partition(":")
+    if group in routing.GROUPS and key:
+        return group, key
+    return model, None
+
+
+def prefer(keys, key):
+    """`keys` (a group's models in the order they are tried) with `key` moved to the front when it is one of them: a model the group no
+    longer has (or one that cannot take this job) is simply not preferred."""
+    if key in keys:
+        return [key] + [k for k in keys if k != key]
+    return list(keys)
+
+
 def needs(role, params=None):
     """The capabilities a job needs from its model: pictures and audio for the roles that take them, tools when the job sends any."""
     caps = set()

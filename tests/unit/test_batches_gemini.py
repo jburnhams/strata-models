@@ -166,7 +166,9 @@ def test_image_generation_models_are_always_batched_even_at_high_priority(clock,
         assert batches.wants(s.store.get(j_bulk_id)["params"]) is True
 
         # Size-group requests resolving to a batchable image model are also batched (with GROUP stripped)
-        monkeypatch.setattr(s, "_resolve", lambda role, model, app, params, options: (reg.models["nb3"], ["role_only"]))
+        monkeypatch.setattr(
+            s, "_resolve", lambda role, model, app, params, options, prefer=None: (reg.models["nb3"], ["role_only"])
+        )
         monkeypatch.setattr(s, "_grouped", lambda model, m: model == "medium")
         j_grp = s.submit("image-generate", dict(prompt="a fox"), "web", priority="high", model="medium")
         (j_grp_bulk_id,) = s.submit_many(
