@@ -732,3 +732,49 @@ def test_a_rate_window_is_seeded_from_the_ledger_before_it_is_read(waiting_group
 
     monkeypatch.setattr(cloud, "share", lambda gate, limits: 1.0)
     assert s._rate_full("a") and seeded == ["a"]
+
+
+def test_the_group_queue_skips_models_it_cannot_use_and_reads_limits_it_cannot_parse_as_not_full(
+    waiting_group, monkeypatch
+):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small")
+    s.waiters["a"] = 1
+    s.registry.models["b"].options["limits"] = [
+        dict(calls=0, per="minute")
+    ]  # unreadable: not a reason to refuse the model
+    s.registry.models["b"].options["model"] = "x"
+    assert s._rate_full("b") is False and s._rate_full("nope") is False
+    monkeypatch.setattr(type(s.registry.models["c"]), "served", property(lambda self: self.key != "b"), raising=False)
+    s._pick_cpu(s.store.queued())
+    assert s.store.get(j["id"])["model"] in {"b", "c"}
+
+
+def test_a_gate_is_seeded_from_the_ledger_of_the_models_provider(waiting_group, monkeypatch):
+    from stratamodels.runtimes import cloud
+
+    s = waiting_group
+    m = s.registry.models["a"]
+    m.options.update(model="x", limits=[dict(calls=5, per="minute")])
+    seeded = []
+    monkeypatch.setattr(cloud, "seed", lambda gate, limits, fetch: seeded.append((gate, limits)))
+    monkeypatch.setattr(fake, "PROVIDER", "nim", raising=False)
+    assert s._seed_gate("a", m, cloud.limits_of(m.options)) == cloud.gate_key("fake", "x") and seeded
+
+
+def test_the_group_queue_leaves_a_job_alone_when_the_row_vanished_and_survives_unreadable_registry_entries(
+    waiting_group, monkeypatch
+):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small")
+    s.waiters["a"] = 1
+    monkeypatch.setattr(s.store, "update", lambda *a, **k: None)  # withdrawn between the read and the move
+    assert s._rebalance(s.store.get(j["id"]), collections.Counter()) is None
+    monkeypatch.undo()
+    # a model whose limits cannot be read does not stop the load figures; one whose runtime is unknown seeds nothing
+    s.registry.models["c"].options.update(model="y", limits=[dict(calls="many", per="minute")])
+    s.registry.models["b"].options.update(model="x")
+    assert isinstance(s.load_of(), dict)
+    m = s.registry.models["b"]
+    monkeypatch.setattr("stratamodels.scheduler.runtimes.get", lambda name: (_ for _ in ()).throw(KeyError(name)))
+    assert s._seed_gate("b", m, [(5, 60.0)]) == "fake:x"

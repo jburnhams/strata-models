@@ -1415,3 +1415,24 @@ def test_a_price_change_during_a_call_does_not_change_its_price_basis(ledger, tm
 
     out = subq.run(h, dict(prompt="hi"), post=slow)
     assert out["cost_usd"] == 0.0  # priced as the call began
+
+
+def test_a_free_group_job_makes_one_call_at_a_429_in_every_runtime_that_retries(ledger, tmp_path, monkeypatch):  # noqa: F811
+    """cloud.FAST (set by the scheduler for a free-group job with other models left) turns the wait-and-retry at a 429 into an immediate failure."""
+    key_file(tmp_path, monkeypatch, META_MODEL_API_KEY="LLM_0123456789", SUBQ_API_KEY="sq_fake_test_key")
+    settings.save(dict(meta_budget_usd=1.0, subq_budget_usd=1.0))
+    for mod, h, label in (
+        (meta, meta.load(muse(), "/m"), "Meta Model"),
+        (subq, subq.load(savant(), "/m"), "SubQ"),
+    ):
+        post = Post(cloud.HttpError(429, "slow"), muse_reply())
+        token = cloud.FAST.set(True)
+        try:
+            with pytest.raises(RunError, match=f"{label} API 429"):
+                mod.run(h, dict(prompt="hi"), post=post, sleep=lambda s: pytest.fail("waited"))
+        finally:
+            cloud.FAST.reset(token)
+        assert len(post.calls) == 1
+        again = Post(cloud.HttpError(429, "slow"), muse_reply())  # without the flag the call is tried again
+        assert mod.run(h, dict(prompt="hi"), post=again, sleep=lambda s: None)["text"] == "ok" and len(again.calls) == 2
+    assert cloud.tries(3) == 3

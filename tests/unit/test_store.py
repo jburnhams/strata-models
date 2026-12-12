@@ -88,3 +88,23 @@ def test_results_and_files_are_rows_of_their_own(clock):
         "/frames/c.png",
     ]
     assert s.claim(j["id"], status="running") is None
+
+
+def test_call_health_counts_calls_failures_and_the_median_of_the_answered_ones_per_model():
+    st = memory_store()
+    now = 1000.0
+    for key, ok, secs, at in (
+        ("a", True, 2.0, now),
+        ("a", True, 4.0, now),
+        ("a", True, 9.0, now),
+        ("a", False, 0.3, now),
+        ("b", False, 1.0, now),
+        ("c", True, 1.0, now - 500),
+        (None, True, 1.0, now),
+    ):
+        st.add_api_call(at=at, provider="nim", model="x", ok=ok, seconds=secs, model_key=key)
+    h = st.call_health(since=now - 100)
+    assert h == {
+        "a": dict(n=4, failed=1, median_s=4.0),
+        "b": dict(n=1, failed=1, median_s=None),
+    }  # c is too old, no key is not a model
