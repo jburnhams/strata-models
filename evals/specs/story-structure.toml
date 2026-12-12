@@ -1,0 +1,31 @@
+# Which small model reads a finished story's structure (entities, events, states, counts, time order, cause links, gap items) most faithfully to the text (role judge-story's family: any model that can write and judge a story)? Score = the share of code checks against the story itself that pass (stories.structure_checks): there is no reference answer.
+name = "story-structure"
+question = "Which small model, with the structure-reading prompt, describes a finished story's sentences faithfully to its own text (checked by code), and how many round kinds does its reading feed?"
+role = "judge-story"
+dataset = "story-structure"
+metrics = ["structure_valid", "structure_supports", "parsed", "latency_s", "cost_usd", "failed"]
+primary = "structure_valid"
+
+[decision]
+primary = "structure_valid"
+baseline = "ember-v1"
+min_effect = 0.03
+guards = { failed = 1.0 }
+
+[[candidates]]
+name = "ember-v1"
+model = "muse-ember-1.1-api"
+params = { preset = "story-structure-v1", max_tokens = 6000 }
+note = "Muse Ember 1.1 (free until 2026-12-15); the first structure prompt"
+
+[[candidates]]
+name = "deepseek-v1"
+model = "deepseek-v4.1-flash-free-opencode"
+params = { preset = "story-structure-v1", max_tokens = 6000 }
+note = "DeepSeek V4.1 Flash (free, opencode)"
+
+[[candidates]]
+name = "nemotron-v1"
+model = "nemotron-3.5-super-vl-free-opencode"
+params = { preset = "story-structure-v1", max_tokens = 6000 }
+note = "Nemotron 3.5 Super (free, opencode)"

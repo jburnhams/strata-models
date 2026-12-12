@@ -72,6 +72,18 @@ Jonathan: calls to a size group should wait in a queue for the group, not for th
 
 ## 2026-12-11
 
+**Story roles, round 2: judge v4 and v5, edit v4, a bigger planted-fault set; v1 stays the default, v5 is recommended for the judge (`claude/project-thread-bdlcvn`)**
+
+Jonathan asked for a second round on the free Ember: fix the known prompt faults and see if v4 beats v1. It does not, so no default changes.
+
+- `runtimes/presets/story-judge-v4.md`, `story-edit-v4.md` (+ schemas): **new**. Judge v4 may report sound-alike choices and long sentences (v1 listed them as "do not report" while the planted-fault eval needs them reported), counts every sentence and choice against the limits in step 2, and adds a set-level check (two questions settled by one sentence, one question giving away another, the question mix). Edit v4 caps new words as the patch validator does (6 new words in a reword, 3 in a split, none over the sentence limit), says how to make a patch validate first time, and asks for `evidence_updates` on order and sequence questions.
+- `evals/specs/story-judge.toml`, `story-edit.toml`: `ember-v4` and `sonnet-v4` candidates.
+- `scripts/evals/story_judge.py`: plants every fault that applies to a story, not three (`STORY_JUDGE_FAULTS` caps it): 92 items, 79 planted, from 53.
+- Follow-up in the same PR: two planted faults were not what they claimed. `f_also_true` now says the wrong choice in the sentence that settles the question (or adds "... , too."), where it used to drop a bare story word among phrases; `f_sound_alike` checks `sounds_alike`; and `stories.faults_caught` counts a sound-alike report at any severity (`MINOR_OK`: the judge prompts call a rhyming pair minor, the metric counted blockers only). `tests/unit/test_stories.py` covers it.
+- Judge v5 (`runtimes/presets/story-judge-v5.md` + schema, `ember-v5` candidate): v4 plus an exact `where` (`story`, `qN` or `set`; v4 wrote "story sentence 9", which no metric or program matches, so it lost real catches) and a report on any question answered only by supplying an unstated reason. The planted-fault set grew to 193 items: 13 clean, 79 faults v4 and v5 were written against and 101 new faults of the same kinds (`STORY_JUDGE_VARIANTS`, default 3). CodeRabbit's two also-true comments: the substitution matches the whole key phrase, and a noun-phrase wrong choice that cannot be said alone is not planted any more.
+- Results on Ember, v1 / v4 / v5: held-out faults 91/101 (90 %) / 95/101 (94 %) / 100/101 (99 %); the 79 tuned faults 85 % / 90 % / 95 %; false alarms 4/13, 2/13, 1/13. Pooled fault_catch v5 +9.4 points over v1 (interval +5.0 to +14.4). No Sonnet confirmation (the isolated service's budget is spent). Confirmed on Iceman (held-out faults 87 / 96 / 98 of 101) and Haiku (64 / 74 / 90); false alarms equal or better on both. Jonathan chose v5 on 2026-12-12: `stories.JUDGE_PRESET` and the `judge-story` role text say v5, and a story spec's score readings are cached per judge preset (`score_key`), so old v1 readings are re-judged rather than mixed. Report: docs repo `tech/code/strata-models/evals/2026-12-11-story-judge-v5-ember.md`.
+- Edit v4 on Ember: story_total +0.008 (below the 0.03 minimum), patch_valid 57 % to 54 %: v1 stays for edit. (The judge numbers above are the current ones: the first round's 72 % to 68 % was measured with the unfixed plants and a blocker-only count.)
+
 **OpenRouter provider (branch `claude/openrouter-provider`)**
 
 Jonathan: add OpenRouter as a cloud provider. One key and one OpenAI-compatible endpoint (openrouter.ai/api/v1) that routes to many vendors, so the new thing here is recording which vendor answered.

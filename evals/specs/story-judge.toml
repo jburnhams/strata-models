@@ -84,3 +84,112 @@ name = "sonnet-v3"
 model = "claude-sonnet-5-5-api"
 params = { preset = "story-judge-v3", max_tokens = 3500 }
 note = "Claude Sonnet 5.5 (the baseline model); terse spec"
+
+[[candidates]]
+name = "ember-v4"
+model = "muse-ember-1.1-api"
+params = { preset = "story-judge-v4", max_tokens = 3500 }
+note = "Muse Ember 1.1 (free until 2026-12-15); full spec, explicit length counts, sound-alikes and long sentences reported, set-level check"
+
+[[candidates]]
+name = "sonnet-v4"
+model = "claude-sonnet-5-5-api"
+params = { preset = "story-judge-v4", max_tokens = 3500 }
+note = "Claude Sonnet 5.5 (the baseline model); full spec, explicit length counts, sound-alikes and long sentences reported, set-level check"
+
+[[candidates]]
+name = "ember-v5"
+model = "muse-ember-1.1-api"
+params = { preset = "story-judge-v5", max_tokens = 3500 }
+note = "Muse Ember 1.1 (free until 2026-12-15); v4 plus: where is story / qN / set, a question answered only by supplying an unstated reason is reported"
+
+[[candidates]]
+name = "iceman-v1"
+model = "iceman-contributor-free-opencode-api"
+params = { preset = "story-judge-v1", max_tokens = 6000 }
+note = "small-group confirmation (iceman-contributor-free-opencode-api)"
+
+[[candidates]]
+name = "iceman-v4"
+model = "iceman-contributor-free-opencode-api"
+params = { preset = "story-judge-v4", max_tokens = 6000 }
+note = "small-group confirmation (iceman-contributor-free-opencode-api)"
+
+[[candidates]]
+name = "iceman-v5"
+model = "iceman-contributor-free-opencode-api"
+params = { preset = "story-judge-v5", max_tokens = 6000 }
+note = "small-group confirmation (iceman-contributor-free-opencode-api)"
+
+[[candidates]]
+name = "glm-v1"
+model = "glm-5.3-opencode-go"
+params = { preset = "story-judge-v1", max_tokens = 6000 }
+note = "small-group confirmation (glm-5.3-opencode-go)"
+
+[[candidates]]
+name = "glm-v4"
+model = "glm-5.3-opencode-go"
+params = { preset = "story-judge-v4", max_tokens = 6000 }
+note = "small-group confirmation (glm-5.3-opencode-go)"
+
+[[candidates]]
+name = "glm-v5"
+model = "glm-5.3-opencode-go"
+params = { preset = "story-judge-v5", max_tokens = 6000 }
+note = "small-group confirmation (glm-5.3-opencode-go)"
+
+[[candidates]]
+name = "savant-v1"
+model = "subq-savant-1.4-api"
+params = { preset = "story-judge-v1", max_tokens = 8000 }
+note = "small-group confirmation (SubQ Savant 1.4, free to 2026-12-13)"
+
+[[candidates]]
+name = "savant-v4"
+model = "subq-savant-1.4-api"
+params = { preset = "story-judge-v4", max_tokens = 8000 }
+note = "small-group confirmation (SubQ Savant 1.4, free to 2026-12-13)"
+
+[[candidates]]
+name = "savant-v5"
+model = "subq-savant-1.4-api"
+params = { preset = "story-judge-v5", max_tokens = 8000 }
+note = "small-group confirmation (SubQ Savant 1.4, free to 2026-12-13)"
+
+[[candidates]]
+name = "haikuc-v1"
+model = "claude-haiku-5-5-api"
+params = { preset = "story-judge-v1", max_tokens = 6000 }
+note = "small-group confirmation (Claude Haiku 5.5)"
+
+[[candidates]]
+name = "haikuc-v4"
+model = "claude-haiku-5-5-api"
+params = { preset = "story-judge-v4", max_tokens = 6000 }
+note = "small-group confirmation (Claude Haiku 5.5)"
+
+[[candidates]]
+name = "haikuc-v5"
+model = "claude-haiku-5-5-api"
+params = { preset = "story-judge-v5", max_tokens = 6000 }
+note = "small-group confirmation (Claude Haiku 5.5)"
+
+[[candidates]]
+name = "haikulo-v1"
+model = "claude-haiku-5-5-api"
+params = { preset = "story-judge-v1", max_tokens = 6000, effort = "low" }
+note = "Haiku at low effort (medium spent the 6000 tokens thinking)"
+
+[[candidates]]
+name = "haikulo-v4"
+model = "claude-haiku-5-5-api"
+params = { preset = "story-judge-v4", max_tokens = 6000, effort = "low" }
+note = "Haiku at low effort"
+
+[[candidates]]
+name = "haikulo-v5"
+model = "claude-haiku-5-5-api"
+params = { preset = "story-judge-v5", max_tokens = 6000, effort = "low" }
+note = "Haiku at low effort"
+

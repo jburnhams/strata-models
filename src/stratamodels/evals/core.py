@@ -1214,6 +1214,11 @@ def run(spec, engine, executor, dataset=None, candidates=None, limit=None, log=p
 
 
 def score_key(spec):
+    """The key a spec's [score] readings are cached under: the [score] table, and for a story score also the judge preset (stories.JUDGE_PRESET), so changing the preset re-judges instead of mixing two judges' readings."""
+    if isinstance(spec.score, dict) and spec.score.get("story"):
+        from stratamodels import stories
+
+        return _h(_canon([spec.score, stories.JUDGE_PRESET]), 16)
     return _h(_canon(spec.score), 16)
 
 
