@@ -164,7 +164,7 @@ order = 1                                    # free, with the other free ones: a
 use = "freely"
 allowance = "none"
 leaves = true
-note = "Only the free router is registered; it routes to many vendors, and calls ask for vendors whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention). The ledger names the vendor that answered."
+note = "Only explicitly named free models are registered, never the random openrouter/free router. Calls ask for endpoints whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention); a model whose only endpoint is refused by that gets a 404 \"Filter by Data Policy\" and is taken out. The ledger names the model that answered."
 
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
@@ -916,20 +916,7 @@ tier = 2
 group = "small"
 capabilities = []
 
-# ---- OpenRouter: the free router only (Jonathan, 2026-12-11); a random free model that can do what the request needs ----------------------
-[offers."openrouter-free"]
-backend = "openrouter-api"
-model = "openrouter/free"
-family = "openrouter-free"
-roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text"]
-tier = 2
-group = "small"
-priority = 15                                # tried early (free), after Ember and the free SubQ; a failure goes to the next at once
-capabilities = ["tools"]
-images = true
-note = "Whichever free model the router picks, so quality varies per call; the ledger names it. Daily cap on free requests."
-
-# ---- OpenRouter free models one by one (Jonathan, 2026-12-12) -----------------------------------------------------------------------------
+# ---- OpenRouter free models, each named (Jonathan, 2026-12-12; the `openrouter/free` router, which picks one at random, was dropped 2026-12-12) -----------------------------------------------------------------------------
 [offers."openrouter-gemma-4-31b"]
 backend = "openrouter-api"
 model = "google/gemma-4-31b-it:free"
