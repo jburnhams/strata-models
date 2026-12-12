@@ -4,6 +4,13 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-12
 
+**API waits no longer hold a thread (`claude/api-threadpool`)**
+
+On 2026-12-12 after a restart `/api/health` took 2-22 s on and off: a chat completion held one of FastAPI's 40 pool threads until its job ended, and 14 running plus 26 queued chat jobs (strata-agent, reviewbench-judge) used all 40, so every other call waited for a thread. Jobs themselves were not delayed.
+- `server/app.py`: one `await_job` (async: a short threadpool check, then `asyncio.sleep`, 50 ms backing off to 0.5 s) now serves every wait: `/v1/chat/completions` (blocking and streaming), `/api/run/{role}`, `GET /api/jobs/{id}?wait=` and `GET /api/leases/{id}?wait=`. A waiting request holds a socket and a coroutine, no thread. The client library is unchanged (it still blocks at its edge).
+- The pool is also raised to 100 threads (`STRATAMODELS_API_THREADS`) as a margin for the handlers that still block.
+- Tests: `tests/unit/test_server.py` (60 waiting chat requests, health answers in under a second; fails on the old code at 2.2 s).
+
 - A free-group job no longer falls through to the paid Gemini key, and `call_health` leaves out batch calls (their seconds are the batch wait).
 
 **The free group is for throughput: all free models equal, fastest and most reliable first, fail over at once (branch `claude/free-throughput`)**

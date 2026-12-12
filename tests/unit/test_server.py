@@ -5,6 +5,7 @@ import time
 
 import pytest
 import uvicorn
+from cloudfakes import ledger  # noqa: F401  (fixture)
 from fastapi.testclient import TestClient
 
 from stratamodels import gpu
@@ -383,3 +384,61 @@ def test_catalogue_route_and_allowances(client):
     a = client.get("/api/allowances").json()
     assert "local-gpu" not in a and "agy" not in a and a["codex"]["left"] == 0.5
     assert a["claude-api"]["detail"] == "claude-api claude-haiku-5-5" and a["gemini-free"]["left"] == 0.5
+
+
+def test_the_api_thread_pool_is_larger_than_the_work_that_can_wait_on_it(scheduler):
+    """Outstanding chat requests each hold a pool thread until their job ends; past the default 40 every other call waited (2026-12-12)."""
+    import anyio.to_thread
+
+    with TestClient(create_app(scheduler)) as c:  # the context runs the startup handler
+
+        async def tokens():
+            return anyio.to_thread.current_default_thread_limiter().total_tokens
+
+        pool = c.portal.call(tokens)
+        assert pool == server_app.API_THREADS
+        assert pool > 40  # past anyio's default, which the blocking handlers used up on 2026-12-12
+        assert c.get("/api/health").status_code == 200
+
+
+def test_waiting_chat_requests_hold_no_thread_so_other_calls_stay_fast(ledger, tmp_path):  # noqa: F811
+    """60 chat requests wait on queued jobs (more than the 40 default pool threads); /api/health still answers at once. When the wait held
+    a pool thread this took as long as the jobs (2-22 s on 2026-12-12)."""
+    import asyncio
+
+    import httpx
+
+    from stratamodels.registry import Model, Registry, Role
+    from stratamodels.scheduler import Scheduler
+
+    reg = Registry(
+        roles={"chat": Role(key="chat", model="fake-chat", description="chat")},
+        models={"fake-chat": Model(key="fake-chat", runtime="fake", name="Fake", vram_gb=0.0, roles=["chat"])},
+    )
+    app = create_app(Scheduler(ledger, reg, str(tmp_path), get_runtime=lambda _name: None))
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            body = dict(messages=[{"role": "user", "content": "hi"}])
+            waiting = [
+                asyncio.create_task(c.post("/v1/chat/completions", json=body, headers={"X-Strata-Timeout": "3"}))
+                for _ in range(60)
+            ]
+            await asyncio.sleep(1.0)  # all submitted and waiting
+            t0 = time.monotonic()
+            h = await c.get("/api/health")
+            fast = time.monotonic() - t0
+            done = await asyncio.gather(*waiting)
+            return h.status_code, fast, [r.status_code for r in done]
+
+    status, fast, codes = asyncio.run(go())
+    assert status == 200 and fast < 1.0, fast
+    assert set(codes) == {504}  # nothing ran the jobs: each timed out waiting, none hung
+
+
+def test_a_wait_on_an_expired_lease_or_finished_job_returns_at_once(client, scheduler):
+    j = scheduler.store.add(kind="lease", role="lease", model="", app="a", priority="normal", params={}, vram_gb=1.0)
+    scheduler.store.update(j["id"], status="expired")
+    t0 = time.monotonic()
+    r = client.get(f"/api/leases/{j['id']}?wait=30")
+    assert r.status_code == 200 and r.json()["status"] == "expired" and time.monotonic() - t0 < 2.0
