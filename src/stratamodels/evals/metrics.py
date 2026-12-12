@@ -2126,11 +2126,20 @@ def _structure_valid(item, output, error):
     return stories.structure_score((item.get("reference") or {}).get("story", {}), js)
 
 
+def _structure_match(item, output, error):
+    from stratamodels import stories
+
+    hand = (item.get("reference") or {}).get("hand")
+    if not hand:
+        return None
+    return 0.0 if error or not isinstance(output, dict) else stories.structure_match(output.get("json"), hand)
+
+
 def _structure_supports(item, output, error):
     from stratamodels import stories
 
     js = None if error or not isinstance(output, dict) else output.get("json")
-    return sum(stories.structure_supports(js).values()) / 5
+    return sum(stories.structure_supports(js).values()) / len(stories.STRUCTURE_ROUNDS)
 
 
 def _patch_valid(item, output, error):
@@ -2527,15 +2536,23 @@ METRICS = {
             "structure_valid",
             "mean",
             "higher",
-            "The share of a story-structure reading's checks against the story's own text that pass (stories.structure_checks): every sentence described once, entities declared and said, counts equal to the number said, time in order, cause links forward and stated, gap answers in their sentence; a failed job 0",
+            "The share of a story-structure reading's checks against the story's own text that pass (stories.structure_checks): entities and events present, entities named in the story, references declared, events in order, a stated number equal to the number said, cause links forward and stated, evidence and must-say words in the story, wrong answers distinct; a failed job 0",
             "",
             _structure_valid,
+        ),
+        Metric(
+            "structure_match",
+            "mean",
+            "higher",
+            "A story-structure reading against a hand-made one (the stories that have one): the mean F1 of its entities and of its (sentence, actor, object) events; a failed job 0",
+            "",
+            _structure_match,
         ),
         Metric(
             "structure_supports",
             "mean",
             "higher",
-            "How many of the five round kinds (gap, sequence, count, cause, picture) a story-structure reading could feed, as a share; a reading is only worth this when structure_valid is high",
+            "How many of the six round kinds a reading alone decides (order, scene, feelings, cause, maths, retell) a story-structure reading could feed, as a share; a reading is only worth this when structure_valid is high",
             "",
             _structure_supports,
         ),
