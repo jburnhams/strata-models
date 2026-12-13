@@ -1,5 +1,7 @@
 """Job rows (stratamodels.store): listing with a cursor, usage per app, model stats, pruning old results."""
 
+from sqlalchemy.orm import Session
+
 from stratamodels.store import memory_store
 
 
@@ -176,3 +178,48 @@ def test_call_health_counts_the_recent_calls_and_the_failures_since_the_last_ans
     h = st.call_health(since=0.0, recent_since=now - 100)
     assert (h["a"]["n"], h["a"]["recent_n"], h["a"]["recent_streak"]) == (5, 4, 3)
     assert (h["b"]["recent_n"], h["b"]["recent_streak"]) == (2, 0)
+
+
+def test_clean_takes_nul_characters_out_of_nested_params():
+    from stratamodels.store import clean
+
+    got = clean({"messages": [{"role": "tool", "content": "Title(�\x00x)"}], "k\x00": 1, "n": 2})
+    assert got == {"messages": [{"role": "tool", "content": "Title(�x)"}], "k": 1, "n": 2}
+
+
+def test_a_job_is_stored_without_nul_characters_and_old_ones_are_repaired():
+    from stratamodels.db.models import Job
+
+    st = memory_store()
+    j = st.add(kind="run", role="chat", model="m", app="a", priority="high", params=dict(prompt="a\x00b"))
+    assert st.get(j["id"])["params"]["prompt"] == "ab"  # cleaned on the way in
+    with Session(st.engine) as s:  # one that got in another way, and one that is already done
+        s.add(
+            Job(
+                kind="run",
+                role="chat",
+                model="m",
+                app="a",
+                priority="high",
+                status="queued",
+                submitted_at=1.0,
+                params=dict(prompt="c\x00d"),
+            )
+        )
+        s.add(
+            Job(
+                kind="run",
+                role="chat",
+                model="m",
+                app="a",
+                priority="high",
+                status="done",
+                submitted_at=1.0,
+                params=dict(prompt="e\x00f"),
+            )
+        )
+        s.commit()
+    assert st.repair_nul() == 1  # the queued one only
+    assert st.repair_nul(everything=True) == 1  # then the done one
+    assert st.repair_nul(everything=True) == 0
+    assert sorted(x["params"]["prompt"] for x in st.queued()) == ["ab", "cd"]
