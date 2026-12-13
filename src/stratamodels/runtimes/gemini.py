@@ -685,6 +685,12 @@ def _call(handle, job, b, log, post, generate, sleep):
     errors = []
     waits = 0
     queue = [k for k in handle["keys"] if keys.have(k)]
+    if cloud.FREE_ONLY.get():  # a free-group job never spends: the paid key is not in the queue
+        queue = [k for k in queue if not spend.PROVIDERS[k]["budgeted"]]
+        if not queue and any(keys.have(k) for k in handle["keys"]):
+            raise RunError(
+                f"{handle['key']} is called through a free group, which never uses the paid Google AI Studio key, and its keys name no free one"
+            )
     while queue:
         provider = queue.pop(0)
         if provider == "gemini-free" and _day_spent(handle["model"]):

@@ -392,6 +392,10 @@ def limits_of(options):
 # Set by the scheduler around a call that has other models to go to (a job for a free group): the runtime gives up at the first 429 or
 # stall instead of waiting and trying again, so the group's next model takes the job at once.
 FAST = contextvars.ContextVar("stratamodels_fast_failover", default=False)
+# Set by the scheduler around every call of a job for a free group, the group's last model too: a runtime that has a paid key behind a free one
+# (a gemini-api model's `keys`) must not use the paid one, because the group is free (Jonathan, 2026-12-13: Gemini models in the free group
+# spent $6 on the paid key in a day of review replays).
+FREE_ONLY = contextvars.ContextVar("stratamodels_free_only", default=False)
 
 
 def tries(n):

@@ -1453,6 +1453,40 @@ def test_a_free_group_job_never_falls_to_the_paid_gemini_key(ledger, tmp_path, m
     assert [c[2]["x-goog-api-key"] for c in post.calls] == ["free-0123456789"]  # the paid key was not tried
 
 
+def test_a_free_group_job_never_uses_the_paid_gemini_key_even_when_the_free_day_is_spent_or_it_is_the_last_model(
+    ledger,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+):
+    """cloud.FREE_ONLY (set for every call of a free-group job, the group's last model too) takes the paid key out of the queue: the spent-day skip and the
+    429 retry both used to fall to it (Gemini models in the free group spent $6 on the paid key in a day)."""
+    monkeypatch.setattr(gemini, "_day_spent_until", {})
+    key_file(tmp_path, monkeypatch, GEMINI_FREE_API_KEY="free-0123456789", GEMINI_API_KEY="paid-0123456789")
+    settings.save(dict(gemini_budget_usd=1.0))
+    h = gemini.load(model("flash", model="gemini-3.8-flash", price=G, keys=["gemini-free", "gemini"]), "/m")
+    token = cloud.FREE_ONLY.set(True)
+    try:
+        post = Post(
+            cloud.HttpError(429, "quota"), {"totalTokens": 100}, reply('{"a": 2}')
+        )  # a 429 without FAST: the last model of the group
+        with pytest.raises(RunError):
+            gemini.run(h, dict(prompt="hi"), post=post, sleep=lambda s: None)
+        assert {c[2]["x-goog-api-key"] for c in post.calls} == {"free-0123456789"}
+        gemini._mark_day_spent("gemini-3.8-flash")  # the free key's day is spent: the paid key is still not taken
+        post = Post(reply('{"a": 2}'))
+        with pytest.raises(RunError):
+            gemini.run(h, dict(prompt="hi"), post=post, sleep=lambda s: None)
+        assert post.calls == []
+        paid = gemini.load(model("flash", model="gemini-3.8-flash", price=G, keys=["gemini"]), "/m")
+        with pytest.raises(RunError, match="free group"):
+            gemini.run(paid, dict(prompt="hi"), post=Post(reply("{}")), sleep=lambda s: None)
+    finally:
+        cloud.FREE_ONLY.reset(token)
+    post = Post({"totalTokens": 100}, reply('{"a": 2}'))  # outside a free group the paid key still answers
+    assert gemini.run(paid, dict(prompt="hi"), post=post, sleep=lambda s: None)["cost_usd"] > 0
+    assert post.calls[0][2]["x-goog-api-key"] == "paid-0123456789"
+
+
 def test_sse_retrying_does_not_repeat_a_stalled_call_in_a_free_group_job():
     calls = []
 
