@@ -602,6 +602,8 @@ def _maybe_auto_cache(handle, job, post):
     ttl = job.get("cache_ttl")
     if not ttl or job.get("cached_content") or "gemini" not in handle["keys"] or not keys.have("gemini"):
         return job
+    if cloud.FREE_ONLY.get():  # a cache is made and paid for on the paid key: not for a free-group job
+        return job
     sys_parts = [str(job["system"])] if job.get("system") else []
     msgs = job.get("messages")
     stripped_msgs = None
