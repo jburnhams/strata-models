@@ -6,7 +6,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 **A chat history that repeats a tool call id is made unique before it is sent**
 Jonathan, from the free-group monitor during the full replay (10 min: 426 of 1,264 calls failed): 46 Muse Ember and 50 Ember-through-OpenCode calls were refused with `400 Duplicate tool response for tool_call_id='call_0'`. Gemini gives no call ids, so its calls are named by position and a long review repeats `call_0`; the other providers refuse that history once a run fails over from Gemini to them.
-- `runtimes/cloud.py` (`unique_tool_ids`, applied in `parse`), `tests/unit/test_cloud_ids.py`. A repeated id becomes `<id>~<n>` on its assistant turn and on the tool results that follow it.
+- `runtimes/cloud.py` (`unique_tool_ids`, applied in `parse`), `tests/unit/test_cloud_ids.py`. A repeated id becomes `<id>-<n>` on its assistant turn and on the tool results that follow it.
 
 ## 2026-12-12
 

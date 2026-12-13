@@ -148,33 +148,48 @@ def portable(schema):
 def unique_tool_ids(messages):
     """The messages with every tool call id used once. Gemini gives no ids, so its calls are named by position (`call_0`) and a long chat
     repeats them; the other providers refuse a history in which two tool results answer the same id (400 "Duplicate tool response", 33
-    to 46 calls in ten minutes of the review replays after a Gemini turn). A repeated id is renamed `<id>~<n>` on its assistant turn and
-    on the tool results that follow it; a history without repeats comes back as it was (the same objects)."""
-    seen = {}
+    to 46 calls in ten minutes of the review replays after a Gemini turn). A repeated id is renamed `<id>-<n>` (the characters every
+    provider takes, Claude's `[a-zA-Z0-9_-]+` among them, and an id no other call uses) on its assistant turn and, in order, on the tool
+    results that follow it; a history without repeats comes back as it was (the same objects)."""
+    seen = {
+        m_id
+        for m in messages
+        for c in (m.get("tool_calls") or ())
+        if isinstance(c, dict) and (m_id := c.get("id")) is not None
+    }
+    used = set()
     out = []
-    renamed = {}
+    pending = {}
     changed = False
     for m in messages:
         calls = m.get("tool_calls") if m.get("role") == "assistant" else None
         if calls:
-            renamed = {}
+            pending = {}
             fresh = []
             for c in calls:
                 cid = c.get("id") if isinstance(c, dict) else None
                 if cid is None:
                     fresh.append(c)
                     continue
-                n = seen.get(cid, 0)
-                seen[cid] = n + 1
-                if n:
-                    new = f"{cid}~{n}"
-                    renamed[cid] = new
+                new = cid
+                n = 0
+                while new in used:
+                    n += 1
+                    new = f"{cid}-{n}"
+                    while new in seen:  # a name another call already has
+                        n += 1
+                        new = f"{cid}-{n}"
+                used.add(new)
+                pending.setdefault(cid, []).append(new)
+                if new != cid:
                     c = {**c, "id": new}
                     changed = True
                 fresh.append(c)
-            m = {**m, "tool_calls": fresh} if renamed else m
-        elif m.get("role") == "tool" and m.get("tool_call_id") in renamed:
-            m = {**m, "tool_call_id": renamed[m["tool_call_id"]]}
+            m = {**m, "tool_calls": fresh}
+        elif m.get("role") == "tool" and pending.get(m.get("tool_call_id")):
+            new = pending[m["tool_call_id"]].pop(0)
+            if new != m["tool_call_id"]:
+                m = {**m, "tool_call_id": new}
         out.append(m)
     return out if changed else messages
 
