@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-13
 
+**describe-story writes every cause pair and every position**
+Jonathan chose "Tune the prompt": readings of the six new stories carried one cause relation where the text had two "so" pairs, so no story could build Cause and effect.
+- `runtimes/presets/story-structure-v2.md` (same preset name, so strata-python's caller needs no change): every because/so pair becomes an event for the cause and one for the effect and its own cause relation; one position relation for every sentence that says where a thing is; contains for every named container. Review (CodeRabbit): only a causal "so" counts (not "so happy"); a cause and its effect may share one sentence, so `structure_checks` accepts the same sentence as well as a later one; a position without a preposition takes the place word itself as its detail. Tested on the isolated service: six of six new stories gave two cause relations and could build the cause round; nothing in the older 13 got worse in what it supports (hen-seed, goldilocks, rain-inside, ticket-two, red-hood-basket, jack-sneeze compared).
+
 **The free order scores speed per token, not per call**
 Jonathan: "take token count into consideration for the timings, so we don't penalise a model that gets larger requests". Over a day of the ledger a cloud call's seconds follow its output tokens (correlation 0.6 to 0.98 per model; input costs about 1/50 of an output token), and the models differ 10 to 50 times in request size (Ember 5k input, Mistral 50k).
 - `routing.py` (`call_weight`, `typical_weight`, `speed_s`, `health_score`, `free_order`), `store.py` (`call_health` returns `s_per_kw` and `median_weight`), `tests/unit/test_store.py`, `test_groups.py`. A model with no token data is scored on its median seconds as before.

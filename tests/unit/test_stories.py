@@ -571,3 +571,42 @@ def test_a_story_score_is_cached_per_judge_preset_but_other_scores_are_not(monke
     k_story, k_plain = C.score_key(story), C.score_key(plain)
     monkeypatch.setattr(stories, "JUDGE_PRESET", "story-judge-v1")
     assert C.score_key(story) != k_story and C.score_key(plain) == k_plain
+
+
+def test_a_cause_and_its_effect_may_share_one_sentence():
+    import copy
+
+    one = {"paragraphs": ["The floor was wet, so Mina wiped it."]}
+    reading = copy.deepcopy(GOOD)
+    reading["entities"] = [{"id": "mina", "kind": "character", "name": "Mina", "plural": None}]
+    reading["events"] = [
+        {
+            "id": "e1",
+            "action": "is wet",
+            "sentence": "s1",
+            "actor": None,
+            "object": None,
+            "place": None,
+            "caption": None,
+        },
+        {
+            "id": "e2",
+            "action": "wipes",
+            "sentence": "s1",
+            "actor": "mina",
+            "object": None,
+            "place": None,
+            "caption": None,
+        },
+    ]
+    reading["facts"] = [
+        {"id": "f1", "kind": "what", "text": "Mina wiped it.", "must_say": ["wiped"], "evidence": ["s1"]}
+    ]
+    reading["quantities"] = []
+    reading["relations"] = [{"id": "r1", "kind": "cause", "a": "e1", "b": "e2", "detail": None}]
+    reading["seeds"] = []
+    assert [p for p in stories.structure_checks(one, reading)[1] if p.startswith("cause")] == []
+    reading["relations"][0] = {"id": "r1", "kind": "cause", "a": "e2", "b": "e1", "detail": None}
+    assert [
+        p for p in stories.structure_checks(one, reading)[1] if p.startswith("cause")
+    ] == []  # same sentence either way
