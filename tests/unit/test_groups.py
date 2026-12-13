@@ -928,3 +928,21 @@ def test_a_model_that_has_just_failed_every_call_is_tried_after_all_the_others()
     health = {"ok": ok, "dead": dead, "full": ok}
     order = sorted(["dead", "ok", "full"], key=lambda k: routing.free_order(k, {"full": 2.0}, health))
     assert order == ["ok", "full", "dead"]  # even a full model comes before a broken one
+
+
+def test_a_model_given_bigger_requests_is_not_ranked_slower_for_them():
+    """Seconds are scored per token-equivalent (output plus input / 50) at the typical call size, so the same speed on bigger requests ties."""
+    small = dict(n=50, failed=0, median_s=4.0, s_per_kw=40.0, median_weight=100.0)  # 4 s for a 100-token call
+    big = dict(
+        n=50, failed=0, median_s=20.0, s_per_kw=40.0, median_weight=500.0
+    )  # 20 s for a 500-token call: the same speed
+    slow = dict(
+        n=50, failed=0, median_s=4.0, s_per_kw=80.0, median_weight=50.0
+    )  # 4 s for a smaller call: twice as slow
+    health = {"small": small, "big": big, "slow": slow}
+    assert routing.typical_weight(health) == 100.0
+    assert routing.speed_s(small, 100.0) == routing.speed_s(big, 100.0) == 4.0
+    order = sorted(health, key=lambda k: routing.free_order(k, {}, health))
+    assert order[-1] == "slow" and set(order[:2]) == {"small", "big"}
+    assert routing.free_order("small", {}, health) == routing.free_order("big", {}, health)  # equal, not 5x apart
+    assert routing.speed_s(dict(median_s=7.0), 100.0) == 7.0  # no token data: the median seconds as before

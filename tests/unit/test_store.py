@@ -110,6 +110,30 @@ def test_call_health_counts_calls_failures_and_the_median_of_the_answered_ones_p
     }  # c is too old, no key is not a model
 
 
+def test_call_health_gives_seconds_per_token_equivalent_and_the_median_call_size():
+    st = memory_store()
+    for secs, t_in, t_out in ((2.0, 500, 100), (4.0, 1000, 200), (6.0, 1500, 300)):
+        st.add_api_call(  # half of the input was read from the cache: it counts like the rest
+            at=1000.0,
+            provider="nim",
+            model="x",
+            ok=True,
+            seconds=secs,
+            model_key="a",
+            tokens_in=t_in,
+            cache_read=t_in,
+            tokens_out=t_out,
+        )
+    st.add_api_call(
+        at=1000.0, provider="nim", model="x", ok=False, seconds=1.0, model_key="a", tokens_in=9, tokens_out=0
+    )
+    h = st.call_health(since=900.0)["a"]
+    weights = [100 + 1000 / 50, 200 + 2000 / 50, 300 + 3000 / 50]  # output plus input / 50
+    assert (
+        h["s_per_kw"] == round(12.0 / sum(weights) * 1000, 4) and h["median_weight"] == weights[1]
+    )  # the failed call is not timed
+
+
 def test_call_health_leaves_out_batch_calls_whose_seconds_are_the_wait():
     st = memory_store()
     st.add_api_call(at=1000.0, provider="gemini", model="x", ok=True, seconds=3.0, model_key="a")
