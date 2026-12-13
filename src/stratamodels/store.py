@@ -546,26 +546,50 @@ class Store:
 
     @locked
     def call_health(self, since, recent_since=None):
-        """Per registry model, its cloud calls since `since` (epoch seconds): {model key: {n, failed, median_s}}. The ledger's rows (every
+        """Per registry model, its cloud calls since `since` (epoch seconds): {model key: {n, failed, median_s, s_per_kw, median_weight}}. The ledger's rows (every
         call made at once, a failed one too, not those sent through a batch API, whose seconds are the batch's wait: each a model of a group that
         a job tried): the free group's speed and reliability, whatever the job's own row says after it moved on."""
-        q = sa.select(ApiCall.model_key, ApiCall.ok, ApiCall.seconds, ApiCall.at).where(
+        from stratamodels import routing
+
+        q = sa.select(
+            ApiCall.model_key,
+            ApiCall.ok,
+            ApiCall.seconds,
+            ApiCall.at,
+            ApiCall.tokens_in,
+            ApiCall.cache_write,
+            ApiCall.tokens_out,
+        ).where(
             ApiCall.at >= since, ApiCall.model_key.is_not(None), ApiCall.batch.is_(None)
         )  # a batched call's seconds are the batch's wait (hours), not the model's speed
         by = {}
         with Session(self.engine) as s:
-            for key, ok, secs, at in s.execute(q):
-                d = by.setdefault(key, dict(n=0, failed=0, secs=[], recent=[]))
+            for key, ok, secs, at, t_in, t_cw, t_out in s.execute(q):
+                d = by.setdefault(key, dict(n=0, failed=0, secs=[], recent=[], weights=[], timed=0.0))
                 d["n"] += 1
                 d["failed"] += 0 if ok else 1
                 if recent_since is not None and at >= recent_since:
                     d["recent"].append((at, bool(ok)))
                 if ok and secs is not None:
                     d["secs"].append(float(secs))
+                    w = routing.call_weight(t_in, t_cw, t_out)
+                    if (
+                        w > 0
+                    ):  # the call's size in token-equivalents: a bigger request is allowed more seconds (`routing.call_weight`)
+                        d["weights"].append(w)
+                        d["timed"] += float(secs)
         out = {}
         for key, d in by.items():
             secs = sorted(d["secs"])
             out[key] = dict(n=d["n"], failed=d["failed"], median_s=round(secs[len(secs) // 2], 3) if secs else None)
+            if d["weights"]:
+                ws = sorted(d["weights"])
+                out[key].update(
+                    s_per_kw=round(
+                        d["timed"] / sum(ws) * 1000, 4
+                    ),  # seconds per 1,000 token-equivalents over its answered calls
+                    median_weight=round(ws[len(ws) // 2], 1),
+                )
             if (
                 recent_since is not None
             ):  # the last minutes alone: a model that has just started to fail every call (a quota used up)

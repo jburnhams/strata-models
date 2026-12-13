@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-13
 
+**The free order scores speed per token, not per call**
+Jonathan: "take token count into consideration for the timings, so we don't penalise a model that gets larger requests". Over a day of the ledger a cloud call's seconds follow its output tokens (correlation 0.6 to 0.98 per model; input costs about 1/50 of an output token), and the models differ 10 to 50 times in request size (Ember 5k input, Mistral 50k).
+- `routing.py` (`call_weight`, `typical_weight`, `speed_s`, `health_score`, `free_order`), `store.py` (`call_health` returns `s_per_kw` and `median_weight`), `tests/unit/test_store.py`, `test_groups.py`. A model with no token data is scored on its median seconds as before.
+
 **A chat history that repeats a tool call id is made unique before it is sent**
 Jonathan, from the free-group monitor during the full replay (10 min: 426 of 1,264 calls failed): 46 Muse Ember and 50 Ember-through-OpenCode calls were refused with `400 Duplicate tool response for tool_call_id='call_0'`. Gemini gives no call ids, so its calls are named by position and a long review repeats `call_0`; the other providers refuse that history once a run fails over from Gemini to them.
 - `runtimes/cloud.py` (`unique_tool_ids`, applied in `parse`), `tests/unit/test_cloud_ids.py`. A repeated id becomes `<id>-<n>` on its assistant turn and on the tool results that follow it.

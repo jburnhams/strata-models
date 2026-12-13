@@ -578,13 +578,40 @@ DEFAULT_LATENCY_S = 10.0  # what a model with no calls yet is assumed to take: n
 MIN_LATENCY_S = 0.5
 
 
-def health_score(h, typical=DEFAULT_LATENCY_S):
-    """Calls it should finish a second: its success rate (a prior of one success and one failure, so a few calls do not decide) over its median
-    seconds (`typical` when it has none yet). Higher is better."""
+PREFILL_PER_OUT = (
+    1 / 50
+)  # reading a token of input takes about this much of what writing a token of output takes (fitted on the ledger, 2026-12-13: 0.004 to 0.03)
+
+
+def call_weight(tokens_in, cache_write, tokens_out):
+    """A call's size in output-token equivalents: the tokens written (a reasoning model's thinking included) and the input read at
+    `PREFILL_PER_OUT` each. A cloud call's seconds are mostly its output tokens (correlation 0.6 to 0.98 per model), so seconds per
+    weight, not per call, is a model's speed: one that is given bigger requests is not made to look slower."""
+    return int(tokens_out or 0) + (int(tokens_in or 0) + int(cache_write or 0)) * PREFILL_PER_OUT
+
+
+def typical_weight(health):
+    """The call size the free order scores every model at: the median, over the models, of each one's median call weight (None: no data)."""
+    ws = sorted(v["median_weight"] for v in (health or {}).values() if v.get("median_weight"))
+    return ws[len(ws) // 2] if ws else None
+
+
+def speed_s(h, typical_w=None):
+    """Seconds a model takes for a typical call: its seconds per token-equivalent times `typical_w` (so a model given bigger requests is not
+    penalised for them); its median seconds when there is no token data."""
+    h = h or {}
+    if h.get("s_per_kw") and typical_w:
+        return h["s_per_kw"] * typical_w / 1000
+    return h.get("median_s")
+
+
+def health_score(h, typical=DEFAULT_LATENCY_S, typical_w=None):
+    """Calls it should finish a second: its success rate (a prior of one success and one failure, so a few calls do not decide) over its
+    seconds for a call of typical size (`speed_s`; `typical` when it has none yet). Higher is better."""
     h = h or {}
     n, failed = int(h.get("n") or 0), int(h.get("failed") or 0)
     ok_rate = (n - failed + 1) / (n + 2)
-    return ok_rate / max(h.get("median_s") or typical, MIN_LATENCY_S)
+    return ok_rate / max(speed_s(h, typical_w) or typical, MIN_LATENCY_S)
 
 
 BROKEN_CALLS = 3  # a model whose latest this-many calls (inside the recent window) all failed is "broken": tried only after every other
@@ -602,10 +629,11 @@ def free_order(key, load, health):
     full one after, least loaded first. A model that has just failed every call is last of all (`broken`)."""
     used = (load or {}).get(key, 0.0)
     h = (health or {}).get(key)
-    known = sorted(v["median_s"] for v in (health or {}).values() if v.get("median_s"))
+    tw = typical_weight(health)
+    known = sorted(x for v in (health or {}).values() if (x := speed_s(v, tw)))
     typical = known[len(known) // 2] if known else DEFAULT_LATENCY_S
     full = used >= 1.0
-    return (broken(h), full, used if full else 0.0, -health_score(h, typical))
+    return (broken(h), full, used if full else 0.0, -health_score(h, typical, tw))
 
 
 def group_members(
