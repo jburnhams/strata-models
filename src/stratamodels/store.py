@@ -100,6 +100,18 @@ def summarise(params, limit=SUMMARY_CHARS):
     return out
 
 
+def clean(v):
+    """`v` without NUL characters in any string (keys too): Postgres cannot hold `\\u0000` in a value it reads as JSON, so one in a queued job's params
+    (a PDF's text a review tool read, 2026-12-13) made every scan of the queue fail and stopped all work for an hour."""
+    if isinstance(v, str):
+        return v.replace("\x00", "")
+    if isinstance(v, list):
+        return [clean(x) for x in v]
+    if isinstance(v, dict):
+        return {clean(k): clean(x) for k, x in v.items()}
+    return v
+
+
 def summary_row(j):
     """A job row with its params summarised (and `params_summary` true), for the status response."""
     if j is None or not isinstance(j.get("params"), dict):
@@ -147,6 +159,8 @@ class Store:
 
     @locked
     def add(self, **kw):
+        if "params" in kw:
+            kw["params"] = clean(kw["params"])
         kw.setdefault("submitted_at", self.clock())
         kw.setdefault("status", "queued")
         with Session(self.engine, expire_on_commit=False) as s:
@@ -163,7 +177,16 @@ class Store:
         """Queue many jobs in one transaction (a bulk submission); returns their ids, in order."""
         at = self.clock()
         with Session(self.engine, expire_on_commit=False) as s:
-            jobs = [Job(**{"submitted_at": at, "status": "queued", **kw}) for kw in rows]
+            jobs = [
+                Job(
+                    **{
+                        "submitted_at": at,
+                        "status": "queued",
+                        **{**kw, **({"params": clean(kw["params"])} if "params" in kw else {})},
+                    }
+                )
+                for kw in rows
+            ]
             s.add_all(jobs)
             s.flush()
             for j in jobs:
@@ -229,6 +252,24 @@ class Store:
         q = self._light(sa.select).where(Job.status == "queued").order_by(Job.id)
         return self._light_rows(q)
 
+    def repair_nul(self, everything=False):
+        """Take the NUL characters out of the params of the queued and running jobs (every job with `everything`): they came in before `clean`
+        was applied on submit, or by another path. Returns how many jobs it changed. The jobs are found by the text of their params (a NUL is
+        the six characters `\\u0000` there, which Postgres will not parse as JSON but will search as text) and changed as Python values."""
+        n = 0
+        text = sa.cast(Job.params, sa.Text)
+        where = [text.like("%\\u0000%", escape="/")]
+        if not everything:
+            where.append(Job.status.in_(("queued", "running")))
+        with Session(self.engine) as s:
+            for j in s.scalars(sa.select(Job).where(*where)):
+                fixed = clean(j.params)
+                if fixed != j.params:
+                    j.params = fixed
+                    n += 1
+            s.commit()
+        return n
+
     @staticmethod
     def _light_cols():
         return [c for c in Job.__table__.c if c.name != "params"]
@@ -239,6 +280,16 @@ class Store:
 
     def _light_rows(self, q):
         """The rows of a `_light` query, the LIGHT_KEYS that are set as their `params`."""
+        try:
+            return self._light_read(q)
+        except (
+            sa.exc.DataError
+        ):  # a job with a NUL in its params: the database cannot read it as JSON. Clean them, and read again
+            if not self.repair_nul(everything=True):
+                raise
+            return self._light_read(q)
+
+    def _light_read(self, q):
         cols = self._light_cols()
         out = []
         with Session(self.engine) as s:
