@@ -228,6 +228,8 @@ class SettingsIn(BaseModel):
     meta_rollover: str | None = None
     subq_budget_usd: float | None = None
     subq_rollover: str | None = None
+    liquid_budget_usd: float | None = None
+    liquid_rollover: str | None = None
     cloudflare_budget_usd: float | None = None
     cloudflare_rollover: str | None = None
     cloudflare_free_neurons: int | None = None
@@ -866,6 +868,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             "meta_rollover",
             "subq_budget_usd",
             "subq_rollover",
+            "liquid_budget_usd",
+            "liquid_rollover",
             "cloudflare_budget_usd",
             "cloudflare_rollover",
             "cloudflare_free_neurons",

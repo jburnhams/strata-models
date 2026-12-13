@@ -1,0 +1,201 @@
+name = "decide-orient-top-or"
+question = "Asked where the top of the scene is now (top, right, bottom, left) instead of which clockwise turn puts it right, can a decision model replace strata-scan's rotation call (a vision-language reasoning model asked which clockwise turn, 0, 90, 180 or 270, makes a scan upright)? Same pictures turned by known angles, today's call as baseline."
+role = "decide"
+dataset = "orient-scan-top"          # scripts/evals/orient_scan.py: upright photos, book pictures and pages turned 0/90/180/270; the label is free (reference.cw)
+metrics = ["orient_right", "orient_flip", "orient_nll", "orient_ece", "latency_s", "cost_usd", "failed"]
+judge = false
+
+[decision]
+primary = "orient_right"
+baseline = "savant-today"
+min_effect = 0.03
+guards = { failed = 1.0, latency_s = 1.0 }
+# strata-scan asks Tesseract first (free) and only the vision-language model when Tesseract cannot tell: photographs, handwriting, thin pages. So read
+# the photo rows (tags.kind = photo) before the pages. orient_flip (upside down for upright and back) is the error a reader would not notice at once.
+
+[[candidates]]
+name = "savant-today"
+model = "subq-savant-1.4-api"
+params = { max_tokens = 4096 }
+without = ["state", "questions"]
+note = "strata-scan's orient.py call as it runs today: its prompts (item.input.prompt), Savant 1.4, a number back"
+
+[[candidates]]
+name = "snap"
+model = "subq-snap-1.3-api"
+without = ["prompt"]
+note = "the decide role's model: one choice question of four turns"
+
+[[candidates]]
+name = "gemini-decision-1"
+model = "gemini-decision-1-api"
+without = ["prompt"]
+
+[[candidates]]
+name = "qwen3.5-9b"
+model = "qwen3.5-9b-decide"
+without = ["prompt"]
+items = 160
+
+[[candidates]]
+name = "gemma-4-12b"
+model = "gemma-4-12b-decide"
+without = ["prompt"]
+items = 160
+
+[[candidates]]
+name = "gemma-4-e4b"
+model = "gemma-4-e4b-decide"
+without = ["prompt"]
+items = 160
+
+[[candidates]]
+name = "liquid-d1.3-ultra"
+model = "liquid-d1.3-ultra-api"
+without = ["prompt"]
+note = "Liquid AI API, hosted"
+
+[[candidates]]
+name = "liquid-d1.3"
+model = "liquid-d1.3-api"
+without = ["prompt"]
+note = "Liquid AI API, hosted"
+
+[[candidates]]
+name = "baseten-joey-1"
+model = "baseten-joey-1-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "perplexity-pplx-decider-flash-v1.2"
+model = "perplexity-pplx-decider-flash-v1.2-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "respan-span-02"
+model = "respan-span-02-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "perplexity-pplx-decider-v1.2"
+model = "perplexity-pplx-decider-v1.2-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "baseten-groundhog-1"
+model = "baseten-groundhog-1-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "baseten-elephant-1"
+model = "baseten-elephant-1-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "cloudflare-clef-flash"
+model = "cloudflare-clef-flash-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "scaledown-classify-1"
+model = "scaledown-classify-1-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "microsoft-microsoft-decision-1.1"
+model = "microsoft-microsoft-decision-1.1-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "morph-reflex"
+model = "morph-reflex-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "typesafe-jev-1.14"
+model = "typesafe-jev-1.14-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "typesafe-jev-1.13"
+model = "typesafe-jev-1.13-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "nace-ai-drex-max-finance"
+model = "nace-ai-drex-max-finance-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "nace-ai-drex-max"
+model = "nace-ai-drex-max-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "heygen-heygen-decision-1-turbo"
+model = "heygen-heygen-decision-1-turbo-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "baseten-bison-1"
+model = "baseten-bison-1-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "baseten-mammoth-1"
+model = "baseten-mammoth-1-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "heygen-heygen-decision-1"
+model = "heygen-heygen-decision-1-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "cloudflare-clef-omni"
+model = "cloudflare-clef-omni-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "cloudflare-clef-2"
+model = "cloudflare-clef-2-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "cloudflare-clef"
+model = "cloudflare-clef-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "perplexity-pplx-decider-flash-v1.3-free"
+model = "perplexity-pplx-decider-flash-v1.3-free-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+
+[[candidates]]
+name = "perplexity-pplx-decider-v1.3-free"
+model = "perplexity-pplx-decider-v1.3-free-or-decide"
+without = ["prompt"]
+note = "OpenRouter decision model"
+

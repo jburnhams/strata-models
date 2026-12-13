@@ -10,6 +10,7 @@ machine can read is refused, not used. Nothing here prints a key; `redact` takes
   GEMINI_API_KEY      gemini-api, the paid key (after the free tier)
   META_MODEL_API_KEY  meta-api (Meta Model API; Meta's docs call it MODEL_API_KEY, a name too general to keep here)
   SUBQ_API_KEY        subq-api (SubQ Savant, api.subq.ai)
+  LIQUID_API_KEY      liquid-decide (Liquid AI decision models, api.liquid.ai)
   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   cloudflare-api (Workers AI: a token with Workers AI read and run, and the account it belongs to)
   OPENROUTER_API_KEY  openrouter-api (openrouter.ai: many vendors' models behind one key)
   OPENCODE_API_KEY    opencode-api (OpenCode Go/Zen, opencode.ai)
@@ -25,6 +26,7 @@ NAMES = {
     "gemini-free": "GEMINI_FREE_API_KEY",
     "meta": "META_MODEL_API_KEY",
     "subq": "SUBQ_API_KEY",
+    "liquid": "LIQUID_API_KEY",
     "cloudflare": "CLOUDFLARE_API_TOKEN",
     "cloudflare-account": "CLOUDFLARE_ACCOUNT_ID",
     "openrouter": "OPENROUTER_API_KEY",
@@ -66,7 +68,7 @@ def _file():
 
 
 def get(provider):
-    """The key for a provider ("claude", "nim", "gemini", "gemini-free", "meta", "subq", "openrouter"); raises MissingKey naming where to put it."""
+    """The key for a provider ("claude", "nim", "gemini", "gemini-free", "meta", "subq", "liquid", "openrouter"); raises MissingKey naming where to put it."""
     name = NAMES[provider]
     v = os.environ.get(name) or _file().get(name)
     if not v:

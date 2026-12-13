@@ -157,6 +157,14 @@ allowance = "spend:subq"
 leaves = true
 note = "SubQ does not train on customer content; inputs and outputs are deleted within 60 days (docs.subq.ai)."
 
+[backends.liquid-api]
+kind = "api"
+name = "Liquid AI API key (api.liquid.ai)"
+order = 5
+use = "budget"
+allowance = "spend:liquid"
+leaves = true
+note = "Decision models d1.2 and d1.3 (text, pictures, audio); input tokens only: $0.02 per million, ultra $0.042."
 [backends.openrouter-api]
 kind = "api"
 name = "OpenRouter key (openrouter.ai)"
@@ -187,6 +195,53 @@ note = "Only explicitly named free models are registered, never the random openr
 "ffmpeg-scene-score" = { group = "small" }
 # fontfit
 "fontfit" = { group = "small" }
+# decide (eval candidates; notes and priority from eval decide-kind, 2026-12-11: no model dropped, the order says who is tried first and cost still counts)
+"liquid-d1.3-ultra-api" = { group = "small", priority = 15, note = "decide-kind: 79.5 % of kinds (Snap 81.5 %), best on line art (85 %), 1.3 s; decide-orient-top: 89.9 % right turn against 79.8 % for the Savant prompt, 0.5 s, the best of all on rotation; $0.042/M input, but the key has little credit so it is tried after Snap; decide-fields: 81.8 % agreement with Sonnet on photo fields against Qwen's 84.8 %, 0.6 s against 3.8 s" }
+"liquid-d1.3-api" = { group = "small", priority = 25, note = "decide-kind: 66 % of kinds but 91 % of groups, 0.8 s; decide-orient (turn question): 69 %; $0.02/M input, the cheapest Liquid; little credit on the key; decide-fields: 81.3 %, 0.5 s" }
+"liquid-d1.2-ultra-api" = { group = "small", priority = 26, note = "$0.042/M input; not evaluated in a full eval yet (key has little credit)" }
+"liquid-d1.2-api" = { group = "small", priority = 27, note = "$0.02/M input; not evaluated in a full eval yet (key has little credit)" }
+"gemini-decision-1-api" = { group = "small", priority = 20, note = "decide-kind: 71 % of kinds (Snap 81.5 %), 60 % on yes/no line art, but the best calibrated (ECE 0.08 against 0.21) and free on the free key; the one for audio, video and PDF; decide-orient-top: 77 % right turn (Savant 79.8 %), 5.3 s; decide-fields: 82.4 %, 0.8 s" }
+"qwen3.5-9b-decide" = { group = "small", priority = 40, note = "decide-kind (100 pictures): quality 76 % of kinds, calibrated best of the local ones (ECE 0.07); size 7.5 GB; speed 16 s a picture (3 questions); free; rotation 62 %; decide-fields: 78.2 % (as a reader of the same fields 84.8 %), 9.8 s, so use the vision-language call for fields" }
+"gemma-4-12b-decide" = { group = "small", priority = 30, note = "decide-kind (100 pictures): quality 77 % of kinds, weak on yes/no (58 % line art); size 9 GB; speed 2.3 s a picture; free; rotation 58 %, too weak for that; decide-fields: 80 %, 5.4 s" }
+"gemma-4-e4b-decide" = { group = "small", priority = 50, note = "decide-kind (100 pictures): quality 75 % of kinds, weak on yes/no (52 %) and badly calibrated; size 6.5 GB; speed 1.2 s a picture, the fastest; free; rotation 29 %, avoid for it; decide-fields: 78.5 %, 3.0 s" }
+# decide, OpenRouter decision models: unmeasured; priority by price. A free model is tried first in its group whatever its number (routing.free_order), so the free ones' 300 only orders them among themselves
+"antdigital-lingdt-decision-fast-1.0-free-or-decide" = { group = "small", priority = 300, note = "free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
+"perplexity-pplx-decider-flash-v1.3-free-or-decide" = { group = "small", priority = 300, note = "free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
+"perplexity-pplx-decider-v1.3-free-or-decide" = { group = "small", priority = 18, note = "free: decide-kind 73 %, decide-orient-top 84.4 %, decide-fields not run; free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
+"parallel-decisions-fast-or-decide" = { group = "small", priority = 60, note = "$0/M input; text only; not evaluated" }
+"respan-span-01-lite-or-decide" = { group = "small", priority = 61, note = "$0/M input; text only; not evaluated" }
+"respan-span-01-lite-free-or-decide" = { group = "small", priority = 300, note = "free: its vendor may keep and train on what it is sent (allowed on everything, Jonathan 2026-12-12); not evaluated" }
+"baseten-joey-1-or-decide" = { group = "small", priority = 150, note = "decide-kind: 27 % of kinds (a different kind of model), decide-orient-top 63 %; $0.01/M input; pictures; not evaluated" }
+"perplexity-pplx-decider-flash-v1.2-or-decide" = { group = "small", priority = 63, note = "$0.01/M input; pictures; not evaluated" }
+"respan-span-02-or-decide" = { group = "small", priority = 64, note = "$0.01/M input; pictures; not evaluated" }
+"perplexity-pplx-decider-v1.2-or-decide" = { group = "small", priority = 65, note = "$0.02/M input; pictures; not evaluated" }
+"respan-span-01-or-decide" = { group = "small", priority = 66, note = "$0.02/M input; text only; not evaluated" }
+"baseten-groundhog-1-or-decide" = { group = "small", priority = 67, note = "$0.035/M input; pictures; not evaluated" }
+"baseten-elephant-1-or-decide" = { group = "small", priority = 68, note = "$0.035/M input; pictures; not evaluated" }
+"cloudflare-clef-flash-or-decide" = { group = "small", priority = 69, note = "$0.038/M input; pictures; not evaluated" }
+"scaledown-classify-1-or-decide" = { group = "small", priority = 70, note = "$0.04/M input; pictures; not evaluated" }
+"nace-ai-drex-v1.5-or-decide" = { group = "small", priority = 71, note = "$0.04/M input; text only; not evaluated" }
+"microsoft-microsoft-decision-1.1-or-decide" = { group = "small", priority = 72, note = "$0.042/M input; pictures; not evaluated" }
+"morph-reflex-or-decide" = { group = "small", priority = 73, note = "$0.042/M input; pictures; not evaluated" }
+"typesafe-jev-1.14-or-decide" = { group = "small", priority = 17, note = "decide-orient-top: 87.2 % of the 148 it answered (80.6 % counting the 12 thin pictures it still refused after padding); decide-kind 69 %; decide-fields 79.5 %; $0.042/M input; pictures; not evaluated" }
+"microsoft-microsoft-decision-1-or-decide" = { group = "small", priority = 75, note = "$0.042/M input; text only; not evaluated" }
+"togethercomputer-tev1-4b-experimental-or-decide" = { group = "small", priority = 76, note = "$0.042/M input; text only; not evaluated" }
+"jaredpalmer-kev-4b-or-decide" = { group = "small", priority = 77, note = "$0.042/M input; text only; not evaluated" }
+"typesafe-jev-1.13-or-decide" = { group = "small", priority = 78, note = "$0.042/M input; pictures; not evaluated" }
+"upstage-solar-decide-flash-or-decide" = { group = "small", priority = 79, note = "$0.05/M input; text only; not evaluated" }
+"upstage-solar-decide-or-decide" = { group = "small", priority = 80, note = "$0.05/M input; text only; not evaluated" }
+"nace-ai-drex-max-finance-or-decide" = { group = "small", priority = 81, note = "$0.06/M input; pictures; not evaluated" }
+"nace-ai-drex-max-or-decide" = { group = "small", priority = 82, note = "$0.06/M input; pictures; not evaluated" }
+"nace-ai-drex-v2.0-or-decide" = { group = "small", priority = 83, note = "$0.06/M input; text only; not evaluated" }
+"heygen-heygen-decision-1-turbo-or-decide" = { group = "small", priority = 84, note = "$0.09/M input; pictures; not evaluated" }
+"baseten-bison-1-or-decide" = { group = "small", priority = 13, note = "decide-kind (150): 82 % of kinds, 83 % line art; decide-orient-top 70 %; $0.1/M input; pictures; not evaluated" }
+"cloudflare-clairic-or-decide" = { group = "small", priority = 999, note = "not served on the decisions endpoint (OpenRouter: use /extractions): a separate extraction role; $0.1/M input; pictures; not evaluated" }
+"baseten-mammoth-1-or-decide" = { group = "small", priority = 12, note = "decide-kind (150): 85.3 % of kinds, the best, +8 points on Snap; decide-orient-top 83.8 %; 4.7 s a call; $0.1/M input; pictures; not evaluated" }
+"openai-gpt-6-luna-decisions-or-decide" = { group = "small", priority = 88, note = "decide-kind: pictures refused (image moderation is not available on this endpoint), text only; $0.1/M input; not evaluated on text" }
+"heygen-heygen-decision-1-or-decide" = { group = "small", priority = 89, note = "$0.14/M input; pictures; not evaluated" }
+"cloudflare-clef-omni-or-decide" = { group = "small", priority = 90, note = "$0.15/M input; pictures; not evaluated" }
+"cloudflare-clef-2-or-decide" = { group = "small", priority = 16, note = "decide-orient-top (160): 88.7 % right turn, +8 points on the Savant call; decide-kind 74 %, best calibrated (ECE 0.08); 4.5 s; $0.24/M input; pictures; not evaluated" }
+"cloudflare-clef-or-decide" = { group = "small", priority = 92, note = "$0.24/M input; pictures; not evaluated" }
 # gemini-api
 "gemini-3.5-flash-lite-api" = { group = "small", priority = 160, note = "Flash-Lite, the cheapest Gemini" }
 # image-kind
@@ -976,4 +1031,4 @@ group = "small"
 priority = 1
 capabilities = []
 images = true
-note = "Decisions only: typed questions answered with probabilities, no text. Free until 2026-12-13 23:59 PT."
+note = "Decisions only: typed questions answered with probabilities, no text. Free until 2026-12-13 23:59 PT, then $0.04/M text and $0.08/M image input. decide-kind: best of the decide models (81.5 % of kinds, 92 % of groups, 83 % line art), but overconfident (ECE 0.21)."

@@ -7,6 +7,7 @@ Providers (one per key, see keys.py):
   gemini-free   Google AI Studio, the free tier: rate-limited, no budget
   meta          Meta Model API (paid): budget `meta_budget_usd`, rollover `meta_rollover`
   subq          SubQ API (paid): budget `subq_budget_usd`, rollover `subq_rollover`
+  liquid        Liquid AI decision models (paid): budget `liquid_budget_usd`, rollover `liquid_rollover`
   cloudflare    Cloudflare Workers AI: a free allowance of Neurons each UTC day (`cloudflare_free_neurons`, 10,000 = $0.11 at $0.011 per 1,000),
                 used first, then a paid budget `cloudflare_budget_usd` (`cloudflare_rollover`); a call that fits neither is refused
   openrouter    OpenRouter (paid, credits): budget `openrouter_budget_usd`, rollover `openrouter_rollover`; the ledger also names the vendor that served each call
@@ -49,6 +50,7 @@ PROVIDERS = {
     "nim": dict(label="NVIDIA NIM (free)", budgeted=False),
     "meta": dict(label="Meta Model API", budgeted=True),
     "subq": dict(label="SubQ API", budgeted=True),
+    "liquid": dict(label="Liquid AI API", budgeted=True),
     "cloudflare": dict(label="Cloudflare Workers AI", budgeted=True, free_neurons=True),
     "openrouter": dict(label="OpenRouter", budgeted=True),
     "opencode": dict(label="OpenCode Go API (flat plan)", budgeted=False),

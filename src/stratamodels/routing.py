@@ -425,8 +425,13 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
     matched = set()
     current = reg.roles[role].model if role in reg.roles else None
     for m in reg.models.values():
-        if role not in m.roles or m.runtime == "recorded" or "~" in m.key:
-            continue  # recorded outputs stand in evals for a cloud model (its offer's `evals`), they serve nothing
+        if (
+            role not in m.roles
+            or m.runtime == "recorded"
+            or "~" in m.key
+            or role in (m.options or {}).get("eval_roles", ())
+        ):
+            continue  # eval_roles: roles a model has only as an eval candidate (a baseline), never routed. Recorded outputs stand in evals for a cloud model (its offer's `evals`), they serve nothing
         bk = _backend_of(cat, m)
         b = cat.backends.get(bk)
         if b is None:
