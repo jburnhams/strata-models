@@ -583,11 +583,11 @@ PREFILL_PER_OUT = (
 )  # reading a token of input takes about this much of what writing a token of output takes (fitted on the ledger, 2026-12-13: 0.004 to 0.03)
 
 
-def call_weight(tokens_in, cache_write, tokens_out):
-    """A call's size in output-token equivalents: the tokens written (a reasoning model's thinking included) and the input read at
+def call_weight(tokens_in, cache_read, cache_write, tokens_out):
+    """A call's size in output-token equivalents: the tokens written (a reasoning model's thinking included) and all the input read (uncached, cached and cache writes: the ledger keeps them apart) at
     `PREFILL_PER_OUT` each. A cloud call's seconds are mostly its output tokens (correlation 0.6 to 0.98 per model), so seconds per
     weight, not per call, is a model's speed: one that is given bigger requests is not made to look slower."""
-    return int(tokens_out or 0) + (int(tokens_in or 0) + int(cache_write or 0)) * PREFILL_PER_OUT
+    return int(tokens_out or 0) + (int(tokens_in or 0) + int(cache_read or 0) + int(cache_write or 0)) * PREFILL_PER_OUT
 
 
 def typical_weight(health):

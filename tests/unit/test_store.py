@@ -112,9 +112,17 @@ def test_call_health_counts_calls_failures_and_the_median_of_the_answered_ones_p
 
 def test_call_health_gives_seconds_per_token_equivalent_and_the_median_call_size():
     st = memory_store()
-    for secs, t_in, t_out in ((2.0, 1000, 100), (4.0, 2000, 200), (6.0, 3000, 300)):
-        st.add_api_call(
-            at=1000.0, provider="nim", model="x", ok=True, seconds=secs, model_key="a", tokens_in=t_in, tokens_out=t_out
+    for secs, t_in, t_out in ((2.0, 500, 100), (4.0, 1000, 200), (6.0, 1500, 300)):
+        st.add_api_call(  # half of the input was read from the cache: it counts like the rest
+            at=1000.0,
+            provider="nim",
+            model="x",
+            ok=True,
+            seconds=secs,
+            model_key="a",
+            tokens_in=t_in,
+            cache_read=t_in,
+            tokens_out=t_out,
         )
     st.add_api_call(
         at=1000.0, provider="nim", model="x", ok=False, seconds=1.0, model_key="a", tokens_in=9, tokens_out=0

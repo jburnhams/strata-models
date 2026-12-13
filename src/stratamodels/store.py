@@ -557,6 +557,7 @@ class Store:
             ApiCall.seconds,
             ApiCall.at,
             ApiCall.tokens_in,
+            ApiCall.cache_read,
             ApiCall.cache_write,
             ApiCall.tokens_out,
         ).where(
@@ -564,7 +565,7 @@ class Store:
         )  # a batched call's seconds are the batch's wait (hours), not the model's speed
         by = {}
         with Session(self.engine) as s:
-            for key, ok, secs, at, t_in, t_cw, t_out in s.execute(q):
+            for key, ok, secs, at, t_in, t_cr, t_cw, t_out in s.execute(q):
                 d = by.setdefault(key, dict(n=0, failed=0, secs=[], recent=[], weights=[], timed=0.0))
                 d["n"] += 1
                 d["failed"] += 0 if ok else 1
@@ -572,7 +573,7 @@ class Store:
                     d["recent"].append((at, bool(ok)))
                 if ok and secs is not None:
                     d["secs"].append(float(secs))
-                    w = routing.call_weight(t_in, t_cw, t_out)
+                    w = routing.call_weight(t_in, t_cr, t_cw, t_out)
                     if (
                         w > 0
                     ):  # the call's size in token-equivalents: a bigger request is allowed more seconds (`routing.call_weight`)
