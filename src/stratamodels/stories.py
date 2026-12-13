@@ -373,8 +373,11 @@ def structure_checks(
             if ok:
                 sa, sb = _s(events[a].get("sentence")), _s(events[b].get("sentence"))
                 check(
-                    sa in order and sb in order and order[sa] < order[sb] and _CAUSE_WORDS.search(text[sb]) is not None,
-                    f"cause: {a!r} is given as the reason for {b!r}, which is not a later sentence saying 'because' or 'so'",
+                    sa in order
+                    and sb in order
+                    and order[sa] <= order[sb]
+                    and _CAUSE_WORDS.search(text[sb]) is not None,
+                    f"cause: {a!r} is given as the reason for {b!r}, which is not the same or a later sentence saying 'because' or 'so'",
                 )
         elif kind == "feeling":
             check(a in ents and b in events, f"feeling: relation {r.get('id')!r} needs an entity and an event")
