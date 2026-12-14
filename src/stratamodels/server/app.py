@@ -8,7 +8,7 @@ API (JSON), for apps (through the client in client/) and for the web app:
   GET  /api/gpu/history                  samples of the last hour (util %, memory used)
   GET  /api/registry                     roles, models (with load stats and which runtimes are installed) and apps' preferences
   PUT  /api/roles/{key}                  {model?, description?} choose a role's model (the row then stops following models.toml)
-  PUT  /api/models/{key}                 {runtime?, name?, vram_gb?, licence?, source?, used_by?, options?, roles?} add or change a model
+  PUT  /api/models/{key}                 {runtime?, name?, vram_gb?, licence?, source?, used_by?, options?, context_tokens?, roles?} add or change a model
   POST /api/registry/seed                import models.toml again (new entries; changed ones not edited here); ?follow=model:KEY|role:KEY first
   GET  /api/preferences                  every app's own choices
   PUT/DELETE /api/preferences/{app}/{role}   {model?, params?, note?} the model and default params an app's jobs for a role get
@@ -201,6 +201,7 @@ class ModelIn(BaseModel):
     source: str | None = None
     used_by: list[str] | None = None
     options: dict | None = None
+    context_tokens: int | None = None
     roles: list[str] | None = None
 
 
@@ -396,6 +397,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
     @app.put("/api/models/{key}")
     def put_model(key: str, b: ModelIn):
         d = b.model_dump(exclude_none=True)
+        if "context_tokens" in b.model_fields_set and b.context_tokens is None:
+            d["context_tokens"] = None  # null says the size is unknown (the one field a client may clear)
         roles = d.pop("roles", None)
         reg.save_model(s.store.engine, key, roles=roles, **d)
         s.reload_registry()
