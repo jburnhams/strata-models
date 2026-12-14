@@ -262,6 +262,14 @@ def test_registry_preferences_and_files_through_the_api(client, scheduler):
     assert client.put("/api/roles/echo", json=dict(model="nope")).status_code == 400
     m = client.put("/api/models/tiny", json=dict(runtime="fake", vram_gb=0.5, roles=["echo"])).json()["models"]
     assert any(x["key"] == "tiny" and x["served"] for x in m)
+    sized = client.put("/api/models/tiny", json=dict(context_tokens=32000)).json()["models"]
+    assert next(x for x in sized if x["key"] == "tiny")["context_tokens"] == 32000
+    kept = client.put("/api/models/tiny", json=dict(vram_gb=0.6)).json()["models"]
+    assert (
+        next(x for x in kept if x["key"] == "tiny")["context_tokens"] == 32000
+    )  # an edit that does not mention it keeps it
+    cleared = client.put("/api/models/tiny", json=dict(context_tokens=None)).json()["models"]
+    assert next(x for x in cleared if x["key"] == "tiny")["context_tokens"] is None  # null says unknown
     assert (
         client.put("/api/preferences/bh/echo", json=dict(model="tiny", params=dict(k=1))).json()["items"][0]["model"]
         == "tiny"

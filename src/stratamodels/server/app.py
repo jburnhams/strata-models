@@ -397,6 +397,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
     @app.put("/api/models/{key}")
     def put_model(key: str, b: ModelIn):
         d = b.model_dump(exclude_none=True)
+        if "context_tokens" in b.model_fields_set and b.context_tokens is None:
+            d["context_tokens"] = None  # null says the size is unknown (the one field a client may clear)
         roles = d.pop("roles", None)
         reg.save_model(s.store.engine, key, roles=roles, **d)
         s.reload_registry()

@@ -21,6 +21,12 @@ class RegistryError(ValueError):
     """The registry file is wrong, or a job asked for a role or model that does not exist."""
 
 
+_LLAMA_DEFAULT_CTX = {
+    "llama-server": 8192,
+    "llama-embed": 2048,
+}  # what runtimes/llama.py and llamaembed.py load with when `ctx` is not set
+
+
 @dataclasses.dataclass(frozen=True)
 class Model:
     key: str
@@ -38,11 +44,21 @@ class Model:
 
     @property
     def context(self):
-        """The context size in tokens: the catalogue's, else the `ctx` a llama model is loaded with, else None."""
+        """The context size in tokens, or None when it is not known: the catalogue's `context_tokens`, else what a llama.cpp model is loaded with
+        (its `ctx`, or its runtime's default, changed by a `-c` / `--ctx-size` in its own `args`, which come last on the command line)."""
         if self.context_tokens:
             return self.context_tokens
-        ctx = self.options.get("ctx")
-        return int(ctx) if isinstance(ctx, int) and ctx > 0 else None
+        default = _LLAMA_DEFAULT_CTX.get(self.runtime)
+        if default is None:
+            return None
+        ctx = self.options.get("ctx", default)
+        args = [str(a) for a in self.options.get("args") or ()]
+        for i, a in enumerate(args):
+            if a in ("-c", "--ctx-size") and i + 1 < len(args) and args[i + 1].isdigit():
+                ctx = int(args[i + 1])
+            elif a.startswith("--ctx-size=") and a.split("=", 1)[1].isdigit():
+                ctx = int(a.split("=", 1)[1])
+        return int(ctx) if isinstance(ctx, int) and not isinstance(ctx, bool) and ctx > 0 else None
 
     @property
     def served(self):
@@ -65,7 +81,8 @@ class Model:
             source=self.source,
             used_by=list(self.used_by),
             options=self.options,
-            context_tokens=self.context,
+            context_tokens=self.context_tokens,
+            context=self.context,
             settings_hash=self.settings_hash,
             served=self.served,
         )
@@ -201,7 +218,11 @@ class Registry:
         merged = {**base.options, **options}
         vkey = f"{base.key}~{hashlib.sha256(json.dumps(merged, sort_keys=True).encode()).hexdigest()[:8]}"
         if vkey not in self.models:
-            self.models[vkey] = dataclasses.replace(base, key=vkey, options=merged, used_by=("evals",))
+            # A variant that loads with another `ctx` is not the catalogue's size: the catalogue's figure is dropped, the loaded one reported.
+            keep = None if "ctx" in options else base.context_tokens
+            self.models[vkey] = dataclasses.replace(
+                base, key=vkey, options=merged, used_by=("evals",), context_tokens=keep
+            )
         return self.models[vkey]
 
     def to_json(self):
@@ -263,9 +284,12 @@ def _hash(d):
 
 
 def _context_tokens(v):
-    """A context size as a whole number of tokens, or None when it is not known (absent, null or 0)."""
-    if v in (None, "", 0):
+    """A context size as a whole number of tokens, or None when it is not known (absent, null, empty or 0). Anything else that is not a
+    positive whole number (a bool, a fraction, a negative) is refused."""
+    if v is None or v == "" or (not isinstance(v, bool) and v == 0):
         return None
+    if isinstance(v, bool) or (isinstance(v, float) and not v.is_integer()):
+        raise ValueError(f"context_tokens {v!r} is not a whole number of tokens")
     n = int(v)
     if n < 0:
         raise ValueError(f"context_tokens {v!r} is negative")

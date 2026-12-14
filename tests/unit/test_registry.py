@@ -252,17 +252,69 @@ def test_the_settings_hash_follows_runtime_file_and_options_not_their_order():
     assert {x["key"]: x for x in r.to_json()["roles"]}["faces"]["settings_hash"] is None
 
 
-def test_a_models_context_size_comes_from_the_entry_or_the_llama_ctx(engine, tmp_path):
+def test_a_models_context_size_comes_from_the_entry_or_what_llama_loads_with(engine, tmp_path):
     from stratamodels import registry as reg
 
     reg.seed(engine, _toml(tmp_path, BASE), str(tmp_path / "none.toml"))
     r = reg.save_model(engine, "tiny", runtime="fake", vram_gb=0.5, context_tokens=32000)
     assert r.models["tiny"].context == 32000
     assert r.models["tiny"].to_json()["context_tokens"] == 32000
-    r = reg.save_model(engine, "llama", runtime="llama-server", vram_gb=1.0, options=dict(ctx=65536))
-    assert r.models["llama"].context == 65536  # the size it is loaded with
-    r = reg.save_model(engine, "unknown", runtime="fake", vram_gb=0.5)
-    assert r.models["unknown"].context is None
+    assert r.models["tiny"].to_json()["context"] == 32000
+    unknown = reg.save_model(engine, "unknown", runtime="fake", vram_gb=0.5).models["unknown"]
+    assert unknown.context is None
+    assert unknown.to_json()["context"] is None
+    # a llama.cpp model: its ctx, else its runtime's default, and a -c in its own args wins as it does on the command line
+    r = reg.save_model(engine, "l1", runtime="llama-server", vram_gb=1, options=dict(ctx=65536))
+    assert r.models["l1"].context == 65536
+    assert r.models["l1"].context_tokens is None  # the catalogue's own figure is not filled in
+    assert reg.save_model(engine, "l2", runtime="llama-server", vram_gb=1).models["l2"].context == 8192
+    assert reg.save_model(engine, "l3", runtime="llama-embed", vram_gb=1).models["l3"].context == 2048
+    r = reg.save_model(engine, "l4", runtime="llama-server", vram_gb=1, options=dict(ctx=4096, args=["-c", "16384"]))
+    assert r.models["l4"].context == 16384
+    r = reg.save_model(
+        engine, "l5", runtime="llama-server", vram_gb=1, options=dict(ctx=4096, args=["--ctx-size=2048"])
+    )
+    assert r.models["l5"].context == 2048
+    # a variant loaded with another ctx reports it, not the catalogue's
+    reg.save_model(engine, "l6", runtime="llama-server", vram_gb=1, context_tokens=65536, options=dict(ctx=65536))
+    registry = Registry.from_db(engine)
+    assert registry.variant("l6", dict(ctx=32768)).context == 32768
+    assert registry.variant("l6", dict(temperature=0)).context == 65536
     assert Registry.from_db(engine).models["tiny"].context_tokens == 32000  # kept in the database
-    with pytest.raises(RegistryError, match="negative"):
-        reg.save_model(engine, "bad", runtime="fake", vram_gb=0.5, context_tokens=-1)
+
+
+def test_context_tokens_updates_clears_and_refuses_what_is_not_a_size(engine, tmp_path):
+    from stratamodels import registry as reg
+
+    reg.seed(engine, _toml(tmp_path, BASE), str(tmp_path / "none.toml"))
+    reg.save_model(engine, "tiny", runtime="fake", vram_gb=0.5, context_tokens=32000)
+    assert reg.save_model(engine, "tiny", context_tokens=64000).models["tiny"].context_tokens == 64000
+    assert reg.save_model(engine, "tiny", context_tokens=None).models["tiny"].context_tokens is None
+    for bad in (-1, -0.5, 1.5, True, "x"):
+        with pytest.raises((RegistryError, ValueError)):
+            reg.save_model(engine, "bad", runtime="fake", vram_gb=0.5, context_tokens=bad)
+    assert (
+        reg.save_model(engine, "zero", runtime="fake", vram_gb=0.5, context_tokens=0).models["zero"].context_tokens
+        is None
+    )
+    assert (
+        reg.save_model(engine, "whole", runtime="fake", vram_gb=0.5, context_tokens=1000.0)
+        .models["whole"]
+        .context_tokens
+        == 1000
+    )
+
+
+def test_the_catalogue_file_sets_a_context_size_and_it_is_not_in_the_settings_hash(engine, tmp_path):
+    from stratamodels import registry as reg
+
+    plain = BASE
+    sized = BASE.replace("[models.big]\nruntime", "[models.big]\ncontext_tokens = 4_000_000\nruntime", 1)
+    reg.seed(engine, _toml(tmp_path, plain), str(tmp_path / "none.toml"))
+    before = Registry.from_db(engine).models["big"]
+    assert before.context_tokens is None
+    reg.seed(engine, _toml(tmp_path, sized), str(tmp_path / "none.toml"))
+    after = Registry.from_db(engine).models["big"]
+    assert after.context_tokens == 4_000_000  # the file's entry updates a row nobody edited
+    assert after.settings_hash == before.settings_hash  # no cached result is made again
+    assert Registry.load().models["subq-savant-1.4-api"].context_tokens == 4_000_000
