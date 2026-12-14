@@ -32,6 +32,17 @@ class Model:
     source: str = ""
     used_by: tuple = ()
     options: dict = dataclasses.field(default_factory=dict)
+    context_tokens: int | None = (
+        None  # how many tokens the model reads at once, where known (an agent compacts its history before it fills)
+    )
+
+    @property
+    def context(self):
+        """The context size in tokens: the catalogue's, else the `ctx` a llama model is loaded with, else None."""
+        if self.context_tokens:
+            return self.context_tokens
+        ctx = self.options.get("ctx")
+        return int(ctx) if isinstance(ctx, int) and ctx > 0 else None
 
     @property
     def served(self):
@@ -54,6 +65,7 @@ class Model:
             source=self.source,
             used_by=list(self.used_by),
             options=self.options,
+            context_tokens=self.context,
             settings_hash=self.settings_hash,
             served=self.served,
         )
@@ -131,6 +143,7 @@ class Registry:
                     source=str(m.get("source", "")),
                     used_by=tuple(m.get("used_by") or ()),
                     options=dict(m.get("options") or {}),
+                    context_tokens=_context_tokens(m.get("context_tokens")),
                 )
             except (KeyError, TypeError, ValueError) as e:
                 raise RegistryError(f"model {k!r}: {e!r}")
@@ -225,6 +238,7 @@ class Registry:
                     source=r.source,
                     used_by=tuple(r.used_by or ()),
                     options=dict(r.options or {}),
+                    context_tokens=r.context_tokens,
                 )
                 for r in s.scalars(select(ModelRow).order_by(ModelRow.key))
             }
@@ -248,6 +262,16 @@ def _hash(d):
     return hashlib.sha256(json.dumps(d, sort_keys=True, default=str).encode()).hexdigest()[:32]
 
 
+def _context_tokens(v):
+    """A context size as a whole number of tokens, or None when it is not known (absent, null or 0)."""
+    if v in (None, "", 0):
+        return None
+    n = int(v)
+    if n < 0:
+        raise ValueError(f"context_tokens {v!r} is negative")
+    return n
+
+
 def _model_fields(k, m):
     m = Model(
         key=k,
@@ -259,6 +283,7 @@ def _model_fields(k, m):
         source=str(m.get("source", "")),
         used_by=tuple(m.get("used_by") or ()),
         options=dict(m.get("options") or {}),
+        context_tokens=_context_tokens(m.get("context_tokens")),
     )
     return dict(
         runtime=m.runtime,
@@ -268,6 +293,7 @@ def _model_fields(k, m):
         source=m.source,
         used_by=list(m.used_by),
         options=m.options,
+        context_tokens=m.context_tokens,
     ), list(m.roles)
 
 
@@ -441,7 +467,7 @@ def set_role(engine, key, model=None, description=None, clock=time.time):
     return _edit(engine, fn)
 
 
-MODEL_FIELDS = ("runtime", "name", "vram_gb", "licence", "source", "used_by", "options")
+MODEL_FIELDS = ("runtime", "name", "vram_gb", "licence", "source", "used_by", "options", "context_tokens")
 
 
 def save_model(engine, key, roles=None, clock=time.time, **fields):

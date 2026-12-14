@@ -2,6 +2,12 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-14
+
+**A model's context size in the catalogue (`context_tokens`)**
+Jonathan, after asking whether compaction is needed: the catalogue held no context size per model, so an agent could not tell when its history would fill a small model. Models gain `context_tokens` (models.toml, `PUT /api/models/{key}`, the model's JSON as `context_tokens`; migration `models.context_tokens`): the entry's own, else the `ctx` a llama model is loaded with, else null. Set for Savant (4,000,000); the others stay unknown until their vendors' figures are read, not guessed. It is not part of the settings hash, so no cached result is made again.
+- `registry.py`: `Model.context_tokens` and `Model.context`; `db/models.py`, `server/app.py`, `migrations/20261214_6c8e0f2a4b57_models_context_tokens.py`.
+
 ## 2026-12-13
 
 **A NUL character in a job's params no longer stops the queue**

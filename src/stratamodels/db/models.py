@@ -236,6 +236,7 @@ class ModelRow(Base):
     edited: Mapped[bool] = mapped_column(
         default=False, server_default=sa.false()
     )  # changed here: models.toml no longer overwrites it
+    context_tokens: Mapped[int | None] = mapped_column(default=None)  # the tokens the model reads at once, where known
 
 
 class RoleRow(Base):

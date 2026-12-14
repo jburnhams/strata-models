@@ -250,3 +250,19 @@ def test_the_settings_hash_follows_runtime_file_and_options_not_their_order():
     assert roles["faces"]["settings_hash"] == r.resolve("faces").settings_hash
     r.roles["faces"] = dataclasses.replace(r.roles["faces"], model="gone")
     assert {x["key"]: x for x in r.to_json()["roles"]}["faces"]["settings_hash"] is None
+
+
+def test_a_models_context_size_comes_from_the_entry_or_the_llama_ctx(engine, tmp_path):
+    from stratamodels import registry as reg
+
+    reg.seed(engine, _toml(tmp_path, BASE), str(tmp_path / "none.toml"))
+    r = reg.save_model(engine, "tiny", runtime="fake", vram_gb=0.5, context_tokens=32000)
+    assert r.models["tiny"].context == 32000
+    assert r.models["tiny"].to_json()["context_tokens"] == 32000
+    r = reg.save_model(engine, "llama", runtime="llama-server", vram_gb=1.0, options=dict(ctx=65536))
+    assert r.models["llama"].context == 65536  # the size it is loaded with
+    r = reg.save_model(engine, "unknown", runtime="fake", vram_gb=0.5)
+    assert r.models["unknown"].context is None
+    assert Registry.from_db(engine).models["tiny"].context_tokens == 32000  # kept in the database
+    with pytest.raises(RegistryError, match="negative"):
+        reg.save_model(engine, "bad", runtime="fake", vram_gb=0.5, context_tokens=-1)
