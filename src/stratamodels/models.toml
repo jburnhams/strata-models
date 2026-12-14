@@ -1112,10 +1112,14 @@ options = { head = "head-v1.npz" }
 description = "Take noise out of recorded sound (wind, hiss, hum, rumble) and keep the speech clear, for listening and for films"
 model = "deepfilternet3"                     # strata-360's audio_clean today (capped at 18 dB so the crowd and the place stay); eval denoise-audio decides
 
+[roles.speech-restore]
+description = "Restore degraded speech (digitised VHS tapes, muffled race recordings): remove hiss/hum/noise and rebuild lost high-frequency bandwidth while keeping the voice natural (strata-reels, strata-360)"
+model = "mossformer2-se-48k"                 # honest 48 kHz denoise baseline until eval speech-restore decides
+
 [models.deepfilternet3]
 runtime = "venv-worker"
 name = "DeepFilterNet3"
-roles = ["denoise-audio"]
+roles = ["denoise-audio", "speech-restore"]
 vram_gb = 0.5
 licence = "MIT or Apache-2.0"
 source = "https://github.com/Rikorose/DeepFilterNet"
@@ -1126,12 +1130,34 @@ options = { worker = "audio", venv = "dfn", engine = "dfn3", defaults = { highpa
 [models.mossformer2-se-48k]
 runtime = "venv-worker"
 name = "MossFormer2_SE_48K"
-roles = ["denoise-audio"]
+roles = ["denoise-audio", "speech-restore"]
 vram_gb = 1.5
 licence = "Apache-2.0"
 source = "https://github.com/modelscope/ClearerVoice-Studio"
 used_by = ["strata-360"]                     # its stand-in for DeepFilterNet on Windows, with the same 18 dB cap
 options = { worker = "audio", venv = "clearvoice", engine = "clearvoice" }
+
+[models.mossformer2-sr-48k]
+runtime = "venv-worker"
+name = "MossFormer2_SR_48K"
+roles = ["speech-restore"]
+vram_gb = 3.0
+licence = "Apache-2.0"
+source = "https://github.com/modelscope/ClearerVoice-Studio"
+used_by = ["strata-reels"]
+# ClearerVoice 48 kHz speech super-resolution: rebuilds lost high-frequency bandwidth (e.g. 5 kHz linear VHS roll-off).
+options = { worker = "audio", venv = "clearvoice", engine = "clearvoice", task = "speech_super_resolution" }
+
+[models.mossformer2-se-sr-48k]
+runtime = "venv-worker"
+name = "MossFormer2_SE_48K + MossFormer2_SR_48K"
+roles = ["speech-restore"]
+vram_gb = 3.5
+licence = "Apache-2.0"
+source = "https://github.com/modelscope/ClearerVoice-Studio"
+used_by = ["strata-reels"]
+# Two-stage ClearerVoice restoration: denoise hiss/noise first (SE_48K), then extend high-frequency bandwidth (SR_48K).
+options = { worker = "audio", venv = "clearvoice", engine = "clearvoice_chain", stages = [["speech_enhancement", "MossFormer2_SE_48K"], ["speech_super_resolution", "MossFormer2_SR_48K"]] }
 
 [models.mossformergan-se-16k]
 runtime = "venv-worker"
@@ -1156,7 +1182,7 @@ options = { worker = "audio", venv = "clearvoice", engine = "clearvoice" }
 [models.resemble-enhance]
 runtime = "venv-worker"
 name = "Resemble Enhance"
-roles = ["denoise-audio"]
+roles = ["denoise-audio", "speech-restore"]
 vram_gb = 2.5
 licence = "MIT"
 source = "https://github.com/resemble-ai/resemble-enhance"
@@ -1167,7 +1193,7 @@ options = { worker = "audio", venv = "resemble", engine = "resemble" }
 [models.audio-passthrough]
 runtime = "venv-worker"
 name = "no denoiser (the chain only)"
-roles = ["denoise-audio"]
+roles = ["denoise-audio", "speech-restore"]
 vram_gb = 0.0
 licence = "-"
 source = "stratamodels/workers/audio.py"

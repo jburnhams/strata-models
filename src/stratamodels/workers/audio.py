@@ -55,7 +55,7 @@ KEYS = {
     "tau",
     "out_dir",
 }
-ENGINES = ("none", "afftdn", "noisereduce", "dfn3", "clearvoice", "resemble")
+ENGINES = ("none", "afftdn", "noisereduce", "dfn3", "clearvoice", "clearvoice_chain", "resemble")
 FINISH = "equalizer=f=250:t=q:w=1:g=-2,equalizer=f=3000:t=q:w=0.9:g=2,speechnorm=e=6:r=0.0005:l=1:t=0.02"  # strata-360's clean_for_playback
 LIMIT = "alimiter=limit=0.89:attack=5:release=60:level=0"
 
@@ -191,7 +191,22 @@ def load(model, models_dir):
         os.makedirs(home, exist_ok=True)
         os.chdir(home)
         try:
-            E["m"] = ClearVoice(task="speech_enhancement", model_names=[o.get("model") or model.get("name")])
+            task = str(o.get("task") or "speech_enhancement")
+            E["m"] = ClearVoice(task=task, model_names=[o.get("model") or model.get("name")])
+        finally:
+            os.chdir(cwd)
+        return dict(device=dev)
+    if eng == "clearvoice_chain":
+        from clearvoice import ClearVoice
+
+        stages = o.get("stages") or []
+        if not stages:
+            raise ValueError("clearvoice_chain needs options.stages = [[task, model_name], ...]")
+        home, cwd = os.path.join(models_dir, "audio", "clearvoice"), os.getcwd()
+        os.makedirs(home, exist_ok=True)
+        os.chdir(home)
+        try:
+            E["m"] = [ClearVoice(task=str(task), model_names=[str(name)]) for task, name in stages]
         finally:
             os.chdir(cwd)
         return dict(device=dev)
@@ -250,6 +265,16 @@ def denoise(x, p):
             out = m(input_path=f"{d}/in.wav", online_write=False)
             m.write(out, output_path=f"{d}/out.wav")
             return fit(decode(f"{d}/out.wav"), len(x)), False
+    if eng == "clearvoice_chain":
+        with tempfile.TemporaryDirectory() as d:
+            cur = f"{d}/stage_0.wav"
+            sf.write(cur, x, SR, subtype="FLOAT")
+            for idx, stage in enumerate(m, start=1):
+                nxt = f"{d}/stage_{idx}.wav"
+                out = stage(input_path=cur, online_write=False)
+                stage.write(out, output_path=nxt)
+                cur = nxt
+            return fit(decode(cur), len(x)), False
     t = torch.from_numpy(x)  # resemble: 44.1 kHz inside; it resamples itself
     mode = p.get("mode", "denoise")
     if mode == "denoise":

@@ -253,6 +253,39 @@ def test_clearvoice_runs_file_to_file(ff, fake_torch, monkeypatch, tmp_path):
     r = A.run(dict(path=src, highpass=0, out_dir=out))
     assert r["removed_db"] == pytest.approx(6.02, abs=0.05)
 
+    # speech_super_resolution task override
+    A.load(
+        dict(
+            key="k-sr",
+            name="MossFormer2_SR_48K",
+            options=dict(engine="clearvoice", task="speech_super_resolution"),
+        ),
+        str(tmp_path),
+    )
+    assert A.E["m"].task == "speech_super_resolution" and A.E["m"].names == ["MossFormer2_SR_48K"]
+
+    # clearvoice_chain runs two stages sequentially (0.5 * 0.5 = 0.25 -> ~12.04 dB)
+    A.load(
+        dict(
+            key="k-chain",
+            name="SE+SR",
+            options=dict(
+                engine="clearvoice_chain",
+                stages=[
+                    ["speech_enhancement", "MossFormer2_SE_48K"],
+                    ["speech_super_resolution", "MossFormer2_SR_48K"],
+                ],
+            ),
+        ),
+        str(tmp_path),
+    )
+    assert [m.task for m in A.E["m"]] == ["speech_enhancement", "speech_super_resolution"]
+    r2 = A.run(dict(path=src, highpass=0, out_dir=out))
+    assert r2["removed_db"] == pytest.approx(12.04, abs=0.05)
+
+    with pytest.raises(ValueError, match="options.stages"):
+        A.load(dict(key="k-bad", name="bad", options=dict(engine="clearvoice_chain", stages=[])), str(tmp_path))
+
 
 def test_resemble_denoises_or_enhances_and_comes_back_at_48k(ff, fake_torch, monkeypatch):
     _, src, out = ff
