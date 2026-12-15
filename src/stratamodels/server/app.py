@@ -7,8 +7,8 @@ API (JSON), for apps (through the client in client/) and for the web app:
   GET  /api/status                       the GPU now, the VRAM budget, loaded models, the running job, the queue, recent events
   GET  /api/gpu/history                  samples of the last hour (util %, memory used)
   GET  /api/registry                     roles, models (with load stats and which runtimes are installed) and apps' preferences
-  PUT  /api/roles/{key}                  {model?, description?} choose a role's model (the row then stops following models.toml)
-  PUT  /api/models/{key}                 {runtime?, name?, vram_gb?, licence?, source?, used_by?, options?, context_tokens?, roles?} add or change a model
+  PUT  /api/roles/{key}                  {model?, description?, needs?, min_context?, pinned?} choose a role's model (the row then stops following models.toml)
+  PUT  /api/models/{key}                 {runtime?, name?, vram_gb?, licence?, source?, used_by?, options?, context_tokens?, capabilities?, roles?} add or change a model
   POST /api/registry/seed                import models.toml again (new entries; changed ones not edited here); ?follow=model:KEY|role:KEY first
   GET  /api/preferences                  every app's own choices
   PUT/DELETE /api/preferences/{app}/{role}   {model?, params?, note?} the model and default params an app's jobs for a role get
@@ -191,6 +191,11 @@ class ModelConfigIn(BaseModel):
 class RoleIn(BaseModel):
     model: str | None = None
     description: str | None = None
+    needs: list[str] | None = (
+        None  # capabilities a model needs to serve it (any model with them may); registry capabilities, not /api/model-config's
+    )
+    min_context: int | None = None  # tokens, where a model's context is known; 0 clears it
+    pinned: bool | None = None  # only `model` serves it without a list or capability match; bars nobody
 
 
 class ModelIn(BaseModel):
@@ -202,6 +207,9 @@ class ModelIn(BaseModel):
     used_by: list[str] | None = None
     options: dict | None = None
     context_tokens: int | None = None
+    capabilities: list[str] | None = (
+        None  # what roles with `needs` match on (json-schema, ...); not the Model config page's tools/images/audio
+    )
     roles: list[str] | None = None
 
 
@@ -348,7 +356,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
     @app.put("/api/roles/{key}")
     def put_role(key: str, b: RoleIn):
-        reg.set_role(s.store.engine, key, b.model, b.description)
+        reg.set_role(s.store.engine, key, b.model, b.description, b.needs, b.min_context, b.pinned)
         s.reload_registry()
         return get_registry()
 

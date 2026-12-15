@@ -237,6 +237,9 @@ class ModelRow(Base):
         default=False, server_default=sa.false()
     )  # changed here: models.toml no longer overwrites it
     context_tokens: Mapped[int | None] = mapped_column(default=None)  # the tokens the model reads at once, where known
+    capabilities: Mapped[list] = mapped_column(
+        sa.JSON, default_factory=list
+    )  # what roles with `needs` match on (`json-schema`, ...); not the Model config page's tools/images/audio
 
 
 class RoleRow(Base):
@@ -249,6 +252,13 @@ class RoleRow(Base):
     description: Mapped[str] = mapped_column(sa.String(500), default="")
     seed_hash: Mapped[str | None] = mapped_column(sa.String(32), default=None)
     edited: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
+    needs: Mapped[list] = mapped_column(
+        sa.JSON, default_factory=list
+    )  # capabilities a model needs to serve it: any model that has them may (a matched role)
+    min_context: Mapped[int | None] = mapped_column(default=None)  # tokens, checked where a model's context is known
+    pinned: Mapped[bool] = mapped_column(
+        default=False, server_default=sa.false()
+    )  # only `model` serves it, whatever its capabilities
 
 
 class ModelRole(Base):

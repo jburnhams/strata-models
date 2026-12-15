@@ -81,7 +81,7 @@ def test_the_builtin_file_seeds_the_tables_and_the_tables_drive_the_registry(eng
         and sorted(r.to_json()["roles"], key=str) == sorted(f.to_json()["roles"], key=str)
         and {m["key"]: m for m in r.to_json()["models"]} == {m["key"]: m for m in f.to_json()["models"]}
     )
-    assert reg.seed(engine) == dict(added=[], updated=[], kept=[])  # nothing changed: nothing written
+    assert reg.seed(engine) == dict(added=[], updated=[], kept=[], problems=[])  # nothing changed: nothing written
 
 
 def test_a_changed_file_updates_rows_nobody_edited_and_keeps_edited_ones(engine, tmp_path, clock):
@@ -100,7 +100,7 @@ def test_a_changed_file_updates_rows_nobody_edited_and_keeps_edited_ones(engine,
         .replace('model = "small"', 'model = "big"'),
     )
     out = reg.seed(engine, b, none, clock)
-    assert out == dict(added=[], updated=["model big", "role echo"], kept=["model small"])
+    assert out == dict(added=[], updated=["model big", "role echo"], kept=["model small"], problems=[])
     r = Registry.from_db(engine)
     assert r.models["small"].vram_gb == 1.5 and r.models["big"].vram_gb == 7 and r.resolve("echo").key == "big"
     reg.follow_seed(engine, "model", "small")
@@ -318,3 +318,155 @@ def test_the_catalogue_file_sets_a_context_size_and_it_is_not_in_the_settings_ha
     assert after.context_tokens == 4_000_000  # the file's entry updates a row nobody edited
     assert after.settings_hash == before.settings_hash  # no cached result is made again
     assert Registry.load().models["subq-savant-1.4-api"].context_tokens == 4_000_000
+
+
+MATCHED = (
+    '[roles.judge]\nmodel = "a"\nneeds = ["json-schema"]\ndescription = "judge"\n'
+    '[models.a]\nruntime = "fake"\ncapabilities = ["json-schema"]\nvram_gb = 1\n'
+    '[models.b]\nruntime = "fake"\ncapabilities = ["json-schema", "tools"]\nvram_gb = 1\n'
+    '[models.c]\nruntime = "fake"\nvram_gb = 1\n'
+)
+
+
+def test_a_matched_role_is_served_by_every_model_with_its_capabilities_and_no_list():
+    r = Registry.from_dict(__import__("tomllib").loads(MATCHED))
+    assert r.models["a"].roles == ("judge",) and r.models["b"].roles == ("judge",) and r.models["c"].roles == ()
+    assert r.resolve("judge", "b").key == "b"
+    with pytest.raises(RegistryError, match="lacks json-schema"):
+        r.resolve("judge", "c")
+
+
+def test_a_matched_roles_first_pick_must_have_what_it_needs():
+    d = __import__("tomllib").loads(MATCHED.replace('model = "a"\nneeds', 'model = "c"\nneeds'))
+    with pytest.raises(RegistryError, match="lacks what it needs: json-schema"):
+        Registry.from_dict(d)
+
+
+def test_a_context_floor_counts_only_where_the_context_is_known():
+    d = __import__("tomllib").loads(
+        MATCHED.replace('needs = ["json-schema"]', 'needs = ["json-schema"]\nmin_context = 8000')
+        + '[models.d]\nruntime = "fake"\ncapabilities = ["json-schema"]\ncontext_tokens = 4000\nvram_gb = 1\n'
+    )
+    r = Registry.from_dict(d)
+    assert (
+        "judge" in r.models["a"].roles and "judge" not in r.models["d"].roles
+    )  # a: unknown, passes; d: known, too small
+    with pytest.raises(RegistryError, match=r"lacks context >= 8000"):
+        r.resolve("judge", "d")
+
+
+def test_a_pinned_role_needs_no_list_or_capability_and_bars_nobody():
+    d = __import__("tomllib").loads(
+        '[roles.restore]\nmodel = "m"\npinned = true\n[roles.echo]\nmodel = "m"\n'
+        '[models.m]\nruntime = "fake"\nroles = ["echo"]\nvram_gb = 1\n'
+        '[models.n]\nruntime = "fake"\nroles = ["restore", "echo"]\nvram_gb = 1\n'
+    )
+    r = Registry.from_dict(d)
+    assert set(r.models["m"].roles) == {"echo", "restore"} and set(r.models["n"].roles) == {
+        "restore",
+        "echo",
+    }  # n lists it: an eval candidate
+    assert r.resolve("restore").key == "m"
+
+
+def test_the_tables_keep_needs_capabilities_and_pins_and_a_stale_role_does_not_stop_the_seed(engine, tmp_path, clock):
+    from stratamodels import registry as reg
+    from stratamodels.db import session
+    from stratamodels.db.models import ModelRow, RoleRow
+
+    none = str(tmp_path / "none.toml")
+    out = reg.seed(engine, _toml(tmp_path, MATCHED), none, clock)
+    assert out["problems"] == []
+    r = Registry.from_db(engine)
+    assert r.roles["judge"].needs == ("json-schema",) and r.models["b"].capabilities == ("json-schema", "tools")
+    assert r.resolve("judge", "b").key == "b"
+    with session(engine) as s:  # a row left by another branch: its model cannot serve it
+        s.add(RoleRow(key="stale", model="c", description="", updated_at=clock(), needs=["tools"], seed_hash="old"))
+        s.commit()
+    assert "stale" in " ".join(Registry.from_db(engine).problems) and "stale" not in Registry.from_db(engine).roles
+    out = reg.seed(
+        engine, _toml(tmp_path, MATCHED.replace("vram_gb = 1\n[models.b]", "vram_gb = 2\n[models.b]")), none, clock
+    )
+    assert out["updated"] == ["model a"] and any("stale" in p for p in out["problems"])
+    with session(engine) as s:
+        assert s.get(ModelRow, "a").vram_gb == 2
+
+
+def test_pins_and_needs_round_trip_through_the_tables_and_roles_can_be_edited_here(engine, tmp_path, clock):
+    from stratamodels import registry as reg
+
+    none = str(tmp_path / "none.toml")
+    text = MATCHED + '[roles.restore]\nmodel = "c"\npinned = true\n'
+    reg.seed(engine, _toml(tmp_path, text), none, clock)
+    r = Registry.from_db(engine)
+    assert r.roles["restore"].pinned and r.resolve("restore").key == "c" and "restore" in r.models["c"].roles
+    assert "restore" not in r.models["a"].roles
+    with pytest.raises(
+        RegistryError, match="lacks what it needs: tools"
+    ):  # an edit that leaves the role unservable is refused
+        reg.set_role(engine, "judge", needs=["json-schema", "tools"], min_context=8000)
+    r = reg.set_role(engine, "judge", model="b", needs=["json-schema", "tools"], min_context=8000)
+    assert r.roles["judge"].needs == ("json-schema", "tools") and r.roles["judge"].min_context == 8000
+    assert r.resolve("judge").key == "b" and "judge" not in r.models["a"].roles
+    r = reg.set_role(engine, "judge", needs=[], min_context=0, pinned=True)
+    assert r.roles["judge"].needs == () and r.roles["judge"].min_context is None and r.roles["judge"].pinned
+    assert r.to_json()["roles"][0]["pinned"] is not None and r.to_json()["problems"] == []
+
+
+def test_a_stale_row_does_not_stop_unrelated_edits_or_seeds_but_a_new_break_of_an_edited_role_still_does(
+    engine, tmp_path, clock
+):
+    from stratamodels import registry as reg
+    from stratamodels.db import session
+    from stratamodels.db.models import RoleRow
+
+    none = str(tmp_path / "none.toml")
+    reg.seed(engine, _toml(tmp_path, MATCHED), none, clock)
+    with session(engine) as s:  # already broken before: edited, and its model cannot serve it
+        s.add(RoleRow(key="old", model="c", description="", updated_at=clock(), needs=["tools"], edited=True))
+        s.commit()
+    r = reg.save_model(engine, "a", vram_gb=3)  # unrelated edit: not refused for the old problem
+    assert r.models["a"].vram_gb == 3 and any("old" in p for p in r.problems)
+    changed = MATCHED.replace('[models.b]\nruntime = "fake"', '[models.b]\nruntime = "fake"\nlicence = "x"')
+    out = reg.seed(engine, _toml(tmp_path, changed), none, clock)
+    assert out["updated"] == ["model b"] and any("old" in p for p in out["problems"])  # the seed went ahead
+    reg.set_role(engine, "judge", needs=["json-schema"])
+    with pytest.raises(RegistryError, match="judge"):  # a new break of a role edited here is still refused
+        reg.set_role(engine, "judge", needs=["vision"])
+
+
+def test_an_explicit_list_serves_a_matched_role_even_without_the_capability():
+    d = __import__("tomllib").loads(
+        MATCHED.replace('[models.c]\nruntime = "fake"', '[models.c]\nruntime = "fake"\nroles = ["judge"]')
+    )
+    r = Registry.from_dict(d)
+    assert r.resolve("judge", "c").key == "c"  # listed by hand: an eval candidate
+
+
+def test_capabilities_can_be_cleared_and_a_bad_min_context_is_a_registry_error_not_a_crash(engine, tmp_path, clock):
+    from stratamodels import registry as reg
+
+    none = str(tmp_path / "none.toml")
+    reg.seed(engine, _toml(tmp_path, MATCHED), none, clock)
+    assert reg.save_model(engine, "b", capabilities=[]).models["b"].capabilities == ()
+    r = Registry.from_db(engine)
+    with pytest.raises(RegistryError, match="lacks json-schema"):  # cleared: b no longer matches the role
+        r.resolve("judge", "b")
+    with pytest.raises(RegistryError, match="negative"):
+        reg.set_role(engine, "judge", min_context=-1)
+    with pytest.raises(RegistryError, match="whole number"):
+        reg.set_role(engine, "judge", min_context=1.5)
+
+
+def test_a_stale_problem_whose_wording_changes_is_still_not_the_edits_doing(engine, tmp_path, clock):
+    from stratamodels import registry as reg
+    from stratamodels.db import session
+    from stratamodels.db.models import RoleRow
+
+    none = str(tmp_path / "none.toml")
+    reg.seed(engine, _toml(tmp_path, MATCHED), none, clock)
+    with session(engine) as s:  # edited, unservable: model c lists no roles ("whose roles are []")
+        s.add(RoleRow(key="old", model="c", description="", updated_at=clock(), edited=True))
+        s.commit()
+    r = reg.save_model(engine, "c", roles=["judge"])  # c's list changes, so the old problem's wording does too
+    assert "old" in " ".join(r.problems)
