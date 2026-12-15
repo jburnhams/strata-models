@@ -4,6 +4,9 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-15
 
+- **Lesson judge preset v2 (`claude/lesson-judge-v2`)**: Jonathan, after the free-model lessons: wrong answers must not be arguable, a right answer must not be arguable, and silly is fine only when not all are silly.
+  - `runtimes/presets/lesson-judge-v2.md`, `.schema.json` (**new**): each wrong version also gets `arguable`, `silly` and `note`; a contrast that is arguable fails the verdict, and a claim whose wrong versions are all silly is a problem. v1 stays so old readings replay.
+  - `models.toml`: the role names v2; `tests/unit/test_lesson_judge.py`: the v2 schema.
 - **Roles matched to models by capability (`claude/role-matching`)**: Jonathan, after a free model could not judge lessons and a stale row stopped the seed. Design in `docs/role-matching.md` (PR 350); this is the first slice.
   - `registry.py`: `Model.capabilities`; `Role.needs`, `min_context`, `pinned`; `Registry` derives each model's roles from its list, the roles it matches and the roles pinned to it; a role the first pick cannot serve raises from a file and is left out (named in `problems`) from the tables; `seed` returns `problems` and refuses only when the seed newly breaks a role edited here; an API edit is refused only for problems it newly causes; `problems` is in `GET /api/registry`; `PUT /api/roles/{key}` takes `needs`, `min_context`, `pinned`; `PUT /api/models/{key}` takes `capabilities`; `resolve` names the missing capability.
   - `db/models.py`, `migrations/20261215_7d1a3b5c9e68_role_matching.py` (**new**): `models.capabilities`, `roles.needs`, `roles.min_context`, `roles.pinned`.
