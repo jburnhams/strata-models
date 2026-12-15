@@ -5,6 +5,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 ## 2026-12-15
 
 - **Role `svg-draw` (runtime `svg-draw`, `runtimes/svgdraw.py`)**: a description in words in, a checked SVG out (`valid`, `complete`, `problems`, `shapes`, tokens, seconds): the reply of a text-to-SVG model with its thinking and fences removed, a cut-off drawing closed in the right order, the namespace and viewBox added, and active or external content (script, event handlers, javascript: and outside links, foreignObject, DOCTYPE, embedded rasters) refused. Models, all llama.cpp Q4 GGUF on the card and each with its own instruction wording: `svgdraw-svgthinker-7b`, `svgdraw-introsvg-7b`, `svgdraw-svgen-coder-7b`. Role default is a placeholder until an eval picks. Used by strata-agent's `specialist_part` tool.
+**`describe-story` asks for `fix` and `change` links**
+Jonathan, after strata-python gained the two relation kinds: the reading prompt only knew cause, feeling, position and contains, so no story carried the links the new rounds read.
+- `presets/story-structure-v2.md` and `.schema.json`: relation kinds gain `fix` (a problem event, then a later event that mends it) and `change` (a thing, the event that changes it, detail `before>after` with two different story words). Same preset name, so callers need no change.
+- `stories.py`: `structure_checks` checks both kinds as strata-python does (`_change_words`); `structure_supports` unchanged.
+- `tests/unit/test_stories.py`: a fix/change test.
 
 ## 2026-12-14
 
