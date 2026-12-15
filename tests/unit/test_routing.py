@@ -650,7 +650,10 @@ def test_a_registry_model_whose_offer_meets_a_role_s_needs_serves_it_unnamed():
     m = reg.models["iceman-contributor-free-opencode-api"]
     assert "judge-lesson" in m.roles
     cat = Catalogue.load()
-    bare = {k: routing.dataclasses.replace(v, roles=tuple(r for r in v.roles if r != "judge-lesson")) for k, v in reg.models.items()}
+    bare = {
+        k: routing.dataclasses.replace(v, roles=tuple(r for r in v.roles if r != "judge-lesson"))
+        for k, v in reg.models.items()
+    }
     again = routing.grant_needs(cat, reg.roles, bare)
     assert "judge-lesson" in again["iceman-contributor-free-opencode-api"].roles
     assert "judge-lesson" not in again["qwen3.5-9b-vl"].roles  # a local model with no json trait does not

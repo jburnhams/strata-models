@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-15
 
+- **Roles matched to models by capability (`claude/role-matching`)**: Jonathan, after a free model could not judge lessons and a stale row stopped the seed. Design in `docs/role-matching.md` (PR 350); this is the first slice.
+  - `registry.py`: `Model.capabilities`; `Role.needs`, `min_context`, `pinned`; `Registry` derives each model's roles from its list, the roles it matches and the roles pinned to it; a role the first pick cannot serve raises from a file and is left out (named in `problems`) from the tables; `seed` returns `problems` and refuses only when the seed newly breaks a role edited here; an API edit is refused only for problems it newly causes; `problems` is in `GET /api/registry`; `PUT /api/roles/{key}` takes `needs`, `min_context`, `pinned`; `PUT /api/models/{key}` takes `capabilities`; `resolve` names the missing capability.
+  - `db/models.py`, `migrations/20261215_7d1a3b5c9e68_role_matching.py` (**new**): `models.capabilities`, `roles.needs`, `roles.min_context`, `roles.pinned`.
+  - `models.toml`: `judge-lesson` needs `json-schema`; its name removed from the 22 model lists, which carry `capabilities = ["json-schema"]`.
+  - `tests/unit/test_registry.py`: matched, floor, pinned, tables and a stale role.
 - **Design proposal: roles match models by capability (`docs/role-matching.md`, new)**: Jonathan, after a free model could not judge lessons and a stale row stopped the seed: models carry capabilities and a role says what it needs (or pins one model), instead of two hand-kept lists. Docs only, nothing built.
 
 - **Role `svg-draw` (runtime `svg-draw`, `runtimes/svgdraw.py`)**: a description in words in, a checked SVG out (`valid`, `complete`, `problems`, `shapes`, tokens, seconds): the reply of a text-to-SVG model with its thinking and fences removed, a cut-off drawing closed in the right order, the namespace and viewBox added, and active or external content (script, event handlers, javascript: and outside links, foreignObject, DOCTYPE, embedded rasters) refused. Models, all llama.cpp Q4 GGUF on the card and each with its own instruction wording: `svgdraw-svgthinker-7b`, `svgdraw-introsvg-7b`, `svgdraw-svgen-coder-7b`. Role default is a placeholder until an eval picks. Used by strata-agent's `specialist_part` tool.

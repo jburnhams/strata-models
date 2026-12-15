@@ -450,7 +450,11 @@ def grant_needs(cat, roles, models):
             offer = None
             if b is not None:
                 offer = next(
-                    (o for o in cat.offers.values() if o.backend == b.key and o.model == (m.options or {}).get("model")),
+                    (
+                        o
+                        for o in cat.offers.values()
+                        if o.backend == b.key and o.model == (m.options or {}).get("model")
+                    ),
                     None,
                 )
             if offer is not None:
