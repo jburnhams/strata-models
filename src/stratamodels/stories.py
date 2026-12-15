@@ -342,6 +342,15 @@ def structure_checks(
     check(bool(events), "events: the reading says no event")
     for e in ents.values():
         check(_entity_said(body, e), f"entity: {e.get('name')!r} is not in the story")
+        if e.get("pronoun") or e.get("species"):
+            check(
+                e.get("kind") == "character",
+                f"entity: {e.get('name')!r} is not a character, so has no pronoun or species",
+            )
+        check(
+            e.get("pronoun") in (None, "he", "she", "they"),
+            f"entity: {e.get('name')!r} has the pronoun {e.get('pronoun')!r}",
+        )
     last = -1
     for ev in events.values():
         sid = _s(ev.get("sentence"))

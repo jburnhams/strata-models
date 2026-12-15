@@ -673,3 +673,24 @@ def test_the_structure_preset_and_its_schema_name_fix_and_change():
     kinds = schema["properties"]["relations"]["items"]["properties"]["kind"]["enum"]
     assert {"fix", "change"} <= set(kinds)
     assert 'A "change" is' in prompt and '"dark>light"' in prompt and "LATER event" in prompt
+
+
+def test_a_pronoun_and_a_species_belong_to_a_character_and_the_pronoun_is_he_she_or_they():
+    import copy
+
+    ok = copy.deepcopy(GOOD)
+    ok["entities"][0].update(pronoun="she", species="hen")
+    assert not [p for p in stories.structure_checks(HATS, ok)[1] if "pronoun" in p or "species" in p]
+    bad = copy.deepcopy(GOOD)
+    bad["entities"][0]["pronoun"] = "it"
+    bad["entities"][1].update(pronoun="he", species="hat")
+    problems = stories.structure_checks(HATS, bad)[1]
+    assert any("the pronoun 'it'" in p for p in problems)
+    assert any("'hat' is not a character" in p for p in problems)
+    # the preset asks for both fields and the schema allows exactly he, she, they or none
+    from stratamodels.runtimes import llama
+
+    prompt, schema = llama.preset("story-structure-v2")
+    props = schema["properties"]["entities"]["items"]["properties"]
+    assert set(props["pronoun"]["enum"]) == {"he", "she", "they", None} and "species" in props
+    assert '"pronoun"' in prompt and '"species"' in prompt

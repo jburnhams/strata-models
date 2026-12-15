@@ -25,13 +25,33 @@
        "string",
        "null"
       ]
+     },
+     "pronoun": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "he",
+       "she",
+       "they",
+       null
+      ]
+     },
+     "species": {
+      "type": [
+       "string",
+       "null"
+      ]
      }
     },
     "required": [
      "id",
      "kind",
      "name",
-     "plural"
+     "plural",
+     "pronoun",
+     "species"
     ],
     "additionalProperties": false
    }
