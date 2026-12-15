@@ -1607,6 +1607,28 @@ source = "https://huggingface.co/starvector/starvector-1b-im2svg"
 used_by = ["strata-agent"]
 options = { worker = "vectorise_starvector", venv = "starvector", model_id = "starvector/starvector-1b-im2svg", max_length = 4000, memory_max_gb = 12 }
 
+[models.vectorise-unlimitedsvg]
+runtime = "venv-worker"
+name = "Unlimited-SVG (image-to-SVG, DeepSeek-OCR encoder with a 0.5B-active MoE decoder, MIT)"
+roles = ["vectorise"]
+vram_gb = 8.0
+licence = "MIT"
+source = "https://huggingface.co/baidu/Unlimited-SVG"
+used_by = ["strata-agent"]
+options = { worker = "vectorise_unlimitedsvg", venv = "unlimitedsvg", model_id = "baidu/Unlimited-SVG", max_tokens = 12000, side = 1024, memory_max_gb = 20 }
+
+# Qwen2.5-VL-7B trained to draw, look at a render of its drawing beside the target and a difference map, and correct it. `draft_svg` makes it
+# correct a drawing somebody else made (the refinement use: another model's or an agent's drawing in, a closer one out). 4 bit, ~6 GB.
+[models.vectorise-refinesvg-7b]
+runtime = "venv-worker"
+name = "RefineSVG-7B 4-bit (image-to-SVG with one visual correction round, Apache-2.0)"
+roles = ["vectorise"]
+vram_gb = 7.5
+licence = "Apache-2.0"
+source = "https://huggingface.co/xiaobo6668/RefineSVG_7B"
+used_by = ["strata-agent"]
+options = { worker = "vectorise_refinesvg", venv = "svgvlm", model_id = "xiaobo6668/RefineSVG_7B", quant = "4bit", max_tokens = 8000, memory_max_gb = 20 }
+
 # ---- Specialist text-to-SVG models (runtime svg-draw over llama-server, role svg-draw; 2026-12-15) ----------------------------------------------------
 # Trained on icons and simple illustrations, so they are candidates to compare a drawing agent with and to draw single parts for it, not to
 # draw a labelled diagram whole. Each has its own instruction wording: `template` (user turn) and `system`.
@@ -1640,6 +1662,30 @@ licence = "Apache-2.0"
 source = "https://huggingface.co/Breeen/SVGen-Qwen2.5-Coder-7B-Instruct-Q4_K_M-GGUF"
 used_by = ["strata-agent"]
 options = { model = "Breeen/SVGen-Qwen2.5-Coder-7B-Instruct-Q4_K_M-GGUF:svgen-qwen2.5-coder-7b-instruct-q4_k_m.gguf", ctx = 8192, max_tokens = 4000, temperature = 0.4 }
+
+# InternVL3-8B with the SVG tags as tokens (text or image to SVG; used here from text only, its vision projector is not loaded). The wording is the
+# one its authors' benchmark (SArena text2svg) asks with.
+[models.svgdraw-internsvg-8b]
+runtime = "svg-draw"
+name = "InternSVG-8B Q4_K_M (text-to-SVG, InternVL3 base, Apache-2.0)"
+roles = ["svg-draw"]
+vram_gb = 8.0
+licence = "Apache-2.0"
+source = "https://huggingface.co/InternSVG/InternSVG-8B"
+used_by = ["strata-agent"]
+options = { model = "lahyk/InternSVG-8B-GUFF:InternSVG-8B-Q4_K_M.gguf", ctx = 12288, max_tokens = 8000, temperature = 0.3, template = "You are an expert in vector graphics and SVG coding. Please produce an SVG that satisfies the instruction below.\n Instruction: {description}" }
+
+# OmniSVG 1.1: a Qwen2.5-VL decoder that writes the drawing as coordinate and colour tokens (not text), so it runs in the authors' code (a venv-worker,
+# workers/svgdraw_omnisvg.py, venv `svgvlm`). Text or image in; draws icons and illustrations in a 200-unit box.
+[models.svgdraw-omnisvg-4b]
+runtime = "venv-worker"
+name = "OmniSVG 1.1 4B (text or image to SVG, Apache-2.0)"
+roles = ["svg-draw"]
+vram_gb = 9.0
+licence = "Apache-2.0"
+source = "https://huggingface.co/OmniSVG/OmniSVG1.1_4B"
+used_by = ["strata-agent"]
+options = { worker = "svgdraw_omnisvg", venv = "svgvlm", model_size = "4B", candidates = 2, memory_max_gb = 20 }
 
 # ---- Cloud APIs -------------------------------------------------------------------------------------------------------------------------
 # Models served by a vendor's API with a key of Jonathan's (keys.py: ~/.config/strata-models/secrets.env, chmod 600). Every call is written to

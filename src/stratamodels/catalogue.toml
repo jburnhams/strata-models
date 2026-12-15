@@ -309,6 +309,10 @@ note = "Only explicitly named free models are registered, never the random openr
 "svgdraw-svgthinker-7b" = { group = "small" }
 "svgdraw-introsvg-7b" = { group = "small" }
 "svgdraw-svgen-coder-7b" = { group = "small" }
+"svgdraw-internsvg-8b" = { group = "small" }
+"svgdraw-omnisvg-4b" = { group = "small" }
+"vectorise-unlimitedsvg" = { group = "small" }
+"vectorise-refinesvg-7b" = { group = "small" }
 # pangram-mcp (hosted detector; small like the other single-purpose models)
 "pangram-detect" = { group = "small" }
 # venv-worker
