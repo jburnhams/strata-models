@@ -1,0 +1,104 @@
+{
+ "type": "object",
+ "properties": {
+  "claims": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "supported",
+       "unchecked",
+       "contradicted"
+      ]
+     },
+     "passage": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "status",
+     "note"
+    ]
+   }
+  },
+  "contrasts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "claim": {
+      "type": "string"
+     },
+     "wrong": {
+      "type": "string"
+     },
+     "really_wrong": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "claim",
+     "wrong",
+     "really_wrong"
+    ]
+   }
+  },
+  "examples": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "ok": {
+      "type": "boolean"
+     },
+     "note": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "ok",
+     "note"
+    ]
+   }
+  },
+  "teaches_skill": {
+   "type": "boolean"
+  },
+  "problems": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "verdict": {
+   "type": "string",
+   "enum": [
+    "pass",
+    "review",
+    "fail"
+   ]
+  }
+ },
+ "required": [
+  "claims",
+  "contrasts",
+  "examples",
+  "teaches_skill",
+  "problems",
+  "verdict"
+ ]
+}

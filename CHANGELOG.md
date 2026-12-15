@@ -2,6 +2,15 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-15
+
+**The judge-lesson role (`claude/judge-lesson-role`)**
+Asked for: a judge for the lessons strata-agent writes from the curriculum, able to check each claim against the programme's passages. A role beside the story roles, no new code path.
+- `src/stratamodels/models.toml`: role `judge-lesson` (Sonnet 5.5 first pick, unmeasured), added to every model that serves `judge-story`; `catalogue.toml`: its token estimate and the same role lists.
+- `src/stratamodels/runtimes/presets/lesson-judge-v1.md` and `.schema.json` (**new**): the preset, context `{spec, lesson}`; claims `supported|unchecked|contradicted`, wrong versions `really_wrong`, examples, `teaches_skill`, verdict.
+- `tests/unit/test_lesson_judge.py` (**new**): preset takes the context and carries the schema the gate reads; the role resolves to a model that serves it.
+- `docs/stories.md`: a judge-lesson section.
+
 ## 2026-12-14
 
 **A model's context size in the catalogue (`context_tokens`)**
