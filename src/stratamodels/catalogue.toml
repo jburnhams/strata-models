@@ -355,6 +355,8 @@ note = "Only explicitly named free models are registered, never the random openr
 "qwen3-tts-clone" = { group = "small" }
 "deepfilternet3" = { group = "small" }
 "mossformer2-se-48k" = { group = "small" }
+"mossformer2-sr-48k" = { group = "small" }
+"mossformer2-se-sr-48k" = { group = "small" }
 "mossformergan-se-16k" = { group = "small" }
 "frcrn-se-16k" = { group = "small" }
 "resemble-enhance" = { group = "small" }

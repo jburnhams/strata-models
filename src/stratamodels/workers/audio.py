@@ -14,13 +14,14 @@ baseline the evals compare against):
   5. loudness to `lufs` (default -14, BS.1770 integrated, peak-limited at -1 dBFS): every output at the same level, so a judge never prefers
      the louder one. null keeps the level the denoiser left.
 
-Engines (models.toml options.engine; options.name is the engine's own model name where it has several):
-  none          no denoiser: the original through the same chain (the "did denoising help at all" anchor)
-  afftdn        ffmpeg's adaptive FFT denoiser (classical; params nr, nf)
-  noisereduce   spectral gating (noisereduce, Audacity's method; params stationary, prop_decrease)
-  dfn3          DeepFilterNet3 (2023, 48 kHz): strata-360's denoiser today
-  clearvoice    ClearerVoice-Studio: MossFormer2_SE_48K, MossFormerGAN_SE_16K, FRCRN_SE_16K (options.name)
-  resemble      Resemble Enhance (generative): `mode` denoise (default) or enhance (also restores bandwidth; nfe, lambd, tau)
+Engines (models.toml options.engine; options.model falls back to model.name where an engine has several):
+  none             no denoiser: the original through the same chain (the "did denoising help at all" anchor)
+  afftdn           ffmpeg's adaptive FFT denoiser (classical; params nr, nf)
+  noisereduce      spectral gating (noisereduce, Audacity's method; params stationary, prop_decrease)
+  dfn3             DeepFilterNet3 (2023, 48 kHz): strata-360's denoiser today
+  clearvoice       ClearerVoice-Studio: options.task (default speech_enhancement; speech_super_resolution for MossFormer2_SR_48K) and options.model
+  clearvoice_chain sequential ClearerVoice-Studio pipeline: options.stages = [[task, model], ...] run file-to-file in order
+  resemble         Resemble Enhance (generative): `mode` denoise (default) or enhance (also restores bandwidth; nfe, lambd, tau)
 
 params: path (required: any file ffmpeg reads), clip, highpass, atten_lim_db, finish, lufs, and the engine's own (above); out_dir (added by
 the runtime). A model entry's options.defaults are the settings an eval chose (the job's own win).
@@ -55,7 +56,7 @@ KEYS = {
     "tau",
     "out_dir",
 }
-ENGINES = ("none", "afftdn", "noisereduce", "dfn3", "clearvoice", "resemble")
+ENGINES = ("none", "afftdn", "noisereduce", "dfn3", "clearvoice", "clearvoice_chain", "resemble")
 FINISH = "equalizer=f=250:t=q:w=1:g=-2,equalizer=f=3000:t=q:w=0.9:g=2,speechnorm=e=6:r=0.0005:l=1:t=0.02"  # strata-360's clean_for_playback
 LIMIT = "alimiter=limit=0.89:attack=5:release=60:level=0"
 
@@ -191,7 +192,36 @@ def load(model, models_dir):
         os.makedirs(home, exist_ok=True)
         os.chdir(home)
         try:
-            E["m"] = ClearVoice(task="speech_enhancement", model_names=[o.get("model") or model.get("name")])
+            task = str(o.get("task") or "speech_enhancement")
+            E["m"] = ClearVoice(task=task, model_names=[o.get("model") or model.get("name")])
+        finally:
+            os.chdir(cwd)
+        return dict(device=dev)
+    if eng == "clearvoice_chain":
+        from clearvoice import ClearVoice
+
+        stages = o.get("stages") or []
+        if not isinstance(stages, (list, tuple)) or not stages:
+            raise ValueError("clearvoice_chain needs options.stages = [[task, model_name], ...]")
+        parsed: list[tuple[str, str]] = []
+        for idx, stage in enumerate(stages):
+            if (
+                not isinstance(stage, (list, tuple))
+                or len(stage) != 2
+                or not isinstance(stage[0], str)
+                or not isinstance(stage[1], str)
+                or not stage[0].strip()
+                or not stage[1].strip()
+            ):
+                raise ValueError(
+                    f"clearvoice_chain stage {idx} must be a [task, model_name] pair of non-empty strings, got {stage!r}"
+                )
+            parsed.append((stage[0].strip(), stage[1].strip()))
+        home, cwd = os.path.join(models_dir, "audio", "clearvoice"), os.getcwd()
+        os.makedirs(home, exist_ok=True)
+        os.chdir(home)
+        try:
+            E["m"] = [ClearVoice(task=task, model_names=[name]) for task, name in parsed]
         finally:
             os.chdir(cwd)
         return dict(device=dev)
@@ -250,6 +280,16 @@ def denoise(x, p):
             out = m(input_path=f"{d}/in.wav", online_write=False)
             m.write(out, output_path=f"{d}/out.wav")
             return fit(decode(f"{d}/out.wav"), len(x)), False
+    if eng == "clearvoice_chain":
+        with tempfile.TemporaryDirectory() as d:
+            cur = f"{d}/stage_0.wav"
+            sf.write(cur, x, SR, subtype="FLOAT")
+            for idx, stage in enumerate(m, start=1):
+                nxt = f"{d}/stage_{idx}.wav"
+                out = stage(input_path=cur, online_write=False)
+                stage.write(out, output_path=nxt)
+                cur = nxt
+            return fit(decode(cur), len(x)), False
     t = torch.from_numpy(x)  # resemble: 44.1 kHz inside; it resamples itself
     mode = p.get("mode", "denoise")
     if mode == "denoise":

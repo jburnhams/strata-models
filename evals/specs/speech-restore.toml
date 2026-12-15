@@ -1,0 +1,62 @@
+name = "speech-restore"
+question = "Which speech restoration model and settings make degraded VHS and outdoor race speech sound clearest and most natural while keeping the speaker's own voice?"
+role = "speech-restore"
+dataset = "speech-restore-real"    # scripts/evals/speech_restore.py: real clips from strata-reels (VHS + family) and strata-360 (race speech)
+metrics = ["judged", "dnsmos_ovrl", "dnsmos_sig", "dnsmos_bak", "squim_stoi", "squim_pesq", "removed_db", "rtf", "failed"]
+judge = true                       # no clean reference exists: blind head-to-head judging against the baseline (original heard first)
+
+[decision]
+primary = "judged"
+baseline = "mossformer2-se"
+min_effect = 0.1
+guards = { failed = 1.0, dnsmos_sig = 1.15, rtf = 40.0 }
+
+[score]
+# NOTE: DNSMOS and SQUIM run at 16 kHz (8 kHz Nyquist), so they cannot hear 8-24 kHz bandwidth extension.
+# They serve strictly as regression guards for speech intelligibility and artefacts below 8 kHz; full-rate
+# 48 kHz human listening in the Judge tab decides bandwidth restoration quality (and no 16 kHz audio LLM judge
+# is configured for the same reason).
+role = "audio-quality"
+params = { metrics = ["dnsmos", "squim"] }
+
+[[candidates]]
+name = "mossformer2-se"
+model = "mossformer2-se-48k"
+params = { highpass = 80, atten_lim_db = 0, finish = "none", lufs = -14 }
+note = "48 kHz speech enhancement (denoise) baseline"
+
+[[candidates]]
+name = "original"
+model = "audio-passthrough"
+params = { highpass = 0, atten_lim_db = 0, finish = "none", lufs = -14 }
+note = "no restoration, only levelled to -14 LUFS: did restoration help at all?"
+
+[[candidates]]
+name = "dfn3-strata360"
+model = "deepfilternet3"
+params = { highpass = 80, atten_lim_db = 18, finish = "strata360", lufs = -14 }
+note = "strata-360's current playback chain: DeepFilterNet3 (18 dB cap) + speech EQ + speechnorm"
+
+[[candidates]]
+name = "mossformer2-sr"
+model = "mossformer2-sr-48k"
+params = { highpass = 80, atten_lim_db = 0, finish = "none", lufs = -14 }
+note = "ClearerVoice MossFormer2_SR_48K: 48 kHz speech super-resolution / bandwidth extension"
+
+[[candidates]]
+name = "mossformer2-se-sr"
+model = "mossformer2-se-sr-48k"
+params = { highpass = 80, atten_lim_db = 0, finish = "none", lufs = -14 }
+note = "Two-stage ClearerVoice: MossFormer2_SE_48K denoise followed by MossFormer2_SR_48K 48 kHz super-resolution"
+
+[[candidates]]
+name = "resemble-mild"
+model = "resemble-enhance"
+params = { highpass = 80, mode = "enhance", lambd = 0.5, tau = 0.3, atten_lim_db = 0, finish = "none", lufs = -14 }
+note = "Resemble Enhance (generative bandwidth extension, conservative settings to preserve voice identity)"
+
+[[candidates]]
+name = "resemble-enhance"
+model = "resemble-enhance"
+params = { highpass = 80, mode = "enhance", lambd = 0.9, tau = 0.5, atten_lim_db = 0, finish = "none", lufs = -14 }
+note = "Resemble Enhance (generative bandwidth extension, default enhance settings)"
