@@ -4,6 +4,9 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-15 (pronouns)
 
+**The pronoun is a plain string in the schema**
+Claude's structured-output check refused the schema: an enum with null beside a `["string","null"]` type ("Enum value 'he' does not match declared type"). `presets/story-structure-v2.schema.json`: no enum on `pronoun`; `structure_checks` still holds it to he, she or they.
+
 **`describe-story` reads a character's pronoun and species**
 Jonathan: strata-python entities carry `pronoun` and `species`, but the prompt did not ask for them, so rounds like "How is she now?" fell back to the name.
 - `presets/story-structure-v2.md` and `.schema.json`: a character gets `pronoun` (he, she or they) and `species` (one lower-case word); null for an object or a place. Same preset name.

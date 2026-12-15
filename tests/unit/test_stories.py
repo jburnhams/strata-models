@@ -689,10 +689,11 @@ def test_a_pronoun_and_a_species_belong_to_a_character_and_the_pronoun_is_he_she
     assert any("the species ''" in p for p in problems)
     assert any("the pronoun 'it'" in p for p in problems)
     assert any("'hat' is not a character" in p for p in problems)
-    # the preset asks for both fields and the schema allows exactly he, she, they or none
+    # the preset asks for both fields; the schema leaves the pronoun a string (an enum with null is refused by the Claude
+    # structured-output schema check) and structure_checks holds it to he, she, they
     from stratamodels.runtimes import llama
 
     prompt, schema = llama.preset("story-structure-v2")
     props = schema["properties"]["entities"]["items"]["properties"]
-    assert set(props["pronoun"]["enum"]) == {"he", "she", "they", None} and "species" in props
+    assert props["pronoun"]["type"] == ["string", "null"] and "enum" not in props["pronoun"] and "species" in props
     assert '"pronoun"' in prompt and '"species"' in prompt

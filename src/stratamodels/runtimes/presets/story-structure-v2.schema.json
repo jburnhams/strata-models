@@ -30,12 +30,6 @@
       "type": [
        "string",
        "null"
-      ],
-      "enum": [
-       "he",
-       "she",
-       "they",
-       null
       ]
      },
      "species": {
