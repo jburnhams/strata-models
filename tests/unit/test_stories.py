@@ -664,3 +664,12 @@ def test_fix_and_change_links_are_held_to_the_text():
     assert any("not an earlier event" in p for p in got)
     assert any("two different words" in p for p in got)
     assert any("not two words of the story" in p for p in got)
+
+
+def test_the_structure_preset_and_its_schema_name_fix_and_change():
+    from stratamodels.runtimes import llama
+
+    prompt, schema = llama.preset("story-structure-v2")
+    kinds = schema["properties"]["relations"]["items"]["properties"]["kind"]["enum"]
+    assert {"fix", "change"} <= set(kinds)
+    assert 'A "change" is' in prompt and '"dark>light"' in prompt and "LATER event" in prompt

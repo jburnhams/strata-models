@@ -315,7 +315,8 @@ def structure_checks(
     entity named in the story, every reference an event, quantity or relation makes declared and (for an event's actor and object) said in
     its sentence or covered by a pronoun, events in story order, a stated number equal to the number said there, a fact's evidence sentences
     and must-say words in the story, a cause link only forward and only where the later sentence says "because" or "so", a feeling, position
-    or contains link between things that exist, a feeling or position word in the story, and wrong answers that are two different words
+    or contains link between things that exist, a feeling or position word in the story, a fix link from an event to a later
+    sentence's event (no detail), a change link of an entity and an event with a "before>after" detail of two story words, and wrong answers that are two different words
     or phrases and not the fact itself."""
     sents = structure_sentences(story)
     text = {s["id"]: s["text"] for s in sents}
@@ -394,6 +395,7 @@ def structure_checks(
         elif kind == "fix":
             ok = a in events and b in events and a != b
             check(ok, f"fix: relation {r.get('id')!r} links things that are not two different events")
+            check(not detail, f"fix: relation {r.get('id')!r} should have no detail")
             if ok:
                 sa, sb = _s(events[a].get("sentence")), _s(events[b].get("sentence"))
                 check(
