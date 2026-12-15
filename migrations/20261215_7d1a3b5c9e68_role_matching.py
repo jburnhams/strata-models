@@ -25,6 +25,11 @@ def upgrade() -> None:
     op.add_column("roles", sa.Column("needs", sa.JSON(), nullable=False, server_default="[]"))
     op.add_column("roles", sa.Column("min_context", sa.Integer(), nullable=True))
     op.add_column("roles", sa.Column("pinned", sa.Boolean(), nullable=False, server_default=sa.false()))
+    # the models declare no default for the lists (the app always writes them): drop the one that filled the existing rows
+    with op.batch_alter_table("models") as b:
+        b.alter_column("capabilities", existing_type=sa.JSON(), existing_nullable=False, server_default=None)
+    with op.batch_alter_table("roles") as b:
+        b.alter_column("needs", existing_type=sa.JSON(), existing_nullable=False, server_default=None)
 
 
 def downgrade() -> None:
