@@ -439,6 +439,33 @@ def _usd(price, tokens):
     return (float(pin) * tokens["in"] + float(pout) * tokens["out"]) / 1e6
 
 
+def grant_needs(cat, roles, models):
+    """`models` with the roles their catalogue offer earns by meeting what a role needs (`[role_needs.<role>]`), added to the roles they already have.
+    Only roles in `roles` (a role no one defined cannot be served), never to a recorded or variant model. A role a model lists by hand stays."""
+    out = {}
+    for k, m in models.items():
+        add = ()
+        if cat.role_needs and m.runtime != "recorded" and "~" not in k:
+            b = cat.backends.get(_backend_of(cat, m))
+            offer = None
+            if b is not None:
+                offer = next(
+                    (o for o in cat.offers.values() if o.backend == b.key and o.model == (m.options or {}).get("model")),
+                    None,
+                )
+            if offer is not None:
+                add = tuple(
+                    r
+                    for r in cat.role_needs
+                    if r in roles
+                    and r not in m.roles
+                    and r not in (m.options or {}).get("eval_roles", ())
+                    and cat.serves(offer, r)
+                )
+        out[k] = dataclasses.replace(m, roles=tuple(m.roles) + add) if add else m
+    return out
+
+
 def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, measured=None, config=None):
     """Every way to serve `role`, unranked: dicts with key, backend, kind, model, tier, family, callable (and why not), evals, cost.
     `card_gb`: what the GPU can give a model (the card less the reserve); a local model that needs more cannot be called.

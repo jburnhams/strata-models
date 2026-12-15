@@ -138,6 +138,8 @@ class Preference:
 class Registry:
     def __init__(self, roles, models, preferences=None):
         self.roles, self.models, self.preferences = roles, models, dict(preferences or {})
+        self.models = self._with_needs(roles, models)
+        models = self.models
         for r in roles.values():
             if r.model not in models:
                 raise RegistryError(f"role {r.key!r} names model {r.model!r}, which is not in the registry")
@@ -145,6 +147,17 @@ class Registry:
                 raise RegistryError(
                     f"role {r.key!r} names model {r.model!r}, whose roles are {list(models[r.model].roles)}"
                 )
+
+    @staticmethod
+    def _with_needs(roles, models):
+        """A model whose catalogue offer meets what a role needs serves that role without naming it (routing.grant_needs)."""
+        from stratamodels import routing
+
+        try:
+            cat = routing.Catalogue.load()
+        except routing.CatalogueError:
+            return models
+        return routing.grant_needs(cat, roles, models) if cat.role_needs else models
 
     @classmethod
     def from_dict(cls, d):
