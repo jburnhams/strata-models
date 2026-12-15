@@ -610,3 +610,57 @@ def test_a_cause_and_its_effect_may_share_one_sentence():
     assert [
         p for p in stories.structure_checks(one, reading)[1] if p.startswith("cause")
     ] == []  # same sentence either way
+
+
+def test_fix_and_change_links_are_held_to_the_text():
+    import copy
+
+    two = {
+        "paragraphs": [
+            "The cup fell and broke.",
+            "Dad mended the cup with glue.",
+            "The room was dark. Then Dad switched on the light.",
+        ]
+    }
+    reading = copy.deepcopy(GOOD)
+    reading["entities"] = [
+        {"id": "cup", "kind": "object", "name": "cup", "plural": None},
+        {"id": "dad", "kind": "character", "name": "Dad", "plural": None},
+        {"id": "room", "kind": "place", "name": "room", "plural": None},
+    ]
+
+    def ev(i, sentence, actor=None, obj=None):
+        return {
+            "id": i,
+            "action": "x",
+            "sentence": sentence,
+            "actor": actor,
+            "object": obj,
+            "place": None,
+            "caption": None,
+        }
+
+    reading["events"] = [ev("e1", "s1", None, "cup"), ev("e2", "s2", "dad", "cup"), ev("e3", "s4", "dad", None)]
+    reading["facts"] = [
+        {"id": "f1", "kind": "what", "text": "Dad mended the cup.", "must_say": ["mended"], "evidence": ["s2"]}
+    ]
+    reading["quantities"] = []
+    reading["seeds"] = []
+    reading["relations"] = [
+        {"id": "r1", "kind": "fix", "a": "e1", "b": "e2", "detail": None},
+        {"id": "r2", "kind": "change", "a": "room", "b": "e3", "detail": "dark>light"},
+    ]
+    problems = stories.structure_checks(two, reading)[1]
+    assert [p for p in problems if p.startswith(("fix", "change"))] == []
+    reading["relations"] = [
+        {"id": "r1", "kind": "fix", "a": "e2", "b": "e1", "detail": None},  # the fix must come later
+        {"id": "r2", "kind": "fix", "a": "e1", "b": "e1", "detail": None},
+        {"id": "r3", "kind": "change", "a": "room", "b": "e3", "detail": "dark>dark"},
+        {"id": "r4", "kind": "change", "a": "room", "b": "e3", "detail": "dark>purple"},  # purple is not in the story
+        {"id": "r5", "kind": "change", "a": "cup", "b": "e9", "detail": "dark>light"},
+    ]
+    got = [p for p in stories.structure_checks(two, reading)[1] if p.startswith(("fix", "change"))]
+    assert len(got) >= 5
+    assert any("not an earlier event" in p for p in got)
+    assert any("two different words" in p for p in got)
+    assert any("not two words of the story" in p for p in got)

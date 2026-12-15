@@ -297,6 +297,15 @@ def _entity_said(line: str, e: Mapping[str, Any]) -> bool:
     return _has_word(line, str(e.get("name", ""))) or _has_word(line, str(e.get("plural") or ""))
 
 
+def _change_words(detail: str | None) -> tuple[str, str] | None:
+    """The two words of a `change` relation's detail ("dark>light"); None unless exactly two different words (the
+    same rule as strata_python.stories.model.change_words)."""
+    parts = [w.strip() for w in (detail or "").split(">")]
+    if len(parts) != 2 or not all(parts) or parts[0].lower() == parts[1].lower():
+        return None
+    return parts[0], parts[1]
+
+
 def structure_checks(
     story: Mapping[str, Any], structure: Mapping[str, Any] | None
 ) -> tuple[list[tuple[str, bool]], list[str]]:
@@ -382,6 +391,23 @@ def structure_checks(
         elif kind == "feeling":
             check(a in ents and b in events, f"feeling: relation {r.get('id')!r} needs an entity and an event")
             check(_has_word(body, str(detail or "")), f"feeling: {detail!r} is not a word of the story")
+        elif kind == "fix":
+            ok = a in events and b in events and a != b
+            check(ok, f"fix: relation {r.get('id')!r} links things that are not two different events")
+            if ok:
+                sa, sb = _s(events[a].get("sentence")), _s(events[b].get("sentence"))
+                check(
+                    sa in order and sb in order and order[sa] < order[sb],
+                    f"fix: {b!r} is given as the fix for {a!r}, which is not an earlier event",
+                )
+        elif kind == "change":
+            words = _change_words(str(detail) if detail is not None else None)
+            check(a in ents and b in events, f"change: relation {r.get('id')!r} needs an entity and an event")
+            check(words is not None, f"change: {detail!r} is not 'before>after', two different words")
+            check(
+                words is not None and all(_has_word(body, w) for w in words),
+                f"change: {detail!r} is not two words of the story",
+            )
         else:  # position, contains
             check(a in ents and b in ents, f"{kind}: relation {r.get('id')!r} links things that are not entities")
             if kind == "position":

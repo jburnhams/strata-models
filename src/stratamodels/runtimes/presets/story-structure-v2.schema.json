@@ -193,7 +193,9 @@
        "cause",
        "feeling",
        "position",
-       "contains"
+       "contains",
+       "fix",
+       "change"
       ]
      },
      "a": {
