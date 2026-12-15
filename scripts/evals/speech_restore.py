@@ -40,7 +40,8 @@ def _slug(name: str) -> str:
 def collect_reels_windows(reels_dir: str, n: int, window_s: float, rng: random.Random) -> list[dict]:
     """Spread speech/audio windows across uploaded strata-reels project media (VHS tapes prioritized first)."""
     files: list[tuple[bool, str]] = []
-    for root, _, fnames in os.walk(os.path.expanduser(reels_dir)):
+    for root, dirs, fnames in os.walk(os.path.expanduser(reels_dir)):
+        dirs.sort()
         for fn in sorted(fnames):
             if not fn.lower().endswith(VIDEO_EXTS):
                 continue

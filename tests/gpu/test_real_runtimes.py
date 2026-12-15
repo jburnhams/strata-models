@@ -459,6 +459,8 @@ def test_scene_describe_on_the_gpu(tmp_path):
 DENOISERS = [
     "deepfilternet3",
     "mossformer2-se-48k",
+    "mossformer2-sr-48k",
+    "mossformer2-se-sr-48k",
     "mossformergan-se-16k",
     "frcrn-se-16k",
     "resemble-enhance",

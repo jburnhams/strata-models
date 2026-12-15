@@ -12,16 +12,12 @@ min_effect = 0.1
 guards = { failed = 1.0, dnsmos_sig = 1.15, rtf = 40.0 }
 
 [score]
+# NOTE: DNSMOS and SQUIM run at 16 kHz (8 kHz Nyquist), so they cannot hear 8-24 kHz bandwidth extension.
+# They serve strictly as regression guards for speech intelligibility and artefacts below 8 kHz; full-rate
+# 48 kHz human listening in the Judge tab decides bandwidth restoration quality (and no 16 kHz audio LLM judge
+# is configured for the same reason).
 role = "audio-quality"
 params = { metrics = ["dnsmos", "squim"] }
-
-[[judges]]
-name = "gemini-flash"
-kind = "audio"
-model = "gemini-3.8-flash-api"
-pairs = "all"
-limit = 40
-criteria = "The recordings will be heard in a home or race film (including 1980s VHS family tapes and outdoor 360 camera speech). Better: the voice is clear, natural, and full-bodied (lost high frequencies restored naturally without harshness, robotic, watery, lisping, or synthetic artefacts, and the speaker still sounds like the exact same person — especially children's voices); steady hiss, hum, buzz, and wind noise are removed or strongly reduced; no words or syllables are dropped. Voice fidelity and naturalness matter more than sterile silence. Recording 1 is the original."
 
 [[candidates]]
 name = "mossformer2-se"

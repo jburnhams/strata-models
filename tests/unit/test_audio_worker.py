@@ -286,6 +286,23 @@ def test_clearvoice_runs_file_to_file(ff, fake_torch, monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="options.stages"):
         A.load(dict(key="k-bad", name="bad", options=dict(engine="clearvoice_chain", stages=[])), str(tmp_path))
 
+    for bad_stages in (["speech_enhancement"], [["only_one"]], [["a", "b", "c"]], [["", "MossFormer2_SR_48K"]]):
+        with pytest.raises(ValueError, match="stage 0"):
+            A.load(
+                dict(key="k-bad-stage", name="bad", options=dict(engine="clearvoice_chain", stages=bad_stages)),
+                str(tmp_path),
+            )
+
+    # Verify the actual models.toml entries for mossformer2-sr-48k and mossformer2-se-sr-48k load cleanly
+    import tomllib
+
+    models_toml = os.path.join(os.path.dirname(__file__), "..", "..", "src", "stratamodels", "models.toml")
+    with open(models_toml, "rb") as f:
+        cfg = tomllib.load(f)["models"]
+    for key in ("mossformer2-sr-48k", "mossformer2-se-sr-48k"):
+        entry = cfg[key]
+        A.load(dict(key=key, name=entry["name"], options=entry.get("options", {})), str(tmp_path))
+
 
 def test_resemble_denoises_or_enhances_and_comes_back_at_48k(ff, fake_torch, monkeypatch):
     _, src, out = ff
