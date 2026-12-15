@@ -43,3 +43,14 @@ def test_the_schema_is_closed_like_its_siblings_and_every_property_is_required()
 def test_the_role_resolves_to_a_model_that_serves_it():
     m = Registry.load().resolve("judge-lesson")
     assert "judge-lesson" in m.roles
+
+
+def test_v2_reads_arguable_and_silly_wrong_versions_and_v1_stays_for_replays():
+    text, schema = llama.preset("lesson-judge-v2")
+    item = schema["properties"]["contrasts"]["items"]
+    assert item["required"] == ["claim", "wrong", "really_wrong", "arguable", "silly", "note"]
+    assert sorted(item["required"]) == sorted(item["properties"])
+    assert "{context}" in text
+    for word in ("arguable", "silly", "only silly wrong versions"):
+        assert word in text
+    assert "arguable" not in llama.preset("lesson-judge-v1")[1]["properties"]["contrasts"]["items"]["properties"]
