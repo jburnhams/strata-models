@@ -8,7 +8,7 @@ API (JSON), for apps (through the client in client/) and for the web app:
   GET  /api/gpu/history                  samples of the last hour (util %, memory used)
   GET  /api/registry                     roles, models (with load stats and which runtimes are installed) and apps' preferences
   PUT  /api/roles/{key}                  {model?, description?} choose a role's model (the row then stops following models.toml)
-  PUT  /api/models/{key}                 {runtime?, name?, vram_gb?, licence?, source?, used_by?, options?, context_tokens?, roles?} add or change a model
+  PUT  /api/models/{key}                 {runtime?, name?, vram_gb?, licence?, source?, used_by?, options?, context_tokens?, capabilities?, roles?} add or change a model
   POST /api/registry/seed                import models.toml again (new entries; changed ones not edited here); ?follow=model:KEY|role:KEY first
   GET  /api/preferences                  every app's own choices
   PUT/DELETE /api/preferences/{app}/{role}   {model?, params?, note?} the model and default params an app's jobs for a role get
@@ -202,6 +202,7 @@ class ModelIn(BaseModel):
     used_by: list[str] | None = None
     options: dict | None = None
     context_tokens: int | None = None
+    capabilities: list[str] | None = None
     roles: list[str] | None = None
 
 

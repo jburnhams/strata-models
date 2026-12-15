@@ -1,6 +1,14 @@
 # Design proposal: roles match models by capability (or pin one)
 
-Status: proposal, for Jonathan's decision. Nothing here is built.
+Status: first slice built (branch `claude/role-matching`). Decisions (Jonathan, 2026-12-15): no `not_roles` for now (a failure means the capabilities need tweaking); a pinned model is not barred from other roles.
+
+## Built in the first slice
+
+- `models.capabilities` (models.toml, the tables, `PUT /api/models`) and `roles.needs`, `min_context`, `pinned` (migration `7d1a3b5c9e68`). `Registry` derives each model's roles: its own list, the matched roles it qualifies for, the roles pinned to it; a role pinned to another model is dropped from its list. A context floor counts only where the model's context is known.
+- `judge-lesson` is the first matched role (`needs = ["json-schema"]`); its name is gone from every model's list, and the models that took it carry `capabilities = ["json-schema"]`.
+- A role whose first pick cannot serve it raises from a file; from the tables it is left out and named in `Registry.problems`, and `seed` returns it under `problems` instead of writing nothing. A seed still refuses when the problem breaks a role edited here.
+- Not yet: the capabilities are the registry's own and are not the Model config page's `tools`/`images`/`audio`; routing's catalogue (`offers.*.roles`) still lists roles by hand; the other roles' hand lists stay until each is moved over.
+
 
 Asked for: a model should have capabilities, a group should know the capabilities it holds, and a role that wants a model should say what it needs and be matched on that. A role may instead name the one model it needs.
 

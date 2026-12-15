@@ -42,6 +42,7 @@ class Model:
     context_tokens: int | None = (
         None  # how many tokens the model reads at once, where known (an agent compacts its history before it fills)
     )
+    capabilities: tuple = ()  # what the model can do that a role may need (`json-schema`, ...): roles with `needs` are matched against it
 
     @property
     def context(self):
@@ -83,6 +84,7 @@ class Model:
             used_by=list(self.used_by),
             options=self.options,
             context_tokens=self.context_tokens,
+            capabilities=list(self.capabilities),
             context=self.context,
             settings_hash=self.settings_hash,
             served=self.served,
@@ -91,12 +93,34 @@ class Model:
 
 @dataclasses.dataclass(frozen=True)
 class Role:
+    """A job kind. `model` is the first pick. A role with `needs` is MATCHED: every model with those capabilities (and, where its context is known,
+    at least `min_context` tokens) may serve it, so a new role needs no edit on each model. A `pinned` role is served by `model` alone, whatever
+    its capabilities (the role is that model: speech-restore); a pinned model still serves any other role it qualifies for."""
+
     key: str
     description: str
     model: str
+    needs: tuple = ()
+    min_context: int | None = None
+    pinned: bool = False
 
     def to_json(self):
-        return dict(key=self.key, description=self.description, model=self.model)
+        return dict(
+            key=self.key,
+            description=self.description,
+            model=self.model,
+            needs=list(self.needs),
+            min_context=self.min_context,
+            pinned=self.pinned,
+        )
+
+    def missing(self, model):
+        """What `model` lacks to serve this matched role: capability names and, where its context is known and too small, `context >= N`."""
+        out = [c for c in self.needs if c not in model.capabilities]
+        ctx = model.context
+        if self.min_context and ctx is not None and ctx < self.min_context:
+            out.append(f"context >= {self.min_context}")
+        return out
 
 
 def settings_hash(runtime, name, options):
@@ -136,15 +160,44 @@ class Preference:
 
 
 class Registry:
-    def __init__(self, roles, models, preferences=None):
-        self.roles, self.models, self.preferences = roles, models, dict(preferences or {})
-        for r in roles.values():
-            if r.model not in models:
-                raise RegistryError(f"role {r.key!r} names model {r.model!r}, which is not in the registry")
-            if r.key not in models[r.model].roles:
-                raise RegistryError(
-                    f"role {r.key!r} names model {r.model!r}, whose roles are {list(models[r.model].roles)}"
-                )
+    def __init__(self, roles, models, preferences=None, lenient=False):
+        """Derive which models serve each role (a model's own `roles` list, the roles it matches by capability, the roles pinned to it) and check
+        that every role's first pick serves it. A bad role raises, or with `lenient` (the tables, which another branch's rows can leave
+        inconsistent) is left out and named in `problems`, so one bad row does not stop the service."""
+        self.problems = []
+        pinned = {k: r.model for k, r in roles.items() if r.pinned}
+        derived = {}
+        for k, m in models.items():
+            serves = [
+                r for r in m.roles if pinned.get(r, k) == k
+            ]  # a role pinned to another model is not served by this one
+            for r in roles.values():
+                if r.key in serves:
+                    continue
+                if (r.pinned and r.model == k) or (r.needs and not r.pinned and not r.missing(m)):
+                    serves.append(r.key)
+            derived[k] = dataclasses.replace(m, roles=tuple(serves)) if tuple(serves) != tuple(m.roles) else m
+        self.models, self.preferences = derived, dict(preferences or {})
+        self.roles = {}
+        for k, r in roles.items():
+            problem = self._problem(r)
+            if problem is None:
+                self.roles[k] = r
+            elif lenient:
+                self.problems.append(problem)
+            else:
+                raise RegistryError(problem)
+
+    def _problem(self, r):
+        """Why role `r` cannot be served by its first pick, or None."""
+        m = self.models.get(r.model)
+        if m is None:
+            return f"role {r.key!r} names model {r.model!r}, which is not in the registry"
+        if r.key in m.roles:
+            return None
+        if r.needs and not r.pinned:
+            return f"role {r.key!r} names model {r.model!r}, which lacks what it needs: {', '.join(r.missing(m))}"
+        return f"role {r.key!r} names model {r.model!r}, whose roles are {list(m.roles)}: it does not list that role"
 
     @classmethod
     def from_dict(cls, d):
@@ -162,6 +215,7 @@ class Registry:
                     used_by=tuple(m.get("used_by") or ()),
                     options=dict(m.get("options") or {}),
                     context_tokens=_context_tokens(m.get("context_tokens")),
+                    capabilities=tuple(str(c) for c in m.get("capabilities") or ()),
                 )
             except (KeyError, TypeError, ValueError) as e:
                 raise RegistryError(f"model {k!r}: {e!r}")
@@ -169,7 +223,17 @@ class Registry:
         for k, r in (d.get("roles") or {}).items():
             if "model" not in r:
                 raise RegistryError(f"role {k!r} names no model")
-            roles[k] = Role(key=k, description=str(r.get("description", "")), model=str(r["model"]))
+            try:
+                roles[k] = Role(
+                    key=k,
+                    description=str(r.get("description", "")),
+                    model=str(r["model"]),
+                    needs=tuple(str(c) for c in r.get("needs") or ()),
+                    min_context=_context_tokens(r.get("min_context")),
+                    pinned=bool(r.get("pinned", False)),
+                )
+            except (TypeError, ValueError) as e:
+                raise RegistryError(f"role {k!r}: {e!r}")
         return cls(roles, models)
 
     @classmethod
@@ -198,6 +262,9 @@ class Registry:
         if m is not None and m.key != key and "~" in key:
             m = None  # a variant that is not registered (yet) is not its base model
         if m is None or role not in m.roles:
+            r = self.roles[role]
+            if m is not None and r.needs and not r.pinned:
+                raise RegistryError(f"model {key!r} cannot serve role {role!r}: it lacks {', '.join(r.missing(m))}")
             raise RegistryError(f"model {key!r} does not serve role {role!r}")
         if not m.served:
             raise RegistryError(
@@ -238,45 +305,61 @@ class Registry:
 
     @classmethod
     def from_db(cls, engine, keep=None):
-        """The registry in the database; `keep` (the registry this replaces) hands over its variants (`key~hash`, built at run time, never stored)."""
-        from sqlalchemy import select
-
+        """The registry in the database; `keep` (the registry this replaces) hands over its variants (`key~hash`, built at run time, never stored).
+        A role the rows leave unservable is left out and named in `problems`, so a stale row does not stop the service."""
         from stratamodels.db import session
-        from stratamodels.db.models import ModelRole, ModelRow, RoleRow
-        from stratamodels.db.models import Preference as P
 
         with session(engine) as s:
-            serves = {}
-            for mr in s.scalars(select(ModelRole).order_by(ModelRole.model, ModelRole.position, ModelRole.role)):
-                serves.setdefault(mr.model, []).append(mr.role)
-            models = {
-                r.key: Model(
-                    key=r.key,
-                    runtime=r.runtime,
-                    name=r.name,
-                    roles=tuple(serves.get(r.key, ())),
-                    vram_gb=float(r.vram_gb),
-                    licence=r.licence,
-                    source=r.source,
-                    used_by=tuple(r.used_by or ()),
-                    options=dict(r.options or {}),
-                    context_tokens=r.context_tokens,
-                )
-                for r in s.scalars(select(ModelRow).order_by(ModelRow.key))
-            }
-            roles = {
-                r.key: Role(key=r.key, description=r.description, model=r.model)
-                for r in s.scalars(select(RoleRow).order_by(RoleRow.key))
-            }
-            prefs = {
-                (p.app, p.role): Preference(
-                    app=p.app, role=p.role, model=p.model, params=dict(p.params or {}), note=p.note or ""
-                )
-                for p in s.scalars(select(P).order_by(P.app, P.role))
-            }
+            reg = _read_rows(s)
         if keep is not None:
-            models.update({k: v for k, v in keep.models.items() if "~" in k and k.split("~")[0] in models})
-        return cls(roles, models, prefs)
+            reg.models.update({k: v for k, v in keep.models.items() if "~" in k and k.split("~")[0] in reg.models})
+        return reg
+
+
+def _read_rows(s):
+    """The registry the rows of session `s` make (lenient: what cannot be served is in `problems`)."""
+    from sqlalchemy import select
+
+    from stratamodels.db.models import ModelRole, ModelRow, RoleRow
+    from stratamodels.db.models import Preference as P
+
+    serves = {}
+    for mr in s.scalars(select(ModelRole).order_by(ModelRole.model, ModelRole.position, ModelRole.role)):
+        serves.setdefault(mr.model, []).append(mr.role)
+    models = {
+        r.key: Model(
+            key=r.key,
+            runtime=r.runtime,
+            name=r.name,
+            roles=tuple(serves.get(r.key, ())),
+            vram_gb=float(r.vram_gb),
+            licence=r.licence,
+            source=r.source,
+            used_by=tuple(r.used_by or ()),
+            options=dict(r.options or {}),
+            context_tokens=r.context_tokens,
+            capabilities=tuple(r.capabilities or ()),
+        )
+        for r in s.scalars(select(ModelRow).order_by(ModelRow.key))
+    }
+    roles = {
+        r.key: Role(
+            key=r.key,
+            description=r.description,
+            model=r.model,
+            needs=tuple(r.needs or ()),
+            min_context=r.min_context,
+            pinned=bool(r.pinned),
+        )
+        for r in s.scalars(select(RoleRow).order_by(RoleRow.key))
+    }
+    prefs = {
+        (p.app, p.role): Preference(
+            app=p.app, role=p.role, model=p.model, params=dict(p.params or {}), note=p.note or ""
+        )
+        for p in s.scalars(select(P).order_by(P.app, P.role))
+    }
+    return Registry(roles, models, prefs, lenient=True)
 
 
 # ---- the tables -------------------------------------------------------------------------------------------------------------------------------
@@ -309,6 +392,7 @@ def _model_fields(k, m):
         used_by=tuple(m.get("used_by") or ()),
         options=dict(m.get("options") or {}),
         context_tokens=_context_tokens(m.get("context_tokens")),
+        capabilities=tuple(str(c) for c in m.get("capabilities") or ()),
     )
     return dict(
         runtime=m.runtime,
@@ -319,6 +403,7 @@ def _model_fields(k, m):
         used_by=list(m.used_by),
         options=m.options,
         context_tokens=m.context_tokens,
+        capabilities=list(m.capabilities),
     ), list(m.roles)
 
 
@@ -360,12 +445,14 @@ def _migrate_runtime(row, now):
 def seed(engine, builtin=BUILTIN, override=None, clock=time.time, log=None):
     """Bring models.toml into the tables: entries not in the database are added; an entry whose text changed since it was last imported updates
     its row, unless the row was edited here (then the database's choice stands, and the skip is reported). Returns {added, updated, kept}."""
+    from sqlalchemy import select
+
     from stratamodels.db import session
     from stratamodels.db.models import ModelRow, RoleRow
 
     d = file_dict(builtin, override)
     Registry.from_dict(d)  # a broken file is refused before anything is written
-    out = dict(added=[], updated=[], kept=[])
+    out = dict(added=[], updated=[], kept=[], problems=[])
     now = clock()
     with session(engine) as s:
         for k, m in d["models"].items():
@@ -403,6 +490,9 @@ def seed(engine, builtin=BUILTIN, override=None, clock=time.time, log=None):
                         description=str(r.get("description", "")),
                         updated_at=now,
                         seed_hash=h,
+                        needs=[str(c) for c in r.get("needs") or ()],
+                        min_context=_context_tokens(r.get("min_context")),
+                        pinned=bool(r.get("pinned", False)),
                     )
                 )
                 out["added"].append(f"role {k}")
@@ -416,16 +506,25 @@ def seed(engine, builtin=BUILTIN, override=None, clock=time.time, log=None):
                     h,
                     now,
                 )
+                row.needs = [str(c) for c in r.get("needs") or ()]
+                row.min_context = _context_tokens(r.get("min_context"))
+                row.pinned = bool(r.get("pinned", False))
                 out["updated"].append(f"role {k}")
         s.flush()
-        try:
-            _check(s)  # file and database each valid can still merge into a broken registry
-        except RegistryError as e:
+        problems = _read_rows(s).problems  # file and database each valid can still merge into a broken registry
+        edited = {r.key for r in s.scalars(select(RoleRow)) if r.edited}
+        hurt = [p for p in problems if any(f"role {k!r}" in p for k in edited)]
+        if hurt:  # a choice made here would be broken: refuse, as before
             s.rollback()
             raise RegistryError(
-                f"models.toml not imported (nothing written): with the rows edited here it would leave the registry inconsistent: {e}"
+                f"models.toml not imported (nothing written): with the rows edited here it would leave the registry inconsistent: {hurt[0]}"
             )
+        out["problems"] = (
+            problems  # a role no model can serve (a row left by another branch): reported, not allowed to stop the rest
+        )
         s.commit()
+    if log and out["problems"]:
+        log(f"registry seed: roles no model can serve (left out): {out['problems']}")
     if log and (out["added"] or out["updated"] or out["kept"]):
         log(
             f"registry seed: added {len(out['added'])}, updated {len(out['updated'])}, kept as edited here {out['kept'] or 'none'}"
@@ -458,18 +557,10 @@ def _edit(engine, fn):
 
 
 def _check(s):
-    """Raise RegistryError if the rows in this session leave a role on a model that is missing or does not serve it."""
-    from sqlalchemy import select
-
-    from stratamodels.db.models import ModelRole, ModelRow, RoleRow
-
-    models = {r.key for r in s.scalars(select(ModelRow))}
-    serves = {(m.model, m.role) for m in s.scalars(select(ModelRole))}
-    for r in s.scalars(select(RoleRow)):
-        if r.model not in models:
-            raise RegistryError(f"role {r.key!r} names model {r.model!r}, which is not in the registry")
-        if (r.model, r.key) not in serves:
-            raise RegistryError(f"role {r.key!r} names model {r.model!r}, which does not list that role")
+    """Raise RegistryError if the rows in this session leave a role on a model that is missing or cannot serve it."""
+    reg = _read_rows(s)
+    if reg.problems:
+        raise RegistryError(reg.problems[0])
 
 
 def set_role(engine, key, model=None, description=None, clock=time.time):
@@ -492,7 +583,17 @@ def set_role(engine, key, model=None, description=None, clock=time.time):
     return _edit(engine, fn)
 
 
-MODEL_FIELDS = ("runtime", "name", "vram_gb", "licence", "source", "used_by", "options", "context_tokens")
+MODEL_FIELDS = (
+    "runtime",
+    "name",
+    "vram_gb",
+    "licence",
+    "source",
+    "used_by",
+    "options",
+    "context_tokens",
+    "capabilities",
+)
 
 
 def save_model(engine, key, roles=None, clock=time.time, **fields):
