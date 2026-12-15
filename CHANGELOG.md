@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-15
+
+**`describe-story` asks for `fix` and `change` links**
+Jonathan, after strata-python gained the two relation kinds: the reading prompt only knew cause, feeling, position and contains, so no story carried the links the new rounds read.
+- `presets/story-structure-v2.md` and `.schema.json`: relation kinds gain `fix` (a problem event, then a later event that mends it) and `change` (a thing, the event that changes it, detail `before>after` with two different story words). Same preset name, so callers need no change.
+- `stories.py`: `structure_checks` checks both kinds as strata-python does (`_change_words`); `structure_supports` unchanged.
+- `tests/unit/test_stories.py`: a fix/change test.
+
 ## 2026-12-14
 
 **A model's context size in the catalogue (`context_tokens`)**
