@@ -189,6 +189,20 @@ def test_omni_run_draws_with_the_authors_code_and_states_the_size_asked_for(monk
     assert 'xmlns="http://www.w3.org/2000/svg"' in out["svg"]
     assert (tmp_path / "a.svg").read_text() == out["svg"]
 
+    seen_text: list[Any] = []
+    inf.prepare_inputs = lambda task, content: seen_text.append(content) or {"text": content}
+    here = os.getcwd()
+    OMNI.run({"prompt": "a duck", "palette": ["#fff", "#000"]})
+    assert "Use only these colours: #fff, #000." in seen_text[0]
+    assert os.getcwd() == here
+    with pytest.raises(ParamError, match="positive"):
+        OMNI.run({"prompt": "a duck", "width": 0})
+    inf.generate_candidates = lambda *a, **k: [{"svg": "<svg><g/>", "path_count": 0}]
+    cut = OMNI.run({"prompt": "a duck"})
+    assert cut["valid"] is False
+    assert cut["complete"] is False
+    assert len(cut["problems"]) == 2
+
     inf.generate_candidates = lambda *a, **k: []
     nothing = OMNI.run({"prompt": "a duck"})
     assert nothing["valid"] is False

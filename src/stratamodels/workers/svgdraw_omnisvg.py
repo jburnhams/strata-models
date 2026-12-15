@@ -89,12 +89,17 @@ def load(model: dict[str, Any], models_dir: str) -> dict[str, Any]:
     src = os.path.join(models_dir, "src", "omnisvg")
     if not os.path.isfile(os.path.join(src, "inference.py")):
         raise RuntimeError(f"OmniSVG code missing at {src}: run scripts/setup_worker_venv.sh svgvlm")
-    os.chdir(src)  # inference.py reads ./config.yaml at import
     sys.path.insert(0, src)
-    import inference  # type: ignore[import-not-found]  # the authors' module, at the pinned commit
+    here = os.getcwd()
+    os.chdir(src)  # inference.py reads ./config.yaml at import
+    try:
+        import inference  # type: ignore[import-not-found]  # the authors' module, at the pinned commit
 
-    _load_on_cpu_first(inference)
-    inference.load_models(size)
+        _load_on_cpu_first(inference)
+        inference.load_models(size)
+    finally:
+        os.chdir(here)  # a long-lived worker: later relative paths belong to the caller, not the checkout
+    M["src"] = src
     inference.EXTRA_CANDIDATES_BUFFER = int(
         opts.get("extra_candidates") or 0
     )  # sampled as one batch: each extra is KV cache on a 12 GB card
@@ -126,6 +131,13 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         raise ParamError("out is an .svg path in an existing folder")
     width = _number(params, "width", 448, int)
     height = _number(params, "height", 448, int)
+    if width <= 0 or height <= 0:
+        raise ParamError(f"width and height are positive sizes, not {width}x{height}")
+    if dest is not None:
+        dest = os.path.abspath(dest)
+    if isinstance(image_path, str):
+        image_path = os.path.abspath(image_path)
+    palette = [str(c) for c in (params.get("palette") or [])]
     seed = params.get("seed")
     if seed is not None:
         torch.manual_seed(_number(params, "seed", 0, int))
@@ -135,6 +147,8 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
     t0 = time.monotonic()
     if text:
         text = str(text).strip()
+        if palette:
+            text += "\nUse only these colours: " + ", ".join(palette) + "."
         subtype = params.get("subtype") or inf.detect_text_subtype(text)
         if subtype not in ("icon", "illustration"):
             raise ParamError(f"subtype is 'icon' or 'illustration', not {subtype!r}")
@@ -150,7 +164,17 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         with Image.open(image_path) as im:
             img = inf.preprocess_image_for_svg(im.convert("RGB"))
         inputs = inf.prepare_inputs("image-to-svg", img)
-    found = inf.generate_candidates(
+    here = os.getcwd()
+    os.chdir(M.get("src") or here)  # the authors' code may open files beside itself
+    try:
+        found = _generate(inf, inputs, text, subtype, params, cfg, max_length, candidates)
+    finally:
+        os.chdir(here)
+    return _answer(inf, found, params, dest, width, height, subtype, t0)
+
+
+def _generate(inf, inputs, text, subtype, params, cfg, max_length, candidates):
+    return inf.generate_candidates(
         inputs,
         "text-to-svg" if text else "image-to-svg",
         subtype,
@@ -161,6 +185,9 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
         max_length,
         candidates,
     )
+
+
+def _answer(inf, found, params, dest, width, height, subtype, t0):
     problems: list[str] = []
     if not found:
         return dict(
@@ -202,15 +229,21 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
     if dest:
         with open(dest, "w", encoding="utf-8", newline="") as f:
             f.write(svg)
+    shapes = len(SHAPES.findall(svg))
+    complete = svg.rstrip().endswith("</svg>")
+    if not complete:
+        problems.append("the drawing is cut off: no closing </svg>")
+    if not shapes:
+        problems.append("draws nothing: no shapes")
     out: dict[str, Any] = dict(
         svg=svg,
-        valid=True,
-        complete=True,
+        valid=bool(shapes) and complete,
+        complete=complete,
         problems=problems,
         width=width,
         height=height,
         bytes=len(svg.encode("utf-8")),
-        shapes=len(SHAPES.findall(svg)),
+        shapes=shapes,
         seconds=round(time.monotonic() - t0, 3),
         model=M["key"],
         candidates=len(found),
