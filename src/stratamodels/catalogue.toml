@@ -305,6 +305,10 @@ note = "Only explicitly named free models are registered, never the random openr
 "vectorise-strokes" = { group = "small" }
 "vectorise-hybrid" = { group = "small" }
 "vectorise-llm" = { group = "small" }
+# svg-draw (specialist text-to-SVG models, 7B Q4 on the card)
+"svgdraw-svgthinker-7b" = { group = "small" }
+"svgdraw-introsvg-7b" = { group = "small" }
+"svgdraw-svgen-coder-7b" = { group = "small" }
 # pangram-mcp (hosted detector; small like the other single-purpose models)
 "pangram-detect" = { group = "small" }
 # venv-worker

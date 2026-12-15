@@ -167,6 +167,10 @@ model = "image-kind-qwen"                    # eval image-kind, 2026-11-28: best
 description = "A picture redrawn as an SVG over its own pixels: book illustrations (engravings, woodcuts, line drawings, ornaments, coloured plates) printed sharp at any size"
 model = "vectorise-potrace-tones"            # eval vectorise-plates, 2026-11-28: both judges' pick (Gemini 8-0, Codex 6-1 against potrace), best SSIM (0.89); vectorise-potrace for pure line art (smaller); no LLM drawing beat potrace
 
+[roles.svg-draw]
+description = "An SVG picture drawn from a description in words (params prompt, width, height, palette): the specialist text-to-SVG models, to compare with and to help a drawing agent; checked and repaired SVG back"
+model = "svgdraw-svgthinker-7b"           # eval svg-draw-briefs not yet run (2026-12-15): the first model is a placeholder until it is
+
 [roles.decide]
 description = "Answer named questions about a text (and pictures) with probabilities, not prose: yes/no, a pick from options, a rating (SubQ Snap; params state, questions, images)"
 model = "subq-snap-1.3-api"
@@ -1575,6 +1579,40 @@ licence = "Apache-2.0"
 source = "https://huggingface.co/starvector/starvector-1b-im2svg"
 used_by = ["strata-agent"]
 options = { worker = "vectorise_starvector", venv = "starvector", model_id = "starvector/starvector-1b-im2svg", max_length = 4000, memory_max_gb = 12 }
+
+# ---- Specialist text-to-SVG models (runtime svg-draw over llama-server, role svg-draw; 2026-12-15) ----------------------------------------------------
+# Trained on icons and simple illustrations, so they are candidates to compare a drawing agent with and to draw single parts for it, not to
+# draw a labelled diagram whole. Each has its own instruction wording: `template` (user turn) and `system`.
+[models.svgdraw-svgthinker-7b]
+runtime = "svg-draw"
+name = "SVGThinker-7B Q4_K_M (text-to-SVG, reasons before it draws, MIT)"
+roles = ["svg-draw"]
+vram_gb = 7.0
+licence = "MIT"
+source = "https://huggingface.co/Caffin/SVGThinker-7B"
+used_by = ["strata-agent"]
+options = { model = "mradermacher/SVGThinker-7B-GGUF:SVGThinker-7B.Q4_K_M.gguf", ctx = 12288, max_tokens = 8000, temperature = 0.8, top_p = 0.6, repeat_penalty = 1.05, template = "Review the given information below and generate a svg according to it.\n{description}" }
+
+[models.svgdraw-introsvg-7b]
+runtime = "svg-draw"
+name = "IntroSVG-Qwen2.5-VL-7B Q4_K_M (text-to-SVG, generator and critic in one model, Apache-2.0)"
+roles = ["svg-draw"]
+vram_gb = 7.5
+licence = "Apache-2.0"
+source = "https://huggingface.co/mradermacher/IntroSVG-Qwen2.5-VL-7B-GGUF"
+used_by = ["strata-agent"]
+options = { model = "mradermacher/IntroSVG-Qwen2.5-VL-7B-GGUF:IntroSVG-Qwen2.5-VL-7B.Q4_K_M.gguf", ctx = 12288, max_tokens = 8000, temperature = 0.4, repeat_penalty = 1.05 }
+
+# Writes icon-font style paths in a 1024 box and tends not to stop on a scene (8000 tokens at 140 s with nothing finished): kept to a small cap.
+[models.svgdraw-svgen-coder-7b]
+runtime = "svg-draw"
+name = "SVGen Qwen2.5-Coder-7B Q4_K_M (text-to-SVG)"
+roles = ["svg-draw"]
+vram_gb = 7.0
+licence = "Apache-2.0"
+source = "https://huggingface.co/Breeen/SVGen-Qwen2.5-Coder-7B-Instruct-Q4_K_M-GGUF"
+used_by = ["strata-agent"]
+options = { model = "Breeen/SVGen-Qwen2.5-Coder-7B-Instruct-Q4_K_M-GGUF:svgen-qwen2.5-coder-7b-instruct-q4_k_m.gguf", ctx = 8192, max_tokens = 4000, temperature = 0.4 }
 
 # ---- Cloud APIs -------------------------------------------------------------------------------------------------------------------------
 # Models served by a vendor's API with a key of Jonathan's (keys.py: ~/.config/strata-models/secrets.env, chmod 600). Every call is written to
