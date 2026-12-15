@@ -2,6 +2,10 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-15
+
+- **Role `svg-draw` (runtime `svg-draw`, `runtimes/svgdraw.py`)**: a description in words in, a checked SVG out (`valid`, `complete`, `problems`, `shapes`, tokens, seconds): the reply of a text-to-SVG model with its thinking and fences removed, a cut-off drawing closed in the right order, the namespace and viewBox added, and active or external content (script, event handlers, javascript: and outside links, foreignObject, DOCTYPE, embedded rasters) refused. Models, all llama.cpp Q4 GGUF on the card and each with its own instruction wording: `svgdraw-svgthinker-7b`, `svgdraw-introsvg-7b`, `svgdraw-svgen-coder-7b`. Role default is a placeholder until an eval picks. Used by strata-agent's `specialist_part` tool.
+
 ## 2026-12-14
 
 **A model's context size in the catalogue (`context_tokens`)**

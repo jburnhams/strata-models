@@ -24,6 +24,7 @@ class RegistryError(ValueError):
 _LLAMA_DEFAULT_CTX = {
     "llama-server": 8192,
     "llama-embed": 2048,
+    "svg-draw": 8192,
 }  # what runtimes/llama.py and llamaembed.py load with when `ctx` is not set
 
 

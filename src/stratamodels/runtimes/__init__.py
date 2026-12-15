@@ -152,6 +152,7 @@ def available():
     if not os.path.isfile(llama.binary(settings.models_dir())):
         out["llama-server"] = out["llama-server"] + [LLAMA_BINARY]
         out["llama-decide"] = out["llama-decide"] + [LLAMA_BINARY]
+        out["svg-draw"] = out["svg-draw"] + [LLAMA_BINARY]
     from stratamodels import keys
     from stratamodels.runtimes import tesseract
 

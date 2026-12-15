@@ -13,22 +13,45 @@ params:
   palette      hex colours the drawing should keep to (a list); asked for in the prompt, not enforced here
   max_tokens, temperature, seed   override the model's own
   out          an .svg path to write (in an existing folder); by default nothing is written
-Answer: {svg, valid, problems (what is wrong with it, empty when valid), width, height, bytes, shapes, tokens_in, tokens_out, seconds,
-finish, out?, model}. A reply with no `<svg>` at all fails the job; one with an SVG that is cut off or odd comes back repaired where that is
+Answer: {svg, valid, complete, problems, width, height, bytes, shapes, tokens_in, tokens_out, seconds, finish, out?, model}.
+`valid` means usable: well-formed, drawing at least one shape, and nothing active or external in it. `problems` lists everything noted,
+repairs included (a namespace or viewBox added, a cut-off drawing closed), so a valid drawing can still carry problems; `complete` is False
+when the model's reply ended before `</svg>` and the drawing was closed for it. A reply with no `<svg>` at all fails the job; one with an SVG that is cut off or odd comes back repaired where that is
 safe (closed at its last whole element, the namespace and viewBox added) with `problems` saying what was done or is still wrong."""
 
+import functools
 import os
 import re
 import xml.etree.ElementTree as ET
 
-from stratamodels.runtimes import RunError, llama
+from stratamodels import gpu
+from stratamodels.runtimes import RunError, llama, sse
 
 RUNTIME = "svg-draw"
-PARAMS = {"prompt", "description", "width", "height", "palette", "max_tokens", "temperature", "seed", "out"}
+PARAMS = {
+    "prompt",
+    "description",
+    "width",
+    "height",
+    "palette",
+    "max_tokens",
+    "temperature",
+    "seed",
+    "out",
+    "idle_timeout",
+}
 TEMPLATE = "Generate an SVG for the following description. Answer with the SVG code only.\n{description}"
 SVG_NS = "http://www.w3.org/2000/svg"
 SHAPES = {"rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text"}
 FORBIDDEN = ("<script", "<foreignobject", "<iframe", "<!doctype", "<!entity")
+# Active or external content: event handler attributes, javascript: and data:text/html links, and anything that fetches from outside.
+ACTIVE = (
+    (re.compile(r"""[\s"'/]on[a-z]+\s*=""", re.I), "an event handler attribute"),
+    (re.compile(r"javascript\s*:", re.I), "a javascript: link"),
+    (re.compile(r"data\s*:\s*text/html", re.I), "a data:text/html link"),
+    (re.compile(r"""href\s*=\s*["']?\s*(?:https?:)?//""", re.I), "a link to an outside address"),
+    (re.compile(r"url\(\s*[\"']?\s*(?:https?:)?//", re.I), "a paint from an outside address"),
+)
 
 
 def load(model, models_dir):
@@ -66,15 +89,28 @@ def extract(text):
     problems = []
     end = body.rfind("</svg>")
     if end >= 0:
-        body = body[: end + len("</svg>")]
-    else:
-        cut = body.rfind(">")
-        # the last "/>" or closing tag ends the last whole element; anything after it is a half-written one
-        whole = max(body.rfind("/>"), body.rfind("</"))
-        closing = body.find(">", whole) + 1 if whole >= 0 else cut + 1
-        body = body[:closing] + "</svg>"
-        problems.append("the drawing was cut off: closed after its last whole element")
-    return body, problems
+        return body[: end + len("</svg>")], problems
+    problems.append("the drawing was cut off: closed after its last whole element")
+    return close_open(body), problems
+
+
+TAG = re.compile(r"<(/?)([A-Za-z][\w:.-]*)((?:[^<>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>")
+
+
+def close_open(body):
+    """`body` cut off somewhere: kept up to the end of its last whole tag, with every element still open closed in reverse order
+    (a half-written tag, or a closing tag cut in two, is dropped)."""
+    stack = []
+    end = 0
+    for m in TAG.finditer(body):
+        closing, name, _, selfclosed = m.groups()
+        if closing:
+            if name in stack:
+                del stack[len(stack) - 1 - stack[::-1].index(name) :]
+        elif not selfclosed:
+            stack.append(name)
+        end = m.end()
+    return body[:end] + "".join(f"</{n}>" for n in reversed(stack))
 
 
 def normalise(svg, width, height):
@@ -87,14 +123,17 @@ def normalise(svg, width, height):
             problems.append(f"contains {bad[1:]}")
     if re.search(r"<image\b[^>]*data:image", lower):
         problems.append("contains an embedded raster image")
+    for pattern, what in ACTIVE:
+        if pattern.search(svg):
+            problems.append(f"contains {what}")
     head = re.match(r"<svg\b[^>]*>", svg)
     if head and "xmlns=" not in head.group(0):
         svg = svg.replace("<svg", f'<svg xmlns="{SVG_NS}"', 1)
         problems.append("namespace added")
     head = re.match(r"<svg\b[^>]*>", svg)
     if head and "viewbox" not in head.group(0).lower():
-        w = re.search(r'\bwidth="([\d.]+)(?:px)?"', head.group(0))
-        h = re.search(r'\bheight="([\d.]+)(?:px)?"', head.group(0))
+        w = re.search(r"""\bwidth=["']([\d.]+)(?:px)?["']""", head.group(0))
+        h = re.search(r"""\bheight=["']([\d.]+)(?:px)?["']""", head.group(0))
         box = f"0 0 {w.group(1) if w else width} {h.group(1) if h else height}"
         svg = svg.replace("<svg", f'<svg viewBox="{box}"', 1)
         problems.append(f"viewBox {box} added")
@@ -117,7 +156,11 @@ def shapes_in(svg):
 
 def _size(svg, width, height):
     head = re.match(r"<svg\b[^>]*>", svg)
-    box = re.search(r'viewBox="\s*[-\d.]+[ ,]+[-\d.]+[ ,]+([\d.]+)[ ,]+([\d.]+)', head.group(0), re.I) if head else None
+    box = (
+        re.search(r"""viewBox=["']\s*[-\d.]+[ ,]+[-\d.]+[ ,]+([\d.]+)[ ,]+([\d.]+)""", head.group(0), re.I)
+        if head
+        else None
+    )
     return (float(box.group(1)), float(box.group(2))) if box else (width, height)
 
 
@@ -128,52 +171,74 @@ def prompt_for(handle, params):
     palette = params.get("palette") or []
     if palette:
         text += "\nUse only these colours: " + ", ".join(str(c) for c in palette) + "."
-    w, h = int(params.get("width") or 512), int(params.get("height") or 512)
+    w, h = _number(params, "width", 512, int) or 512, _number(params, "height", 512, int) or 512
     tpl = handle["draw"]["template"]
     return tpl.replace("{description}", text).replace("{width}", str(w)).replace("{height}", str(h)), w, h
 
 
-def run(handle, params, probe=None, post=None):
+def _number(params, key, default, kind):
+    """params[key] as a number of `kind` (int or float), or `default` when absent; a RunError (the model stays loaded) when it is not one."""
+    value = params.get(key)
+    if value is None or value == "":
+        return default
+    try:
+        return kind(value)
+    except (TypeError, ValueError):
+        raise RunError(f"{key} must be a number, not {value!r}") from None
+
+
+def run(handle, params, probe=gpu.query, post=None):
     unknown = sorted(set(params) - PARAMS)
     if unknown:
         raise RunError(f"unknown params: {', '.join(unknown)}; the params are {', '.join(sorted(PARAMS))}")
+    out_path = None
+    if params.get("out"):  # checked before the model is asked: a typo must not cost a whole generation
+        out_path = os.path.abspath(str(params["out"]))
+        if not os.path.isdir(os.path.dirname(out_path)):
+            raise RunError(f"out: the folder {os.path.dirname(out_path)} does not exist")
     d = handle["draw"]
     prompt, w, h = prompt_for(handle, params)
     ask = {
         "prompt": prompt,
-        "max_tokens": int(params.get("max_tokens") or d["max_tokens"]),
-        "temperature": float(params.get("temperature", d["temperature"])),
-        "seed": int(params.get("seed", 0)),
+        "max_tokens": _number(params, "max_tokens", d["max_tokens"], int) or d["max_tokens"],
+        "temperature": _number(params, "temperature", d["temperature"], float),
+        "seed": _number(params, "seed", 0, int),
     }
     if d["system"]:
         ask["system"] = d["system"]
     extra = d["extra"]
-    send = post or llama._post
-    got = llama.run(handle, ask, post=(lambda url, body: send(url, {**body, **extra})) if extra else post)
+    send = post
+    if extra:  # the sampling llama.run does not offer is added to the request, with the idle timeout llama.run itself would use
+        idle = sse.idle_timeout(params.get("idle_timeout"), handle.get("idle_timeout"), sse.LOCAL_IDLE_S)
+        base = post or functools.partial(llama._post, idle_s=idle)
+        send = lambda url, body: base(url, {**body, **extra})
+    got = llama.run(handle, ask, probe=probe, post=send)
     svg, problems = extract(got["text"])
+    complete = not any(p.startswith("the drawing was cut off") for p in problems)
     svg, more = normalise(svg, w, h)
     problems += more
+    shapes = shapes_in(svg)
+    if not shapes:
+        problems.append("draws nothing: no shapes")
     width, height = _size(svg, w, h)
-    hard = [p for p in problems if p.startswith(("contains", "not well-formed"))]
+    hard = [p for p in problems if p.startswith(("contains", "not well-formed", "draws nothing"))]
     out = dict(
         svg=svg,
         valid=not hard,
+        complete=complete,
         problems=problems,
         width=width,
         height=height,
         bytes=len(svg.encode()),
-        shapes=shapes_in(svg),
+        shapes=shapes,
         tokens_in=got.get("tokens_in"),
         tokens_out=got.get("tokens_out"),
         seconds=got.get("seconds"),
         finish=got.get("finish"),
         model=got.get("model"),
     )
-    if params.get("out"):
-        path = os.path.abspath(str(params["out"]))
-        if not os.path.isdir(os.path.dirname(path)):
-            raise RunError(f"out: the folder {os.path.dirname(path)} does not exist")
-        with open(path, "w", encoding="utf-8") as f:
+    if out_path:
+        with open(out_path, "w", encoding="utf-8") as f:
             f.write(svg)
-        out["out"] = path
+        out["out"] = out_path
     return out

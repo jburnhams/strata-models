@@ -142,3 +142,122 @@ def test_load_reads_the_draw_options_and_unload_stops_the_server(monkeypatch):
     )
     svgdraw.unload(h)
     assert stopped == [h]
+
+
+@pytest.mark.parametrize(
+    ("poison", "what"),
+    [
+        (
+            '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>',
+            "event handler",
+        ),
+        (GOOD.replace("<rect", '<rect onclick="x()"'), "event handler"),
+        (
+            GOOD.replace("<rect", '<a href="javascript:alert(1)"><rect').replace("/><circle", "/></a><circle"),
+            "javascript:",
+        ),
+        (GOOD.replace("<rect", '<image href="https://example.com/x.png"/><rect'), "outside address"),
+        (GOOD.replace("<rect", '<use xlink:href="//evil.example/s.svg#a"/><rect'), "outside address"),
+        (GOOD.replace('<rect id="a"', '<rect fill="url(http://evil.example/p)" id="a"'), "paint from an outside"),
+        (GOOD.replace("<rect", '<a href="data:text/html,<b>"/><rect'), "data:text/html"),
+    ],
+)
+def test_active_and_external_content_makes_a_drawing_not_valid(monkeypatch, poison, what):
+    fake_llama(monkeypatch, poison)
+    out = svgdraw.run(handle(), {"prompt": "x"})
+    assert out["valid"] is False
+    assert any(what in p for p in out["problems"]), out["problems"]
+
+
+def test_a_local_reference_and_ordinary_names_are_not_taken_for_active_content():
+    ok = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><defs><g id="d"><rect width="1" height="1"/></g></defs><use href="#d"/><text>online button</text></svg>'
+    assert svgdraw.normalise(ok, 9, 9)[1] == []
+
+
+@pytest.mark.parametrize(
+    ("cut", "expected_tail"),
+    [
+        ('<svg viewBox="0 0 9 9"><g id="a"><rect width="1" height="1"/></g', '<rect width="1" height="1"/></g></svg>'),
+        (
+            '<svg viewBox="0 0 9 9"><g><defs><rect width="1" height="1"/>',
+            '<rect width="1" height="1"/></defs></g></svg>',
+        ),
+        (
+            '<svg viewBox="0 0 9 9"><g><rect width="1" height="1"/><path d="M0 0 L',
+            '<rect width="1" height="1"/></g></svg>',
+        ),
+        ("<svg viewBox='0 0 9 9'><rect/", "</svg>"),
+    ],
+)
+def test_a_cut_off_drawing_is_closed_in_the_right_order_even_inside_nested_elements_and_tags(cut, expected_tail):
+    svg, problems = svgdraw.extract(cut)
+    assert svg.endswith(expected_tail)
+    assert "cut off" in problems[0]
+    assert not any("not well-formed" in p for p in svgdraw.normalise(svg, 9, 9)[1])
+
+
+def test_single_quoted_sizes_are_read_and_a_missing_viewbox_is_made_from_them():
+    svg, _ = svgdraw.normalise("<svg width='300' height='200'><rect width='1' height='1'/></svg>", 512, 512)
+    assert 'viewBox="0 0 300 200"' in svg
+    assert svgdraw._size("<svg viewBox='0 0 24 24'>", 512, 512) == (24.0, 24.0)
+
+
+def test_a_cut_off_drawing_says_it_is_not_complete_and_an_empty_one_is_not_valid(monkeypatch):
+    fake_llama(
+        monkeypatch, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="1" height="1"/><path d="M0'
+    )
+    out = svgdraw.run(handle(), {"prompt": "x"})
+    assert out["complete"] is False
+    assert out["valid"] is True
+    assert any("cut off" in p for p in out["problems"])
+    fake_llama(monkeypatch, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"></svg>')
+    empty = svgdraw.run(handle(), {"prompt": "x"})
+    assert empty["valid"] is False
+    assert "draws nothing" in " ".join(empty["problems"])
+    assert empty["complete"] is True
+
+
+def test_bad_numbers_are_run_errors_so_the_model_stays_loaded(monkeypatch):
+    fake_llama(monkeypatch, GOOD)
+    for key, value in (("width", "wide"), ("temperature", "hot"), ("max_tokens", [1]), ("seed", "x")):
+        with pytest.raises(RunError, match=f"{key} must be a number"):
+            svgdraw.run(handle(), {"prompt": "x", key: value})
+    assert svgdraw.run(handle(), {"prompt": "x", "temperature": "0.5", "seed": "3", "width": "300"})["valid"] is True
+
+
+def test_the_out_folder_is_checked_before_the_model_is_asked(monkeypatch, tmp_path):
+    seen = []
+    fake_llama(monkeypatch, GOOD, seen)
+    with pytest.raises(RunError, match="does not exist"):
+        svgdraw.run(handle(), {"prompt": "x", "out": str(tmp_path / "nope" / "a.svg")})
+    assert seen == []
+
+
+def test_the_probe_is_passed_on_and_extra_sampling_keeps_the_models_idle_timeout(monkeypatch):
+    got = {}
+
+    def run(h, params, probe=None, post=None):
+        got["probe"], got["post"] = probe, post
+        return dict(text=GOOD, tokens_in=1, tokens_out=1, seconds=0.1, finish="stop", model="m")
+
+    monkeypatch.setattr(llama, "run", run)
+    probe = lambda: {}
+    posted = []
+    monkeypatch.setattr(llama, "_post", lambda url, body, idle_s=None: posted.append((idle_s, body)) or {})
+    h = handle(extra={"top_p": 0.5})
+    h["idle_timeout"] = 77
+    svgdraw.run(h, {"prompt": "x"}, probe=probe)
+    assert got["probe"] is probe
+    got["post"]("u", {"a": 1})
+    assert posted == [(77.0, {"a": 1, "top_p": 0.5})]
+
+
+def test_the_context_and_missing_binary_of_an_svg_draw_model_are_reported(monkeypatch, tmp_path):
+    from stratamodels import settings
+    from stratamodels.runtimes import available
+
+    m = registry.Model(key="k", runtime="svg-draw", name="n", roles=("svg-draw",), vram_gb=7.0, options={"ctx": 12288})
+    assert m.context == 12288
+    assert registry.Model(key="k", runtime="svg-draw", name="n", roles=("svg-draw",), vram_gb=7.0).context == 8192
+    monkeypatch.setattr(settings, "models_dir", lambda: str(tmp_path))
+    assert any("llama-server" in x for x in available()["svg-draw"])
