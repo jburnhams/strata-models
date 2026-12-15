@@ -18,7 +18,7 @@ The spec and the lesson: {context}
 
 {
  "claims": [{"id": "<claim id>", "status": "supported | unchecked | contradicted", "passage": "<source | reference when supported, else empty>", "note": "<one sentence>"}],
- "contrasts": [{"claim": "<claim id>", "wrong": "<the wrong version, exact words>", "really_wrong": <true|false>}],
+ "contrasts": [{"claim": "<claim id>", "wrong": "<the wrong version, exact words>", "really_wrong": <true|false>, "arguable": <true|false>, "silly": <true|false>, "note": "<one sentence, empty if none>"}],
  "examples": [{"id": "<example id>", "ok": <true|false>, "note": "<one sentence>"}],
  "teaches_skill": <true|false>,
  "problems": ["<each problem in a few words>"],
