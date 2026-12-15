@@ -435,9 +435,38 @@ def test_a_stale_row_does_not_stop_unrelated_edits_or_seeds_but_a_new_break_of_a
         reg.set_role(engine, "judge", needs=["vision"])
 
 
-def test_an_explicit_list_serves_a_matched_role_even_without_the_capability_and_a_model_can_be_cleared_of_them():
+def test_an_explicit_list_serves_a_matched_role_even_without_the_capability():
     d = __import__("tomllib").loads(
         MATCHED.replace('[models.c]\nruntime = "fake"', '[models.c]\nruntime = "fake"\nroles = ["judge"]')
     )
     r = Registry.from_dict(d)
     assert r.resolve("judge", "c").key == "c"  # listed by hand: an eval candidate
+
+
+def test_capabilities_can_be_cleared_and_a_bad_min_context_is_a_registry_error_not_a_crash(engine, tmp_path, clock):
+    from stratamodels import registry as reg
+
+    none = str(tmp_path / "none.toml")
+    reg.seed(engine, _toml(tmp_path, MATCHED), none, clock)
+    assert reg.save_model(engine, "b", capabilities=[]).models["b"].capabilities == ()
+    r = Registry.from_db(engine)
+    with pytest.raises(RegistryError, match="lacks json-schema"):  # cleared: b no longer matches the role
+        r.resolve("judge", "b")
+    with pytest.raises(RegistryError, match="negative"):
+        reg.set_role(engine, "judge", min_context=-1)
+    with pytest.raises(RegistryError, match="whole number"):
+        reg.set_role(engine, "judge", min_context=1.5)
+
+
+def test_a_stale_problem_whose_wording_changes_is_still_not_the_edits_doing(engine, tmp_path, clock):
+    from stratamodels import registry as reg
+    from stratamodels.db import session
+    from stratamodels.db.models import RoleRow
+
+    none = str(tmp_path / "none.toml")
+    reg.seed(engine, _toml(tmp_path, MATCHED), none, clock)
+    with session(engine) as s:  # edited, unservable: model c lists no roles ("whose roles are []")
+        s.add(RoleRow(key="old", model="c", description="", updated_at=clock(), edited=True))
+        s.commit()
+    r = reg.save_model(engine, "c", roles=["judge"])  # c's list changes, so the old problem's wording does too
+    assert "old" in " ".join(r.problems)

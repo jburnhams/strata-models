@@ -166,6 +166,7 @@ class Registry:
         that every role's first pick serves it. A bad role raises, or with `lenient` (the tables, which another branch's rows can leave
         inconsistent) is left out and named in `problems`, so one bad row does not stop the service."""
         self.problems = []
+        self.problem_keys = []  # the role of each problem, so a before/after comparison is by role, not by the message's text
         derived = {}
         for k, m in models.items():
             serves = list(
@@ -185,6 +186,7 @@ class Registry:
                 self.roles[k] = r
             elif lenient:
                 self.problems.append(problem)
+                self.problem_keys.append(k)
             else:
                 raise RegistryError(problem)
 
@@ -458,7 +460,7 @@ def seed(engine, builtin=BUILTIN, override=None, clock=time.time, log=None):
     out = dict(added=[], updated=[], kept=[], problems=[])
     now = clock()
     with session(engine) as s:
-        before = set(_read_rows(s).problems)  # what was already broken is not this seed's doing
+        before = set(_read_rows(s).problem_keys)  # what was already broken is not this seed's doing
         for k, m in d["models"].items():
             h = _hash(m)
             fields, roles = _model_fields(k, m)
@@ -515,9 +517,10 @@ def seed(engine, builtin=BUILTIN, override=None, clock=time.time, log=None):
                 row.pinned = bool(r.get("pinned", False))
                 out["updated"].append(f"role {k}")
         s.flush()
-        problems = _read_rows(s).problems  # file and database each valid can still merge into a broken registry
+        reg = _read_rows(s)  # file and database each valid can still merge into a broken registry
+        problems = reg.problems
         edited = {r.key for r in s.scalars(select(RoleRow)) if r.edited}
-        hurt = [p for p in problems if p not in before and any(f"role {k!r}" in p for k in edited)]
+        hurt = [p for p, k in zip(problems, reg.problem_keys, strict=True) if k not in before and k in edited]
         if hurt:  # a choice made here would be broken: refuse, as before
             s.rollback()
             raise RegistryError(
@@ -543,7 +546,7 @@ def _edit(engine, fn):
     from stratamodels.db import session
 
     with session(engine) as s:
-        before = set(_read_rows(s).problems)  # a stale row that was already there must not stop an unrelated edit
+        before = set(_read_rows(s).problem_keys)  # a stale row that was already there must not stop an unrelated edit
         try:
             fn(s)
             s.flush()
@@ -564,7 +567,8 @@ def _edit(engine, fn):
 def _check(s, before=()):
     """Raise RegistryError if the rows in this session leave a role on a model that is missing or cannot serve it, other than the problems
     that `before` (read ahead of the edit) already named."""
-    new = [p for p in _read_rows(s).problems if p not in before]
+    reg = _read_rows(s)
+    new = [p for p, k in zip(reg.problems, reg.problem_keys, strict=True) if k not in before]
     if new:
         raise RegistryError(new[0])
 
@@ -604,7 +608,12 @@ def set_role(engine, key, model=None, description=None, needs=None, min_context=
             row.pinned = bool(pinned)
         row.edited, row.updated_at = True, clock()
 
-    return _edit(engine, fn)
+    try:
+        return _edit(engine, fn)
+    except ValueError as e:  # a negative or fractional min_context: a client's mistake (400), not a crash
+        if isinstance(e, RegistryError):
+            raise
+        raise RegistryError(f"role {key!r}: {e}")
 
 
 MODEL_FIELDS = (
