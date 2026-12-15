@@ -18,6 +18,28 @@ def test_the_preset_takes_the_context_and_names_every_field_the_gate_reads():
         assert word in text
 
 
+def _objects(node):
+    if isinstance(node, dict):
+        if node.get("type") == "object":
+            yield node
+        for v in node.values():
+            yield from _objects(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _objects(v)
+
+
+def test_the_schema_is_closed_like_its_siblings_and_every_property_is_required():
+    _, schema = llama.preset("lesson-judge-v1")
+    objects = list(_objects(schema))
+    assert len(objects) == 4  # the answer, a claim, a wrong version, an example
+    for o in objects:
+        assert o["additionalProperties"] is False
+        assert sorted(o["required"]) == sorted(o["properties"])  # a supported claim cannot omit its passage
+    assert schema["properties"]["verdict"]["enum"] == ["pass", "review", "fail"]
+    assert schema["properties"]["teaches_skill"]["type"] == "boolean"
+
+
 def test_the_role_resolves_to_a_model_that_serves_it():
     m = Registry.load().resolve("judge-lesson")
     assert "judge-lesson" in m.roles

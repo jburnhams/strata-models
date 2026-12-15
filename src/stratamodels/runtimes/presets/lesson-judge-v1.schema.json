@@ -27,8 +27,10 @@
     "required": [
      "id",
      "status",
+     "passage",
      "note"
-    ]
+    ],
+    "additionalProperties": false
    }
   },
   "contrasts": {
@@ -50,7 +52,8 @@
      "claim",
      "wrong",
      "really_wrong"
-    ]
+    ],
+    "additionalProperties": false
    }
   },
   "examples": {
@@ -72,7 +75,8 @@
      "id",
      "ok",
      "note"
-    ]
+    ],
+    "additionalProperties": false
    }
   },
   "teaches_skill": {
@@ -100,5 +104,6 @@
   "teaches_skill",
   "problems",
   "verdict"
- ]
+ ],
+ "additionalProperties": false
 }

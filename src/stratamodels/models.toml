@@ -80,7 +80,7 @@ description = "Review a story and its questions with the answer keys hidden: bli
 model = "claude-sonnet-5-5-api"              # kept after the 2026-12-11 eval, and the fixed judge of the write and edit evals (docs repo tech/code/strata-models/evals/2026-12-11-story-judge.md)
 
 [roles.judge-lesson]
-description = "Check a read-aloud lesson of true statements against its spec's programme passages: each claim supported, unchecked or contradicted, each wrong version really wrong, each example sound, the skill taught, as JSON (preset lesson-judge-v1; context {spec, lesson}); the caller (strata-agent's lesson task) decides pass from the flags, not from the verdict alone"
+description = "Check a read-aloud lesson of true statements against its spec's programme passages: each claim supported, unchecked or contradicted, each wrong version really wrong, each example `ok` (a true instance of its own claim only, a held-out one not already said), the skill taught, as JSON (preset lesson-judge-v1; context {spec, lesson}); the caller (strata-agent's lesson task) decides pass from the flags, not from the verdict alone"
 model = "claude-sonnet-5-5-api"              # first pick, not yet measured: truth against the programme's words wants a strong reader; to be compared with Ember and Spark on real lessons (eval judge-lesson)
 
 [roles.describe-story]
