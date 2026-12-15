@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-15 (pronouns)
+
+**`describe-story` reads a character's pronoun and species**
+Jonathan: strata-python entities carry `pronoun` and `species`, but the prompt did not ask for them, so rounds like "How is she now?" fell back to the name.
+- `presets/story-structure-v2.md` and `.schema.json`: a character gets `pronoun` (he, she or they) and `species` (one lower-case word); null for an object or a place. Same preset name.
+- `stories.py`: `structure_checks` accepts a pronoun or species only on a character, the pronoun one of he, she, they.
+- `tests/unit/test_stories.py`: the checks, the preset and the schema.
+
 ## 2026-12-15
 
 - **Lesson judge preset v2 (`claude/lesson-judge-v2`)**: Jonathan, after the free-model lessons: wrong answers must not be arguable, a right answer must not be arguable, and silly is fine only when not all are silly.
