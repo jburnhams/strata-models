@@ -506,8 +506,8 @@ def test_denoise_audio_on_the_gpu(key, tmp_path):
     print(f"{key}: removed {out['removed_db']} dB, {out['seconds']} s, LUFS {out['lufs_in']} -> {out['lufs_out']}")
     assert os.path.isfile(out["path"]) and out["sample_rate"] == 48000 and abs(out["lufs_out"] + 14) < 1.0
     assert (
-        key in ("audio-passthrough", "afftdn") or out["removed_db"] > 3
-    )  # white noise at 0 dB: every learned denoiser takes a good part out (afftdn barely does: measured 0.1 dB, a weak classical baseline)
+        key in ("audio-passthrough", "afftdn", "mossformer2-sr-48k") or out["removed_db"] > 3
+    )  # white noise at 0 dB: every learned denoiser takes a good part out (afftdn barely does; mossformer2-sr-48k is SR-only, not a denoiser)
 
 
 @pytest.mark.skipif(not AUDIO, reason="needs STRATAMODELS_TEST_AUDIO (speech)")
