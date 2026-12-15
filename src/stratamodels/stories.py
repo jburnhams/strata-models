@@ -342,6 +342,11 @@ def structure_checks(
     check(bool(events), "events: the reading says no event")
     for e in ents.values():
         check(_entity_said(body, e), f"entity: {e.get('name')!r} is not in the story")
+        sp = e.get("species")
+        check(
+            sp is None or (isinstance(sp, str) and bool(sp.strip())),
+            f"entity: {e.get('name')!r} has the species {sp!r}",
+        )
         if e.get("pronoun") or e.get("species"):
             check(
                 e.get("kind") == "character",

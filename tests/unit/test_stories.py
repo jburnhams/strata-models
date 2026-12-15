@@ -684,7 +684,9 @@ def test_a_pronoun_and_a_species_belong_to_a_character_and_the_pronoun_is_he_she
     bad = copy.deepcopy(GOOD)
     bad["entities"][0]["pronoun"] = "it"
     bad["entities"][1].update(pronoun="he", species="hat")
+    bad["entities"][2]["species"] = ""
     problems = stories.structure_checks(HATS, bad)[1]
+    assert any("the species ''" in p for p in problems)
     assert any("the pronoun 'it'" in p for p in problems)
     assert any("'hat' is not a character" in p for p in problems)
     # the preset asks for both fields and the schema allows exactly he, she, they or none
