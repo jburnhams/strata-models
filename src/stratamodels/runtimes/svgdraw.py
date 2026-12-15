@@ -20,11 +20,12 @@ when the model's reply ended before `</svg>` and the drawing was closed for it. 
 safe (closed at its last whole element, the namespace and viewBox added) with `problems` saying what was done or is still wrong."""
 
 import functools
+import hashlib
 import os
 import re
 import xml.etree.ElementTree as ET
 
-from stratamodels import gpu
+from stratamodels import gpu, settings
 from stratamodels.runtimes import RunError, llama, sse
 
 RUNTIME = "svg-draw"
@@ -237,8 +238,35 @@ def run(handle, params, probe=gpu.query, post=None):
         finish=got.get("finish"),
         model=got.get("model"),
     )
+    if (
+        not out_path and not hard
+    ):  # kept by its content in the data folder, as vectorise's are: an eval's drawings are compared as pictures
+        out_path = os.path.join(settings.data_dir(), "svgdraw", hashlib.sha256(svg.encode()).hexdigest()[:20] + ".svg")
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
     if out_path:
-        with open(out_path, "w", encoding="utf-8") as f:
+        with open(out_path, "w", encoding="utf-8", newline="") as f:
             f.write(svg)
         out["out"] = out_path
+        if not hard and out_path.endswith(".svg"):
+            preview = _preview(svg, width, height, out_path[:-4] + ".png")
+            if preview:
+                out["path"] = (
+                    preview  # the drawing as a picture: what people and model judges compare (evals.similarity reads `path`)
+                )
     return out
+
+
+def _preview(svg: str, width: int, height: int, dest: str) -> str | None:
+    """The drawing rendered at its own size (at most 1024 px a side) as a PNG beside it, or None when it cannot be drawn."""
+    try:
+        from PIL import Image
+
+        from stratamodels.runtimes import vectorise
+
+        scale = min(1.0, 1024 / max(width, height, 1))
+        Image.fromarray(vectorise.render(svg, max(1, round(width * scale)), max(1, round(height * scale)))).save(
+            dest, optimize=False, compress_level=3
+        )
+    except Exception:
+        return None
+    return dest

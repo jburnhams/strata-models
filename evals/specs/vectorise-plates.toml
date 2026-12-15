@@ -142,6 +142,25 @@ model = "vectorise-starvector-1b"
 items = 12
 note = "StarVector-1B (starvector/starvector-1b-im2svg, Apache-2.0) direct image-to-SVG comparator"
 
+[[candidates]]
+name = "unlimited-svg"
+model = "vectorise-unlimitedsvg"
+items = 12
+note = "Unlimited-SVG (baidu, MIT; DeepSeek-OCR encoder, 0.5B-active MoE decoder) direct image-to-SVG, at a 1024 px view: the 2048 px view of its authors needs a 6 GB allocation that does not fit this card"
+
+[[candidates]]
+name = "refinesvg"
+model = "vectorise-refinesvg-7b"
+items = 12
+note = "RefineSVG-7B in 4 bit: a draft, then one correction against the picture and a heat map of the difference (Apache-2.0; an image-to-SVG model trained for exactly that loop)"
+
+[[candidates]]
+name = "refinesvg-draft"
+model = "vectorise-refinesvg-7b"
+params = { rounds = 0 }
+items = 12
+note = "RefineSVG-7B's first draft with no correction: what the correction round adds"
+
 [[judges]]
 name = "opus-api"
 model = "claude-opus-5-5-api"
