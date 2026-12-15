@@ -92,10 +92,12 @@ class Offer:
     capabilities: tuple = ()  # what the model takes beyond text: tools (images and audio come from the flags above)
     priority: int | None = None  # its place in its size group: lower is tried first
     free: bool = False  # a hosted model that costs nothing per call (free tier or no-charge plan model): the `free` groups pick from these
+    traits: tuple = ()  # what it can do that a role may need (json: replies as JSON that follows a schema); matched against `[role_needs.<role>]`
 
     def to_json(self):
         d = dataclasses.asdict(self)
         d["roles"], d["evals"], d["capabilities"] = list(self.roles), list(self.evals), list(self.capabilities)
+        d["traits"] = list(self.traits)
         return d
 
 
@@ -119,13 +121,14 @@ def _merge(base, extra):
 
 
 class Catalogue:
-    def __init__(self, backends, offers, local=None, defaults=None):
+    def __init__(self, backends, offers, local=None, defaults=None, role_needs=None):
         self.backends, self.offers, self.local, self.defaults = (
             backends,
             offers,
             dict(local or {}),
             dict(defaults or {}),
         )
+        self.role_needs = {str(k): dict(v) for k, v in (role_needs or {}).items()}
         for o in offers.values():
             if o.backend not in backends:
                 raise CatalogueError(f"offer {o.key!r} names backend {o.backend!r}, which is not in the catalogue")
@@ -180,10 +183,11 @@ class Catalogue:
                     capabilities=tuple(str(c) for c in o.get("capabilities") or ()),
                     priority=None if o.get("priority") is None else int(o["priority"]),
                     free=bool(o.get("free", False)),
+                    traits=tuple(str(c) for c in o.get("traits") or ()),
                 )
             except (KeyError, TypeError, ValueError) as e:
                 raise CatalogueError(f"offer {k!r}: {e!r}")
-        return cls(backends, offers, d.get("local"), dflt)
+        return cls(backends, offers, d.get("local"), dflt, d.get("role_needs"))
 
     @classmethod
     def load(cls, builtin=BUILTIN, override=None):
@@ -191,6 +195,25 @@ class Catalogue:
         return cls.from_dict(
             _merge(_read(builtin), _read(override or os.path.join(settings.data_dir(), "catalogue.toml")))
         )
+
+    def needs(self, role):
+        """What `role` needs of a model ({} when it lists its offers instead): tier_min, traits (all of them), images, audio."""
+        return dict((self.role_needs or {}).get(role) or {})
+
+    def serves(self, offer, role):
+        """Whether `offer` can serve `role`: it names the role, or it meets what the role needs."""
+        if role in offer.roles:
+            return True
+        n = self.needs(role)
+        if not n:
+            return False
+        if n.get("tier_min") is not None and (offer.tier is None or offer.tier < int(n["tier_min"])):
+            return False
+        if n.get("images") and not offer.images:
+            return False
+        if n.get("audio") and not offer.audio:
+            return False
+        return all(tr in offer.traits for tr in n.get("traits") or ())
 
     def tokens(self, role):
         return (self.defaults.get("tokens") or {}).get(role) or dict(
@@ -203,6 +226,7 @@ class Catalogue:
             offers=[o.to_json() for o in self.offers.values()],
             local=self.local,
             defaults=self.defaults,
+            role_needs=self.role_needs,
         )
 
 
@@ -488,7 +512,7 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
             o["cost"].update(usd_per_call=float(got["usd"]), usd_equiv=float(got["usd"]), measured=dict(got))
         out.append(o)
     for offer in cat.offers.values():
-        if role not in offer.roles or offer.key in matched:
+        if not cat.serves(offer, role) or offer.key in matched:
             continue
         b = cat.backends[offer.backend]
         ev = []
@@ -865,7 +889,7 @@ def plan(cat, reg, role, store=None, engine=None, allowances=None, missing=None,
     if (
         role not in reg.roles
         and not any(role in m.roles for m in reg.models.values())
-        and not any(role in o.roles for o in cat.offers.values())
+        and not any(cat.serves(o, role) for o in cat.offers.values())
     ):
         raise ValueError(f"no role {role!r}")
     stats = store.model_stats() if store is not None else {}

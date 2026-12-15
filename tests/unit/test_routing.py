@@ -625,3 +625,21 @@ def test_usd_reads_a_registry_price_as_well_as_the_catalogues():
     assert routing._usd({"in": 1.0, "out": 2.0}, tokens) == 3.0
     assert routing._usd({"input": 1.0, "output": 2.0, "cache_read": 0.1}, tokens) == 3.0
     assert routing._usd(None, tokens) is None
+
+
+def test_a_role_with_needs_is_served_by_every_offer_that_meets_them():
+    cat = routing.Catalogue.load()
+    assert cat.needs("judge-lesson") == {"tier_min": 2, "traits": ["json"]}
+    serving = {k for k, o in cat.offers.items() if cat.serves(o, "judge-lesson")}
+    # the offers that named judge-lesson by hand before the role listed what it needs
+    assert {"opencode-iceman-contributor-free", "opencode-glm-5.3", "opencode-deepseek-v4.1-flash-free"} <= serving
+    assert len(serving) == 16
+    assert all("judge-lesson" not in o.roles for o in cat.offers.values())
+
+
+def test_an_offer_below_the_tier_or_without_the_trait_does_not_serve():
+    cat = routing.Catalogue.load()
+    low = routing.dataclasses.replace(cat.offers["opencode-glm-5.3"], tier=1)
+    bare = routing.dataclasses.replace(cat.offers["opencode-glm-5.3"], traits=())
+    assert not cat.serves(low, "judge-lesson") and not cat.serves(bare, "judge-lesson")
+    assert not cat.serves(cat.offers["opencode-glm-5.3"], "no-such-role")
