@@ -1,0 +1,48 @@
+name = "svg-draw-briefs"
+question = "Which text-to-SVG specialist draws the best whole picture from a brief's words (a scene, a creature, a labelled-parts diagram): SVGThinker, IntroSVG, SVGen, InternSVG or OmniSVG? The answer decides the role's default and which model strata-agent's `specialist_part` tool and `specialist:<model>` arm use."
+role = "svg-draw"
+dataset = "svg-draw-briefs"      # scripts/evals/svg_draw_briefs.py: the briefs of strata-agent's diagram corpus as words, no labels, no sizes; tags tier and kind (diagram | illustration)
+metrics = ["svg_valid", "svg_complete", "svg_shapes", "latency_s", "failed"]
+judge = true                     # blind: which picture is the better drawing of the words (the Judge tab shows each SVG drawn)
+similarity = "image"
+
+[decision]
+primary = "judged"
+baseline = "svgthinker"
+min_effect = 0.1
+guards = { failed = 1.0 }
+# Nothing scores a drawing of words alone: a model that draws many shapes is not drawing the right ones. So people decide (judged), and the
+# scores say why: svg_valid (well-formed, draws something, nothing active), svg_complete (not cut off at the token cap: SVGen and IntroSVG loop on
+# scenes), svg_shapes (a drawing of one shape is not a scene). A vision model judge stands beside people's judgments until it is measured
+# against them; run it with `strata-models eval judge svg-draw-briefs`.
+
+[[candidates]]
+name = "svgthinker"
+model = "svgdraw-svgthinker-7b"
+note = "SVGThinker-7B Q4_K_M (MIT): reasons before it draws; the placeholder default of the role"
+
+[[candidates]]
+name = "introsvg"
+model = "svgdraw-introsvg-7b"
+note = "IntroSVG-Qwen2.5-VL-7B Q4_K_M (Apache-2.0): generator and critic in one model, used as a generator"
+
+[[candidates]]
+name = "svgen"
+model = "svgdraw-svgen-coder-7b"
+note = "SVGen Qwen2.5-Coder-7B Q4_K_M (Apache-2.0): loops on scenes, so a 4000 token cap"
+
+[[candidates]]
+name = "internsvg"
+model = "svgdraw-internsvg-8b"
+note = "InternSVG-8B Q4_K_M (Apache-2.0): InternVL3 base with the SVG tags as tokens; the wording of its authors' benchmark"
+
+[[candidates]]
+name = "omnisvg"
+model = "svgdraw-omnisvg-4b"
+note = "OmniSVG 1.1 4B (Apache-2.0): writes coordinate and colour tokens in its authors' code; two candidates sampled, the fullest kept"
+
+[[judges]]
+name = "vision"
+kind = "vision"
+pairs = "all"
+criteria = "Which picture is the better drawing of the words in Input.prompt: it shows what the words say (the creatures, objects and scene), is clearly drawn, and is not a few blobs or a blank. Ignore text."

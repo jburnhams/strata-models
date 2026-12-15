@@ -1876,6 +1876,17 @@ def _parsed(item, output, error):
         return False
 
 
+def _svg_flag(key):
+    def score(item, output, error):
+        return bool(isinstance(output, dict) and output.get(key)) if error is None else False
+
+    return score
+
+
+def _svg_shapes(item, output, error):
+    return float(output.get("shapes") or 0) if error is None and isinstance(output, dict) else 0.0
+
+
 def _failed(item, output, error):
     return error is not None
 
@@ -2658,6 +2669,25 @@ METRICS = {
             "Relative error of the size in points (synthetic items)",
             "%",
             _font_size_err,
+        ),
+        Metric(
+            "svg_valid",
+            "binary",
+            "higher",
+            "A text-to-SVG answer that is usable: well-formed, draws a shape, nothing active",
+            "%",
+            _svg_flag("valid"),
+        ),
+        Metric(
+            "svg_complete",
+            "binary",
+            "higher",
+            "A text-to-SVG answer that finished (was not cut off at the token cap)",
+            "%",
+            _svg_flag("complete"),
+        ),
+        Metric(
+            "svg_shapes", "mean", "higher", "Shapes a text-to-SVG answer draws: one is not a scene", "", _svg_shapes
         ),
         Metric("failed", "binary", "lower", "The job failed", "%", _failed),
         Metric(

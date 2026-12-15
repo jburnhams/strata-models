@@ -261,3 +261,31 @@ def test_the_context_and_missing_binary_of_an_svg_draw_model_are_reported(monkey
     assert registry.Model(key="k", runtime="svg-draw", name="n", roles=("svg-draw",), vram_gb=7.0).context == 8192
     monkeypatch.setattr(settings, "models_dir", lambda: str(tmp_path))
     assert any("llama-server" in x for x in available()["svg-draw"])
+
+
+def test_a_valid_drawing_is_kept_in_the_data_folder_with_a_picture_of_it(tmp_path, monkeypatch):
+    from stratamodels import settings
+
+    monkeypatch.setattr(settings, "data_dir", lambda: str(tmp_path))
+    fake_llama(monkeypatch, GOOD)
+    out = svgdraw.run(handle(), {"prompt": "a square", "width": 40, "height": 30})
+    assert out["valid"]
+    assert out["out"].startswith(str(tmp_path / "svgdraw")) and out["out"].endswith(".svg")
+    assert out["path"] == out["out"][:-4] + ".png"
+    assert open(out["out"], encoding="utf-8").read() == out["svg"]
+    fake_llama(monkeypatch, "<svg></svg>")
+    empty = svgdraw.run(handle(), {"prompt": "x"})
+    assert not empty["valid"] and "out" not in empty  # a drawing of nothing is not kept
+
+
+def test_the_preview_is_a_picture_or_nothing(tmp_path):
+    from stratamodels.runtimes import svgdraw
+
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#c00"/></svg>'
+    dest = str(tmp_path / "a.png")
+    assert svgdraw._preview(svg, 20, 10, dest) == dest
+    from PIL import Image
+
+    with Image.open(dest) as im:
+        assert im.size == (20, 10)
+    assert svgdraw._preview("<svg", 20, 10, str(tmp_path / "b.png")) is None

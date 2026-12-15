@@ -20,6 +20,7 @@ Params (text drawing; or `image` for image-to-SVG):
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import sys
@@ -194,6 +195,10 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
     )
     if 'xmlns="' not in svg[:300]:
         svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+    if not dest:  # kept by its content in the job's folder, as the llama runtime keeps its drawings: an eval compares them as pictures
+        out_dir = params.get("out_dir")
+        if isinstance(out_dir, str) and os.path.isdir(out_dir):
+            dest = os.path.join(out_dir, hashlib.sha256(svg.encode("utf-8")).hexdigest()[:20] + ".svg")
     if dest:
         with open(dest, "w", encoding="utf-8", newline="") as f:
             f.write(svg)
@@ -213,7 +218,28 @@ def run(params: dict[str, Any]) -> dict[str, Any]:
     )
     if dest:
         out["out"] = dest
+        preview = _preview(svg, width, height, dest[:-4] + ".png")
+        if preview:
+            out["path"] = preview
     return out
+
+
+def _preview(svg: str, width: int, height: int, dest: str) -> str | None:
+    """The drawing as a PNG beside it (what people and model judges compare), or None when it cannot be drawn."""
+    try:
+        import io
+
+        import resvg_py  # pyright: ignore[reportMissingImports]
+        from PIL import Image
+
+        scale = min(1.0, 1024 / max(width, height, 1))
+        w, h = max(1, round(width * scale)), max(1, round(height * scale))
+        png = resvg_py.svg_to_bytes(svg_string=svg, width=w, height=h, background="#ffffff")
+        with Image.open(io.BytesIO(bytes(png))) as im:
+            im.convert("RGB").save(dest, optimize=False, compress_level=3)
+    except Exception:
+        return None
+    return dest
 
 
 if __name__ == "__main__":
