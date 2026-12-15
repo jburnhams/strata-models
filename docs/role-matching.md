@@ -1,0 +1,35 @@
+# Design proposal: roles match models by capability (or pin one)
+
+Status: proposal, for Jonathan's decision. Nothing here is built.
+
+Asked for: a model should have capabilities, a group should know the capabilities it holds, and a role that wants a model should say what it needs and be matched on that. A role may instead name the one model it needs.
+
+## What is true today
+
+- **Two separate lists decide who serves a role.** `models.toml` gives every role one `model`, and every model a hand-kept `roles = [...]` list (about 15 names for a hosted LLM). `Registry.resolve` refuses a model whose list lacks the role, and `Registry.__init__` refuses the whole file when a role's model does not list it.
+- **A new role costs one edit per model.** `judge-lesson` meant adding the name to every model that had `judge-story`. A model missed from the list silently cannot serve it.
+- **One inconsistent row blocks the whole seed.** `seed()` builds the registry from the file first, so a database row left by an unmerged branch (`speech-restore`) stopped `judge-lesson` from arriving at all.
+- **Capabilities already exist, but only for routing.** `modelconfig.py` stores each model's size group and its `capabilities` (`tools`, `images`, `audio`), editable on the Model config page; `groups.needs(role, params)` derives what a job needs (images for `IMAGES` roles, audio for `AUDIO` roles, tools when the job sends any) and `routing.group_members` filters on it. A job can ask for `free-medium` and get the models in that group that have what it needs. That filter still starts from the role's hand-kept model list, which is why "no free model can serve judge-lesson" says nothing about what is missing.
+
+## Proposal
+
+1. **More capabilities, as facts about the model.** Add `json-schema` (takes a strict output schema), `long-context` as a number (`context_tokens` already exists: use it, not a tag), and keep `images`, `audio`, `tools`. Text in and out is assumed.
+2. **A role declares one of two things** in `models.toml`:
+   - `needs = ["json-schema"]` with `min_context = 8000` (matched): any served model that has them can serve it; `model` stays as the first pick, and `free` or a size group still narrows it.
+   - `model = "mossformer2-se-48k", pinned = true` (pinned): only that model, no matching. For roles that are the model, such as `speech-restore`.
+3. **`model_roles` becomes derived.** `Model.roles` is computed from the roles' needs and the model's capabilities, plus the pinned ones. The hand-kept `roles = [...]` lines go, after a migration that reads them once to set each model's capabilities (a model that lists `vision-language` gets `images`, one that lists `transcribe` gets `audio`). A model can still opt out of a role by name (`not_roles`) where an eval has shown it fails.
+4. **Errors say what is missing.** "No free model can serve judge-lesson" becomes "judge-lesson needs json-schema and 8000 tokens; the free models have json-schema but none is registered with enough context" (or whichever applies).
+5. **Seeding warns, it does not block.** A role whose model does not match, or a row left by another branch, is reported and skipped; the rest of the file still seeds.
+6. **The preferred model still comes from evals** (the role's `model`, and apps' preferences). Capability matching decides who is allowed, not who is best.
+
+## Decisions needed
+
+- Are `json-schema` and a context floor the right first extra capabilities, or should capabilities stay as the three that exist and the context floor be the only addition?
+- Are `not_roles` exclusions wanted, or should a failing model simply lose the capability?
+- Should a role's `pinned` model also be forbidden as a choice for other roles (the current rule: a model only serves roles it lists)?
+
+## Build order if adopted
+
+1. Capabilities and role `needs` in the model, the config table and the page, with `model_roles` still read as today (no behaviour change).
+2. Derive `Model.roles`; migration of the hand lists; delete them from `models.toml`.
+3. Seed warns instead of refusing; matching errors name the missing capability.

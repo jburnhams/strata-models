@@ -4,6 +4,8 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-15
 
+- **Design proposal: roles match models by capability (`docs/role-matching.md`, new)**: Jonathan, after a free model could not judge lessons and a stale row stopped the seed: models carry capabilities and a role says what it needs (or pins one model), instead of two hand-kept lists. Docs only, nothing built.
+
 - **Role `svg-draw` (runtime `svg-draw`, `runtimes/svgdraw.py`)**: a description in words in, a checked SVG out (`valid`, `complete`, `problems`, `shapes`, tokens, seconds): the reply of a text-to-SVG model with its thinking and fences removed, a cut-off drawing closed in the right order, the namespace and viewBox added, and active or external content (script, event handlers, javascript: and outside links, foreignObject, DOCTYPE, embedded rasters) refused. Models, all llama.cpp Q4 GGUF on the card and each with its own instruction wording: `svgdraw-svgthinker-7b`, `svgdraw-introsvg-7b`, `svgdraw-svgen-coder-7b`. Role default is a placeholder until an eval picks. Used by strata-agent's `specialist_part` tool.
 **The judge-lesson role (`claude/judge-lesson-role`)**
 Asked for: a judge for the lessons strata-agent writes from the curriculum, able to check each claim against the programme's passages. A role beside the story roles, no new code path.
