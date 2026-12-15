@@ -45,6 +45,7 @@ RUNTIMES = {
     "image-kind": "stratamodels.runtimes.imagekind",
     "nsfw": "stratamodels.runtimes.nsfw",
     "vectorise": "stratamodels.runtimes.vectorise",
+    "svg-draw": "stratamodels.runtimes.svgdraw",
     "music-recognise": "stratamodels.runtimes.musicrecognise",
     "codex-cli": "stratamodels.runtimes.subscription",
     "opencode-cli": "stratamodels.runtimes.subscription",
@@ -87,6 +88,7 @@ NEEDS = {
     "nsfw": ("timm", "torch"),
     "image-kind": (),  # engine clip loads open_clip and torch (the gpu group) when a model asks for it
     "vectorise": ("vtracer", "resvg_py"),
+    "svg-draw": ("huggingface_hub",),
     "music-recognise": (
         "numpy",
     ),  # ffmpeg is checked in available(); the audd key and the shazamio venv when a job loads
