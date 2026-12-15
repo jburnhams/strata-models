@@ -94,8 +94,9 @@ class Model:
 @dataclasses.dataclass(frozen=True)
 class Role:
     """A job kind. `model` is the first pick. A role with `needs` is MATCHED: every model with those capabilities (and, where its context is known,
-    at least `min_context` tokens) may serve it, so a new role needs no edit on each model. A `pinned` role is served by `model` alone, whatever
-    its capabilities (the role is that model: speech-restore); a pinned model still serves any other role it qualifies for."""
+    at least `min_context` tokens) may serve it, so a new role needs no edit on each model. A `pinned` role names the one model that serves
+    it with no list and no capability match (the role is that model: speech-restore). Pinning bars nobody: a model that lists the role (an eval
+    candidate) still serves it, and the pinned model still serves any other role it lists or matches; it only stops capability matching adding more."""
 
     key: str
     description: str
@@ -165,12 +166,11 @@ class Registry:
         that every role's first pick serves it. A bad role raises, or with `lenient` (the tables, which another branch's rows can leave
         inconsistent) is left out and named in `problems`, so one bad row does not stop the service."""
         self.problems = []
-        pinned = {k: r.model for k, r in roles.items() if r.pinned}
         derived = {}
         for k, m in models.items():
-            serves = [
-                r for r in m.roles if pinned.get(r, k) == k
-            ]  # a role pinned to another model is not served by this one
+            serves = list(
+                m.roles
+            )  # a model's own list still counts, pinned role or not: evals run other candidates under a pinned role
             for r in roles.values():
                 if r.key in serves:
                     continue
@@ -195,7 +195,7 @@ class Registry:
             return f"role {r.key!r} names model {r.model!r}, which is not in the registry"
         if r.key in m.roles:
             return None
-        if r.needs and not r.pinned:
+        if r.needs and not r.pinned and r.missing(m):
             return f"role {r.key!r} names model {r.model!r}, which lacks what it needs: {', '.join(r.missing(m))}"
         return f"role {r.key!r} names model {r.model!r}, whose roles are {list(m.roles)}: it does not list that role"
 
@@ -263,7 +263,7 @@ class Registry:
             m = None  # a variant that is not registered (yet) is not its base model
         if m is None or role not in m.roles:
             r = self.roles[role]
-            if m is not None and r.needs and not r.pinned:
+            if m is not None and r.needs and not r.pinned and r.missing(m):
                 raise RegistryError(f"model {key!r} cannot serve role {role!r}: it lacks {', '.join(r.missing(m))}")
             raise RegistryError(f"model {key!r} does not serve role {role!r}")
         if not m.served:
@@ -301,6 +301,9 @@ class Registry:
             ],
             models=[m.to_json() for m in self.models.values()],
             preferences=[p.to_json() for p in self.preferences.values()],
+            problems=list(
+                self.problems
+            ),  # roles left out because no model can serve them (a stale row): visible, not silent
         )
 
     @classmethod
@@ -455,6 +458,7 @@ def seed(engine, builtin=BUILTIN, override=None, clock=time.time, log=None):
     out = dict(added=[], updated=[], kept=[], problems=[])
     now = clock()
     with session(engine) as s:
+        before = set(_read_rows(s).problems)  # what was already broken is not this seed's doing
         for k, m in d["models"].items():
             h = _hash(m)
             fields, roles = _model_fields(k, m)
@@ -513,7 +517,7 @@ def seed(engine, builtin=BUILTIN, override=None, clock=time.time, log=None):
         s.flush()
         problems = _read_rows(s).problems  # file and database each valid can still merge into a broken registry
         edited = {r.key for r in s.scalars(select(RoleRow)) if r.edited}
-        hurt = [p for p in problems if any(f"role {k!r}" in p for k in edited)]
+        hurt = [p for p in problems if p not in before and any(f"role {k!r}" in p for k in edited)]
         if hurt:  # a choice made here would be broken: refuse, as before
             s.rollback()
             raise RegistryError(
@@ -539,6 +543,7 @@ def _edit(engine, fn):
     from stratamodels.db import session
 
     with session(engine) as s:
+        before = set(_read_rows(s).problems)  # a stale row that was already there must not stop an unrelated edit
         try:
             fn(s)
             s.flush()
@@ -548,7 +553,7 @@ def _edit(engine, fn):
                 f"refused: a role or preference would name a model that is not in the registry ({e.orig})"
             )
         try:
-            _check(s)
+            _check(s, before)
         except RegistryError:
             s.rollback()
             raise
@@ -556,15 +561,17 @@ def _edit(engine, fn):
     return Registry.from_db(engine)
 
 
-def _check(s):
-    """Raise RegistryError if the rows in this session leave a role on a model that is missing or cannot serve it."""
-    reg = _read_rows(s)
-    if reg.problems:
-        raise RegistryError(reg.problems[0])
+def _check(s, before=()):
+    """Raise RegistryError if the rows in this session leave a role on a model that is missing or cannot serve it, other than the problems
+    that `before` (read ahead of the edit) already named."""
+    new = [p for p in _read_rows(s).problems if p not in before]
+    if new:
+        raise RegistryError(new[0])
 
 
-def set_role(engine, key, model=None, description=None, clock=time.time):
-    """Choose the model for a role (or create the role); the row stops following models.toml."""
+def set_role(engine, key, model=None, description=None, needs=None, min_context=None, pinned=None, clock=time.time):
+    """Choose the model for a role (or create the role) and, optionally, what it needs (`needs`: capability names; `min_context`: tokens, 0 clears
+    it; `pinned`); the row stops following models.toml."""
     from stratamodels.db.models import RoleRow
 
     def fn(s):
@@ -572,12 +579,29 @@ def set_role(engine, key, model=None, description=None, clock=time.time):
         if row is None:
             if not model:
                 raise RegistryError(f"a new role {key!r} needs a model")
-            s.add(RoleRow(key=key, model=model, description=description or "", updated_at=clock(), edited=True))
+            s.add(
+                RoleRow(
+                    key=key,
+                    model=model,
+                    description=description or "",
+                    updated_at=clock(),
+                    edited=True,
+                    needs=[str(c) for c in needs or ()],
+                    min_context=_context_tokens(min_context),
+                    pinned=bool(pinned),
+                )
+            )
             return
         if model is not None:
             row.model = model
         if description is not None:
             row.description = description
+        if needs is not None:
+            row.needs = [str(c) for c in needs]
+        if min_context is not None:
+            row.min_context = _context_tokens(min_context)
+        if pinned is not None:
+            row.pinned = bool(pinned)
         row.edited, row.updated_at = True, clock()
 
     return _edit(engine, fn)

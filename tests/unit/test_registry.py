@@ -355,14 +355,17 @@ def test_a_context_floor_counts_only_where_the_context_is_known():
         r.resolve("judge", "d")
 
 
-def test_a_pinned_role_is_served_by_its_model_alone_and_that_model_still_serves_other_roles():
+def test_a_pinned_role_needs_no_list_or_capability_and_bars_nobody():
     d = __import__("tomllib").loads(
         '[roles.restore]\nmodel = "m"\npinned = true\n[roles.echo]\nmodel = "m"\n'
         '[models.m]\nruntime = "fake"\nroles = ["echo"]\nvram_gb = 1\n'
         '[models.n]\nruntime = "fake"\nroles = ["restore", "echo"]\nvram_gb = 1\n'
     )
     r = Registry.from_dict(d)
-    assert set(r.models["m"].roles) == {"echo", "restore"} and r.models["n"].roles == ("echo",)
+    assert set(r.models["m"].roles) == {"echo", "restore"} and set(r.models["n"].roles) == {
+        "restore",
+        "echo",
+    }  # n lists it: an eval candidate
     assert r.resolve("restore").key == "m"
 
 
@@ -387,3 +390,54 @@ def test_the_tables_keep_needs_capabilities_and_pins_and_a_stale_role_does_not_s
     assert out["updated"] == ["model a"] and any("stale" in p for p in out["problems"])
     with session(engine) as s:
         assert s.get(ModelRow, "a").vram_gb == 2
+
+
+def test_pins_and_needs_round_trip_through_the_tables_and_roles_can_be_edited_here(engine, tmp_path, clock):
+    from stratamodels import registry as reg
+
+    none = str(tmp_path / "none.toml")
+    text = MATCHED + '[roles.restore]\nmodel = "c"\npinned = true\n'
+    reg.seed(engine, _toml(tmp_path, text), none, clock)
+    r = Registry.from_db(engine)
+    assert r.roles["restore"].pinned and r.resolve("restore").key == "c" and "restore" in r.models["c"].roles
+    assert "restore" not in r.models["a"].roles
+    with pytest.raises(
+        RegistryError, match="lacks what it needs: tools"
+    ):  # an edit that leaves the role unservable is refused
+        reg.set_role(engine, "judge", needs=["json-schema", "tools"], min_context=8000)
+    r = reg.set_role(engine, "judge", model="b", needs=["json-schema", "tools"], min_context=8000)
+    assert r.roles["judge"].needs == ("json-schema", "tools") and r.roles["judge"].min_context == 8000
+    assert r.resolve("judge").key == "b" and "judge" not in r.models["a"].roles
+    r = reg.set_role(engine, "judge", needs=[], min_context=0, pinned=True)
+    assert r.roles["judge"].needs == () and r.roles["judge"].min_context is None and r.roles["judge"].pinned
+    assert r.to_json()["roles"][0]["pinned"] is not None and r.to_json()["problems"] == []
+
+
+def test_a_stale_row_does_not_stop_unrelated_edits_or_seeds_but_a_new_break_of_an_edited_role_still_does(
+    engine, tmp_path, clock
+):
+    from stratamodels import registry as reg
+    from stratamodels.db import session
+    from stratamodels.db.models import RoleRow
+
+    none = str(tmp_path / "none.toml")
+    reg.seed(engine, _toml(tmp_path, MATCHED), none, clock)
+    with session(engine) as s:  # already broken before: edited, and its model cannot serve it
+        s.add(RoleRow(key="old", model="c", description="", updated_at=clock(), needs=["tools"], edited=True))
+        s.commit()
+    r = reg.save_model(engine, "a", vram_gb=3)  # unrelated edit: not refused for the old problem
+    assert r.models["a"].vram_gb == 3 and any("old" in p for p in r.problems)
+    changed = MATCHED.replace('[models.b]\nruntime = "fake"', '[models.b]\nruntime = "fake"\nlicence = "x"')
+    out = reg.seed(engine, _toml(tmp_path, changed), none, clock)
+    assert out["updated"] == ["model b"] and any("old" in p for p in out["problems"])  # the seed went ahead
+    reg.set_role(engine, "judge", needs=["json-schema"])
+    with pytest.raises(RegistryError, match="judge"):  # a new break of a role edited here is still refused
+        reg.set_role(engine, "judge", needs=["vision"])
+
+
+def test_an_explicit_list_serves_a_matched_role_even_without_the_capability_and_a_model_can_be_cleared_of_them():
+    d = __import__("tomllib").loads(
+        MATCHED.replace('[models.c]\nruntime = "fake"', '[models.c]\nruntime = "fake"\nroles = ["judge"]')
+    )
+    r = Registry.from_dict(d)
+    assert r.resolve("judge", "c").key == "c"  # listed by hand: an eval candidate
