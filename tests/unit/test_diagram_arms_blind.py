@@ -3,6 +3,7 @@ recorded outputs the `recorded` runtime replays, keyed by the brief's title."""
 
 import importlib.util
 import json
+import sys
 import os
 
 from stratamodels import settings
@@ -88,3 +89,64 @@ def test_recorded_outputs_replay_by_prompt_and_score_by_fidelity(tmp_path, monke
     assert M._diagram_fidelity({}, out, None) == 0.8
     assert M._diagram_fidelity({}, {"shapes": 1}, None) == 0.0
     assert M._diagram_fidelity({}, None, "no record") == 0.0
+
+
+def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writes(tmp_path, monkeypatch):
+    import tomllib
+
+    with open(os.path.join(ROOT, "evals", "specs", "diagram-arms-blind.toml"), "rb") as f:
+        eval_spec = tomllib.load(f)
+    with open(os.path.join(ROOT, "src", "stratamodels", "models.toml"), "rb") as f:
+        models = tomllib.load(f)["models"]
+    names = [c["name"] for c in eval_spec["candidates"]]
+    assert len(names) == 9
+    assert eval_spec["decision"]["baseline"] in names
+    # the arm labels strata-agent's `diagram-export` gives its folders (diagrams/export.py `label`)
+    labels = [
+        "agent",
+        "agent+svgthinker-7b",
+        "agent+omnisvg-4b",
+        "agent+internsvg-8b",
+        "specialist-svgthinker-7b",
+        "specialist-introsvg-7b",
+        "specialist-svgen-coder-7b",
+        "specialist-internsvg-8b",
+        "specialist-omnisvg-4b",
+    ]
+    assert sorted(B.slug(x) for x in labels) == sorted(names)
+    for c in eval_spec["candidates"]:
+        model = models[c["model"]]
+        assert model["runtime"] == "recorded"
+        assert model["options"] == {"file": f"evals/recorded/diagram-arms-{c['name']}.jsonl", "by": "prompt"}
+
+    export = tmp_path / "export"
+    drawings = []
+    for label in labels:
+        (export / label).mkdir(parents=True)
+        (export / label / "t3-gingerbread.svg").write_text(SVG)
+        (export / label / "t3-gingerbread.png").write_bytes(b"png")
+        drawings.append({"arm": label, "brief": "t3-gingerbread", "seconds": 1.0, "fidelity": 0.5})
+    (export / "manifest.json").write_text(json.dumps({"briefs": {"t3-gingerbread": BRIEF}, "drawings": drawings}))
+    data = tmp_path / "data"
+    monkeypatch.setattr(settings, "data_dir", lambda: str(data))
+    monkeypatch.setattr(sys, "argv", ["diagram_arms_blind.py", "--export", str(export)])
+    B.main()
+    for c in eval_spec["candidates"]:
+        written = data / "evals" / "recorded" / f"diagram-arms-{c['name']}.jsonl"
+        assert json.loads(written.read_text().splitlines()[0])["key"] == "The gingerbread man runs away"
+    assert (data / "evals" / "datasets" / "diagram-arms-blind.jsonl").is_file()
+
+
+def test_a_drawing_that_is_cut_off_or_draws_nothing_is_not_valid_and_unknown_time_is_not_instant(tmp_path):
+    export = tmp_path / "export"
+    (export / "agent").mkdir(parents=True)
+    for stem, svg in (("a", "<svg><rect/>"), ("b", "<svg></svg>")):
+        (export / "agent" / f"{stem}.svg").write_text(svg)
+        (export / "agent" / f"{stem}.png").write_bytes(b"png")
+    briefs = {"a": {**BRIEF, "title": "A"}, "b": {**BRIEF, "title": "B"}}
+    got = B.arm_records(str(export), "agent", [{"brief": "a"}, {"brief": "b"}], briefs, str(tmp_path / "data"))
+    assert got["A"]["valid"] is False
+    assert got["A"]["complete"] is False
+    assert got["B"]["valid"] is False
+    assert got["B"]["complete"] is True
+    assert got["A"]["seconds"] is None

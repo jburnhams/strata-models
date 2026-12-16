@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from stratamodels import settings
 from stratamodels.evals import core as C
 
-SHAPES = re.compile(r"<(path|rect|circle|ellipse|polygon|polyline|line)\b")
+SHAPES = re.compile(r"<(path|rect|circle|ellipse|polygon|polyline|line|text)\b")  # as the svg-draw runtime counts them
 
 
 def spec_text(brief):
@@ -69,14 +69,19 @@ def arm_records(export, arm, drawings, briefs, data):
         shutil.copyfile(svg_in, svg_out)
         shutil.copyfile(png_in, png_out)
         text = open(svg_out, encoding="utf8").read()
+        shapes = len(SHAPES.findall(text))
+        complete = text.rstrip().endswith("</svg>")
         records[prompt(briefs[stem])] = dict(
             out=svg_out,
             path=png_out,
             svg=text,
-            valid=True,
-            complete=True,
-            shapes=len(SHAPES.findall(text)),
-            seconds=float(d.get("seconds") or 0.0),
+            valid=shapes > 0
+            and complete,  # as the svg-draw runtime reports them: a drawing with no shape, or cut off, is not usable
+            complete=complete,
+            shapes=shapes,
+            seconds=float(d["seconds"])
+            if isinstance(d.get("seconds"), int | float)
+            else None,  # unknown is not instant
             fidelity=d.get("fidelity"),
             width=int(briefs[stem].get("width", 800)),
             height=int(briefs[stem].get("height", 600)),
