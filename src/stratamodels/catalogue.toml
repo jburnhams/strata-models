@@ -174,6 +174,24 @@ allowance = "none"
 leaves = true
 note = "Only explicitly named free models are registered, never the random openrouter/free router. Calls ask for endpoints whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention); a model whose only endpoint is refused by that gets a 404 \"Filter by Data Policy\" and is taken out. The ledger names the model that answered."
 
+[backends.groq-api]
+kind = "api"
+name = "Groq API key, free tier (api.groq.com)"
+order = 1
+use = "freely"
+allowance = "spend:groq"
+leaves = true
+note = "Free but tight: 100 calls and 8,000 tokens a minute per model. May train on inputs: keep private material off it."
+
+[backends.anyapi-api]
+kind = "api"
+name = "AnyAPI key, free models (api.anyapi.ai)"
+order = 1
+use = "freely"
+allowance = "spend:anyapi"
+leaves = true
+note = "Free models share a 100,000 token team cap; the NVIDIA ones are trial endpoints that may keep prompts."
+
 # ---- local models: tiers only (the rest is the registry) ---------------------------------------------------------------------------------
 [local]
 "qwen3.5-9b-vl" = { tier = 2, group = "small", priority = 20, capabilities = ["images"] }
@@ -545,7 +563,7 @@ price = { in = 0.0, out = 0.0 }
 free = true
 capabilities = ["tools"]
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
-note = "A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11). Tier guessed, not measured. 2026-12-12..15: 53 % of calls refused with 429 (6,879 of 12,997), so it goes behind the free models that answer."
+note = "A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11). Tier guessed, not measured. 2026-12-12..15: 53 % of calls refused with 429 (6,879 of 12,997), so it goes behind the free models that answer in size groups (in the free-* groups the order is by health, not priority)."
 
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.
@@ -991,7 +1009,7 @@ group = "small"
 priority = 86
 capabilities = ["tools"]
 images = true
-note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests. 2026-12-12..16: 1 of 3,100 calls succeeded (the account's free-request cap and Google's own 429s), so it goes last of the free OpenRouter models."
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests. 2026-12-12..16: 1 of 3,100 calls succeeded (the account's free-request cap and Google's own 429s), so it goes last of the free OpenRouter models in size groups (in the free-* groups the order is by health, not priority)."
 
 [offers."openrouter-gemma-4-26b-a4b"]
 backend = "openrouter-api"
@@ -1003,7 +1021,7 @@ group = "small"
 priority = 87
 capabilities = ["tools"]
 images = true
-note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests. 2026-12-12..16: 1 of 3,100 calls succeeded (the account's free-request cap and Google's own 429s), so it goes last of the free OpenRouter models."
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests. 2026-12-12..16: 1 of 3,100 calls succeeded (the account's free-request cap and Google's own 429s), so it goes last of the free OpenRouter models in size groups (in the free-* groups the order is by health, not priority)."
 
 [offers."openrouter-flint-v1.1"]
 backend = "openrouter-api"
@@ -1089,7 +1107,7 @@ note = "Free key only; answered a probe 2026-12-16; unmeasured."
 backend = "gemini-free"
 model = "gemini-3.5-flash-lite"
 family = "gemini-3.5-flash-lite"
-roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+roles = ["text", "summarise", "judge-text", "vision-language"]
 tier = 3
 group = "small"
 priority = 215
@@ -1139,3 +1157,81 @@ price = { in = 0.0, out = 0.0 }
 free = true
 note = "Free key only; answered a probe 2026-12-16; unmeasured."
 
+# ---- Groq and AnyAPI free models (2026-12-16): probed with one call each; tiers guessed, not measured ------------------------------------------------
+[offers."groq-gpt-oss-120b"]
+backend = "groq-api"
+model = "openai/gpt-oss-120b"
+family = "gpt-oss-120b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 235
+capabilities = []
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free tier, unmeasured; no private material."
+
+[offers."groq-gpt-oss-20b"]
+backend = "groq-api"
+model = "openai/gpt-oss-20b"
+family = "gpt-oss-20b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 2
+group = "small"
+priority = 240
+capabilities = []
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free tier, unmeasured; no private material."
+
+[offers."groq-qwen3.8-27b"]
+backend = "groq-api"
+model = "qwen/qwen3.8-27b"
+family = "qwen3.8-27b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 245
+capabilities = []
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free tier, unmeasured; no private material."
+
+[offers."anyapi-nemotron-3-ultra"]
+backend = "anyapi-api"
+model = "nvidia/nemotron-3-ultra-550b-a55b:free"
+family = "nemotron-3-ultra-550b-a55b"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4
+group = "medium"
+priority = 130
+capabilities = []
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free tier, unmeasured; no private material."
+
+[offers."anyapi-nemotron-3.5-lightning"]
+backend = "anyapi-api"
+model = "nvidia/nemotron-3.5-lightning:free"
+family = "nemotron-3.5-lightning"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 2
+group = "small"
+priority = 250
+capabilities = []
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free tier, unmeasured; no private material."
+
+[offers."anyapi-nemotron-3-nano-omni"]
+backend = "anyapi-api"
+model = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+family = "nemotron-3-nano-omni-30b-a3b-reasoning"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 2
+group = "small"
+priority = 255
+capabilities = []
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free tier, unmeasured; no private material."

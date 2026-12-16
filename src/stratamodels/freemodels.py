@@ -34,7 +34,9 @@ SKIP = (
 
 
 def _get(url, key=None, timeout=30):
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}"} if key else {})
+    req = urllib.request.Request(
+        url, headers=({"Authorization": f"Bearer {key}"} if key else {}) | {"User-Agent": "strata-models"}
+    )  # Groq (Cloudflare) refuses urllib's own
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 
@@ -90,10 +92,50 @@ def probe_gemini(model):
         urllib.request.urlopen(urllib.request.Request(url, body, {"Content-Type": "application/json"}), timeout=60)
         return "ok"
     except urllib.error.HTTPError as e:
-        return f"HTTP {e.code} {json.loads(e.read() or b'{}').get('error', {}).get('message', '')[:80]}"
+        try:
+            msg = json.loads(e.read() or b"{}").get("error", {}).get("message", "")
+        except ValueError:  # an HTML 502 page, say
+            msg = ""
+        return f"HTTP {e.code} {msg[:80]}".rstrip()
+    except OSError as e:  # a timeout or DNS failure must not abort the report
+        return f"unreachable ({type(e).__name__})"
 
 
-LISTERS = {"openrouter": openrouter, "opencode": opencode, "nvidia-nim": nim, "gemini-free": gemini_free}
+def _openai_list(url, provider, free_only=False):
+    d = _get(url, keys.get(provider))["data"]
+    return sorted(
+        m["id"]
+        for m in d
+        if (m["id"].endswith(":free") or not free_only)
+        and not any(s in m["id"] for s in SKIP + ("whisper", "guard", "orpheus", "allam"))
+    )
+
+
+def groq():
+    return _openai_list("https://api.groq.com/openai/v1/models", "groq")
+
+
+def anyapi():
+    return _openai_list("https://api.anyapi.ai/v1/models", "anyapi", free_only=True)
+
+
+LISTERS = {
+    "groq": groq,
+    "anyapi": anyapi,
+    "openrouter": openrouter,
+    "opencode": opencode,
+    "nvidia-nim": nim,
+    "gemini-free": gemini_free,
+}
+
+
+_NAME = {
+    "openrouter-api": "openrouter",
+    "groq-api": "groq",
+    "anyapi-api": "anyapi",
+    "opencode-api": "opencode",
+    "opencode-cli": "opencode",
+}
 
 
 def registered(reg, cat):
@@ -106,11 +148,11 @@ def registered(reg, cat):
         if not mid:
             continue
         b = routing._backend_of(cat, m)
-        out.setdefault(
-            {"openrouter-api": "openrouter", "opencode-api": "opencode", "opencode-cli": "opencode"}.get(b, b), set()
-        ).add(mid.split("/", 1)[1] if b.startswith("opencode") and mid.startswith("opencode") else mid)
+        out.setdefault(_NAME.get(b, b), set()).add(
+            mid.split("/", 1)[1] if b.startswith("opencode") and mid.startswith("opencode") else mid
+        )
     for o in cat.offers.values():
-        out.setdefault({"openrouter-api": "openrouter"}.get(o.backend, o.backend), set()).add(
+        out.setdefault(_NAME.get(o.backend, o.backend), set()).add(
             o.model.split("/", 1)[1] if o.backend == "opencode" and "/" in o.model else o.model
         )
     out["gemini-free"] = out.get("gemini-free", set()) | out.get(

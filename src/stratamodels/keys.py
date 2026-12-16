@@ -12,6 +12,8 @@ machine can read is refused, not used. Nothing here prints a key; `redact` takes
   SUBQ_API_KEY        subq-api (SubQ Savant, api.subq.ai)
   LIQUID_API_KEY      liquid-decide (Liquid AI decision models, api.liquid.ai)
   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   cloudflare-api (Workers AI: a token with Workers AI read and run, and the account it belongs to)
+  GROQ_API_KEY        groq-api (Groq free tier)
+  ANYAPI_API_KEY      anyapi-api (AnyAPI free models)
   OPENROUTER_API_KEY  openrouter-api (openrouter.ai: many vendors' models behind one key)
   OPENCODE_API_KEY    opencode-api (OpenCode Go/Zen, opencode.ai)
   AUDD_API_TOKEN      music-recognise, backend audd (AudD's api_token)"""
@@ -31,6 +33,8 @@ NAMES = {
     "cloudflare-account": "CLOUDFLARE_ACCOUNT_ID",
     "openrouter": "OPENROUTER_API_KEY",
     "opencode": "OPENCODE_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "anyapi": "ANYAPI_API_KEY",
     "audd": "AUDD_API_TOKEN",
 }
 

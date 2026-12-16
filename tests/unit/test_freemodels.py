@@ -25,3 +25,22 @@ def test_report_names_new_and_gone_and_survives_a_failing_provider():
     assert "openrouter: 2 listed, 1 registered" in lines[0]
     assert "  new   x/new:free" in lines
     assert any(l.startswith("nvidia-nim: cannot list (OSError") for l in lines)
+
+
+def test_probe_survives_a_non_json_error_and_a_timeout(monkeypatch):
+    import io
+    import urllib.error
+
+    monkeypatch.setattr(freemodels.keys, "get", lambda p: "k")
+
+    def html(*a, **k):
+        raise urllib.error.HTTPError("u", 502, "bad", {}, io.BytesIO(b"<html>"))  # type: ignore[arg-type]
+
+    monkeypatch.setattr(freemodels.urllib.request, "urlopen", html)
+    assert freemodels.probe_gemini("m") == "HTTP 502"
+
+    def late(*a, **k):
+        raise TimeoutError
+
+    monkeypatch.setattr(freemodels.urllib.request, "urlopen", late)
+    assert freemodels.probe_gemini("m") == "unreachable (TimeoutError)"

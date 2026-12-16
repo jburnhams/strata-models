@@ -12,7 +12,7 @@ import pytest
 from cloudfakes import FakeAnthropic, Post, claude_reply, key_file, ledger  # noqa: F401  (ledger: fixture)
 
 from stratamodels import runtimes, settings, spend
-from stratamodels.runtimes import RunError, claude, cloud, gemini, meta, nim, sse, subq, subqdecide
+from stratamodels.runtimes import RunError, anyapi, claude, cloud, gemini, groq, meta, nim, sse, subq, subqdecide
 
 
 def model(key="m", **options):
@@ -516,6 +516,78 @@ def test_nim_run_retries_429_and_records(ledger, tmp_path, monkeypatch):  # noqa
     with pytest.raises(RunError, match="could not reach"):
         nim.run(h, dict(prompt="hi"), post=Post(RunError("could not reach x")))
     assert [(c["ok"], c["tokens_in"]) for c in ledger.api_log()] == [(False, 0), (False, 0), (True, 21)]
+
+
+def test_groq_and_anyapi_run_like_nim_with_their_own_key_provider_and_limits(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, GROQ_API_KEY="groq-test-key-1", ANYAPI_API_KEY="anyapi-test-key-1")
+    for mod, name, label in ((groq, "groq", "Groq"), (anyapi, "anyapi", "AnyAPI")):
+        h = mod.load(model("m-" + name, model="v/x", tries=1, limits=[{"calls": 5, "per": "minute"}]), "/m")
+        post = Post(chat())
+        out = mod.run(h, dict(prompt="hi"), post=post)
+        assert (out["text"], out["provider"], out["cost_usd"]) == ("ok", name, 0.0)
+        assert post.calls[0][2] == {
+            "authorization": "Bearer " + ("groq-test-key-1" if name == "groq" else "anyapi-test-key-1"),
+            "user-agent": "strata-models",
+        }
+        assert mod.BASE in post.calls[0][0]
+        with pytest.raises(RunError, match=f"{label} 429"):
+            mod.run(h, dict(prompt="hi"), post=Post(cloud.HttpError(429, "slow")), sleep=lambda s: None)
+    assert [c["provider"] for c in ledger.api_log()][::-1][:2] == ["groq", "groq"]
+    with pytest.raises(RunError, match="no Groq model id"):
+        groq.load(model("x"), "/m")
+
+
+def test_openaicompat_bodies_tools_stall_and_unload(ledger, tmp_path, monkeypatch):  # noqa: F811
+    from stratamodels.runtimes import openaicompat
+
+    key_file(tmp_path, monkeypatch, GROQ_API_KEY="groq-test-key-1")
+    h = groq.load(model("g", model="v/x", base_url="http://local/v1/", extra={"top_k": 1}), "/m")
+    assert h["url"] == "http://local/v1/chat/completions"
+    img = tmp_path / "a.jpg"
+    img.write_bytes(b"x")
+    b = openaicompat.body(h, cloud.parse(dict(prompt="hi", system="s", image=str(img), schema={"type": "object"})))
+    assert b["messages"][1]["content"][0]["image_url"]["url"] == "data:image/jpeg;base64,eA==" and b["top_k"] == 1
+    assert openaicompat.body(h, cloud.parse(dict(prompt="hi")))["messages"] == [{"role": "user", "content": "hi"}]
+    tool = {"type": "function", "function": {"name": "read", "parameters": {"type": "object"}}}
+    reply = {
+        "model": "v/x",
+        "choices": [
+            {
+                "message": {
+                    "content": None,
+                    "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read", "arguments": "{}"}}],
+                },
+                "finish_reason": "tool_calls",
+            }
+        ],
+        "usage": {"prompt_tokens": 9, "completion_tokens": 3},
+    }
+    post = Post(reply)
+    out = groq.run(
+        h,
+        dict(
+            system="s",
+            messages=[{"role": "user", "content": "go"}],
+            tools=[tool],
+            tool_choice="auto",
+            schema={"type": "object"},
+        ),
+        post=post,
+    )
+    assert post.calls[0][1]["tool_choice"] == "auto" and out["tool_calls"] == [
+        {"id": "c1", "name": "read", "arguments": {}}
+    ]
+    with pytest.raises(RunError, match="could not reach"):
+        groq.run(h, dict(prompt="hi"), post=Post(RunError("could not reach x")))
+    stalled = {
+        "model": "v/x",
+        "choices": [{"message": {"content": ""}, "finish_reason": None}],
+        "cut": "no data for 60 s",
+    }
+    with pytest.raises(sse.Stalled, match="Groq stalled"):
+        groq.run(h, dict(prompt="hi"), post=Post(*[stalled] * 5))
+    groq.unload(h)
+    assert h == {}
 
 
 def test_a_picture_over_the_limit_is_shrunk_and_a_small_one_sent_as_it_is(tmp_path, monkeypatch):

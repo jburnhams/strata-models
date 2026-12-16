@@ -291,3 +291,16 @@ def test_savant_is_still_free_and_lists_at_its_rates():
 
     assert spend.cost(price, tokens_in=1_000_000, tokens_out=1_000_000, now=at("2026-12-16")) == 0.0
     assert spend.cost(price, tokens_in=1_000_000, tokens_out=1_000_000, now=at("2027-01-02")) == pytest.approx(0.60)
+
+
+def test_snap_is_still_free_and_lists_at_its_rates():
+    """SubQ Snap 1.3: free today (no end date announced, 2026-12-16), the placeholder paid table starts 2027-01-01 ($0.04 text, $0.08 image input)."""
+    from stratamodels.registry import Registry
+
+    price = Registry.load().models["subq-snap-1.3-api"].options["price"]
+
+    def at(day):
+        return datetime.datetime.fromisoformat(day + "T12:00:00+00:00").timestamp()
+
+    assert spend.cost(price, tokens_in=1_000_000, tokens_out=0, now=at("2026-12-16")) == 0.0
+    assert spend.cost(price, tokens_in=1_000_000, tokens_out=0, now=at("2027-01-02")) == pytest.approx(0.04)
