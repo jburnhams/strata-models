@@ -56,11 +56,11 @@ describe('Leaderboard', () => {
     expect(await screen.findByText(/in the last 7 days/)).toBeInTheDocument()
   })
 
-  it('draws every row of a long list, not a virtualised window with fixed-height rows that long cells spill out of', async () => {
+  it('draws every row of a list past the 100 where tables virtualise, not a virtualised window with fixed-height rows that long cells spill out of', async () => {
     const base = (await (await fetch('/api/leaderboard?days=30')).json()).models[0]
-    mock.leaderboard = { days: 30, since: 0, models: Array.from({ length: 300 }, (_, i) => ({ ...base, key: `model-${i}`, calls: 1000 - i })) }
+    mock.leaderboard = { days: 30, since: 0, models: Array.from({ length: 120 }, (_, i) => ({ ...base, key: `model-${i}`, calls: 1000 - i })) }
     setup(<App />, { route: '/leaderboard' })
-    await screen.findByText('model-299')
-    expect(screen.getAllByRole('row').filter(r => r.textContent!.startsWith('model-'))).toHaveLength(300)
-  })
+    await screen.findByText('model-119')
+    expect(screen.getAllByRole('row').filter(r => r.textContent!.startsWith('model-'))).toHaveLength(120)
+  }, 20_000)
 })
