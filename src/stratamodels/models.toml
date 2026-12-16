@@ -2878,3 +2878,95 @@ licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/cloudflare/clef"
 used_by = []
 options = { backend = "openrouter-api", model = "cloudflare/clef", price = { input = 0.24, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+
+# Diagrams drawn by arms of the strata-agent diagram task, recorded (strata-agent `diagram-export`, scripts/evals/diagram_arms_blind.py) so people judge
+# them blind, with each brief's spec shown (evals/specs/diagram-arms-blind.toml). Not models this service runs: replayed by the brief's title.
+[models."diagram-arm-agent"]
+runtime = "recorded"
+name = "Diagram arm: The author agent alone (strata-agent monty_xml: Python code sandbox, XML tools, judge loop) on a free model group"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-svgthinker-7b"]
+runtime = "recorded"
+name = "Diagram arm: The same agent started from SVGThinker-7B's drawing of the whole brief, which it refines or replaces"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-svgthinker-7b.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-omnisvg-4b"]
+runtime = "recorded"
+name = "Diagram arm: The same agent started from OmniSVG 1.1 4B's drawing"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-omnisvg-4b.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-internsvg-8b"]
+runtime = "recorded"
+name = "Diagram arm: The same agent started from InternSVG-8B's drawing"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-internsvg-8b.jsonl", by = "prompt" }
+
+[models."diagram-arm-specialist-svgthinker-7b"]
+runtime = "recorded"
+name = "Diagram arm: SVGThinker-7B alone: the model's one drawing of the brief, fitted to the canvas"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-specialist-svgthinker-7b.jsonl", by = "prompt" }
+
+[models."diagram-arm-specialist-introsvg-7b"]
+runtime = "recorded"
+name = "Diagram arm: IntroSVG-7B alone"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-specialist-introsvg-7b.jsonl", by = "prompt" }
+
+[models."diagram-arm-specialist-svgen-coder-7b"]
+runtime = "recorded"
+name = "Diagram arm: SVGen Qwen2.5-Coder-7B alone"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-specialist-svgen-coder-7b.jsonl", by = "prompt" }
+
+[models."diagram-arm-specialist-internsvg-8b"]
+runtime = "recorded"
+name = "Diagram arm: InternSVG-8B alone"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-specialist-internsvg-8b.jsonl", by = "prompt" }
+
+[models."diagram-arm-specialist-omnisvg-4b"]
+runtime = "recorded"
+name = "Diagram arm: OmniSVG 1.1 4B alone"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-specialist-omnisvg-4b.jsonl", by = "prompt" }
