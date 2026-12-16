@@ -374,19 +374,19 @@ function Round({ person, open, setOpen, source }: Open & { person: Person; sourc
 const CHECK_LIMIT = 48
 
 /** The person's confirmed faces that look doubtful: far from the rest of their faces, or nearer someone else. A person says which are not them. */
-function Check({ person, setOpen }: { person: Person; setOpen: (v: string | null) => void }) {
+function Check({ person, people, open, setOpen }: Open & { person: Person; people: Person[] }) {
   const qc = useQueryClient()
   const who = personName(person)
   const load = useLoad({ queryKey: ['faces', 'check', person.id], queryFn: () => facesApi.check(person.id, CHECK_LIMIT) })
   const undoable = useUndoable()
-  const others = useLoad({ queryKey: ['faces', 'people', '', ''], queryFn: () => facesApi.people() })
-  const nameOf = (id: number) => personName(others.status === 'ready' ? others.data.find(p => p.id === id) : undefined, id)
+  const nameOf = (id: number) => personName(people.find(p => p.id === id), id)
   const shown = load.status === 'ready' ? load.data.items.filter(f => !undoable.isRemoved(String(f.id))) : []
   const selection = useSelection(shown, f => String(f.id))
   const ids = selection.selectedRows.map(f => f.id)
   const notThem = (list: number[]) => {
     const n = format.count(list.length, 'face')
     selection.clear()
+    if (list.includes(Number(open))) setOpen(null)
     undoable.schedule({
       id: `check-${list.join('-')}`, ids: list.map(String), message: `Took ${n} off ${who}.`, failure: `${n} are still ${who}'s: the change did not go through.`,
       commit: async () => { await facesApi.assign(list, person.id, 'rejected'); await qc.invalidateQueries({ queryKey: ['faces'] }) },
@@ -396,13 +396,13 @@ function Check({ person, setOpen }: { person: Person; setOpen: (v: string | null
   return (
     <section aria-labelledby="check" className="grid gap-4">
       <h2 id="check" className="type-heading">Check these</h2>
-      <p className="type-body-sm max-w-prose text-muted-foreground">{`Confirmed faces that sit far from the rest of ${who}'s, or look more like someone else. Choose any that are not ${who}.`}</p>
+      <p className="type-body-sm max-w-prose text-muted-foreground">{`Confirmed faces that sit far from the rest of ${who}'s, or look more like someone else${load.status === 'ready' && load.data.doubtful > load.data.items.length ? ` (the ${format.integer(load.data.items.length)} most doubtful of ${format.integer(load.data.doubtful)})` : ''}. Choose any that are not ${who}.`}</p>
       <DataView state={load} isEmpty={d => shown.length === 0 || d.items.length === 0} skeleton={<TableSkeleton rows={2} columns={6} />} empty={<EmptyState title="Nothing looks doubtful">{`Every one of ${who}'s confirmed faces looks like the rest.`}</EmptyState>}>
         {() => (
           <>
             <BulkBar count={selection.count} noun="face" onClear={selection.clear}>
               {selection.count === 1 && <Button onPress={() => setOpen(String(ids[0]))}>Show in its photo</Button>}
-              <Button variant="default" onPress={() => notThem(ids)}>{`Not ${who} (${format.integer(selection.count)})`}</Button>
+              <Button variant="default" disabled={ids.length === 0} onPress={() => notThem(ids)}>{`Not ${who} (${format.integer(selection.count)})`}</Button>
             </BulkBar>
             <SelectableGrid
               label={`Doubtful faces of ${who}`} rows={shown} rowKey={f => String(f.id)} selection={{ ...selection, rowLabel: f => `Face ${f.id}, ${detail(f)}` }}
@@ -739,7 +739,7 @@ export default function PersonPage() {
         ) : null)}
       </DataView>
       {p && p.faces >= 3 && (check
-        ? <Check key={`check-${p.id}`} person={p} setOpen={setOpen} />
+        ? <Check key={`check-${p.id}`} person={p} people={people.status === 'ready' ? people.data : []} open={open} setOpen={setOpen} />
         : <div><Button variant="ghost" onPress={() => setCheck(true)}>Check for faces that are not them</Button></div>)}
       {p && p.suggested > 0 && <Round key={`${p.id}-${source}`} person={p} open={open} setOpen={setOpen} source={source} />}
       {p && p.suggested > 0 && (browse

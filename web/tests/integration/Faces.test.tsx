@@ -43,6 +43,29 @@ describe('Faces: checking a person', () => {
     expect(await screen.findByText('Took 1 face off Ada.')).toBeInTheDocument()
     await commits(unmount, 'assign 13 to 1 rejected by strata-models')
   })
+  it('says so when nothing looks doubtful, and when the check fails', async () => {
+    faceMock.people = faceMock.people.map(p => (p.id === 3 ? { ...p, faces: 4 } : p)) // Cy has three or more
+    const { user } = setup(<App />, { route: '/faces/people/3' })
+    await user.click(await screen.findByRole('button', { name: 'Check for faces that are not them' }))
+    expect(await screen.findByText('Nothing looks doubtful')).toBeInTheDocument()
+  })
+  it('shows the failure when the check cannot run', async () => {
+    faceMock.fail = 'check'
+    const { user } = setup(<App />, { route: '/faces/people/1' })
+    await user.click(await screen.findByRole('button', { name: 'Check for faces that are not them' }))
+    expect(await screen.findByText(/the face store is busy/)).toBeInTheDocument()
+  })
+  it('closes the photo when the face shown in it is taken off, and brings a face back with Undo', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1?face=13' })
+    await user.click(await screen.findByRole('button', { name: 'Check for faces that are not them' }))
+    const grid = await screen.findByRole('grid', { name: 'Doubtful faces of Ada' })
+    await user.click(within(within(grid).getByRole('row', { name: /Face 13/ })).getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Not Ada (1)' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'In its photo' })).not.toBeInTheDocument())
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(await within(await screen.findByRole('grid', { name: 'Doubtful faces of Ada' })).findByRole('row', { name: /Face 13/ })).toBeInTheDocument()
+    expect(faceMock.calls.filter(c => c.startsWith('assign 13 to 1 rejected'))).toHaveLength(0)
+  })
   it('offers nothing to check for a person with fewer than three faces', async () => {
     setup(<App />, { route: '/faces/people/2' })
     expect(await screen.findByRole('heading', { name: 'Person 2', level: 1 })).toBeInTheDocument()
