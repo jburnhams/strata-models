@@ -58,10 +58,12 @@ def pick_faces(
     *,
     max_iod: float | None = None,
     human_only: bool = False,
+    decided_in: frozenset[str] = frozenset(),
 ) -> list[dict]:
     """One face per picture and per day (the sharpest), over the bar, then up to `per_person` spread at random. `human_only` keeps the
-    faces a person confirmed (not the store's own proposals or an import, which an earlier recogniser may have made, favouring it);
-    `max_iod` leaves out the large, easy faces."""
+    faces whose current decision is labelled `human` (not the store's own proposals, `hint` and `embed`, or an import, which an earlier
+    recogniser may have made, favouring it); `decided_in` narrows that to decisions made in those apps (an app that confirms with the
+    default label is not always a person's click, so name the apps whose decisions you trust); `max_iod` leaves out the large, easy faces."""
     best: dict[str, dict] = {}
     for f in faces:
         iod = float(f.get("iod_px") or 0.0)
@@ -69,7 +71,9 @@ def pick_faces(
             continue
         if max_iod is not None and iod >= max_iod:
             continue
-        if human_only and f.get("decided_by") != "human":
+        if (human_only or decided_in) and f.get("decided_by") != "human":
+            continue
+        if decided_in and f.get("decided_app") not in decided_in:
             continue
         key = day_key(f.get("taken_at"), int(f["image_id"]))
         prev = best.get(key)
@@ -91,6 +95,7 @@ def collect(
     seed: int,
     max_iod: float | None = None,
     human_only: bool = False,
+    decided_in: frozenset[str] = frozenset(),
 ) -> list[dict]:
     rng = random.Random(seed)
     idents = [p for p in _get(url, "/api/identities?limit=2000")["items"] if int(p.get("faces") or 0) >= min_faces]
@@ -105,9 +110,11 @@ def collect(
             break
         pid = int(p["id"])
         faces = _get(url, f"/api/identities/{pid}/faces?status=confirmed&limit=5000")["items"]
-        if human_only and faces and not any("decided_by" in f for f in faces):
+        if (human_only or decided_in) and faces and not any("decided_by" in f for f in faces):
             raise SystemExit("this service does not say who decided a face yet (`decided_by`): deploy the change first")
-        chosen = pick_faces(faces, per_person, min_det, min_iod, rng, max_iod=max_iod, human_only=human_only)
+        chosen = pick_faces(
+            faces, per_person, min_det, min_iod, rng, max_iod=max_iod, human_only=human_only, decided_in=decided_in
+        )
         rows = []
         for f in chosen:
             iid = int(f["image_id"])
@@ -151,7 +158,16 @@ def main() -> None:
     ap.add_argument("--min-det", type=float, default=0.7)
     ap.add_argument("--min-iod", type=float, default=20.0)
     ap.add_argument("--max-iod", type=float, default=None, help="leave out faces this large or larger (a harder set)")
-    ap.add_argument("--human-only", action="store_true", help="only faces a person confirmed, not proposals or imports")
+    ap.add_argument(
+        "--human-only",
+        action="store_true",
+        help="only faces whose decision is labelled human (not hint, embed, auto or import)",
+    )
+    ap.add_argument(
+        "--decided-in",
+        default="",
+        help="with that: only decisions made in these apps (comma separated), the ones whose clicks you trust",
+    )
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument(
         "--register", action="store_true", help="PUT the dataset to the running service (its versioned store)"
@@ -167,6 +183,7 @@ def main() -> None:
         seed=args.seed,
         max_iod=args.max_iod,
         human_only=args.human_only,
+        decided_in=frozenset(a for a in args.decided_in.split(",") if a),
     )
     out = os.path.join("data", "evals", "datasets", f"{args.name}.jsonl")
     os.makedirs(os.path.dirname(out), exist_ok=True)

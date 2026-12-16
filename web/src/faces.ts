@@ -17,6 +17,9 @@ export interface Face {
   iod_px?: number | null
   det_score: number
   found_by: string
+  /** The label of the face's current decision (`human`, `hint`, `embed`, `auto`, `import` or an app's own) and the app that made it. */
+  decided_by?: string | null
+  decided_app?: string | null
   identity_id: number | null
   status: 'confirmed' | 'rejected' | 'suggested' | null
   taken_at?: number | null
