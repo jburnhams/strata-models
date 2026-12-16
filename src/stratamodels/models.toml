@@ -39,6 +39,26 @@ source = "https://github.com/deepinsight/insightface"
 used_by = []
 options = { worker = "face_embed", venv = "face-judge", engine = "onnx", weights = "insightface/models/antelopev2/glintr100.onnx" }
 
+[models.lvface-b-recognition]
+runtime = "venv-worker"
+name = "LVFace-B recognition (ViT-B, ICCV 2025, trained on Glint360K)"
+roles = ["face-embed"]
+vram_gb = 1.0
+licence = "MIT (code and weights); trained on Glint360K, research use"
+source = "https://huggingface.co/bytedance-research/LVFace"
+used_by = []
+options = { worker = "face_embed", venv = "face-judge", engine = "onnx", weights = "lvface/LVFace-B_Glint360K.onnx" }
+
+[models.lvface-l-recognition]
+runtime = "venv-worker"
+name = "LVFace-L recognition (ViT-L, ICCV 2025, trained on Glint360K)"
+roles = ["face-embed"]
+vram_gb = 2.0
+licence = "MIT (code and weights); trained on Glint360K, research use"
+source = "https://huggingface.co/bytedance-research/LVFace"
+used_by = []
+options = { worker = "face_embed", venv = "face-judge", engine = "onnx", weights = "lvface/LVFace-L_Glint360K.onnx" }
+
 [models.adaface-ir101-embed]
 runtime = "venv-worker"
 name = "AdaFace IR-101 (WebFace12M) as an identity embedder"

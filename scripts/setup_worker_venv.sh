@@ -148,6 +148,10 @@ case $name in
         fetch "https://huggingface.co/DIAMONIK7777/antelopev2/resolve/main/$f" "$ant/$f"
       done
     fi
+    # LVFace (ICCV 2025, MIT): its ONNX nets take the same aligned 112x112 input as InsightFace's, so the `onnx` engine runs them
+    for v in B L; do
+      fetch "https://huggingface.co/bytedance-research/LVFace/resolve/main/LVFace-${v}_Glint360K/LVFace-${v}_Glint360K.onnx" "$models/lvface/LVFace-${v}_Glint360K.onnx"
+    done
     ;;
   face-restore-blind)
     src=$models/src/codeformer; checkout https://github.com/sczhou/CodeFormer "$src" b33cc7d639d6545bfcccc7e0bc6ae51f24e79c2b
