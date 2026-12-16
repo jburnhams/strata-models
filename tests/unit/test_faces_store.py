@@ -481,6 +481,27 @@ def test_review_offers_the_tightest_group_first_then_ranks_by_confirmed_faces(fs
         fs.review(999, "buffalo_l")
 
 
+def test_check_lists_confirmed_faces_that_look_like_someone_else(fs):
+    ann = fs.create_identity("Ann")
+    bob = fs.create_identity("Bob")
+    ann_faces = [index(fs, "immich", f"a{i}", [face(1, seed=i)])["faces"][0]["id"] for i in range(6)]
+    bob_faces = [index(fs, "immich", f"b{i}", [face(2, seed=50 + i)])["faces"][0]["id"] for i in range(6)]
+    stray = index(fs, "immich", "s", [face(2, seed=99)])["faces"][0]["id"]
+    fs.assign(ann_faces + [stray], ann["id"], "t")  # one of Bob's faces confirmed for Ann by mistake
+    fs.assign(bob_faces, bob["id"], "t")
+    r = fs.check(ann["id"], "buffalo_l")
+    assert (r["confirmed"], r["basis_faces"]) == (7, 7)
+    first = r["items"][0]
+    assert first["id"] == stray and first["closer_to"] == bob["id"] and first["margin"] > 0
+    assert all(i["closer_to"] is None for i in r["items"][1:])
+    assert len(fs.check(ann["id"], "buffalo_l", limit=2)["items"]) == 2
+    few = fs.create_identity("Few")
+    fs.assign(ann_faces[:1], few["id"], "t")
+    assert fs.check(few["id"], "buffalo_l")["items"] == []
+    with pytest.raises(NotFound):
+        fs.check(999, "buffalo_l")
+
+
 def test_faces_under_the_bar_are_kept_but_never_searched_grouped_or_reviewed(clock):
     bar = [0.7, 40.0]
     fs = FaceStore(memory_store(clock).engine, clock=clock, bar=lambda: tuple(bar))
