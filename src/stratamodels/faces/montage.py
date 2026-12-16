@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import math
 import os
 from collections.abc import Callable
 from typing import Any
@@ -42,7 +43,9 @@ def parse_time(v: Any, name: str) -> float:
             if len(parts) == 2
             else t + datetime.timedelta(days=1)
         )
-        return t.timestamp() - 1
+        return math.nextafter(
+            t.timestamp(), -math.inf
+        )  # the last instant before the next period, fractions of a second included
     return t.timestamp()
 
 
@@ -74,6 +77,7 @@ def select(
     measure_light: bool = True,
     crop_path: Callable[[int], str | None] | None = None,
     medium_url: Callable[[int], str] = lambda image_id: f"/api/faces/images/{image_id}/picture",
+    medium_px: int = 1600,
 ) -> dict:
     """The answer of `montage-set`: {allowed, n, range, pool, dropped, score, parts, weights, target, items}. `crop_path(face_id)` gives a
     cached crop to measure light on (None when there is none); without it, or with `measure_light` false, light is left out of the score."""
@@ -99,7 +103,13 @@ def select(
         }
         info = {
             i: dict(
-                width=img.width, height=img.height, app=img.app, ref=img.ref, path=img.path, capture=img.capture_type
+                width=img.width,
+                height=img.height,
+                app=img.app,
+                ref=img.ref,
+                path=img.path,
+                capture=img.capture_type,
+                medium=img.medium,
             )
             for i, img in imgs.items()
         }
@@ -111,6 +121,8 @@ def select(
         key = str(r["id"])
         if im is None or not im["width"] or not im["height"]:
             dropped[key] = "the picture's size is not known"
+        elif not (im["medium"] or (im["path"] and os.path.isfile(im["path"]))):
+            dropped[key] = "no picture to show: neither the original nor a kept copy"
         elif im["capture"] in EXCLUDED_CAPTURE_TYPES:
             dropped[key] = f"a {im['capture']} picture"
         elif len(r.get("kps") or []) != 5:
@@ -139,7 +151,9 @@ def select(
         day = int((f.taken_at or 0.0) // M.SECONDS_PER_DAY)
         if day not in per_day or M.face_score(f, target) > M.face_score(per_day[day], target):
             per_day[day] = f
-    short = sorted(per_day.values(), key=lambda f: -M.face_score(f, target))[:SHORTLIST]
+    short = sorted(per_day.values(), key=lambda f: -M.face_score(f, target))[
+        : max(SHORTLIST, n)
+    ]  # never fewer than asked for
     if measure_light and crop_path is not None:
         lit: list[M.Face] = []
         for f in short:
@@ -169,7 +183,12 @@ def select(
                 score=round(got.face_scores[f.key], 4),
                 luma=f.luma,
                 warmth=f.warmth,
-                source=dict(original=original, medium=medium_url(int(r["image_id"]))),
+                source=dict(
+                    original=original,
+                    medium=medium_url(int(r["image_id"])),
+                    # the kept copy fits MEDIUM_PX, so its pixels are the original's times this: scale the alignment (in original pixels) by it
+                    medium_scale=round(min(1.0, medium_px / max(f.width, f.height)), 6),
+                ),
             )
         )
     reasons: dict[str, int] = {}

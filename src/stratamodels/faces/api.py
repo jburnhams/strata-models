@@ -1069,6 +1069,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
                 seed=b.seed,
                 measure_light=b.measure_light,
                 crop_path=crop_path,
+                medium_px=MEDIUM_PX,
             )
         except NotFound as e:
             raise HTTPException(404, str(e)) from None

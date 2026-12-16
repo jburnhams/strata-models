@@ -1,6 +1,7 @@
 """faces/montage.py: a person's confirmed faces turned into the best N for a montage, over the store (sqlite, no GPU)."""
 
 import datetime
+import math
 
 import numpy as np
 import pytest
@@ -32,7 +33,9 @@ def kps(cx=500.0, cy=400.0, iod=120.0):
     return [[cx - iod / 2, cy], [cx + iod / 2, cy], [cx, cy + 70], [cx - 40, cy + 120], [cx + 40, cy + 120]]
 
 
-def put(fs, ref, when, *, iod=120.0, yaw=0.0, k=1, seed=0, width=1000, height=800, capture_type=None, cx=500.0):
+def put(
+    fs, ref, when, *, iod=120.0, yaw=0.0, k=1, seed=0, width=1000, height=800, capture_type=None, cx=500.0, medium=True
+):
     f = dict(
         bbox=[cx - 120, 250, cx + 120, 600],
         det_score=0.95,
@@ -42,16 +45,17 @@ def put(fs, ref, when, *, iod=120.0, yaw=0.0, k=1, seed=0, width=1000, height=80
     )
     return fs.save_image(
         app="a", ref=ref, faces=[f], model="buffalo_l", settings_hash="h", path=f"/none/{ref}.jpg", taken_at=when,
-        capture_type=capture_type, width=width, height=height,
+        capture_type=capture_type, width=width, height=height, medium=f"faces/medium/{ref}.webp" if medium else None,
     )["faces"][0]["id"]  # fmt: skip
 
 
 def test_parse_time_takes_numbers_and_partial_dates():
     assert FM.parse_time(1.5, "start") == 1.5
     assert FM.parse_time("1999", "start") == day(1999)
-    assert FM.parse_time("1999", "end") == day(2000) - 1
-    assert FM.parse_time("1999-12", "end") == day(2000) - 1
-    assert FM.parse_time("1999-07-04", "end") == day(1999, 7, 5) - 1
+    last = lambda ts: math.nextafter(ts, -math.inf)
+    assert FM.parse_time("1999", "end") == last(day(2000)) and FM.parse_time("1999", "end") > day(2000) - 1
+    assert FM.parse_time("1999-12", "end") == last(day(2000))
+    assert FM.parse_time("1999-07-04", "end") == last(day(1999, 7, 5))
     with pytest.raises(ValueError, match="Unix time or a date"):
         FM.parse_time("soon", "start")
 
@@ -62,7 +66,9 @@ def test_light_of_reads_brightness_and_warmth(tmp_path):
     Image.new("RGB", (40, 40), (60, 120, 220)).save(cold)
     w, c = FM.light_of(str(warm)), FM.light_of(str(cold))
     assert w is not None and c is not None
-    assert w[1] > 0.4 > -0.4 > c[1]
+    assert w[0] == pytest.approx((0.299 * 220 + 0.587 * 120 + 0.114 * 60) / 255, abs=1e-3)
+    assert c[0] == pytest.approx((0.299 * 60 + 0.587 * 120 + 0.114 * 220) / 255, abs=1e-3)
+    assert w[1] == pytest.approx((220 - 60) / (220 + 60), abs=1e-3) and c[1] == pytest.approx(-w[1], abs=1e-3)
     assert FM.light_of(str(tmp_path / "missing.png")) is None
 
 
@@ -107,7 +113,9 @@ def test_select_reads_light_from_crops_and_keeps_to_the_range(fs, tmp_path):
 
     out = FM.select(fs, who["id"], n=3, start="2015-02", end="2015-06", iters=200, crop_path=crop_path)
     assert {i["face_id"] for i in out["items"]} <= set(ids[1:6])  # February to June
-    assert seen and all(i["luma"] is not None for i in out["items"])
+    assert seen and all(
+        i["luma"] == pytest.approx((0.299 * 200 + 0.587 * 100 + 0.114 * 50) / 255, abs=1e-3) for i in out["items"]
+    )
     assert out["pool"] == 5
 
 
@@ -138,3 +146,26 @@ def test_date_checks_drop_a_picture_the_age_model_puts_years_away(fs):
     out = FM.select(fs, who["id"], n=8, start="2008", end="2016", iters=50, measure_light=False)
     assert ids[3] not in {i["face_id"] for i in out["items"]}
     assert out["dropped"]["reasons"] == {"date disagrees with the face": 1}
+
+
+def test_select_leaves_out_pictures_with_nothing_to_show_and_never_caps_below_n(fs, monkeypatch):
+    who = fs.create_identity("Fay")
+    nothing = put(fs, "n", day(2014, 1, 1), medium=False)  # no original on disk and no kept copy
+    ids = [put(fs, f"k{i}", day(2014, 2 + i, 1), seed=i) for i in range(6)]
+    fs.assign([nothing, *ids], who["id"], "t")
+    monkeypatch.setattr(FM, "SHORTLIST", 2)
+    out = FM.select(fs, who["id"], n=5, start="2014", end="2015", iters=100, measure_light=False)
+    assert out["found"] == 5 and nothing not in {i["face_id"] for i in out["items"]}
+    assert out["dropped"]["reasons"] == {"no picture to show: neither the original nor a kept copy": 1}
+
+
+def test_select_tells_how_the_kept_copy_is_scaled(fs):
+    who = fs.create_identity("Gus")
+    big, small = (
+        put(fs, "big", day(2016, 1, 1), width=3200, height=2400),
+        put(fs, "sm", day(2016, 2, 1), width=800, height=600, seed=2),
+    )
+    fs.assign([big, small], who["id"], "t")
+    out = FM.select(fs, who["id"], n=2, start="2016", end="2017", iters=50, measure_light=False)
+    scale = {i["face_id"]: i["source"]["medium_scale"] for i in out["items"]}
+    assert scale == {big: 0.5, small: 1.0}
