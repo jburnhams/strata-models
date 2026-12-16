@@ -3,8 +3,8 @@ recorded outputs the `recorded` runtime replays, keyed by the brief's title."""
 
 import importlib.util
 import json
-import sys
 import os
+import sys
 
 from stratamodels import settings
 from stratamodels.evals import metrics as M
