@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-16
 
+**Faces: "Often in pictures with" on a person's page (`GET /api/identities/{id}/together`)**
+Jonathan: pictures and timeline views. The timeline already exists (a person's faces group by decade or age band), so this adds the missing co-appearance: the people confirmed in the same pictures, most shared first, as "7 of 12" (shared pictures of the person's own), each linking to their page. Read-only.
+- `FaceStore.together`, `src/stratamodels/faces/api.py`, `web/src/components/PersonPage.tsx` (`Together`), `web/src/faces.ts`, tests in `tests/unit/test_faces_store.py`, `tests/unit/test_faces_api.py` and `web/tests/integration/Faces.test.tsx`.
+
 **Faces: "Who is this?" (`POST /api/faces/identify`) and a tab for it**
 Jonathan: any picture should be nameable, not only those an app indexed. The call finds each face in a picture (JSON `path` on the server, or the picture as the request body) and answers the confirmed people it looks like (`votes` of its 15 nearest confirmed faces closer than 0.5, `best` and `mean` distance); no one close enough means an unknown face. Read-only, nothing is stored. The Faces page has a "Who is this?" tab: choose a picture, see the faces boxed and named.
 - `FaceStore.identify`, `src/stratamodels/faces/api.py`, `web/src/components/WhoIsThis.tsx`, `web/src/faces.ts`, tests in `tests/unit/test_faces_api.py` and `web/tests/integration/Faces.test.tsx`.

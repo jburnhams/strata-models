@@ -374,6 +374,27 @@ function Round({ person, open, setOpen, source }: Open & { person: Person; sourc
 const CHECK_LIMIT = 48
 
 /** The person's confirmed faces that look doubtful: far from the rest of their faces, or nearer someone else. A person says which are not them. */
+function Together({ person, source }: { person: Person; source: string }) {
+  const load = useLoad({ queryKey: ['faces', 'together', person.id], queryFn: () => facesApi.together(person.id) })
+  return (
+    <DataView state={load} isEmpty={t => t.items.length === 0} skeleton={null} empty={null}>
+      {t => (
+        <div className="grid gap-2">
+          <h2 className="type-heading">Often in pictures with</h2>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            {t.items.map(i => (
+              <li key={i.identity_id}>
+                <TextLink to={withSource(`/faces/people/${i.identity_id}`, source)}>{i.name ?? `Person ${i.identity_id}`}</TextLink>
+                <span className="type-body-sm text-muted-foreground">{` ${format.integer(i.pictures)} of ${format.integer(t.of)}`}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </DataView>
+  )
+}
+
 function Check({ person, people, open, setOpen }: Open & { person: Person; people: Person[] }) {
   const qc = useQueryClient()
   const who = personName(person)
@@ -738,6 +759,7 @@ export default function PersonPage() {
           </div>
         ) : null)}
       </DataView>
+      {p && p.faces > 0 && <Together key={`together-${p.id}`} person={p} source={source} />}
       {p && p.faces >= 3 && (check
         ? <Check key={`check-${p.id}`} person={p} people={people.status === 'ready' ? people.data : []} open={open} setOpen={setOpen} />
         : <div><Button variant="ghost" onPress={() => setCheck(true)}>Check for faces that are not them</Button></div>)}

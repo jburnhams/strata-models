@@ -818,3 +818,15 @@ def test_changes_feed_follows_decisions(client, scheduler, tmp_path):
     assert after["undone_batches"] == [first["batch"]] and all(
         c["undone"] for c in after["items"] if c["batch_id"] == first["batch"]
     )
+
+
+def test_together_over_http(client, scheduler, tmp_path):
+    img = index(client, scheduler, picture(tmp_path, "t.jpg"), "r1")
+    a, b = (client.post("/api/identities", json=dict(name=n)).json()["id"] for n in ("Ann", "Bob"))
+    left, right = (f["id"] for f in img["faces"])
+    client.post("/api/faces/assign", json=dict(face_ids=[left], identity_id=a, app="x"))
+    client.post("/api/faces/assign", json=dict(face_ids=[right], identity_id=b, app="x"))
+    assert client.get(f"/api/identities/{a}/together").json() == dict(
+        of=1, items=[dict(identity_id=b, name="Bob", pictures=1)]
+    )
+    assert client.get("/api/identities/999/together").status_code == 404

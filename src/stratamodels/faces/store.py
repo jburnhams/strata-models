@@ -1563,6 +1563,49 @@ class FaceStore:
                 )
             return dict(items=items, next=items[-1]["id"] if items else int(since), undone_batches=undone)
 
+    def together(self, identity_id, limit=12):
+        """The people confirmed in the same pictures as this person, most pictures first: `pictures` they share, and the person's own count
+        (`of`), so a share reads as "in 40 of 200". Read-only; merged people count as their survivor."""
+        limit = max(1, min(int(limit), 100))
+        with self.session() as s:
+            root = self._root(s, identity_id)
+            if s.get(Identity, root) is None:
+                raise NotFound(f"no such person: {identity_id}")
+            members = set(self._members(s, root))
+            current = self._current(s)
+            theirs = {a.face_id for a in current.values() if a.status == "confirmed" and a.identity_id in members}
+            if not theirs:
+                return dict(of=0, items=[])
+            images = {i for (i,) in s.execute(sa.select(Face.image_id).where(Face.id.in_(list(theirs))))}
+            others = list(
+                s.execute(
+                    sa.select(Face.id, Face.image_id).where(
+                        Face.image_id.in_(list(images)), Face.id.not_in(list(theirs))
+                    )
+                )
+            )
+            state = self._current(s, [f for f, _ in others])
+            shared: dict[int, set[int]] = {}
+            roots: dict[int, int] = {}
+            for fid, image_id in others:
+                a = state.get(fid)
+                if (
+                    a is not None
+                    and a.status == "confirmed"
+                    and a.identity_id is not None
+                    and a.identity_id not in members
+                ):
+                    if a.identity_id not in roots:
+                        roots[a.identity_id] = self._root(s, a.identity_id)
+                    shared.setdefault(roots[a.identity_id], set()).add(image_id)
+            ranked = sorted(shared.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:limit]
+            items = []
+            for iid, imgs in ranked:
+                row = s.get(Identity, iid)
+                name = (row.name or (row.fields or {}).get("name")) if row is not None else None
+                items.append(dict(identity_id=iid, name=name, pictures=len(imgs)))
+            return dict(of=len(images), items=items)
+
     def check(
         self,
         identity_id,

@@ -41,6 +41,8 @@ export interface Doubtful extends Face { distance: number; margin: number | null
 /** A confirmed person a face looks like: `votes` of its nearest confirmed faces are theirs, `best` the closest distance. */
 export interface Likeness { identity_id: number; name: string | null; votes: number; best: number; mean: number }
 export interface Identified { model: string; width: number; height: number; faces: { box: [number, number, number, number]; det_score: number; people: Likeness[] }[] }
+/** The people confirmed in the same pictures as a person: `pictures` shared with them, out of the person's own `of`. */
+export interface Together { of: number; items: { identity_id: number; name: string | null; pictures: number }[] }
 export interface Group { faces: number[]; size: number }
 export interface SearchHit { face: Face; distance: number; app: string; ref: string }
 export interface SuggestResult { model: string; dry_run: boolean; identity_id: number | null; hint_suggested: number; embed_suggested: number; suggested: number; by_person: { identity_id: number; suggested: number }[]; batch: number | null }
@@ -82,6 +84,7 @@ export const facesApi = {
   /** The next round of a person's suggestions (`limit` most certain), or with `minLikeness` every one at least that alike. */
   review: (id: number, limit = 48, minLikeness?: number, source = '') => call<Review>('GET', `/api/identities/${id}/review?limit=${limit}${minLikeness === undefined ? '' : `&min_likeness=${minLikeness}`}${src(source)}`),
   /** The person's confirmed faces that look doubtful (far from their other faces, or nearer someone else), the most doubtful first, `doubtful` in all; changes nothing. */
+  together: (id: number, limit = 12) => call<Together>('GET', `/api/identities/${id}/together?limit=${limit}`),
   check: (id: number, limit = 48) => call<{ confirmed: number; basis_faces: number; doubtful: number; items: Doubtful[] }>('GET', `/api/identities/${id}/check?limit=${limit}`),
   rename: (id: number, name: string) => call<Person>('PATCH', `/api/identities/${id}`, { name }),
   updateFields: (id: number, fields: Record<string, unknown>) => call<Person>('PATCH', `/api/identities/${id}`, { fields }),
