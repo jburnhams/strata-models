@@ -73,6 +73,12 @@ def test_dataset_builder_keeps_one_sharp_face_per_day_over_the_bar():
     got = b.pick_faces(faces, per_person=10, min_det=0.7, min_iod=20.0, rng=random.Random(1))
     assert sorted(g["id"] for g in got) == [2, 3, 6]
     assert len(b.pick_faces(faces, per_person=2, min_det=0.7, min_iod=20.0, rng=random.Random(1))) == 2
+    # the harder set: no large faces, and only those a person confirmed
+    small = b.pick_faces(faces, per_person=10, min_det=0.7, min_iod=20.0, rng=random.Random(1), max_iod=40)
+    assert sorted(g["id"] for g in small) == [1, 3]  # face 2, the larger of its day, is out
+    marked = [dict(f, decided_by="human" if f["id"] in (2, 3) else "auto") for f in faces]
+    only = b.pick_faces(marked, per_person=10, min_det=0.7, min_iod=20.0, rng=random.Random(1), human_only=True)
+    assert sorted(g["id"] for g in only) == [2, 3]
     assert [b.iod_bin(x) for x in (None, 10, 30, 50, 120)] == [
         "iod_unknown",
         "iod_lt20",

@@ -11,6 +11,10 @@ The built bundle in `src/stratamodels/server/static` now includes Check these, W
 Jonathan: pictures and timeline views. The timeline already exists (a person's faces group by decade or age band), so this adds the missing co-appearance: the people confirmed in the same pictures, most shared first, as "7 of 12" (shared pictures of the person's own), each linking to their page. Read-only.
 - `FaceStore.together`, `src/stratamodels/faces/api.py`, `web/src/components/PersonPage.tsx` (`Together`), `web/src/faces.ts`, tests in `tests/unit/test_faces_store.py`, `tests/unit/test_faces_api.py` and `web/tests/integration/Faces.test.tsx`.
 
+**Faces: faces say who decided them (`decided_by`); the recognition eval builder can make a harder set**
+Jonathan's follow-up on the recognition eval: its confirmed faces were mostly proposed by the baseline model, and large easy faces dominate. Every face now carries `decided_by` (`human`, `auto` or `import`, from its current decision). `scripts/evals/face_recognition_dataset.py` takes `--human-only` and `--max-iod`, so a set of only person-confirmed, smaller faces can be built and run through the same `face-recognition` spec.
+- `face_row` in `src/stratamodels/faces/store.py`, `scripts/evals/face_recognition_dataset.py`, `tests/unit/test_face_embed_worker.py`.
+
 **Faces: "Who is this?" (`POST /api/faces/identify`) and a tab for it**
 Jonathan: any picture should be nameable, not only those an app indexed. The call finds each face in a picture (JSON `path` on the server, or the picture as the request body) and answers the confirmed people it looks like (`votes` of its 15 nearest confirmed faces closer than 0.5, `best` and `mean` distance); no one close enough means an unknown face. Read-only, nothing is stored. The Faces page has a "Who is this?" tab: choose a picture, see the faces boxed and named.
 - `FaceStore.identify`, `src/stratamodels/faces/api.py`, `web/src/components/WhoIsThis.tsx`, `web/src/faces.ts`, tests in `tests/unit/test_faces_api.py` and `web/tests/integration/Faces.test.tsx`.

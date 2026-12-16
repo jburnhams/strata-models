@@ -109,9 +109,10 @@ def face_row(f, state=None):
         found_by=f.found_by,
         identity_id=None,
         status=None,
+        decided_by=None,
     )
     if state is not None:
-        out.update(identity_id=state.identity_id, status=state.status)
+        out.update(identity_id=state.identity_id, status=state.status, decided_by=state.source)
     return out
 
 
