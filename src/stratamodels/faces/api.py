@@ -717,7 +717,10 @@ def mount(app, scheduler, store: FaceStore | None = None):
         ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
         try:
             if ctype in ("", "application/json"):
-                b = IdentifyIn(**await request.json())
+                body = await request.json()
+                if not isinstance(body, dict):
+                    raise ValueError("send a JSON object with app and path")
+                b = IdentifyIn(**body)
                 if not os.path.isfile(b.path):
                     raise ValueError(f"no such picture: {b.path!r}")
                 return await run_in_threadpool(identify_picture, b.path, b)

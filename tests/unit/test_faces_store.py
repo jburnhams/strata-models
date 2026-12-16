@@ -822,3 +822,29 @@ def test_identities_query_count_is_bounded_and_rolls_up_merges(fs):
     assert (single["faces"], single["suggested"]) == (3, 1)
     tagged = {p["id"]: p for p in fs.identities(limit=500, tag="trip")}
     assert (tagged[people[0]["id"]]["faces"], tagged[people[0]["id"]]["suggested"]) == (2, 1)
+
+
+def test_identify_ranks_people_by_votes_then_distance(fs):
+    img = index(
+        fs,
+        "a",
+        "p1",
+        [
+            face(1, seed=1),
+            face(1, x=100, seed=2),
+            face(1, x=200, seed=3),
+            face(1, x=300, seed=4),
+            face(9, x=400, seed=5),
+        ],
+    )
+    ids = [f["id"] for f in img["faces"]]
+    ann, bob = fs.create_identity(name="Ann")["id"], fs.create_identity(name="Bob")["id"]
+    fs.assign(ids[:3], ann, "a")
+    fs.assign(ids[3:4], bob, "a")
+    fs.assign(ids[4:], fs.create_identity(name="Far")["id"], "a")  # looks nothing like the query
+    got = fs.identify(person(1), "buffalo_l")
+    assert [(g["identity_id"], g["name"], g["votes"]) for g in got] == [(ann, "Ann", 3), (bob, "Bob", 1)]
+    assert got[0]["best"] <= got[0]["mean"] and got[0]["best"] < 0.1  # the closest of its three, and their average
+    assert [g["identity_id"] for g in fs.identify(person(1), "buffalo_l", top=1)] == [ann]
+    assert fs.identify(person(5), "buffalo_l") == []  # nobody close enough: an unknown face
+    assert fs.identify(person(1), "buffalo_l", max_distance=0.0) == []

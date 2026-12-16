@@ -736,3 +736,9 @@ def test_identify_a_picture_by_path_and_by_upload(client, scheduler, tmp_path):
 
     assert client.post("/api/faces/identify", json=dict(app="a", path=str(tmp_path / "nope.jpg"))).status_code == 400
     assert client.post("/api/faces/identify", content=b"", headers={"content-type": "image/jpeg"}).status_code == 400
+
+
+def test_identify_rejects_a_body_that_is_not_an_object(client):
+    for body in ("null", '"x"', "[1]"):
+        r = client.post("/api/faces/identify", content=body, headers={"content-type": "application/json"})
+        assert r.status_code == 400, body

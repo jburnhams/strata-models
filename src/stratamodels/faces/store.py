@@ -715,16 +715,21 @@ class FaceStore:
             by.setdefault(int(h["face"]["identity_id"]), []).append(float(h["distance"]))
         ranked = sorted(by.items(), key=lambda kv: (-len(kv[1]), min(kv[1])))[: max(1, int(top))]
         out = []
-        for iid, ds in ranked:
-            try:
-                name = self.identity(iid).get("name")
-            except NotFound:
-                continue
-            out.append(
-                dict(
-                    identity_id=iid, name=name, votes=len(ds), best=round(min(ds), 6), mean=round(sum(ds) / len(ds), 6)
+        with self.session() as s:
+            for iid, ds in ranked:
+                row = s.get(Identity, self._root(s, iid))
+                if row is None:
+                    continue
+                name = row.name or (row.fields or {}).get("name")
+                out.append(
+                    dict(
+                        identity_id=iid,
+                        name=name,
+                        votes=len(ds),
+                        best=round(min(ds), 6),
+                        mean=round(sum(ds) / len(ds), 6),
+                    )
                 )
-            )
         return out
 
     def cluster(
