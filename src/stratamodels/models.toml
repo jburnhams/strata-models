@@ -3103,3 +3103,45 @@ licence = "drawings recorded from strata-agent runs"
 source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
 used_by = []
 options = { file = "evals/recorded/diagram-arms-specialist-omnisvg-4b.jsonl", by = "prompt" }
+
+# OpenCode Go plan models through the API (2026-12-16, probed: each answered a one-word call in 2-5 s). Not free: they spend the Go plan's windows, so each keeps a 10 % reserve
+# (`min_left`), like glm-5.3 on the CLI route. Tier and size guessed, not measured: eval before trusting the order.
+[models."glm-5.3-flash-opencode-go-api"]
+runtime = "opencode-api"
+name = "GLM 5.3 Flash (OpenCode Go plan, API)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "glm-5.3-flash", backend = "opencode", min_left = 0.10, parallel = 2 }
+
+[models."glm-5.4-opencode-go-api"]
+runtime = "opencode-api"
+name = "GLM 5.4 (OpenCode Go plan, API)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "glm-5.4", backend = "opencode", min_left = 0.10, parallel = 2 }
+
+[models."kimi-k3-opencode-go-api"]
+runtime = "opencode-api"
+name = "Kimi K3 (OpenCode Go plan, API)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "kimi-k3", backend = "opencode", min_left = 0.10, parallel = 2 }
+
+[models."kimi-k3.1-pro-opencode-go-api"]
+runtime = "opencode-api"
+name = "Kimi K3.1 Pro (OpenCode Go plan, API)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "kimi-k3.1-pro", backend = "opencode", min_left = 0.10, parallel = 2 }

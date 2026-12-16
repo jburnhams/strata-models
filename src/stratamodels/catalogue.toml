@@ -1235,3 +1235,56 @@ capabilities = []
 price = { in = 0.0, out = 0.0 }
 free = true
 note = "Free tier, unmeasured; no private material."
+
+# ---- OpenCode Go plan models through the API (2026-12-16): plan-covered, not free; tiers guessed, not measured ------------------------------------------
+[offers."opencode-go-glm-5.3-flash"]
+backend = "opencode"
+model = "glm-5.3-flash"
+family = "glm-5.3-flash"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 260
+price = { in = 0.0, out = 0.0 }
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan through the API (2026-12-16 probe answered). Keeps a 10 % reserve of the plan windows; unmeasured."
+
+[offers."opencode-go-glm-5.4"]
+backend = "opencode"
+model = "glm-5.4"
+family = "glm-5.4"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 5
+group = "medium"
+priority = 140
+price = { in = 0.0, out = 0.0 }
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan through the API (2026-12-16 probe answered). Keeps a 10 % reserve of the plan windows; unmeasured."
+
+[offers."opencode-go-kimi-k3"]
+backend = "opencode"
+model = "kimi-k3"
+family = "kimi-k3"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4
+group = "medium"
+priority = 150
+price = { in = 0.0, out = 0.0 }
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan through the API (2026-12-16 probe answered). Keeps a 10 % reserve of the plan windows; unmeasured."
+
+[offers."opencode-go-kimi-k3.1-pro"]
+backend = "opencode"
+model = "kimi-k3.1-pro"
+family = "kimi-k3.1-pro"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 5
+group = "medium"
+priority = 160
+price = { in = 0.0, out = 0.0 }
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan through the API (2026-12-16 probe answered). Keeps a 10 % reserve of the plan windows; unmeasured."
