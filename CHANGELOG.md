@@ -4,6 +4,9 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-16
 
+**Web bundle rebuilt for the faces screens**
+The built bundle in `src/stratamodels/server/static` now includes Check these, Who is this? and Often in pictures with (deployed 2026-12-16).
+
 **Faces: "Often in pictures with" on a person's page (`GET /api/identities/{id}/together`)**
 Jonathan: pictures and timeline views. The timeline already exists (a person's faces group by decade or age band), so this adds the missing co-appearance: the people confirmed in the same pictures, most shared first, as "7 of 12" (shared pictures of the person's own), each linking to their page. Read-only.
 - `FaceStore.together`, `src/stratamodels/faces/api.py`, `web/src/components/PersonPage.tsx` (`Together`), `web/src/faces.ts`, tests in `tests/unit/test_faces_store.py`, `tests/unit/test_faces_api.py` and `web/tests/integration/Faces.test.tsx`.
