@@ -17,7 +17,7 @@ import dataclasses
 import threading
 import time
 from collections import defaultdict
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 import sqlalchemy as sa
@@ -1484,6 +1484,87 @@ class FaceStore:
             for part in _chunks([cand[i] for i in order]):
                 faces.update({f.id: f for f in s.scalars(sa.select(Face).where(Face.id.in_(part)))})
         out["items"] = [dict(face_row(faces[cand[i]], mine[cand[i]]), distance=round(float(d[i]), 6)) for i in order]
+        return out
+
+    def check(self, identity_id, model, limit=48, min_confirmed=REVIEW_MIN_CONFIRMED, others=200):
+        """Confirmed faces of a person that look doubtful, the most doubtful first. A face is doubtful when it sits far from the centre of the
+        person's densest bunch of confirmed faces (`distance`), or closer to another person's centre than to this one's (`closer_to`, with
+        that person's id; each other person is their `others` most confident confirmed faces, centre as in `review`). Needs `min_confirmed`
+        confirmed faces to say anything. Answers {confirmed, basis_faces, items: faces with `distance`, `margin` (own distance minus the
+        nearest other person's: positive means closer to someone else; None when nobody else has enough faces to compare with) and `closer_to`}; nothing is changed (the cost grows with the number of people with confirmed faces: one read of each), a person rejects a face in the
+        usual way (`assign` with status `rejected`)."""
+        with self.session() as s:
+            root = self._root(s, identity_id)
+            if s.get(Identity, root) is None:
+                raise NotFound(f"no such person: {identity_id}")
+            state = self._current(s)
+            by_person: dict[int, list[int]] = defaultdict(list)
+            for f, a in state.items():
+                if a.status == "confirmed" and a.identity_id is not None:
+                    by_person[a.identity_id].append(f)
+            mine = by_person.get(root, [])
+            out = dict(confirmed=len(mine), basis_faces=0, items=[])
+            if len(mine) < min_confirmed:
+                return out
+            emb: dict[int, np.ndarray] = {}
+            for part in _chunks(sorted(mine)):
+                for fid, vec in s.execute(
+                    sa.select(FaceEmbedding.face_id, FaceEmbedding.vector)
+                    .join(Face, Face.id == FaceEmbedding.face_id)
+                    .where(FaceEmbedding.model == model, FaceEmbedding.face_id.in_(part), self.usable())
+                ):
+                    emb[fid] = plan_hints.unit(np.array(vec, dtype=np.float64))
+            if len(emb) < min_confirmed:
+                return out
+            centre = plan_hints.centroid(np.array(list(emb.values())))
+            out["basis_faces"] = len(emb)
+            rivals: dict[int, np.ndarray] = {}
+            for pid, fids in by_person.items():
+                if pid == root or len(fids) < min_confirmed:
+                    continue
+                rows: list[tuple[float, Any]] = []
+                for part in _chunks(
+                    sorted(fids)
+                ):  # every confirmed face counts: the model's embeddings and the bar apply before the cap
+                    rows += list(
+                        s.execute(
+                            sa.select(Face.det_score, FaceEmbedding.vector)
+                            .join(Face, Face.id == FaceEmbedding.face_id)
+                            .where(FaceEmbedding.model == model, FaceEmbedding.face_id.in_(part), self.usable())
+                            .order_by(Face.det_score.desc())
+                            .limit(int(others))
+                        )
+                    )
+                rows = sorted(rows, key=lambda r: -float(r[0] or 0.0))[: int(others)]
+                if len(rows) >= min_confirmed:
+                    rivals[pid] = plan_hints.centroid(plan_hints.unit(np.array([r[1] for r in rows], dtype=np.float64)))
+        ids = list(emb)
+        A = np.array([emb[f] for f in ids])
+        d = 1.0 - A @ centre
+        margin: np.ndarray | None = None
+        closer: list[int | None] = [None] * len(ids)
+        if rivals:
+            pids = list(rivals)
+            dr = 1.0 - A @ np.array([rivals[p] for p in pids]).T
+            j = dr.argmin(1)
+            margin = d - dr[np.arange(len(ids)), j]
+            closer = [pids[k] if margin[i] > 0 else None for i, k in enumerate(j)]
+        rank = (-d,) if margin is None else (-d, ~(margin > 0))
+        order = np.lexsort(rank)[: max(1, min(int(limit), REVIEW_MAX))]
+        with self.session() as s:
+            faces = {}
+            for part in _chunks([ids[i] for i in order]):
+                faces.update({f.id: f for f in s.scalars(sa.select(Face).where(Face.id.in_(part)))})
+        out["items"] = [
+            dict(
+                face_row(faces[ids[i]], state[ids[i]]),
+                distance=round(float(d[i]), 6),
+                margin=None if margin is None else round(float(margin[i]), 6),
+                closer_to=closer[i],
+            )
+            for i in order
+            if ids[i] in faces  # a picture deleted since the first read
+        ]
         return out
 
     # ---- decisions -------------------------------------------------------------------------------------------------------------------------

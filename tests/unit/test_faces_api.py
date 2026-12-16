@@ -342,6 +342,16 @@ def test_review_round_over_http(client, scheduler, tmp_path):
     assert [(p["id"], p["suggested"]) for p in people] == [(who["id"], 1)]
 
 
+def test_check_over_http(client, scheduler, tmp_path):
+    imgs = [index(client, scheduler, picture(tmp_path, f"c{i}.jpg"), f"c{i}") for i in range(4)]
+    who = client.post("/api/identities", json=dict(name="Ann")).json()
+    ids = [i["faces"][0]["id"] for i in imgs]
+    client.post("/api/faces/assign", json=dict(face_ids=ids, identity_id=who["id"], app="t"))
+    r = client.get(f"/api/identities/{who['id']}/check", params=dict(limit=2)).json()
+    assert r["confirmed"] == 4 and len(r["items"]) == 2
+    assert client.get("/api/identities/999/check").status_code == 404
+
+
 def test_delete_pictures_one_or_by_tag_with_their_kept_copies(client, scheduler, tmp_path):
     from stratamodels import settings
 

@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-16
 
+**`GET /api/identities/{id}/check`: confirmed faces that look doubtful**
+Jonathan: a wrong confirmation is only ever found by luck. The call lists a person's confirmed faces that sit far from the centre of their densest bunch, or nearer another person's centre, most doubtful first (`distance`, `margin`, `closer_to`); it changes nothing, a person rejects a face in the usual way. The web "Check these" queue on the person page follows in its own change.
+- `faces/store.py` (`FaceStore.check`), `faces/api.py`, `docs/database.md`, `tests/unit/test_faces_store.py`, `tests/unit/test_faces_api.py`.
+
 **`eval run` races candidates by default: clear losers are dropped early**
 Jonathan: for evals, do not run every combination on every item; drop the losers quickly and converge on the winner.
 - `evals.core.race` (and `racing`, `rung_sizes`, `race_order`, `standing`, `losers`): items come in a fixed pseudo-random order (`--seed`), in rungs that double (8, 16, 32, ... all); each rung runs only the candidates still in; after it a candidate whose 95 % interval on the primary metric lies wholly behind the leader's is dropped. The baseline is never dropped; cached outputs are reused, so a rerun or a longer run only adds items. A dropped candidate keeps the outputs it had, and the report compares it with the baseline on those items, as it does any sample.
