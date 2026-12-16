@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-16
 
+**Faces: "Who is this?" (`POST /api/faces/identify`) and a tab for it**
+Jonathan: any picture should be nameable, not only those an app indexed. The call finds each face in a picture (JSON `path` on the server, or the picture as the request body) and answers the confirmed people it looks like (`votes` of its 15 nearest confirmed faces closer than 0.5, `best` and `mean` distance); no one close enough means an unknown face. Read-only, nothing is stored. The Faces page has a "Who is this?" tab: choose a picture, see the faces boxed and named.
+- `FaceStore.identify`, `src/stratamodels/faces/api.py`, `web/src/components/WhoIsThis.tsx`, `web/src/faces.ts`, tests in `tests/unit/test_faces_api.py` and `web/tests/integration/Faces.test.tsx`.
+
 **Faces: "Check for faces that are not them" on a person's page** (and `check` answers only the doubtful ones)
 Jonathan: wrong confirmations should be easy to find. Under a person's faces (three or more confirmed), a button opens "Check these": the faces from `GET /api/identities/{id}/check`, each marked "Looks like <name>" or "Far from <name>'s other faces"; choosing some and pressing "Not <name>" records a rejection (an Undo window first, as everywhere on these screens). `GET /api/identities/{id}/check` now answers only faces at least `min_distance` (0.6) from the person's centre or nearer someone else, with `doubtful` counting them all (before it answered every face, ranked): on the live store 0 to 160 of a person's faces, none for the two cleanest people. Built from strata-react's `SelectableGrid`, `BulkBar` and `UndoBar`, no new component. The built bundle in `server/static` is rebuilt at deploy.
 - `web/src/faces.ts` (`Doubtful`, `facesApi.check`), `web/src/components/PersonPage.tsx` (`Check`), `web/tests/utils/faces.ts`, `web/tests/integration/Faces.test.tsx`.

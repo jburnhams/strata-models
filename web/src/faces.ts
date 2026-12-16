@@ -38,6 +38,9 @@ export interface Person { id: number; name: string | null; fields: Record<string
 export interface Review { basis: 'confirmed' | 'group' | null; basis_faces: number; suggested: number; confirmed: number; near: Record<string, number>; counts: Record<string, number>; left_out?: number; items: (Face & { distance: number })[] }
 /** A confirmed face that looks doubtful: `distance` from the centre of the person's faces, `margin` above 0 when it is nearer another person (`closer_to`); `margin` is null when nobody else had enough faces to compare. */
 export interface Doubtful extends Face { distance: number; margin: number | null; closer_to: number | null }
+/** A confirmed person a face looks like: `votes` of its nearest confirmed faces are theirs, `best` the closest distance. */
+export interface Likeness { identity_id: number; name: string | null; votes: number; best: number; mean: number }
+export interface Identified { model: string; width: number | null; height: number | null; faces: { box: [number, number, number, number] | null; det_score: number | null; people: Likeness[] }[] }
 export interface Group { faces: number[]; size: number }
 export interface SearchHit { face: Face; distance: number; app: string; ref: string }
 export interface SuggestResult { model: string; dry_run: boolean; identity_id: number | null; hint_suggested: number; embed_suggested: number; suggested: number; by_person: { identity_id: number; suggested: number }[]; batch: number | null }
@@ -54,6 +57,13 @@ async function call<T>(method: string, u: string, body?: unknown): Promise<T> {
 const src = (source: string) => (source ? `&tag=${encodeURIComponent(source)}` : '')
 
 export const facesApi = {
+  /** Who is in a picture: each face found, with the confirmed people it looks like (none: nobody known). The picture is sent as the body. */
+  identify: async (file: File): Promise<Identified> => {
+    const r = await fetch(withBase(`/api/faces/identify?app=${APP}`), { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error((d as { detail?: string }).detail || `${r.status} ${r.statusText}`)
+    return d as Identified
+  },
   /** People, or with `source` (a tag: an app's name or a tag it gave) only those with faces there, counting those faces. */
   people: (q = '', source = '') => call<{ items: Person[] }>('GET', `/api/identities?limit=500${q ? `&q=${encodeURIComponent(q)}` : ''}${src(source)}`).then(r => r.items),
   person: (id: number) => call<Person>('GET', `/api/identities/${id}`),

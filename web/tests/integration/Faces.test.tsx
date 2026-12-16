@@ -30,6 +30,25 @@ describe('Faces: people', () => {
   })
 })
 
+describe('Faces: who is this', () => {
+  it('names the people in a picture that is not in any app', async () => {
+    const { user } = setup(<App />, { route: '/faces?tab=who' })
+    expect(await screen.findByText('Pick a picture')).toBeInTheDocument()
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    await user.upload(input, new File(['x'], 'family.png', { type: 'image/png' }))
+    expect(await screen.findByText('Ada (9)')).toBeInTheDocument()
+    expect(screen.getByText('Nobody I know')).toBeInTheDocument()
+    expect(screen.getByText('Face 1 also looks like Cy.')).toBeInTheDocument()
+    expect(faceMock.calls).toContain('identify image/png 1')
+  })
+  it('shows why when the picture cannot be read', async () => {
+    faceMock.fail = 'identify'
+    const { user } = setup(<App />, { route: '/faces?tab=who' })
+    await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'x.png', { type: 'image/png' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+})
+
 describe('Faces: checking a person', () => {
   it('lists the doubtful faces and takes the chosen ones off the person, with Undo', async () => {
     const { user, unmount } = setup(<App />, { route: '/faces/people/1' })
