@@ -356,6 +356,15 @@ def cmd_catalogue(args):
     return 0
 
 
+def cmd_free_models(args):
+    from stratamodels import freemodels, routing
+    from stratamodels.registry import Registry
+
+    lines = freemodels.report(Registry.load(), routing.Catalogue.load(), args.provider or None, args.probe)
+    print("\n".join(lines))
+    return 0
+
+
 def cmd_route(args):
     q = f"/api/route/{args.role}?goal={args.goal}&private={str(args.private).lower()}&allowance={str(not args.no_allowance).lower()}"
     if args.min_tier is not None:
@@ -522,6 +531,12 @@ def main(argv=None):
     c = sub.add_parser("catalogue", help="every backend and cloud model routing knows: roles, tier, cost")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_catalogue)
+    c = sub.add_parser(
+        "free-models", help="the free hosted models each provider lists now, against those registered (new / gone)"
+    )
+    c.add_argument("provider", nargs="*", help="openrouter, opencode, nvidia-nim, gemini-free (default: all)")
+    c.add_argument("--probe", action="store_true", help="send one tiny call to each new Gemini model on the free key")
+    c.set_defaults(fn=cmd_free_models)
     c = sub.add_parser(
         "route", help="where a job for ROLE should go, local or cloud, ranked (asks the running service)"
     )

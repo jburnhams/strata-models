@@ -2878,3 +2878,71 @@ licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/cloudflare/clef"
 used_by = []
 options = { backend = "openrouter-api", model = "cloudflare/clef", price = { input = 0.24, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+
+# Free Gemini models found on the free key's list and answering a probe on 2026-12-16 (Jonathan, 2026-12-16: make more of the free ones). The free key alone (no paid fallback); the ledger counts nothing for it. Tier and size guessed, not measured.
+[models."gemini-3.5-flash-api"]
+runtime = "gemini-api"
+name = "Gemini 3.5 Flash (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+capabilities = ["json-schema"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-3.5-flash", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+[models."gemini-3-flash-preview-api"]
+runtime = "gemini-api"
+name = "Gemini 3 Flash preview (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+capabilities = ["json-schema"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-3-flash-preview", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+[models."gemini-3.1-flash-lite-api"]
+runtime = "gemini-api"
+name = "Gemini 3.1 Flash-Lite (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+capabilities = ["json-schema"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-3.1-flash-lite", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+[models."gemini-2.5-flash-lite-api"]
+runtime = "gemini-api"
+name = "Gemini 2.5 Flash-Lite (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+capabilities = ["json-schema"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-2.5-flash-lite", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+[models."gemma-4-31b-it-api"]
+runtime = "gemini-api"
+name = "Gemma 4 31B (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemma-4-31b-it", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+[models."gemma-4-26b-a4b-it-api"]
+runtime = "gemini-api"
+name = "Gemma 4 26B-A4B (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemma-4-26b-a4b-it", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+

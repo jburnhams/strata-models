@@ -1041,3 +1041,101 @@ priority = 1
 capabilities = []
 images = true
 note = "Decisions only: typed questions answered with probabilities, no text. Free for a limited time (no end date announced, 2026-12-16), then $0.04/M text and $0.08/M image input. decide-kind: best of the decide models (81.5 % of kinds, 92 % of groups, 83 % line art), but overconfident (ECE 0.21)."
+
+# ---- more free Gemini models (free key only), 2026-12-16: probed, tier and size guessed, not measured -------------------------------------------
+[offers."gemini-free-gemini-3.5-flash"]
+backend = "gemini-free"
+model = "gemini-3.5-flash"
+family = "gemini-3.5-flash"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 4
+group = "medium"
+priority = 120
+capabilities = ["tools"]
+images = true
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free key only; answered a probe 2026-12-16; unmeasured."
+
+[offers."gemini-free-gemini-3-flash-preview"]
+backend = "gemini-free"
+model = "gemini-3-flash-preview"
+family = "gemini-3-flash-preview"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 4
+group = "medium"
+priority = 125
+capabilities = ["tools"]
+images = true
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free key only; answered a probe 2026-12-16; unmeasured."
+
+[offers."gemini-free-gemini-3.1-flash-lite"]
+backend = "gemini-free"
+model = "gemini-3.1-flash-lite"
+family = "gemini-3.1-flash-lite"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 3
+group = "small"
+priority = 210
+capabilities = ["tools"]
+images = true
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free key only; answered a probe 2026-12-16; unmeasured."
+
+[offers."gemini-free-gemini-3.5-flash-lite"]
+backend = "gemini-free"
+model = "gemini-3.5-flash-lite"
+family = "gemini-3.5-flash-lite"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 3
+group = "small"
+priority = 215
+capabilities = ["tools"]
+images = true
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free key only; answered a probe 2026-12-16; unmeasured."
+
+[offers."gemini-free-gemini-2.5-flash-lite"]
+backend = "gemini-free"
+model = "gemini-2.5-flash-lite"
+family = "gemini-2.5-flash-lite"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 2
+group = "small"
+priority = 220
+capabilities = ["tools"]
+images = true
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free key only; answered a probe 2026-12-16; unmeasured."
+
+[offers."gemini-free-gemma-4-31b-it"]
+backend = "gemini-free"
+model = "gemma-4-31b-it"
+family = "gemma-4-31b-it"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 3
+group = "small"
+priority = 225
+images = true
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free key only; answered a probe 2026-12-16; unmeasured."
+
+[offers."gemini-free-gemma-4-26b-a4b-it"]
+backend = "gemini-free"
+model = "gemma-4-26b-a4b-it"
+family = "gemma-4-26b-a4b-it"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 2
+group = "small"
+priority = 230
+images = true
+price = { in = 0.0, out = 0.0 }
+free = true
+note = "Free key only; answered a probe 2026-12-16; unmeasured."
+
