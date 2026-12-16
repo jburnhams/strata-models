@@ -3145,3 +3145,13 @@ licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
 options = { model = "kimi-k3.1-pro", backend = "opencode", min_left = 0.10, parallel = 2 }
+
+[models."glm-5.3-opencode-go-api"]
+runtime = "opencode-api"
+name = "GLM 5.3 (OpenCode Go plan, API)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "OpenCode Go terms"
+source = "https://opencode.ai/docs/go/"
+used_by = []
+options = { model = "glm-5.3", backend = "opencode", min_left = 0.10, parallel = 2 }
