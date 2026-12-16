@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-16
 
+**Faces: "Check for faces that are not them" on a person's page**
+Jonathan: wrong confirmations should be easy to find. Under a person's faces (three or more confirmed), a button opens "Check these": the faces from `GET /api/identities/{id}/check`, each marked "Looks like <name>" or "Far from <name>'s other faces"; choosing some and pressing "Not <name>" records a rejection (an Undo window first, as everywhere on these screens). Built from strata-react's `SelectableGrid`, `BulkBar` and `UndoBar`, no new component. The built bundle in `server/static` is rebuilt at deploy.
+- `web/src/faces.ts` (`Doubtful`, `facesApi.check`), `web/src/components/PersonPage.tsx` (`Check`), `web/tests/utils/faces.ts`, `web/tests/integration/Faces.test.tsx`.
+
 **Leaderboard page: every model side by side, sortable on usage, cost, speed, reliability and eval results**
 Jonathan asked for one table to compare the models by usage, cost, speed and anything else useful. It reads what the service already keeps; nothing new is recorded.
 - `GET /api/leaderboard?days=30` (`leaderboard.py`): one row per registry model: where it runs (local, cloud API, subscription), free or paid, tier, size group (the Model config table wins over the catalogue), priority, capabilities, VRAM, price per million tokens, calls, failures and error rate, median call, seconds per 1k tokens, tokens out, spend and per call (cloud, from the API ledger), GPU time (local, from the job table), and the evals' verdicts (better, worse, same, baseline counts and their net). `Store.job_usage` and `Store.api_usage` are the two new reads.

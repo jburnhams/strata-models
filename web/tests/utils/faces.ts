@@ -88,6 +88,13 @@ export const faceHandlers = [
     const confirmed = (faceMock.faces[id] ?? []).length
     return HttpResponse.json({ basis: items.length ? (confirmed >= 3 ? 'confirmed' : 'group') : null, basis_faces: confirmed >= 3 ? confirmed : items.length, suggested: items.length, confirmed, near: { '0.3': items.filter(f => f.distance < 0.3).length, '0.4': items.filter(f => f.distance < 0.4).length, '0.5': items.length }, counts, left_out: 0, items })
   }),
+  http.get('/api/identities/:id/check', ({ params, request }) => {
+    const id = Number(params.id), limit = Number(new URL(request.url).searchParams.get('limit') || 48)
+    faceMock.calls.push(`check ${id} up to ${limit}`)
+    const mine = faceMock.faces[id] ?? []
+    // the last confirmed face looks like someone else, the one before is only far from the rest
+    return HttpResponse.json({ confirmed: mine.length, basis_faces: mine.length, items: mine.slice(-2).reverse().map((f, i) => ({ ...f, distance: 0.8 - i * 0.2, margin: i === 0 ? 0.3 : null, closer_to: i === 0 ? 3 : null })).slice(0, limit) })
+  }),
   http.get('/api/identities/:id/faces', ({ params, request }) => {
     const q = new URL(request.url).searchParams
     if (faceMock.fail === 'faces' && q.get('offset')) return HttpResponse.json({ detail: 'the face store is busy' }, { status: 500 })

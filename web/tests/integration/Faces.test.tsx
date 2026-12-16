@@ -30,6 +30,26 @@ describe('Faces: people', () => {
   })
 })
 
+describe('Faces: checking a person', () => {
+  it('lists the doubtful faces and takes the chosen ones off the person, with Undo', async () => {
+    const { user, unmount } = setup(<App />, { route: '/faces/people/1' })
+    await user.click(await screen.findByRole('button', { name: 'Check for faces that are not them' }))
+    const grid = await screen.findByRole('grid', { name: 'Doubtful faces of Ada' })
+    expect(faceMock.calls).toContain('check 1 up to 48')
+    const rows = within(grid).getAllByRole('row')
+    expect(rows.map(r => r.getAttribute('aria-label'))).toEqual(['Face 13, Looks like Cy', "Face 12, Far from Ada's other faces"])
+    await user.click(within(rows[0]).getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Not Ada (1)' }))
+    expect(await screen.findByText('Took 1 face off Ada.')).toBeInTheDocument()
+    await commits(unmount, 'assign 13 to 1 rejected by strata-models')
+  })
+  it('offers nothing to check for a person with fewer than three faces', async () => {
+    setup(<App />, { route: '/faces/people/2' })
+    expect(await screen.findByRole('heading', { name: 'Person 2', level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check for faces that are not them' })).not.toBeInTheDocument()
+  })
+})
+
 describe('Faces: a person', () => {
   it('shows their faces, opens one zoomed in its photo with the names of who is beside them', async () => {
     const { user } = setup(<App />, { route: '/faces/people/1' })

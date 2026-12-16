@@ -10,7 +10,7 @@ import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { AsyncButton, BulkBar, Button, Checkbox, DataView, Disclosure, EmptyState, Field, Input, NativeSelect, NumberField, PageHeader, PartialDateField, SelectableGrid, Skeleton, Status, TableSkeleton, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type PartialDateValue } from 'strata-react'
-import { dateFieldError, datedFields, facesApi, personName, readBirth, readDateSource, readDeath, type Face, type Person, type ReferencePack, type ReferencePose, type Relation, type Relative } from '../faces'
+import { dateFieldError, datedFields, facesApi, personName, readBirth, readDateSource, readDeath, type Doubtful, type Face, type Person, type ReferencePack, type ReferencePose, type Relation, type Relative } from '../faces'
 import { FaceInPhoto } from './FaceInPhoto'
 import { SourcePicker, useSource, withSource } from './SourcePicker'
 
@@ -371,6 +371,52 @@ function Round({ person, open, setOpen, source }: Open & { person: Person; sourc
   )
 }
 
+const CHECK_LIMIT = 48
+
+/** The person's confirmed faces that look doubtful: far from the rest of their faces, or nearer someone else. A person says which are not them. */
+function Check({ person, setOpen }: { person: Person; setOpen: (v: string | null) => void }) {
+  const qc = useQueryClient()
+  const who = personName(person)
+  const load = useLoad({ queryKey: ['faces', 'check', person.id], queryFn: () => facesApi.check(person.id, CHECK_LIMIT) })
+  const undoable = useUndoable()
+  const others = useLoad({ queryKey: ['faces', 'people', '', ''], queryFn: () => facesApi.people() })
+  const nameOf = (id: number) => personName(others.status === 'ready' ? others.data.find(p => p.id === id) : undefined, id)
+  const shown = load.status === 'ready' ? load.data.items.filter(f => !undoable.isRemoved(String(f.id))) : []
+  const selection = useSelection(shown, f => String(f.id))
+  const ids = selection.selectedRows.map(f => f.id)
+  const notThem = (list: number[]) => {
+    const n = format.count(list.length, 'face')
+    selection.clear()
+    undoable.schedule({
+      id: `check-${list.join('-')}`, ids: list.map(String), message: `Took ${n} off ${who}.`, failure: `${n} are still ${who}'s: the change did not go through.`,
+      commit: async () => { await facesApi.assign(list, person.id, 'rejected'); await qc.invalidateQueries({ queryKey: ['faces'] }) },
+    })
+  }
+  const detail = (f: Doubtful) => (f.margin !== null && f.margin > 0 && f.closer_to !== null ? `Looks like ${nameOf(f.closer_to)}` : `Far from ${who}'s other faces`)
+  return (
+    <section aria-labelledby="check" className="grid gap-4">
+      <h2 id="check" className="type-heading">Check these</h2>
+      <p className="type-body-sm max-w-prose text-muted-foreground">{`Confirmed faces that sit far from the rest of ${who}'s, or look more like someone else. Choose any that are not ${who}.`}</p>
+      <DataView state={load} isEmpty={d => shown.length === 0 || d.items.length === 0} skeleton={<TableSkeleton rows={2} columns={6} />} empty={<EmptyState title="Nothing looks doubtful">{`Every one of ${who}'s confirmed faces looks like the rest.`}</EmptyState>}>
+        {() => (
+          <>
+            <BulkBar count={selection.count} noun="face" onClear={selection.clear}>
+              {selection.count === 1 && <Button onPress={() => setOpen(String(ids[0]))}>Show in its photo</Button>}
+              <Button variant="default" onPress={() => notThem(ids)}>{`Not ${who} (${format.integer(selection.count)})`}</Button>
+            </BulkBar>
+            <SelectableGrid
+              label={`Doubtful faces of ${who}`} rows={shown} rowKey={f => String(f.id)} selection={{ ...selection, rowLabel: f => `Face ${f.id}, ${detail(f)}` }}
+              renderImage={f => <Thumbnail src={facesApi.cropUrl(f.id)} alt="" missing="No picture" className="size-full" />}
+              detail={detail} onAction={f => setOpen(String(f.id))} tileSize="sm"
+            />
+          </>
+        )}
+      </DataView>
+      <UndoBar undoable={undoable} />
+    </section>
+  )
+}
+
 const PAGE = 200
 
 function Suggested({ person, open, setOpen }: Open & { person: Person }) {
@@ -639,6 +685,7 @@ export default function PersonPage() {
   const person = useLoad({ queryKey: ['faces', 'person', id], queryFn: () => facesApi.person(id) })
   const [source] = useSource()
   const [browse, setBrowse] = useState(false)
+  const [check, setCheck] = useState(false)
   const [all, setAll] = useState(false) // the best 500 at first; the service gives up to 5000
   const [suggestNote, setSuggestNote] = useState<string | null>(null)
   const refreshSuggest = useAsyncAction(async () => {
@@ -691,6 +738,9 @@ export default function PersonPage() {
           </div>
         ) : null)}
       </DataView>
+      {p && p.faces >= 3 && (check
+        ? <Check key={`check-${p.id}`} person={p} setOpen={setOpen} />
+        : <div><Button variant="ghost" onPress={() => setCheck(true)}>Check for faces that are not them</Button></div>)}
       {p && p.suggested > 0 && <Round key={`${p.id}-${source}`} person={p} open={open} setOpen={setOpen} source={source} />}
       {p && p.suggested > 0 && (browse
         ? <Suggested key={`all-${p.id}`} person={p} open={open} setOpen={setOpen} />
