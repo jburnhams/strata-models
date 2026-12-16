@@ -1273,27 +1273,32 @@ def race(spec, engine, executor, dataset=None, candidates=None, limit=None, log=
     ordered = race_order(ds, seed)
     ordered = ordered[:limit] if limit else ordered
     alive = [spec.candidate(n).name for n in candidates] if candidates else [c.name for c in spec.candidates]
-    total = dict(ran=0, cached=0, failed=0)
+    total = dict(ran=0, failed=0)
     dropped = {}
+    wanted = set()  # every output any rung asked for, each once: what "cached" is counted against
     sizes = rung_sizes(len(ordered))
     for r, size in enumerate(sizes):
         sub = Dataset(ds.name, ds.version, ordered[:size], ds.description)
         log(f"{spec.name}: rung {r + 1} of {len(sizes)}, {size} items, {len(alive)} candidates")
         out = run(spec, engine, executor, sub, alive, None, log, batch, recover)
-        for k in ("ran", "cached", "failed"):
-            total[k] += out.get(k, 0)
-        for k in ("recovered", "waiting", "scored"):
-            if k in out:
-                total[k] = total.get(k, 0) + (out[k] if isinstance(out[k], int) else 0)
+        wanted |= {
+            result_key(spec, spec.candidate(n), it)
+            for n in alive
+            for it in sample(spec.candidate(n), sub.items, engine)
+        }
+        for k in ("ran", "failed", "recovered", "scored"):
+            if k in out and isinstance(out[k], int):
+                total[k] = total.get(k, 0) + out[k]
+        total.pop("waiting", None)
+        if out.get("waiting"):
+            total["waiting"] = out["waiting"]  # what waits now, not summed: the same outputs wait in every rung
         if r + 1 == len(sizes):
             break
-        out_ = losers(spec, standing(spec, engine, sub, alive), keep={spec.baseline})
-        for n in out_:
-            dropped[n] = size
+        for n in losers(spec, standing(spec, engine, sub, alive), keep={spec.baseline}):
+            dropped[n] = len(sample(spec.candidate(n), sub.items, engine))  # the outputs it had
             alive.remove(n)
-            log(f"  {n} is clearly behind on {spec.primary}: dropped after {size} items")
-        if len(alive) <= 1:
-            break
+            log(f"  {n} is clearly behind on {spec.primary}: dropped after {dropped[n]} items")
+    total["cached"] = max(0, len(wanted) - total["ran"] - total.get("waiting", 0))
     total["dropped"] = dropped
     total["alive"] = alive
     return total

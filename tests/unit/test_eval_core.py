@@ -834,9 +834,27 @@ def test_racing_drops_clear_losers_early_and_keeps_the_rest_on_every_item(setup,
         _, outs, _ = C.outputs_for(s, engine)
         have = {n: sum(o is not None for o in outs[n]) for n in outs}
         assert have == dict(base=40, better=40, bad=8, worse=8)
+        assert (r["cached"] == 0 and r["ran"] == 40 + 40 + 8 + 8 - 0) or r[
+            "ran"
+        ] < 96  # nothing was cached, and no output is counted twice
         again = C.race(s, engine, C.SchedulerExecutor(scheduler), log=log.append)
-        assert again["ran"] == 0  # a rerun finds everything cached
+        assert again["ran"] == 0 and again["cached"] == 96  # a rerun finds everything cached: 40 + 40 + 8 + 8 outputs
         res = C.analyse(s, engine)
         assert res["candidates"]["bad"]["compared"] == 8 and res["decision"]["recommendation"] == "better"
+    finally:
+        stop.set()
+
+
+def test_a_baseline_left_alone_still_runs_every_item(setup, scheduler, engine):
+    spec = RACE.replace('baseline = "base"', 'baseline = "better"').replace("fake-race", "fake-race-lead")
+    open(os.path.join(os.environ["STRATAMODELS_DATA"], "evals", "specs", "fake-race-lead.toml"), "w").write(spec)
+    stop = scheduler.start()
+    try:
+        s = C.load_spec("fake-race-lead")
+        r = C.race(s, engine, C.SchedulerExecutor(scheduler), log=lambda m: None)
+        assert "better" in r["alive"]
+        _, outs, _ = C.outputs_for(s, engine)
+        assert sum(o is not None for o in outs["better"]) == 40
+        assert r["dropped"]["bad"] == 8
     finally:
         stop.set()

@@ -257,7 +257,14 @@ def mount(app, scheduler):
             raise HTTPException(400, str(e))
 
     @app.post("/api/evals/{name}/run", status_code=202)
-    def post_run(name: str, candidate: str | None = None, limit: int | None = None, recover: bool = False):
+    def post_run(
+        name: str,
+        candidate: str | None = None,
+        limit: int | None = None,
+        recover: bool = False,
+        exhaustive: bool = False,
+        seed: int = 0,
+    ):
         s = spec_or_404(name)
         if runs.get(name, {}).get("state") == "running":
             return runs[name]
@@ -265,18 +272,16 @@ def mount(app, scheduler):
 
         def go():
             try:
-                res, state = (
-                    C.run(
-                        s,
-                        engine(),
-                        C.SchedulerExecutor(scheduler),
-                        candidates=[candidate] if candidate else None,
-                        limit=limit,
-                        recover=recover,
-                        log=lambda m: st["log"].append(m),
-                    ),
-                    "done",
-                )
+                kw = dict(limit=limit, recover=recover, log=lambda m: st["log"].append(m))
+                if (
+                    not exhaustive and not candidate and C.racing(s)
+                ):  # the same default as `eval run`: clear losers dropped early
+                    res = C.race(s, engine(), C.SchedulerExecutor(scheduler), seed=seed, **kw)
+                else:
+                    res = C.run(
+                        s, engine(), C.SchedulerExecutor(scheduler), candidates=[candidate] if candidate else None, **kw
+                    )
+                state = "done"
             except Exception as e:
                 res, state = None, "failed"
                 st["error"] = f"{type(e).__name__}: {e}"
