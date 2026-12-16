@@ -2357,7 +2357,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
-options = { model = "muse-ember-1.1-free", backend = "opencode", effort = "low", parallel = 4 }
+options = { model = "muse-ember-1.1-free", backend = "opencode", effort = "low", parallel = 4, list_price = { input = 0.07, output = 0.35, cache_read = 0.002 } }
 
 [models."subq-savant-1.4-free-opencode-api"]
 runtime = "opencode-api"
@@ -2367,7 +2367,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
-options = { model = "subq-savant-1.4-free", backend = "opencode", effort = "low", parallel = 4, flatten_tools = true }
+options = { model = "subq-savant-1.4-free", backend = "opencode", effort = "low", parallel = 4, flatten_tools = true, list_price = { input = 0.10, output = 0.50, cache_read = 0.01 } }
 
 [models."beam-contributor-opencode-api"]
 runtime = "opencode-api"
@@ -3148,7 +3148,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
-options = { model = "glm-5.3-flash", backend = "opencode", min_left = 0.10, parallel = 2 }
+options = { model = "glm-5.3-flash", backend = "opencode", min_left = 0.10, parallel = 2, list_price = { input = 0.15, output = 0.50, cache_read = 0.03 } }
 
 [models."glm-5.4-opencode-go-api"]
 runtime = "opencode-api"
@@ -3158,7 +3158,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
-options = { model = "glm-5.4", backend = "opencode", min_left = 0.10, parallel = 2 }
+options = { model = "glm-5.4", backend = "opencode", min_left = 0.10, parallel = 2, list_price = { input = 1.40, output = 4.40, cache_read = 0.26 } }
 
 [models."kimi-k3-opencode-go-api"]
 runtime = "opencode-api"
@@ -3168,7 +3168,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
-options = { model = "kimi-k3", backend = "opencode", min_left = 0.10, parallel = 2 }
+options = { model = "kimi-k3", backend = "opencode", min_left = 0.10, parallel = 2, list_price = { input = 3.00, output = 15.00, cache_read = 0.30 } }
 
 [models."kimi-k3.1-pro-opencode-go-api"]
 runtime = "opencode-api"
@@ -3178,7 +3178,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
-options = { model = "kimi-k3.1-pro", backend = "opencode", min_left = 0.10, parallel = 2 }
+options = { model = "kimi-k3.1-pro", backend = "opencode", min_left = 0.10, parallel = 2, list_price = { input = 2.00, output = 10.00, cache_read = 0.20 } }
 
 [models."glm-5.3-opencode-go-api"]
 runtime = "opencode-api"
@@ -3188,5 +3188,5 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
-# list_price: Z.ai's price for GLM-5.3 ($1.40 in, $4.40 out, $0.26 cached, per million tokens; OpenRouter lists the same), the figure to judge it by while the plan covers it.
+# list_price on the plan models: what the same call costs off the plan (secondary sources, 2026-12-16; confirm against the vendor before relying on them: GLM-5.x Z.ai $1.40/$4.40/$0.26, GLM-5.3-Flash $0.15/$0.50/$0.03, Kimi K3 $3/$15/$0.30, K3.1 Pro $2/$10/$0.20; the free Ember and Savant variants list at their base model's price). Z.ai's price for GLM-5.3 ($1.40 in, $4.40 out, $0.26 cached, per million tokens; OpenRouter lists the same), the figure to judge it by while the plan covers it.
 options = { model = "glm-5.3", backend = "opencode", min_left = 0.10, parallel = 2, list_price = { input = 1.40, output = 4.40, cache_read = 0.26 } }
