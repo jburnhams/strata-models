@@ -373,7 +373,7 @@ function Round({ person, open, setOpen, source }: Open & { person: Person; sourc
 
 const CHECK_LIMIT = 48
 
-/** The person's confirmed faces that look doubtful: far from the rest of their faces, or nearer someone else. A person says which are not them. */
+/** The people confirmed in the same pictures as this person, most shared first, each linking to their page. */
 function Together({ person, source }: { person: Person; source: string }) {
   const load = useLoad({ queryKey: ['faces', 'together', person.id], queryFn: () => facesApi.together(person.id) })
   return (
@@ -395,6 +395,7 @@ function Together({ person, source }: { person: Person; source: string }) {
   )
 }
 
+/** The person's confirmed faces that look doubtful: far from the rest of their faces, or nearer someone else. A person says which are not them. */
 function Check({ person, people, open, setOpen }: Open & { person: Person; people: Person[] }) {
   const qc = useQueryClient()
   const who = personName(person)

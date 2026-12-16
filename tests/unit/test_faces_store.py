@@ -873,3 +873,15 @@ def test_together_counts_the_pictures_two_people_share(fs):
     assert fs.together(ann)["items"] == [dict(identity_id=bob, name="Bob", pictures=2)]
     with pytest.raises(NotFound):
         fs.together(999)
+
+
+def test_together_reads_a_big_person_in_chunks(fs, monkeypatch):
+    from stratamodels.faces import store as store_mod
+
+    monkeypatch.setattr(store_mod, "CHUNK", 2)
+    monkeypatch.setattr(store_mod, "_chunks", lambda ids, n=2: (ids[i : i + n] for i in range(0, len(ids), n)))
+    imgs = [index(fs, "a", f"c{i}", [face(1, seed=i), face(2, x=100, seed=i + 9)]) for i in range(5)]
+    ann, bob = fs.create_identity(name="Ann")["id"], fs.create_identity(name="Bob")["id"]
+    fs.assign([i["faces"][0]["id"] for i in imgs], ann, "a")
+    fs.assign([i["faces"][1]["id"] for i in imgs], bob, "a")
+    assert fs.together(ann) == dict(of=5, items=[dict(identity_id=bob, name="Bob", pictures=5)])

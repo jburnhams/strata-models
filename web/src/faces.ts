@@ -83,8 +83,9 @@ export const facesApi = {
   },
   /** The next round of a person's suggestions (`limit` most certain), or with `minLikeness` every one at least that alike. */
   review: (id: number, limit = 48, minLikeness?: number, source = '') => call<Review>('GET', `/api/identities/${id}/review?limit=${limit}${minLikeness === undefined ? '' : `&min_likeness=${minLikeness}`}${src(source)}`),
-  /** The person's confirmed faces that look doubtful (far from their other faces, or nearer someone else), the most doubtful first, `doubtful` in all; changes nothing. */
+  /** The people confirmed in the same pictures as a person, most shared first. */
   together: (id: number, limit = 12) => call<Together>('GET', `/api/identities/${id}/together?limit=${limit}`),
+  /** The person's confirmed faces that look doubtful (far from their other faces, or nearer someone else), the most doubtful first, `doubtful` in all; changes nothing. */
   check: (id: number, limit = 48) => call<{ confirmed: number; basis_faces: number; doubtful: number; items: Doubtful[] }>('GET', `/api/identities/${id}/check?limit=${limit}`),
   rename: (id: number, name: string) => call<Person>('PATCH', `/api/identities/${id}`, { name }),
   updateFields: (id: number, fields: Record<string, unknown>) => call<Person>('PATCH', `/api/identities/${id}`, { fields }),

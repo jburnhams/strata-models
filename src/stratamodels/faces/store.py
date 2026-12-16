@@ -1576,15 +1576,16 @@ class FaceStore:
             theirs = {a.face_id for a in current.values() if a.status == "confirmed" and a.identity_id in members}
             if not theirs:
                 return dict(of=0, items=[])
-            images = {i for (i,) in s.execute(sa.select(Face.image_id).where(Face.id.in_(list(theirs))))}
-            others = list(
-                s.execute(
-                    sa.select(Face.id, Face.image_id).where(
-                        Face.image_id.in_(list(images)), Face.id.not_in(list(theirs))
-                    )
-                )
-            )
-            state = self._current(s, [f for f, _ in others])
+            images = set()
+            for part in _chunks(sorted(theirs)):
+                images.update(i for (i,) in s.execute(sa.select(Face.image_id).where(Face.id.in_(part))))
+            others = []
+            for part in _chunks(sorted(images)):
+                rows = s.execute(sa.select(Face.id, Face.image_id).where(Face.image_id.in_(part)))
+                others.extend((f, i) for f, i in rows if f not in theirs)
+            state = {}
+            for part in _chunks([f for f, _ in others]):
+                state.update(self._current(s, part))
             shared: dict[int, set[int]] = {}
             roots: dict[int, int] = {}
             for fid, image_id in others:
