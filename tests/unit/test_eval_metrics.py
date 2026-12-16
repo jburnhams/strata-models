@@ -4,6 +4,7 @@ import datetime
 import json
 import math
 
+import numpy as np
 import pytest
 
 from stratamodels.evals import metrics as M
@@ -129,22 +130,28 @@ def test_verification_separates_people():
     assert math.isnan(M.verification([dict(id="x")], [(None, None)])["auc"])
 
 
-def test_tar_at_the_strict_end_is_read_at_one_in_a_thousand():
-    rng = __import__("random").Random(3)
-    items, outs = [], []
-    for k in range(300):
-        person = k % 30
-        vec = [0.0] * 30
-        vec[person] = 1.0
-        vec[(person + 1) % 30] = rng.random() * 0.4
-        items.append(dict(id=str(k), reference=dict(person=person, box=[0, 0, 10, 10])))
-        outs.append((dict(faces=[dict(bbox=[0, 0, 10, 10], embedding=vec)]), None))
-    prepared = M.verification_prepare(items, outs)
-    strict = M.verification_on(prepared, None, far=0.001)
-    loose = M.verification_on(prepared, None, far=0.01)
-    assert 0.0 <= strict["tar"] <= loose["tar"] <= 1.0 and strict["threshold"] >= loose["threshold"]
+def test_tar_never_lets_through_more_than_the_asked_false_accepts():
+    # four different-person scores (0.7 and three zeros): an interpolated 99.9th percentile (about 0.7) is not the bound; none may pass
+    st = dict(
+        sim=np.array(
+            [[1, 0.9, 0.7, 0.0], [0.9, 1, 0.0, 0.0], [0.7, 0.0, 1, 0.0], [0.0, 0.0, 0.0, 1]], dtype=np.float32
+        ),
+        ok=np.ones(4, bool),
+        labelled=np.ones(4, bool),
+        who=np.array([0, 0, 1, 1]),
+    )
+    v = M.verification_on(st, None, far=0.001)
+    assert (
+        v["threshold"] == pytest.approx(0.7) and v["tar"] == 0.5
+    )  # of the same-person pairs (0.9 and 0.0) only the 0.9 clears it
+    prepared = M.verification_prepare(
+        [dict(id=str(i), reference=dict(person=p, box=[0, 0, 1, 1])) for i, p in enumerate("aabb")],
+        [(dict(faces=[dict(bbox=[0, 0, 1, 1], embedding=e)]), None) for e in ([1, 0], [1, 0.1], [0, 1], [0.3, 1])],
+    )
     metric = M.METRICS["tar_at_far01"]
-    assert metric.shape == "dataset" and abs(metric.dataset(items, outs) - strict["tar"]) < 1e-9
+    assert (
+        metric.shape == "dataset" and metric.on(prepared, None) == M.verification_on(prepared, None, far=0.001)["tar"]
+    )
 
 
 def test_verification_bootstrap_on_prepared_embeddings_matches_reading_every_sample():

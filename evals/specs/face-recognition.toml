@@ -2,15 +2,15 @@ name = "face-recognition"
 question = "Which face recogniser tells the people in the face store apart best: buffalo_l's (what serves apps), a larger ArcFace on more identities, or AdaFace?"
 role = "face-embed"
 dataset = "face-recognition-archive"   # scripts/evals/face_recognition_dataset.py --register: confirmed faces of the people with most of them; private
-metrics = ["tar_at_far1", "tar_at_far01", "verification_auc", "face_found", "latency_s", "failed"]
+metrics = ["tar_at_far1", "tar_at_far01", "verification_auc", "latency_s", "failed"]
 
-# Every confirmed face is one item; every pair of items is same-person or not (the person is the label), so the metrics read the whole
+# (face_found is not listed: the worker answers the face it was given, so it would always be 1.) Every confirmed face is one item; every pair of items is same-person or not (the person is the label), so the metrics read the whole
 # set: the share of same-person pairs accepted when 1 % (and 0.1 %) of different-person pairs are. Wrongly confirmed faces are rare noise
 # and cost every candidate alike. Read the cuts too (tags): small faces, one app's pictures, a child across years.
 [decision]
 primary = "tar_at_far01"
 baseline = "buffalo-l"
-min_effect = 1.0
+min_effect = 0.01   # a fraction: one point more same-person pairs accepted
 guards = { latency_s = 3.0, failed = 1.0 }
 
 [[candidates]]

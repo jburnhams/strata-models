@@ -23,6 +23,7 @@ import urllib.request
 from strata_python.clients.faces import age_at, age_band
 
 DEFAULT_URL = os.environ.get("STRATA_MODELS_URL", "http://127.0.0.1:8366").rstrip("/")
+READABLE = frozenset({".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"})
 IOD_BINS = (("iod_lt20", 0.0, 20.0), ("iod_20_40", 20.0, 40.0), ("iod_40_80", 40.0, 80.0), ("iod_gt80", 80.0, 1e9))
 
 
@@ -65,7 +66,9 @@ def collect(
     url: str, *, people: int, per_person: int, min_faces: int, min_det: float, min_iod: float, seed: int
 ) -> list[dict]:
     rng = random.Random(seed)
-    idents = [p for p in _get(url, "/api/identities?limit=1000")["items"] if int(p.get("faces") or 0) >= min_faces]
+    idents = [p for p in _get(url, "/api/identities?limit=2000")["items"] if int(p.get("faces") or 0) >= min_faces]
+    if len(idents) >= 2000:
+        print("warning: the store lists 2000 people at most; the ones beyond are not considered")
     idents.sort(key=lambda p: -int(p["faces"]))
     paths: dict[int, tuple[str | None, str]] = {}
     items: list[dict] = []
@@ -83,8 +86,8 @@ def collect(
                 img = _get(url, f"/api/faces/images/{iid}")
                 paths[iid] = (img.get("path"), str(img.get("app") or "unknown"))
             path, app = paths[iid]
-            if not path or not os.path.isfile(path):
-                continue
+            if not path or not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in READABLE:
+                continue  # the face-judge venv reads what Pillow reads: no HEIC or camera raw (their kept copies are not the original)
             rows.append((f, path, app))
         if len(rows) < min_faces:
             continue
@@ -92,7 +95,7 @@ def collect(
         dob = (p.get("fields") or {}).get("birth_date")
         for f, path, app in rows:
             band = age_band(age_at(dob, f.get("taken_at"))) if dob else None
-            tags = [f"person:p{pid}", f"app:{app}", iod_bin(f.get("iod_px"))] + ([f"band:{band}"] if band else [])
+            tags = dict(app=app, iod=iod_bin(f.get("iod_px")), **({"band": band} if band else {}))
             items.append(
                 dict(
                     id=f"f{f['id']}",

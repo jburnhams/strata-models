@@ -140,6 +140,14 @@ case $name in
     mkdir -p "$models/adaface"
     ckpt=$models/adaface/adaface_ir101_webface12m.ckpt
     [ -f "$ckpt" ] || "$venv/bin/gdown" 1dswnavflETcnAuplZj1IOKKP0eM8ITgT -O "$ckpt"
+    # the recognisers the face-embed role compares: buffalo_l's comes with the faces runtime (insightface fetches the pack), antelopev2's here
+    ant=$models/insightface/models/antelopev2
+    if [ ! -f "$ant/glintr100.onnx" ]; then
+      mkdir -p "$ant"
+      for f in 1k3d68.onnx 2d106det.onnx genderage.onnx glintr100.onnx scrfd_10g_bnkps.onnx; do
+        fetch "https://huggingface.co/DIAMONIK7777/antelopev2/resolve/main/$f" "$ant/$f"
+      done
+    fi
     ;;
   face-restore-blind)
     src=$models/src/codeformer; checkout https://github.com/sczhou/CodeFormer "$src" b33cc7d639d6545bfcccc7e0bc6ae51f24e79c2b

@@ -46,7 +46,7 @@ def test_run_answers_faces_the_metrics_read(tmp_path, monkeypatch):
     one = w.run({"path": str(p), "box": [30, 30, 130, 130]})
     assert one["faces"] == [dict(bbox=[30, 30, 130, 130], embedding=[1.0, 0.0])] and one["model"] == "fake"
     many = w.run({"items": [{"path": str(p), "box": [30, 30, 130, 130]}, {"path": str(p)}]})
-    assert [len(i["faces"]) for i in many["items"]] == [1, 1] and many["items"][1]["faces"][0]["bbox"] is None
+    assert [len(i["faces"]) for i in many["items"]] == [1, 1] and "bbox" not in many["items"][1]["faces"][0]
     monkeypatch.setitem(w.M, "engine", "adaface")
     monkeypatch.setattr(w.FJ, "embed_batch", lambda crops: [([0.0, 1.0], 20.5) for _ in crops])
     ada = w.run({"path": str(p), "box": [30, 30, 130, 130]})

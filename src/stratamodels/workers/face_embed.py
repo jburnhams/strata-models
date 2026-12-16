@@ -43,7 +43,9 @@ def load(model, models_dir):
     providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in have]
     M["session"] = ort.InferenceSession(weights, providers=providers)
     M["input"] = M["session"].get_inputs()[0].name
-    M["device"] = "cuda" if M["session"].get_providers()[0] == "CUDAExecutionProvider" else "cpu"  # what it got, not what it asked for
+    M["device"] = (
+        "cuda" if M["session"].get_providers()[0] == "CUDAExecutionProvider" else "cpu"
+    )  # what it got, not what it asked for
     return dict(device=M["device"], engine=engine, weights=os.path.basename(weights))
 
 
@@ -81,7 +83,9 @@ def run(params):
             results.append((emb, norm))
     faces = []
     for (emb, norm), (_, _, box) in zip(results, items, strict=True):
-        f = dict(bbox=list(box) if box else None, embedding=emb)
+        f = dict(embedding=emb)
+        if box:  # no box, no bbox: the metrics count a face they cannot place as not found
+            f["bbox"] = list(box)
         if norm is not None:
             f["norm"] = norm
         faces.append(f)
