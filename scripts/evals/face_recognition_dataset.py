@@ -183,7 +183,7 @@ def main() -> None:
         seed=args.seed,
         max_iod=args.max_iod,
         human_only=args.human_only,
-        decided_in=frozenset(a for a in args.decided_in.split(",") if a),
+        decided_in=frozenset(a.strip() for a in args.decided_in.split(",") if a.strip()),
     )
     out = os.path.join("data", "evals", "datasets", f"{args.name}.jsonl")
     os.makedirs(os.path.dirname(out), exist_ok=True)
