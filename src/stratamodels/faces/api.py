@@ -63,7 +63,7 @@ from starlette.concurrency import run_in_threadpool
 
 from stratamodels import settings
 from stratamodels.faces.propose import HINT_RUN_MIN_PURITY, HINT_RUN_MIN_SEEDS
-from stratamodels.faces.store import IDENTIFY_MAX_DISTANCE, FaceStore, NotFound
+from stratamodels.faces.store import IDENTIFY_MAX_DISTANCE, STATUSES, FaceStore, NotFound
 
 ROLE = "faces"
 FIELDS = ["bbox", "kps", "det_score", "embedding", "pose"]
@@ -755,6 +755,18 @@ def mount(app, scheduler, store: FaceStore | None = None):
                 return await run_in_threadpool(identify_picture, p, b)
         except ValueError as e:
             bad(e)
+
+    @app.get("/api/faces/changes")
+    def get_changes(
+        since: int = 0,
+        limit: int = 500,
+        app_name: str | None = Query(None, alias="app"),
+        status: str | None = None,
+        undone_since: float | None = None,
+    ):
+        if status is not None and status not in STATUSES:
+            raise HTTPException(400, f"status is one of {', '.join(STATUSES)}")
+        return fs.changes(since, limit=limit, app=app_name, status=status, undone_since=undone_since)
 
     @app.post("/api/faces/cluster")
     def post_cluster(b: ClusterIn):

@@ -1514,6 +1514,55 @@ class FaceStore:
         out["items"] = [dict(face_row(faces[cand[i]], mine[cand[i]]), distance=round(float(d[i]), 6)) for i in order]
         return out
 
+    def changes(self, since=0, *, limit=500, app=None, status=None, undone_since=None):
+        """Decisions made after `since` (an earlier answer's `next`), oldest first: what another app reads to follow the store (a face
+        confirmed as a person, rejected, suggested). Each has the decision's id, face, picture (`app`/`ref` it was indexed under), person,
+        status, who decided (`app`, `source`) and when. `app` and `status` narrow it. `undone` is true when its batch has since been undone
+        (a decision undone later than it was read is only seen again through `undone_batches`: batches undone at or after `undone_since`).
+        `next` is where to carry on: the last id answered, or `since` when nothing is new."""
+        limit = max(1, min(int(limit), 2000))
+        with self.session() as s:
+            q = (
+                sa.select(FaceAssignment, Face.image_id, FaceImage.app, FaceImage.ref, FaceBatch.undone_at)
+                .join(Face, Face.id == FaceAssignment.face_id)
+                .join(FaceImage, FaceImage.id == Face.image_id)
+                .outerjoin(FaceBatch, FaceBatch.id == FaceAssignment.batch_id)
+                .where(FaceAssignment.id > int(since))
+                .order_by(FaceAssignment.id)
+                .limit(limit)
+            )
+            if app:
+                q = q.where(FaceAssignment.app == app)
+            if status:
+                q = q.where(FaceAssignment.status == status)
+            rows = s.execute(q).all()
+            items = [
+                dict(
+                    id=a.id,
+                    face_id=a.face_id,
+                    image_id=image_id,
+                    image_app=image_app,
+                    image_ref=image_ref,
+                    status=a.status,
+                    identity_id=a.identity_id,
+                    app=a.app,
+                    source=a.source,
+                    confidence=a.confidence,
+                    at=a.at,
+                    batch_id=a.batch_id,
+                    undone=undone_at is not None,
+                )
+                for a, image_id, image_app, image_ref, undone_at in rows
+            ]
+            undone = []
+            if undone_since is not None:
+                undone = list(
+                    s.scalars(
+                        sa.select(FaceBatch.id).where(FaceBatch.undone_at >= float(undone_since)).order_by(FaceBatch.id)
+                    )
+                )
+            return dict(items=items, next=items[-1]["id"] if items else int(since), undone_batches=undone)
+
     def check(
         self,
         identity_id,
