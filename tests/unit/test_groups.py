@@ -608,9 +608,15 @@ def test_a_model_with_a_zero_price_today_is_free_until_the_price_starts(monkeypa
     )
     cat, reg = routing.Catalogue.load(), Registry.load()
     monkeypatch.setattr(spend, "clock", lambda: 1797000000.0)
-    assert routing.model_free(cat, reg.models["subq-savant-1.4-api"])  # free to 2026-12-13
+    assert routing.model_free(cat, reg.models["muse-ember-1.1-api"])  # free to 2026-12-15
     monkeypatch.setattr(spend, "clock", lambda: 1797400000.0)
-    assert not routing.model_free(cat, reg.models["subq-savant-1.4-api"])
+    assert not routing.model_free(cat, reg.models["muse-ember-1.1-api"])  # priced from 2026-12-16
+    assert routing.model_free(
+        cat, reg.models["subq-savant-1.4-api"]
+    )  # SubQ: free for a limited time, no end date (2026-12-16)
+    assert not routing.model_free(
+        cat, reg.models["muse-ember-1.1-free-opencode-api"]
+    )  # OpenCode's Ember: free to 2026-12-15, no longer tagged free
 
 
 def test_a_size_group_tries_its_free_models_first_whatever_their_priority():

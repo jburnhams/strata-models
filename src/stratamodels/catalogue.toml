@@ -515,10 +515,9 @@ tier = 3
 group = "small"
 priority = 23
 price = { in = 0.0, out = 0.0 }
-free = true
 capabilities = ["tools"]
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
-note = "Ember through the OpenCode Go API: a second route to the model when the direct key is busy."
+note = "Ember through the OpenCode Go API: a second route to the model when the direct key is busy. Not a free-group model since 2026-12-15 (OpenCode: free until midnight 15 Dec); the route still answers and the ledger shows no charge, so it keeps its place by priority."
 
 [offers."opencode-subq-savant-1.4-free"]
 backend = "opencode"
@@ -541,12 +540,12 @@ family = "beam"
 roles = ["chat", "text", "summarise", "write", "judge-text"]
 tier = 3
 group = "small"
-priority = 25
+priority = 85
 price = { in = 0.0, out = 0.0 }
 free = true
 capabilities = ["tools"]
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
-note = "A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11). Tier guessed, not measured."
+note = "A contributor model: the provider may train on what is sent, personal material included (Jonathan, 2026-12-11). Tier guessed, not measured. 2026-12-12..15: 53 % of calls refused with 429 (6,879 of 12,997), so it goes behind the free models that answer."
 
 # ---- Claude API -----------------------------------------------------------------------------------------------------------------------------
 # Prices: Anthropic's list, cached 2026-11-03 (claude-api skill); the registry's options.price wins once the API models are registered.
@@ -989,10 +988,10 @@ family = "gemma-4-31b"
 roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
 tier = 3
 group = "small"
-priority = 19
+priority = 86
 capabilities = ["tools"]
 images = true
-note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests. 2026-12-12..16: 1 of 3,100 calls succeeded (the account's free-request cap and Google's own 429s), so it goes last of the free OpenRouter models."
 
 [offers."openrouter-gemma-4-26b-a4b"]
 backend = "openrouter-api"
@@ -1001,10 +1000,10 @@ family = "gemma-4-26b-a4b"
 roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
 tier = 2
 group = "small"
-priority = 21
+priority = 87
 capabilities = ["tools"]
 images = true
-note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests."
+note = "A free OpenRouter endpoint named one by one, so a run can stay on it. Daily cap on free requests. 2026-12-12..16: 1 of 3,100 calls succeeded (the account's free-request cap and Google's own 429s), so it goes last of the free OpenRouter models."
 
 [offers."openrouter-flint-v1.1"]
 backend = "openrouter-api"
@@ -1026,7 +1025,7 @@ family = "subq-savant-1.4"
 roles = ["chat", "text", "summarise", "write", "vision-language", "judge-text", "judge-story", "judge-lesson", "describe-story"]
 tier = 3
 group = "small"
-priority = 1                                 # top of small (Jonathan, 2026-12-11); free to 2026-12-13
+priority = 1                                 # top of small (Jonathan, 2026-12-11); free "for a limited time", no end date announced (2026-12-16)
 capabilities = ["tools"]
 images = true
 note = "4M-token context, reasoning always on."
@@ -1041,4 +1040,4 @@ group = "small"
 priority = 1
 capabilities = []
 images = true
-note = "Decisions only: typed questions answered with probabilities, no text. Free until 2026-12-13 23:59 PT, then $0.04/M text and $0.08/M image input. decide-kind: best of the decide models (81.5 % of kinds, 92 % of groups, 83 % line art), but overconfident (ECE 0.21)."
+note = "Decisions only: typed questions answered with probabilities, no text. Free for a limited time (no end date announced, 2026-12-16), then $0.04/M text and $0.08/M image input. decide-kind: best of the decide models (81.5 % of kinds, 92 % of groups, 83 % line art), but overconfident (ECE 0.21)."

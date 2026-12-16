@@ -280,8 +280,8 @@ def test_ember_is_free_until_the_15th_and_list_price_after():
     assert spend.cost(price, tokens_in=1_000_000, tokens_out=1_000_000, now=at("2026-12-16")) == pytest.approx(0.42)
 
 
-def test_savant_is_free_until_the_13th_and_list_price_after():
-    """SubQ Savant 1.4 is free to 2026-12-13 (subq.ai); from the 14th its rates apply ($0.10 in, $0.50 out per million)."""
+def test_savant_is_still_free_and_lists_at_its_rates():
+    """SubQ Savant 1.4 is "free for a limited time" with no end date (checked 2026-12-16): free today, the placeholder paid table starts 2027-01-01 ($0.10 in, $0.50 out per million)."""
     from stratamodels.registry import Registry
 
     price = Registry.load().models["subq-savant-1.4-api"].options["price"]
@@ -289,5 +289,5 @@ def test_savant_is_free_until_the_13th_and_list_price_after():
     def at(day):
         return datetime.datetime.fromisoformat(day + "T12:00:00+00:00").timestamp()
 
-    assert spend.cost(price, tokens_in=1_000_000, tokens_out=1_000_000, now=at("2026-12-13")) == 0.0
-    assert spend.cost(price, tokens_in=1_000_000, tokens_out=1_000_000, now=at("2026-12-14")) == pytest.approx(0.60)
+    assert spend.cost(price, tokens_in=1_000_000, tokens_out=1_000_000, now=at("2026-12-16")) == 0.0
+    assert spend.cost(price, tokens_in=1_000_000, tokens_out=1_000_000, now=at("2027-01-02")) == pytest.approx(0.60)
