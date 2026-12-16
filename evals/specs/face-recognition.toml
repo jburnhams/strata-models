@@ -27,3 +27,13 @@ note = "glintr100: ArcFace R100 on Glint360K, the larger pack of the same family
 name = "adaface-ir101"
 model = "adaface-ir101-embed"
 note = "AdaFace IR-101 on WebFace12M; the face-judge role's model, so the judge in other evals is also a candidate recogniser"
+
+[[candidates]]
+name = "lvface-b"
+model = "lvface-b-recognition"
+note = "LVFace-B (ViT-B, ICCV 2025, MIT) on Glint360K: a vision transformer; published IJB-C TAR 97.70 at 1e-4 FAR"
+
+[[candidates]]
+name = "lvface-l"
+model = "lvface-l-recognition"
+note = "LVFace-L (ViT-L), the largest of the family; about twice the weights of B for about the same published accuracy (97.66)"

@@ -1,0 +1,39 @@
+name = "face-recognition-hard"
+question = "Which face recogniser tells people apart best on the hard cases: only faces a person confirmed (so no recogniser proposed them) and only the smaller faces, not the large easy ones?"
+role = "face-embed"
+dataset = "face-recognition-hard"   # scripts/evals/face_recognition_dataset.py --name face-recognition-hard --human-only --decided-in <apps> --max-iod 40 --min-iod 10 --register; private
+metrics = ["tar_at_far1", "tar_at_far01", "verification_auc", "latency_s", "failed"]
+
+# (face_found is not listed: the worker answers the face it was given, so it would always be 1.) Every confirmed face is one item; every pair of items is same-person or not (the person is the label), so the metrics read the whole
+# set: the share of same-person pairs accepted when 1 % (and 0.1 %) of different-person pairs are. Wrongly confirmed faces are rare noise
+# and cost every candidate alike. Read the cuts too (tags): small faces, one app's pictures, a child across years.
+[decision]
+primary = "tar_at_far01"
+baseline = "buffalo-l"
+min_effect = 0.01   # a fraction: one point more same-person pairs accepted
+guards = { latency_s = 3.0, failed = 1.0 }
+
+[[candidates]]
+name = "buffalo-l"
+model = "buffalo-l-recognition"
+note = "what the `faces` role serves apps today (w600k_r50, ArcFace R50 on WebFace600K)"
+
+[[candidates]]
+name = "antelopev2"
+model = "antelopev2-recognition"
+note = "glintr100: ArcFace R100 on Glint360K, the larger pack of the same family"
+
+[[candidates]]
+name = "adaface-ir101"
+model = "adaface-ir101-embed"
+note = "AdaFace IR-101 on WebFace12M; the face-judge role's model, so the judge in other evals is also a candidate recogniser"
+
+[[candidates]]
+name = "lvface-b"
+model = "lvface-b-recognition"
+note = "LVFace-B (ViT-B, ICCV 2025, MIT) on Glint360K: a vision transformer; published IJB-C TAR 97.70 at 1e-4 FAR"
+
+[[candidates]]
+name = "lvface-l"
+model = "lvface-l-recognition"
+note = "LVFace-L (ViT-L), the largest of the family; about twice the weights of B for about the same published accuracy (97.66)"

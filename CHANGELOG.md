@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-16
 
+**Faces: LVFace recognisers and a harder recognition eval spec**
+Jonathan wanted newer models in the recognition eval. LVFace (ICCV 2025, MIT code and weights) ships ONNX nets taking the same aligned 112x112 input as InsightFace's, so the existing `onnx` engine runs them: models `lvface-b-recognition` and `lvface-l-recognition` (role `face-embed`, group small; `setup_worker_venv.sh face-judge` fetches the weights into `lvface/`). Both are candidates in `face-recognition`, and a new spec `face-recognition-hard` asks the same of a harder set (only person-confirmed, smaller faces; see the dataset builder's `--human-only`, `--decided-in`, `--max-iod`).
+- `src/stratamodels/models.toml`, `catalogue.toml`, `scripts/setup_worker_venv.sh`, `evals/specs/face-recognition.toml`, `evals/specs/face-recognition-hard.toml`.
+
 **Web bundle rebuilt for the faces screens**
 The built bundle in `src/stratamodels/server/static` now includes Check these, Who is this? and Often in pictures with (deployed 2026-12-16).
 
