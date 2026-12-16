@@ -2,7 +2,7 @@
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { faceHandlers } from './faces'
-import type { Analysis, ApiCall, Disagreement, Evals, Job, Model, Pair, Progress, ProviderState, Registry, RunStatus, Settings, Spend, SpendSeries, Status, Usage } from '../../src/api'
+import type { Leaderboard, LeaderboardRow, Analysis, ApiCall, Disagreement, Evals, Job, Model, Pair, Progress, ProviderState, Registry, RunStatus, Settings, Spend, SpendSeries, Status, Usage } from '../../src/api'
 
 export const NOW = 1_800_000_000
 const job = (o: Partial<Job>): Job => ({ id: 1, kind: 'run', app: 'bright-horizons', priority: 'batch', status: 'done', submitted_at: NOW - 60, role: 'faces', model: 'buffalo_l', note: null, params: { path: '/p/a.jpg' }, error: null, vram_gb: null, ttl_s: null, started_at: NOW - 59, finished_at: NOW - 58, heartbeat_at: null, load_s: 0.7, run_s: 0.05, wait_s: 1, ...o })
@@ -28,6 +28,15 @@ export const fixtures = {
   jobs: (): Job[] => [job({ id: 3, status: 'failed', error: 'no such image: /p/x.jpg', run_s: null }), job({ id: 2, kind: 'lease', app: 'strata-stills', note: 'arena build', role: null, model: null, status: 'running', finished_at: null }), job({ id: 1 })],
   usage: (): Usage => ({ hours: 24, rows: [{ app: 'bright-horizons', kind: 'run', role: 'faces', jobs: 300, failed: 1, gpu_s: 15 }, { app: 'strata-stills', kind: 'lease', role: null, jobs: 2, failed: 0, gpu_s: 600 }] }),
 }
+const board = (o: Partial<LeaderboardRow>): LeaderboardRow => ({ key: 'x', name: 'x', runtime: 'llama-server', backend: 'local-gpu', backend_name: 'This GPU', where: 'local', free: false, paid: false, tier: 2, group: 'medium', priority: null, capabilities: [], roles: ['text'], default_for: [], vram_gb: 7, served: true, callable: true, why_not: null, resident: false, price_in: null, price_out: null, calls: 0, failed: 0, error_rate: null, median_s: null, s_per_kw: null, gpu_s: null, tokens_in: null, tokens_out: null, cost_usd: null, usd_per_call: null, last_at: null, evals: { better: 0, worse: 0, same: 0, baseline: 0, verdict: null, net: 0, experiments: [] }, ...o })
+export const leaderboardFixture = (): Leaderboard => ({
+  days: 30, since: NOW - 30 * 86400, models: [
+    board({ key: 'qwen', name: 'Qwen 9B', default_for: ['text'], calls: 40, failed: 4, error_rate: 0.1, median_s: 6, gpu_s: 300, evals: { better: 0, worse: 0, same: 0, baseline: 2, verdict: 'baseline', net: 0, experiments: ['a', 'b'] } }),
+    board({ key: 'haiku', name: 'Haiku', where: 'cloud', backend: 'claude-api', backend_name: 'Claude API', paid: true, tier: 3, group: 'small', priority: 10, vram_gb: 0, price_in: 1, price_out: 5, calls: 200, failed: 2, error_rate: 0.01, median_s: 1.2, s_per_kw: 0.8, tokens_in: 90000, tokens_out: 20000, cost_usd: 0.35, usd_per_call: 0.00175, evals: { better: 3, worse: 1, same: 0, baseline: 0, verdict: 'same', net: 2, experiments: ['a', 'b', 'c', 'd'] } }),
+    board({ key: 'kimi', name: 'Kimi', where: 'cloud', backend: 'nvidia-nim', backend_name: 'NVIDIA NIM', free: true, tier: 4, group: 'large', vram_gb: 0, calls: 90, failed: 30, error_rate: 1 / 3, median_s: 9, s_per_kw: 2.5, tokens_out: 5000, cost_usd: 0, usd_per_call: 0 }),
+    board({ key: 'idle', name: 'Idle model', group: '', tier: null }),
+  ],
+})
 const provider = (o: Partial<ProviderState>): ProviderState => ({ provider: 'claude', label: 'Claude API', budgeted: true, unit: 'usd', budget: 100, rollover: '2027-01-08', period_start: NOW - 86400 * 6, next_rollover: NOW + 86400 * 25, spent: 62.5, calls: 1200, reserved: 0, left: 37.5, used_share: 0.625, warn: 0.5, batch_spent: 0, batch_calls: 0, batch_saved: 0, ...o })
 const call = (o: Partial<ApiCall>): ApiCall => ({ id: 1, at: NOW - 120, provider: 'claude', model: 'claude-haiku-5-5', app: 'evals', job_id: 7, tokens_in: 900, tokens_out: 40, cache_read: 100, cache_write: 0, cost_usd: 0.00012, ok: true, error: null, seconds: 0.8, model_key: 'claude-haiku-5-5-api', finish: 'end_turn', batch: null, ...o })
 export const spendFixtures = {
@@ -103,6 +112,7 @@ export const handlers = [
   http.get('/api/status', () => HttpResponse.json(mock.status)),
   http.get('/api/gpu/history', () => HttpResponse.json({ every_s: 5, samples: [0, 1, 2, 3].map(i => ({ at: NOW - 300 + i * 100, util_pct: i * 20, used_mb: 5000, own_mb: 4000 })) })),
   http.get('/api/registry', () => HttpResponse.json(fixtures.registry())),
+  http.get('/api/leaderboard', ({ request }) => HttpResponse.json({ ...leaderboardFixture(), days: Number(new URL(request.url).searchParams.get('days')) })),
   http.get('/api/model-config', () => HttpResponse.json(mock.modelConfig)),
   http.put('/api/model-config/:key', async ({ params, request }) => {
     const body = (await request.json()) as { size: string; capabilities: string[]; priority: number | null }

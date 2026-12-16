@@ -4,6 +4,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-16
 
+**Leaderboard page: every model side by side, sortable on usage, cost, speed, reliability and eval results**
+Jonathan asked for one table to compare the models by usage, cost, speed and anything else useful. It reads what the service already keeps; nothing new is recorded.
+- `GET /api/leaderboard?days=30` (`leaderboard.py`): one row per registry model: where it runs (local, cloud API, subscription), free or paid, tier, size group (the Model config table wins over the catalogue), priority, capabilities, VRAM, price per million tokens, calls, failures and error rate, median call, seconds per 1k tokens, tokens out, spend and per call (cloud, from the API ledger), GPU time (local, from the job table), and the evals' verdicts (better, worse, same, baseline counts and their net). `Store.job_usage` and `Store.api_usage` are the two new reads.
+- Web page `#/leaderboard` ("Leaderboard" in the nav): any column sorts, and period, where, cost, group, used-only and a search word filter; sort and filters are in the URL, so a view is a link.
+
 **Role `face-embed` and eval `face-recognition`: which recogniser tells the store's people apart**
 Jonathan: the only face eval so far (`faces-bh`) compared detector settings on 30 children; recognition models were never compared, though the store holds thousands of confirmed faces. Candidates are the `faces` role's buffalo_l recogniser, antelopev2's larger glintr100 and AdaFace IR-101 (already in the registry as the judge); newer models are added as candidates once their weights are fetched. Not run yet: it needs the service restarted onto this code, and the dataset registered from the live store.
 - `workers/face_embed.py` **new**: one worker, engines `onnx` (InsightFace recognition networks) and `adaface` (through `face_judge.py`); a face is `{path, box?, kps?}`, answered as `{faces: [{bbox, embedding, norm?}]}` so the existing verification metrics read it. `models.toml` role `face-embed` and three models, `catalogue.toml` groups, `scripts/setup_worker_venv.sh` adds onnxruntime-gpu to the `face-judge` venv.

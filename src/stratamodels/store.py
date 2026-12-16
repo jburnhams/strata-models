@@ -654,6 +654,61 @@ class Store:
         return out
 
     @locked
+    def job_usage(self, since):
+        """Per model, its model jobs (kind run) that finished since `since`: {model key: {jobs, failed, run_s (all, seconds), mean_run_s, median_run_s}}.
+        Local models are counted from here (they have no ledger rows); the leaderboard reads it for every model."""
+        q = sa.select(Job.model, Job.status, Job.run_s).where(
+            Job.kind == "run", Job.status.in_(("done", "failed")), Job.finished_at >= since, Job.model.is_not(None)
+        )
+        by = {}
+        with Session(self.engine) as s:
+            for model, status, run_s in s.execute(q):
+                d = by.setdefault(model, dict(jobs=0, failed=0, secs=[]))
+                d["jobs"] += 1
+                d["failed"] += status == "failed"
+                if status == "done" and run_s is not None:
+                    d["secs"].append(float(run_s))
+        out = {}
+        for model, d in by.items():
+            secs = sorted(d["secs"])
+            out[model] = dict(
+                jobs=d["jobs"],
+                failed=d["failed"],
+                run_s=round(sum(secs), 3),
+                mean_run_s=round(sum(secs) / len(secs), 3) if secs else None,
+                median_run_s=round(secs[len(secs) // 2], 3) if secs else None,
+            )
+        return out
+
+    @locked
+    def api_usage(self, since):
+        """Per registry model (`model_key`), its ledger rows since `since`: {model key: {tokens_in, tokens_out, cost_usd, list_cost_usd}}. The calls, failures and
+        speed come from `call_health`; this adds what they cost and how many tokens they moved (a batched call included)."""
+        q = (
+            sa.select(
+                ApiCall.model_key,
+                sa.func.sum(ApiCall.tokens_in + ApiCall.cache_read + ApiCall.cache_write),
+                sa.func.sum(ApiCall.tokens_out),
+                sa.func.sum(ApiCall.cost_usd),
+                sa.func.sum(sa.func.coalesce(ApiCall.list_cost_usd, ApiCall.cost_usd)),
+                sa.func.max(ApiCall.at),
+            )
+            .where(ApiCall.at >= since, ApiCall.model_key.is_not(None))
+            .group_by(ApiCall.model_key)
+        )
+        with Session(self.engine) as s:
+            return {
+                k: dict(
+                    tokens_in=int(ti or 0),
+                    tokens_out=int(to or 0),
+                    cost_usd=float(c or 0.0),
+                    list_cost_usd=float(lc or 0.0),
+                    last_at=last,
+                )
+                for k, ti, to, c, lc, last in s.execute(q)
+            }
+
+    @locked
     def model_stats(self):
         """Per model: jobs run, mean run seconds, last finished time."""
         q = (

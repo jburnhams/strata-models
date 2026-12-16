@@ -36,6 +36,7 @@ API (JSON), for apps (through the client in client/) and for the web app:
   GET  /api/catalogue                    every backend (local lanes, subscriptions, API keys) and cloud model, with roles, tier and cost (routing.py)
   GET  /api/route/{role}?goal=cheapest|best&private=&min_tier=&allowance=true   every way to serve the role, ranked, and the pick
   GET  /api/roles/{role}/models         the models an app can ask for in this role by key (callable here now), compact: key, name, backend, kind, tier, leaves, current
+  GET  /api/leaderboard?days=30          every model with where it runs, free or paid, tier, group, usage, error rate, speed, cost and eval verdicts (leaderboard.py)
   GET  /api/allowances                   what is left of each cloud backend's allowance (read from its CLI or spend tracking, cached 5 min)
   GET/PUT /api/settings
   GET  /api/images?before=&limit=        generated pictures (image-generate jobs), newest first
@@ -59,7 +60,19 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from strata_python import web
 
-from stratamodels import __version__, gpu, groups, keys, memory, modelconfig, routing, runtimes, settings, spend
+from stratamodels import (
+    __version__,
+    gpu,
+    groups,
+    keys,
+    leaderboard,
+    memory,
+    modelconfig,
+    routing,
+    runtimes,
+    settings,
+    spend,
+)
 from stratamodels.registry import Registry, RegistryError
 from stratamodels.scheduler import GROUP, QueueError, Scheduler
 from stratamodels.store import FINISHED, summary_row
@@ -775,6 +788,29 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
     @app.get("/api/catalogue")
     def get_catalogue():
         return app.state.catalogue.to_json()
+
+    @app.get("/api/leaderboard")
+    def get_leaderboard(days: float = 30.0):
+        """One row per model for the Leaderboard page: what it is, how much it has done in the last `days`, how fast and how reliably, what it cost, and the evals' verdicts."""
+        days = max(min(days, 400.0), 0.0)
+        g = latest()
+        card = g["total_mb"] / 1024 if g and g.get("total_mb") else None
+        since = s.clock() - days * 86400.0
+
+        def compute():
+            return leaderboard.build(
+                s.registry,
+                app.state.catalogue,
+                s.store,
+                found=routing.evidence(s.store.engine),
+                config=modelconfig.rows(s.store.engine),
+                since=since,
+                card_gb=card,
+                missing=runtimes.available(),
+                resident=set(s.resident),
+            )
+
+        return dict(days=days, since=since, models=cache.get(("leaderboard", days), SPEND_TTL_S, compute))
 
     @app.get("/api/allowances")
     def get_allowances():

@@ -1,6 +1,6 @@
 // Pure helpers the screens share: the words for a job, the VRAM breakdown, the Overview's one-line finding. Unit-tested in node.
 import { format, type Point } from 'strata-react'
-import type { Budget, Gpu, Job, ProviderState, Resident, SpendPoint, Status } from './api'
+import type { Budget, Gpu, Job, LeaderboardEvals, LeaderboardRow, ProviderState, Resident, SpendPoint, Status } from './api'
 
 export const GB = 1024
 export const gb = (mb: number) => mb / GB
@@ -101,4 +101,35 @@ export function ticksOf(series: Point[]) {
   if (!series.length) return []
   const a = series[0].x, b = series[series.length - 1].x
   return a === b ? [a] : [0, 1, 2, 3, 4].map(i => a + ((b - a) * i) / 4)
+}
+
+// ---- the Leaderboard --------------------------------------------------------------------------------------------------------------------------
+export type CostClass = 'free' | 'paid' | 'local' | 'plan'
+/** What using a model costs, in one word: free hosted, paid per token, local (the card's electricity), or a subscription plan. */
+export function costClass(r: Pick<LeaderboardRow, 'where' | 'free'>): CostClass {
+  return r.where === 'local' ? 'local' : r.where === 'subscription' ? 'plan' : r.free ? 'free' : 'paid'
+}
+export const COST_WORD: Record<CostClass, string> = { free: 'Free', paid: 'Paid', local: 'Local', plan: 'Plan' }
+
+export interface LeaderboardFilters { where: string; cost: string; group: string; used: boolean; q: string }
+/** The rows the filters keep: `where` local|cloud|subscription, `cost` a CostClass, `group` a size group ("none" for a model in no group), `used` only models with calls in the period, `q` a word in the key, name, backend or roles. Empty means any. */
+export function filterRows(rows: LeaderboardRow[], f: LeaderboardFilters): LeaderboardRow[] {
+  const q = f.q.trim().toLowerCase()
+  return rows.filter(r =>
+    (!f.where || r.where === f.where) && (!f.cost || costClass(r) === f.cost) && (!f.group || (f.group === 'none' ? !r.group : r.group === f.group)) && (!f.used || r.calls > 0) &&
+    (!q || [r.key, r.name, r.backend_name, r.runtime, ...r.roles].some(x => x.toLowerCase().includes(q))))
+}
+
+/** The Evals column's words: "2 better, 1 worse", "baseline", or nothing when no eval has the model. */
+export function evalsWords(e: LeaderboardEvals): string {
+  const parts = [e.better && `${e.better} better`, e.worse && `${e.worse} worse`, e.same && `${e.same} same`, e.baseline && (e.better || e.worse || e.same ? `baseline in ${e.baseline}` : 'baseline')].filter(Boolean)
+  return parts.join(', ')
+}
+
+/** The page's finding: the busiest model in the period and what the period cost in all. */
+export function leaderboardFinding(rows: LeaderboardRow[], days: number): string {
+  const used = rows.filter(r => r.calls > 0).sort((a, b) => b.calls - a.calls)
+  if (!used.length) return `No model was called in the last ${days} days.`
+  const usd = rows.reduce((s, r) => s + (r.cost_usd ?? 0), 0)
+  return `${used[0].key} was called most in the last ${days} days: ${used[0].calls.toLocaleString('en')} calls of ${used.reduce((s, r) => s + r.calls, 0).toLocaleString('en')}. ${used.length} of ${rows.length} models were used, and the cloud ones cost $${usd.toFixed(2)}.`
 }

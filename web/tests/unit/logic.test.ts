@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { bucketSeries, describeJob, finding, processName, seconds, spendFinding, ticksOf, usd, vramParts } from '../../src/logic'
+import { bucketSeries, costClass, describeJob, evalsWords, filterRows, finding, leaderboardFinding, processName, seconds, spendFinding, ticksOf, usd, vramParts } from '../../src/logic'
 import { jobsUrl, spendUrl } from '../../src/api'
 import { appParts, byApp } from '../../src/components/UsagePage'
-import { fixtures, spendFixtures } from '../utils/server'
+import { fixtures, leaderboardFixture, spendFixtures } from '../utils/server'
 
 describe('words for jobs and processes', () => {
   it('describes runs and leases', () => {
@@ -140,5 +140,31 @@ describe('dateFieldError', () => {
     expect(dateFieldError("death_date '1980' cannot be before birth_date '1985'", 'birth')).toBeUndefined()
     expect(dateFieldError('invalid partial date', 'birth')).toBe('invalid partial date')
     expect(dateFieldError('invalid partial date', 'death')).toBeUndefined()
+  })
+})
+
+describe('the leaderboard helpers', () => {
+  const rows = leaderboardFixture().models
+  it('names the cost of each kind of model', () => {
+    expect(rows.map(costClass)).toEqual(['local', 'paid', 'free', 'local'])
+    expect(costClass({ where: 'subscription', free: false })).toBe('plan')
+  })
+  it('filters on every field and treats empty as any', () => {
+    const none = { where: '', cost: '', group: '', used: false, q: '' }
+    expect(filterRows(rows, none)).toHaveLength(4)
+    expect(filterRows(rows, { ...none, where: 'cloud' }).map(r => r.key)).toEqual(['haiku', 'kimi'])
+    expect(filterRows(rows, { ...none, cost: 'free' }).map(r => r.key)).toEqual(['kimi'])
+    expect(filterRows(rows, { ...none, group: 'none' }).map(r => r.key)).toEqual(['idle'])
+    expect(filterRows(rows, { ...none, group: 'large' }).map(r => r.key)).toEqual(['kimi'])
+    expect(filterRows(rows, { ...none, used: true }).map(r => r.key)).toEqual(['qwen', 'haiku', 'kimi'])
+    expect(filterRows(rows, { ...none, q: ' CLAUDE ' }).map(r => r.key)).toEqual(['haiku'])
+  })
+  it('writes the evals and the finding in words', () => {
+    expect(evalsWords(rows[1].evals)).toBe('3 better, 1 worse')
+    expect(evalsWords(rows[0].evals)).toBe('baseline')
+    expect(evalsWords({ better: 1, worse: 0, same: 0, baseline: 1, verdict: 'better', net: 1, experiments: [] })).toBe('1 better, baseline in 1')
+    expect(evalsWords(rows[3].evals)).toBe('')
+    expect(leaderboardFinding(rows, 30)).toBe('haiku was called most in the last 30 days: 200 calls of 330. 3 of 4 models were used, and the cloud ones cost $0.35.')
+    expect(leaderboardFinding([rows[3]], 7)).toBe('No model was called in the last 7 days.')
   })
 })

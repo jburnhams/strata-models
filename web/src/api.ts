@@ -95,7 +95,18 @@ export type ModelConfigRow = {
 }
 export type ModelConfigPage = { sizes: string[]; capabilities: string[]; models: ModelConfigRow[] }
 
+// The Leaderboard: one row per model with what it is, what it has done in the period and what the evals found.
+export interface LeaderboardEvals { better: number; worse: number; same: number; baseline: number; verdict: 'better' | 'worse' | 'same' | 'baseline' | null; net: number; experiments: string[] }
+export interface LeaderboardRow {
+  key: string; name: string; runtime: string; backend: string; backend_name: string; where: 'local' | 'cloud' | 'subscription'; free: boolean; paid: boolean
+  tier: number | null; group: string; priority: number | null; capabilities: string[]; roles: string[]; default_for: string[]; vram_gb: number; served: boolean; callable: boolean; why_not: string | null; resident: boolean
+  price_in: number | null; price_out: number | null; calls: number; failed: number; error_rate: number | null; median_s: number | null; s_per_kw: number | null; gpu_s: number | null
+  tokens_in: number | null; tokens_out: number | null; cost_usd: number | null; usd_per_call: number | null; last_at: number | null; evals: LeaderboardEvals
+}
+export interface Leaderboard { days: number; since: number; models: LeaderboardRow[] }
+
 export const api = {
+  leaderboard: (days: number) => get<Leaderboard>(`/api/leaderboard?days=${days}`),
   health: () => get<Health>('/api/health'),
   modelConfig: () => get<ModelConfigPage>('/api/model-config'),
   saveModelConfig: (key: string, size: string, capabilities: string[], priority: number | null) =>
