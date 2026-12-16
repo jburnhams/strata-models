@@ -354,6 +354,45 @@ def test_check_over_http(client, scheduler, tmp_path):
     assert client.get("/api/identities/999/check").status_code == 404
 
 
+def test_montage_set_over_http(client, tmp_path):
+    def made(i):
+        cx = 100.0
+        return dict(
+            bbox=[cx - 40, 20, cx + 40, 90], det_score=0.9, embedding=person(3, 0.01, i), pose=[0, 1, 0],
+            kps=[[cx - 20, 45], [cx + 20, 45], [cx, 60], [cx - 14, 75], [cx + 14, 75]],
+        )  # fmt: skip
+
+    ids = []
+    for i in range(4):
+        r = client.post(
+            "/api/faces/images",
+            json=dict(app="strata-360", ref=f"m{i}", faces=[made(i)], model="buffalo_l", path=picture(tmp_path, f"m{i}.jpg", 200, 120),
+                      taken_at=1_500_000_000 + i * 90_000, width=200, height=120),
+        )  # fmt: skip
+        assert r.status_code == 200
+        ids.append(r.json()["faces"][0]["id"])
+    who = client.post("/api/identities", json=dict(name="Ann")).json()
+    client.post("/api/faces/assign", json=dict(face_ids=ids, identity_id=who["id"], app="t"))
+    body = dict(n=2, start=1_500_000_000, end=1_500_000_000 + 4 * 90_000, iters=100)
+    r = client.post(f"/api/identities/{who['id']}/montage-set", json=body)
+    assert r.status_code == 200
+    got = r.json()
+    assert got["allowed"] is True
+    assert got["n"] == 2
+    assert got["pool"] == 4
+    assert len(got["items"]) == 2
+    for it in got["items"]:
+        assert it["source"]["medium"] == f"/api/faces/images/{it['image_id']}/picture"
+        assert set(it["alignment"]) == {"scale", "rotation_deg", "tx", "ty", "coverage", "native"}
+        assert it["luma"] is not None  # the cached crop was read
+    assert (
+        client.post(f"/api/identities/{who['id']}/montage-set", json=dict(body, end=body["start"])).status_code == 400
+    )
+    assert client.post(f"/api/identities/{who['id']}/montage-set", json=dict(body, start="soon")).status_code == 400
+    assert client.post("/api/identities/999/montage-set", json=body).status_code == 404
+    assert client.post(f"/api/identities/{who['id']}/montage-set", json=dict(body, n=0)).status_code == 422
+
+
 def test_delete_pictures_one_or_by_tag_with_their_kept_copies(client, scheduler, tmp_path):
     from stratamodels import settings
 
