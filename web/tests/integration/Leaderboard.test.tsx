@@ -39,6 +39,8 @@ describe('Leaderboard', () => {
     await user.selectOptions(screen.getByLabelText('Group'), '')
     await user.selectOptions(screen.getByLabelText('Used'), '1')
     await waitFor(() => expect(keys()).not.toContain('idle'))
+    await user.selectOptions(screen.getByLabelText('Runtime'), 'llama-server')
+    await waitFor(() => expect(keys().sort()).toEqual(['haiku', 'kimi', 'qwen']))
     await user.type(screen.getByLabelText('Search'), 'nvidia')
     await waitFor(() => expect(keys()).toEqual(['kimi']))
     await user.clear(screen.getByLabelText('Search'))

@@ -150,12 +150,14 @@ describe('the leaderboard helpers', () => {
     expect(costClass({ where: 'subscription', free: false })).toBe('plan')
   })
   it('filters on every field and treats empty as any', () => {
-    const none = { where: '', cost: '', group: '', used: false, q: '' }
+    const none = { where: '', cost: '', group: '', runtime: '', used: false, q: '' }
     expect(filterRows(rows, none)).toHaveLength(4)
     expect(filterRows(rows, { ...none, where: 'cloud' }).map(r => r.key)).toEqual(['haiku', 'kimi'])
     expect(filterRows(rows, { ...none, cost: 'free' }).map(r => r.key)).toEqual(['kimi'])
     expect(filterRows(rows, { ...none, group: 'none' }).map(r => r.key)).toEqual(['idle'])
     expect(filterRows(rows, { ...none, group: 'large' }).map(r => r.key)).toEqual(['kimi'])
+    expect(filterRows(rows, { ...none, runtime: 'llama-server' }).map(r => r.key)).toEqual(['qwen', 'haiku', 'kimi', 'idle'])
+    expect(filterRows(rows, { ...none, runtime: 'nope' })).toEqual([])
     expect(filterRows(rows, { ...none, used: true }).map(r => r.key)).toEqual(['qwen', 'haiku', 'kimi'])
     expect(filterRows(rows, { ...none, q: ' CLAUDE ' }).map(r => r.key)).toEqual(['haiku'])
   })

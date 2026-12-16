@@ -682,11 +682,13 @@ class Store:
 
     @locked
     def api_usage(self, since):
-        """Per registry model (`model_key`), its ledger rows since `since`: {model key: {tokens_in, tokens_out, cost_usd, list_cost_usd}}. The calls, failures and
-        speed come from `call_health`; this adds what they cost and how many tokens they moved (a batched call included)."""
+        """Per registry model (`model_key`), its ledger rows since `since`: {model key: {calls, failed, tokens_in, tokens_out, cost_usd, list_cost_usd, last_at}}, every call counted, a batched one too. The speed
+        comes from `call_health`, which leaves batches out."""
         q = (
             sa.select(
                 ApiCall.model_key,
+                sa.func.count(),
+                sa.func.sum(sa.case((ApiCall.ok.is_(False), 1), else_=0)),
                 sa.func.sum(ApiCall.tokens_in + ApiCall.cache_read + ApiCall.cache_write),
                 sa.func.sum(ApiCall.tokens_out),
                 sa.func.sum(ApiCall.cost_usd),
@@ -699,13 +701,15 @@ class Store:
         with Session(self.engine) as s:
             return {
                 k: dict(
+                    calls=int(n),
+                    failed=int(f or 0),
                     tokens_in=int(ti or 0),
                     tokens_out=int(to or 0),
                     cost_usd=float(c or 0.0),
                     list_cost_usd=float(lc or 0.0),
                     last_at=last,
                 )
-                for k, ti, to, c, lc, last in s.execute(q)
+                for k, n, f, ti, to, c, lc, last in s.execute(q)
             }
 
     @locked

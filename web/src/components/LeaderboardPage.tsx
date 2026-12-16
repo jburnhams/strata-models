@@ -14,6 +14,7 @@ const num = (v: number | null | undefined) => (v === null || v === undefined ? n
 const columns: Column<LeaderboardRow>[] = [
   { key: 'model', header: 'Model', cell: r => <span className="grid"><span className="font-mono">{r.key}</span><span className="text-muted-foreground">{r.name}{r.default_for.length > 0 && ` · default for ${r.default_for.join(', ')}`}</span></span>, sort: (a, b) => a.key.localeCompare(b.key) },
   { key: 'where', header: 'Where', cell: r => <span className="grid"><span>{WHERE_WORD[r.where]}</span><span className="text-muted-foreground">{r.backend_name}</span></span>, sort: (a, b) => a.where.localeCompare(b.where) || a.backend_name.localeCompare(b.backend_name) },
+  { key: 'runtime', header: 'Runtime', cell: r => <span className="font-mono">{r.runtime}</span>, sort: (a, b) => a.runtime.localeCompare(b.runtime), hideBelow: 'lg' },
   { key: 'cost', header: 'Cost', cell: r => <Status tone={costClass(r) === 'free' ? 'success' : 'neutral'}>{COST_WORD[costClass(r)]}</Status>, sort: (a, b) => COST_WORD[costClass(a)].localeCompare(COST_WORD[costClass(b)]) },
   { key: 'tier', header: 'Tier', numeric: true, value: r => num(r.tier) },
   { key: 'group', header: 'Group', value: r => r.group || null, missing: 'none' },
@@ -34,17 +35,19 @@ const columns: Column<LeaderboardRow>[] = [
 export default function LeaderboardPage() {
   const [params, setParams] = useSearchParams()
   const days = Number(params.get('days') || '30')
-  const f = { where: params.get('where') ?? '', cost: params.get('cost') ?? '', group: params.get('group') ?? '', used: params.get('used') === '1', q: params.get('q') ?? '' }
+  const f = { where: params.get('where') ?? '', cost: params.get('cost') ?? '', group: params.get('group') ?? '', runtime: params.get('runtime') ?? '', used: params.get('used') === '1', q: params.get('q') ?? '' }
   const set = (k: string, v: string) => setParams(p => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n }, { replace: true })
   const load = useLoad({ queryKey: ['leaderboard', days], queryFn: () => api.leaderboard(days), refetchInterval: 30_000 })
+  const runtimes = load.status === 'ready' ? [...new Set(load.data.models.map(m => m.runtime))].sort() : []
   return (
     <div className="grid gap-6">
-      <PageHeader title="Leaderboard" scope="Every model side by side: sort by usage, cost, speed, reliability, tier or what the evals found" finding={load.status === 'ready' ? { text: leaderboardFinding(load.data.models, days) } : undefined} />
+      <PageHeader title="Leaderboard" scope="Every model side by side: sort by usage, cost, speed, reliability, tier or what the evals found" finding={load.status === 'ready' ? { text: leaderboardFinding(load.data.models, load.data.days) } : undefined} />
       <div className="flex flex-wrap gap-4">
         <Field label="Period"><NativeSelect value={String(days)} onChange={e => set('days', e.target.value === '30' ? '' : e.target.value)}>{PERIODS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}</NativeSelect></Field>
         <Field label="Where"><NativeSelect value={f.where} onChange={e => set('where', e.target.value)}><option value="">Local and cloud</option><option value="local">Local (this GPU)</option><option value="cloud">Cloud APIs</option><option value="subscription">Subscriptions</option></NativeSelect></Field>
         <Field label="Cost"><NativeSelect value={f.cost} onChange={e => set('cost', e.target.value)}><option value="">Free and paid</option><option value="free">Free hosted</option><option value="paid">Paid per token</option><option value="local">Local</option><option value="plan">Plan</option></NativeSelect></Field>
         <Field label="Group"><NativeSelect value={f.group} onChange={e => set('group', e.target.value)}><option value="">Any size</option><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option><option value="none">No group</option></NativeSelect></Field>
+        <Field label="Runtime"><NativeSelect value={f.runtime} onChange={e => set('runtime', e.target.value)}><option value="">Any runtime</option>{runtimes.map(x => <option key={x} value={x}>{x}</option>)}</NativeSelect></Field>
         <Field label="Used"><NativeSelect value={f.used ? '1' : ''} onChange={e => set('used', e.target.value)}><option value="">Every model</option><option value="1">Only models called in the period</option></NativeSelect></Field>
         <Field label="Search"><Input value={f.q} onChange={e => set('q', e.target.value)} placeholder="Model, backend or role" /></Field>
       </div>

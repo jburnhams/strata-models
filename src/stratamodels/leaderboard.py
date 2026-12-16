@@ -66,8 +66,8 @@ def build(registry, catalogue, store, found=None, config=None, since=0.0, card_g
         free = bool(offer and offer.free) or routing.zero_priced(m)
         j, h, a = jobs.get(m.key) or {}, health.get(m.key) or {}, ledger.get(m.key) or {}
         # a cloud model's calls are the ledger's (the jobs table has one row per job, not per attempt); a local one, or a plan model that spends nothing, is counted by jobs
-        ledgered = b.kind != "local" and bool(h.get("n"))
-        calls, failed = (h["n"], h["failed"]) if ledgered else (j.get("jobs", 0), j.get("failed", 0))
+        ledgered = b.kind != "local" and bool(a.get("calls"))
+        calls, failed = (a["calls"], a["failed"]) if ledgered else (j.get("jobs", 0), j.get("failed", 0))
         median = h.get("median_s") if ledgered else j.get("median_run_s")
         cost = a.get("cost_usd") if ledgered else None
         lacks = runtimes.missing_for(m, missing or {}) if m.served else []
@@ -111,8 +111,10 @@ def build(registry, catalogue, store, found=None, config=None, since=0.0, card_g
                 failed=failed,
                 error_rate=(failed / calls) if calls else None,
                 median_s=median,
-                s_per_kw=h.get("s_per_kw") if ledgered else None,
-                gpu_s=j.get("run_s") if b.kind == "local" else None,
+                s_per_kw=h.get("s_per_kw"),
+                gpu_s=j.get("run_s")
+                if bk == "local-gpu"
+                else None,  # a CPU model (tesseract) records run seconds too, but they are not GPU time
                 tokens_in=a.get("tokens_in") if ledgered else None,
                 tokens_out=a.get("tokens_out") if ledgered else None,
                 cost_usd=cost,

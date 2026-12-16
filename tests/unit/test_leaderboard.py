@@ -198,3 +198,55 @@ def test_the_endpoint_serves_the_rows(scheduler, ledger):  # noqa: F811
     d = c.get("/api/leaderboard", params=dict(days=7)).json()
     assert d["days"] == 7 and {m["key"] for m in d["models"]} >= {"small"} and all("evals" in m for m in d["models"])
     assert c.get("/api/leaderboard", params=dict(days=9999)).json()["days"] == 400.0
+
+
+def test_batch_only_calls_count_and_a_cpu_model_has_no_gpu_time():
+    st = seeded()
+    for _ in range(2):  # sent through a batch API: `call_health` leaves them out, the ledger counts them
+        st.add_api_call(
+            at=NOW - 5,
+            provider="gemini",
+            model="kimi",
+            model_key="kimi",
+            app="a",
+            tokens_in=10,
+            tokens_out=5,
+            cost_usd=0.5,
+            ok=True,
+            seconds=9000.0,
+            batch="b1",
+        )
+    reg = Registry.from_dict(
+        dict(
+            roles=dict(text=dict(model="kimi")),
+            models={
+                "kimi": dict(
+                    runtime="nim", roles=["text"], vram_gb=0, options=dict(model="kimi", backend="nvidia-nim")
+                ),
+                "tess": dict(runtime="fake", roles=["text"], vram_gb=0),
+            },
+        )
+    )
+    with Session(st.engine) as s:
+        s.add(
+            Job(
+                kind="run",
+                app="a",
+                priority="high",
+                status="done",
+                submitted_at=NOW - 9,
+                model="tess",
+                role="text",
+                finished_at=NOW - 5,
+                run_s=3.0,
+            )
+        )
+        s.commit()
+    rows = {r["key"]: r for r in leaderboard.build(reg, catalogue(), st, since=0)}
+    assert (
+        rows["kimi"]["calls"],
+        rows["kimi"]["cost_usd"],
+        rows["kimi"]["usd_per_call"],
+        rows["kimi"]["median_s"],
+    ) == (2, 1.0, 0.5, None)
+    assert (rows["tess"]["calls"], rows["tess"]["gpu_s"]) == (1, None)

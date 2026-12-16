@@ -792,7 +792,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
     @app.get("/api/leaderboard")
     def get_leaderboard(days: float = 30.0):
         """One row per model for the Leaderboard page: what it is, how much it has done in the last `days`, how fast and how reliably, what it cost, and the evals' verdicts."""
-        days = max(min(days, 400.0), 0.0)
+        days = float(round(max(min(days, 400.0), 0.0)))  # whole days: a fractional one would be a cache slot of its own
         g = latest()
         card = g["total_mb"] / 1024 if g and g.get("total_mb") else None
         since = s.clock() - days * 86400.0

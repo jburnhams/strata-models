@@ -111,12 +111,12 @@ export function costClass(r: Pick<LeaderboardRow, 'where' | 'free'>): CostClass 
 }
 export const COST_WORD: Record<CostClass, string> = { free: 'Free', paid: 'Paid', local: 'Local', plan: 'Plan' }
 
-export interface LeaderboardFilters { where: string; cost: string; group: string; used: boolean; q: string }
-/** The rows the filters keep: `where` local|cloud|subscription, `cost` a CostClass, `group` a size group ("none" for a model in no group), `used` only models with calls in the period, `q` a word in the key, name, backend or roles. Empty means any. */
+export interface LeaderboardFilters { where: string; cost: string; group: string; runtime: string; used: boolean; q: string }
+/** The rows the filters keep: `where` local|cloud|subscription, `cost` a CostClass, `runtime` a runtime name, `group` a size group ("none" for a model in no group), `used` only models with calls in the period, `q` a word in the key, name, backend or roles. Empty means any. */
 export function filterRows(rows: LeaderboardRow[], f: LeaderboardFilters): LeaderboardRow[] {
   const q = f.q.trim().toLowerCase()
   return rows.filter(r =>
-    (!f.where || r.where === f.where) && (!f.cost || costClass(r) === f.cost) && (!f.group || (f.group === 'none' ? !r.group : r.group === f.group)) && (!f.used || r.calls > 0) &&
+    (!f.where || r.where === f.where) && (!f.cost || costClass(r) === f.cost) && (!f.group || (f.group === 'none' ? !r.group : r.group === f.group)) && (!f.runtime || r.runtime === f.runtime) && (!f.used || r.calls > 0) &&
     (!q || [r.key, r.name, r.backend_name, r.runtime, ...r.roles].some(x => x.toLowerCase().includes(q))))
 }
 
