@@ -202,14 +202,7 @@ def cmd_eval(args):
     except C.EvalError as e:
         sys.exit(str(e))
     if args.action == "run" and args.local:
-        r = C.run(
-            spec,
-            engine,
-            _local_executor(engine),
-            candidates=args.candidate or None,
-            limit=args.limit,
-            recover=args.recover,
-        )
+        r = _run_or_race(spec, engine, _local_executor(engine), args)
         print(json.dumps(r))
         return 0
     if args.action == "run":
@@ -222,14 +215,7 @@ def cmd_eval(args):
 
         if not sm.available():
             sys.exit(f"strata-models is not running at {sm.url()}: eval jobs go through its queue")
-        r = C.run(
-            spec,
-            engine,
-            C.ClientExecutor(sm),
-            candidates=args.candidate or None,
-            limit=args.limit,
-            recover=args.recover,
-        )
+        r = _run_or_race(spec, engine, C.ClientExecutor(sm), args)
         print(json.dumps(r))
         return 0
     if args.action == "judge":
@@ -250,6 +236,17 @@ def cmd_eval(args):
     else:
         print(text)
     return 0
+
+
+def _run_or_race(spec, engine, executor, args):
+    """`eval run`: a spec with four or more candidates and a measured primary metric races them (growing samples of the items, a candidate clearly
+    behind the leader dropped after each), unless --exhaustive or --candidate names which to run; any other spec runs every candidate on every item."""
+    from stratamodels.evals import core as C
+
+    names = args.candidate or None
+    if not args.exhaustive and not names and C.racing(spec):
+        return C.race(spec, engine, executor, limit=args.limit, recover=args.recover, seed=args.seed)
+    return C.run(spec, engine, executor, candidates=names, limit=args.limit, recover=args.recover)
 
 
 def _local_executor(engine):
@@ -489,6 +486,12 @@ def main(argv=None):
     e.add_argument(
         "--judge", action="append", help="judge: only this model judge (repeatable; default every judge in the spec)"
     )
+    e.add_argument(
+        "--exhaustive",
+        action="store_true",
+        help="run: every candidate on every item (the default for fewer than four candidates or a judged primary; otherwise candidates clearly behind are dropped early)",
+    )
+    e.add_argument("--seed", type=int, default=0, help="run: the random order items are raced in")
     e.add_argument("--out", help="write the report here")
     e.add_argument("--json", action="store_true")
     e.set_defaults(fn=cmd_eval)

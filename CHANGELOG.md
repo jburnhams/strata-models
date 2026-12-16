@@ -4,6 +4,12 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-16
 
+**`eval run` races candidates by default: clear losers are dropped early**
+Jonathan: for evals, do not run every combination on every item; drop the losers quickly and converge on the winner.
+- `evals.core.race` (and `racing`, `rung_sizes`, `race_order`, `standing`, `losers`): items come in a fixed pseudo-random order (`--seed`), in rungs that double (8, 16, 32, ... all); each rung runs only the candidates still in; after it a candidate whose 95 % interval on the primary metric lies wholly behind the leader's is dropped. The baseline is never dropped; cached outputs are reused, so a rerun or a longer run only adds items. A dropped candidate keeps the outputs it had, and the report compares it with the baseline on those items, as it does any sample.
+- Default for a spec with four or more candidates and a measured primary metric. Not for a judged primary (people judge after the run), nor with `--candidate`; `eval run --exhaustive` runs everything as before.
+- Not done: annealing over combinations of factors (strata-agent's author/judge/scorer search does that in its own driver).
+
 **Eval `diagram-arms-blind`: judge specialists, the agent and the agent started from a specialist side by side, with the spec shown**
 Jonathan wants to judge blind, in pairs, the drawings strata-agent's diagram task made: a specialist text-to-SVG model alone, the author agent alone, and the agent started from a specialist's drawing, for each specialist.
 - `evals/specs/diagram-arms-blind.toml`: nine recorded candidates (`agent`, `agent-from-{svgthinker,omnisvg,internsvg}-…`, `specialist-{svgthinker,introsvg,svgen-coder,internsvg,omnisvg}-…`), baseline `agent`, primary metric judged; models `diagram-arm-*` in models.toml (runtime `recorded`, keyed by the brief's title).

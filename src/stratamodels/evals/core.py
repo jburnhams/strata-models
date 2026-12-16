@@ -1213,6 +1213,92 @@ def run(spec, engine, executor, dataset=None, candidates=None, limit=None, log=p
     return out
 
 
+RACE_MIN = 4  # a spec with at least this many candidates and a measured primary metric races by default
+RACE_FIRST = 8  # items in the first rung
+
+
+def racing(spec, cands=None):
+    """Whether `run` races these candidates: four or more, a primary metric measured from the outputs (people's judgments cannot race: they come
+    after the run), and a baseline kept whatever happens."""
+    cands = spec.candidates if cands is None else cands
+    return len(cands) >= RACE_MIN and spec.primary != "judged"
+
+
+def rung_sizes(n, first=RACE_FIRST):
+    """Items per rung, doubling from `first` up to all n: [8, 16, 32, 50] for 50 items. One rung when the dataset is not bigger than the first."""
+    sizes, k = [], min(first, n)
+    while k < n:
+        sizes.append(k)
+        k *= 2
+    return sizes + [n]
+
+
+def race_order(ds, seed=0):
+    """The dataset's items in a fixed pseudo-random order (by a hash of the item id and the seed), so every rung is a random sample, a rerun asks
+    for the same items (their outputs are cached), and a longer run only adds items."""
+    return sorted(ds.items, key=lambda it: _h(f"{seed}:{it['id']}"))
+
+
+def standing(spec, engine, ds, alive, seed=None):
+    """{candidate: summary of the primary metric on `ds`'s items} for the candidates still alive, over the items each has an output for."""
+    ds, outs, _ = outputs_for(spec, engine, ds)
+    out = {}
+    for n in alive:
+        on = [i for i, o in enumerate(outs[n]) if o is not None]
+        if on:
+            out[n] = M.summarise(spec.primary, [ds.items[i] for i in on], [outs[n][i] for i in on], seed)
+    return out
+
+
+def losers(spec, summaries, keep):
+    """Candidates clearly behind the leader on the primary metric: their 95 % interval lies wholly on the worse side of the leader's. The
+    candidates in `keep` (the baseline) stay, and so does any whose value is missing (nothing to judge it on yet)."""
+    sign = 1 if M.METRICS[spec.primary].better == "higher" else -1
+    ok = {n: v for n, v in summaries.items() if v["value"] == v["value"]}
+    if not ok:
+        return []
+    lead = max(ok, key=lambda n: sign * ok[n]["value"])
+    lead_edge = sign * ok[lead]["low" if sign > 0 else "high"]
+    return [
+        n for n, v in ok.items() if n != lead and n not in keep and sign * v["high" if sign > 0 else "low"] < lead_edge
+    ]
+
+
+def race(spec, engine, executor, dataset=None, candidates=None, limit=None, log=print, batch=32, recover=False, seed=0):
+    """`run`, but candidates are dropped as soon as they are clearly behind: items come in random order, in rungs that double (8, 16, 32, ... all),
+    every rung runs only the candidates still in, and after it a candidate whose interval on the primary metric lies wholly behind the leader's
+    is out (never the baseline). So a loser costs a few items, not the whole dataset, and the survivors get all of them. Cached outputs are reused.
+    Returns run's dict, with `dropped` {candidate: items it had when it was dropped}."""
+    ds = dataset or load_dataset(spec.dataset, engine=engine)
+    ordered = race_order(ds, seed)
+    ordered = ordered[:limit] if limit else ordered
+    alive = [spec.candidate(n).name for n in candidates] if candidates else [c.name for c in spec.candidates]
+    total = dict(ran=0, cached=0, failed=0)
+    dropped = {}
+    sizes = rung_sizes(len(ordered))
+    for r, size in enumerate(sizes):
+        sub = Dataset(ds.name, ds.version, ordered[:size], ds.description)
+        log(f"{spec.name}: rung {r + 1} of {len(sizes)}, {size} items, {len(alive)} candidates")
+        out = run(spec, engine, executor, sub, alive, None, log, batch, recover)
+        for k in ("ran", "cached", "failed"):
+            total[k] += out.get(k, 0)
+        for k in ("recovered", "waiting", "scored"):
+            if k in out:
+                total[k] = total.get(k, 0) + (out[k] if isinstance(out[k], int) else 0)
+        if r + 1 == len(sizes):
+            break
+        out_ = losers(spec, standing(spec, engine, sub, alive), keep={spec.baseline})
+        for n in out_:
+            dropped[n] = size
+            alive.remove(n)
+            log(f"  {n} is clearly behind on {spec.primary}: dropped after {size} items")
+        if len(alive) <= 1:
+            break
+    total["dropped"] = dropped
+    total["alive"] = alive
+    return total
+
+
 def score_key(spec):
     """The key a spec's [score] readings are cached under: the [score] table, and for a story score also the judge preset (stories.JUDGE_PRESET), so changing the preset re-judges instead of mixing two judges' readings."""
     if isinstance(spec.score, dict) and spec.score.get("story"):
