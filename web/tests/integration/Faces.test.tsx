@@ -38,8 +38,15 @@ describe('Faces: who is this', () => {
     await user.upload(input, new File(['x'], 'family.png', { type: 'image/png' }))
     expect(await screen.findByText('Ada (9)')).toBeInTheDocument()
     expect(screen.getByText('Nobody I know')).toBeInTheDocument()
-    expect(screen.getByText('Face 1 also looks like Cy.')).toBeInTheDocument()
+    expect(screen.getByText('Face 1 also looks like person 3.')).toBeInTheDocument()
     expect(faceMock.calls).toContain('identify image/png 1')
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(await screen.findByText('Pick a picture')).toBeInTheDocument()
+  })
+  it('says so when there is no face in the picture', async () => {
+    const { user } = setup(<App />, { route: '/faces?tab=who' })
+    await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, new File(['xy'], 'empty.png', { type: 'image/png' }))
+    expect(await screen.findByText('No face found in that picture')).toBeInTheDocument()
   })
   it('shows why when the picture cannot be read', async () => {
     faceMock.fail = 'identify'

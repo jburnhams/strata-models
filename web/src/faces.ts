@@ -40,7 +40,7 @@ export interface Review { basis: 'confirmed' | 'group' | null; basis_faces: numb
 export interface Doubtful extends Face { distance: number; margin: number | null; closer_to: number | null }
 /** A confirmed person a face looks like: `votes` of its nearest confirmed faces are theirs, `best` the closest distance. */
 export interface Likeness { identity_id: number; name: string | null; votes: number; best: number; mean: number }
-export interface Identified { model: string; width: number | null; height: number | null; faces: { box: [number, number, number, number] | null; det_score: number | null; people: Likeness[] }[] }
+export interface Identified { model: string; width: number; height: number; faces: { box: [number, number, number, number]; det_score: number; people: Likeness[] }[] }
 export interface Group { faces: number[]; size: number }
 export interface SearchHit { face: Face; distance: number; app: string; ref: string }
 export interface SuggestResult { model: string; dry_run: boolean; identity_id: number | null; hint_suggested: number; embed_suggested: number; suggested: number; by_person: { identity_id: number; suggested: number }[]; batch: number | null }

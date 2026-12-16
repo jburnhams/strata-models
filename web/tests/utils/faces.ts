@@ -92,8 +92,9 @@ export const faceHandlers = [
     const f = failing('identify'); if (f) return f
     const body = await request.blob()
     faceMock.calls.push(`identify ${request.headers.get('content-type')} ${body.size}`)
-    // like the service: each face found, with the confirmed people it looks like; the second face is nobody known
-    return HttpResponse.json({ model: 'buffalo', width: 400, height: 200, faces: [{ box: [20, 20, 120, 140], det_score: 0.99, people: [{ identity_id: 1, name: 'Ada', votes: 9, best: 0.12, mean: 0.2 }, { identity_id: 3, name: 'Cy', votes: 2, best: 0.4, mean: 0.45 }] }, { box: [220, 30, 300, 130], det_score: 0.9, people: [] }] })
+    if (body.size === 2) return HttpResponse.json({ model: 'buffalo', width: 400, height: 200, faces: [] }) // a picture with no face in it
+    // like the service: each face found, with the confirmed people it looks like; the second face is nobody known (and Cy has no name)
+    return HttpResponse.json({ model: 'buffalo', width: 400, height: 200, faces: [{ box: [20, 20, 120, 140], det_score: 0.99, people: [{ identity_id: 1, name: 'Ada', votes: 9, best: 0.12, mean: 0.2 }, { identity_id: 3, name: null, votes: 2, best: 0.4, mean: 0.45 }] }, { box: [220, 30, 300, 130], det_score: 0.9, people: [] }] })
   }),
   http.get('/api/identities/:id/check', ({ params, request }) => {
     const f = failing('check'); if (f) return f

@@ -8,14 +8,13 @@ const who = (p: Identified['faces'][number]['people']) => (p.length ? `${p[0].na
 
 function Result({ url, found }: { url: string; found: Identified }) {
   const state = useBoxes(null)
-  const boxes: PictureBox[] = found.faces.flatMap((f, i) => {
-    if (!f.box) return []
+  const boxes: PictureBox[] = found.faces.map((f, i) => {
     const [x0, y0, x1, y1] = f.box
-    return [{ id: String(i), label: who(f.people), x: x0, y: y0, w: x1 - x0, h: y1 - y0, tone: f.people.length ? ('success' as const) : ('neutral' as const) }]
+    return { id: String(i), label: who(f.people), x: x0, y: y0, w: x1 - x0, h: y1 - y0, tone: f.people.length ? ('success' as const) : ('neutral' as const) }
   })
   return (
     <div className="grid gap-4 md:grid-cols-[1fr_16rem]">
-      <BoxedPicture label="The picture" src={url} alt="" missing="Cannot show this picture" of={{ w: found.width ?? 1, h: found.height ?? 1 }} boxes={boxes} state={state} boxesLabel="Faces in this picture" maxHeight="60svh" />
+      <BoxedPicture label="The picture" src={url} alt="" missing="Cannot show this picture" of={{ w: found.width, h: found.height }} boxes={boxes} state={state} boxesLabel="Faces in this picture" maxHeight="60svh" />
       <div className="grid content-start gap-3">
         <BoxList label="Faces in this picture" boxes={boxes} state={state} />
         {found.faces.map((f, i) => f.people.length > 1 && (
