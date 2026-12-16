@@ -781,3 +781,40 @@ def test_identify_rejects_a_body_that_is_not_an_object(client):
     for body in ("null", '"x"', "[1]"):
         r = client.post("/api/faces/identify", content=body, headers={"content-type": "application/json"})
         assert r.status_code == 400, body
+
+
+def test_changes_feed_follows_decisions(client, scheduler, tmp_path):
+    imgs = [index(client, scheduler, picture(tmp_path, "p" * i + ".jpg"), f"r{i}") for i in range(1, 4)]
+    lefts = [i["faces"][0]["id"] for i in imgs]
+    ada = client.post("/api/identities", json=dict(name="Ada")).json()["id"]
+    assert client.get("/api/faces/changes").json() == dict(items=[], next=0, undone_batches=[])
+    first = client.post(
+        "/api/faces/assign", json=dict(face_ids=lefts[:2], identity_id=ada, app="bright-horizons")
+    ).json()
+    got = client.get("/api/faces/changes").json()
+    assert [(c["face_id"], c["status"], c["identity_id"], c["app"], c["undone"]) for c in got["items"]] == [
+        (lefts[0], "confirmed", ada, "bright-horizons", False),
+        (lefts[1], "confirmed", ada, "bright-horizons", False),
+    ]
+    assert got["items"][0]["image_ref"] == "r1" and got["items"][0]["image_app"] == "bright-horizons"
+    cursor = got["next"]
+    assert client.get("/api/faces/changes", params=dict(since=cursor)).json()["items"] == []
+    assert client.get("/api/faces/changes", params=dict(since=cursor)).json()["next"] == cursor
+
+    client.post(
+        "/api/faces/assign", json=dict(face_ids=lefts[2:], identity_id=ada, app="strata-stills", status="rejected")
+    )
+    new = client.get("/api/faces/changes", params=dict(since=cursor)).json()
+    assert [(c["face_id"], c["status"]) for c in new["items"]] == [(lefts[2], "rejected")]
+    only = client.get("/api/faces/changes", params=dict(app="bright-horizons", limit=1)).json()
+    assert len(only["items"]) == 1 and only["next"] == only["items"][0]["id"]
+    assert [c["status"] for c in client.get("/api/faces/changes", params=dict(status="rejected")).json()["items"]] == [
+        "rejected"
+    ]
+    assert client.get("/api/faces/changes", params=dict(status="maybe")).status_code == 400
+
+    client.post(f"/api/faces/batches/{first['batch']}/undo")
+    after = client.get("/api/faces/changes", params=dict(undone_since=0)).json()
+    assert after["undone_batches"] == [first["batch"]] and all(
+        c["undone"] for c in after["items"] if c["batch_id"] == first["batch"]
+    )
