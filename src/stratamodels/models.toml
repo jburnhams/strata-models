@@ -15,6 +15,40 @@
 description = "Find faces, their landmarks and an ArcFace identity embedding"
 model = "buffalo_l"
 
+[roles.face-embed]
+description = "Identity embeddings of faces already found ({path, box?, kps?}): the recognisers compared by eval face-recognition; the `faces` role's buffalo_l serves apps until an eval says otherwise"
+model = "buffalo-l-recognition"
+
+[models.buffalo-l-recognition]
+runtime = "venv-worker"
+name = "InsightFace buffalo_l recognition (w600k_r50, ArcFace R50 on WebFace600K)"
+roles = ["face-embed"]
+vram_gb = 0.3
+licence = "Non-commercial research (InsightFace)"
+source = "https://github.com/deepinsight/insightface"
+used_by = []
+options = { worker = "face_embed", venv = "face-judge", engine = "onnx", weights = "insightface/models/buffalo_l/w600k_r50.onnx" }
+
+[models.antelopev2-recognition]
+runtime = "venv-worker"
+name = "InsightFace antelopev2 recognition (glintr100, ArcFace R100 on Glint360K)"
+roles = ["face-embed"]
+vram_gb = 0.5
+licence = "Non-commercial research (InsightFace)"
+source = "https://github.com/deepinsight/insightface"
+used_by = []
+options = { worker = "face_embed", venv = "face-judge", engine = "onnx", weights = "insightface/models/antelopev2/glintr100.onnx" }
+
+[models.adaface-ir101-embed]
+runtime = "venv-worker"
+name = "AdaFace IR-101 (WebFace12M) as an identity embedder"
+roles = ["face-embed"]
+vram_gb = 0.8
+licence = "MIT (code); WebFace12M research-only weights (private use only)"
+source = "https://github.com/mk-minchul/AdaFace"
+used_by = []
+options = { worker = "face_embed", venv = "face-judge", engine = "adaface", arch = "ir_101", checkpoint = "adaface/adaface_ir101_webface12m.ckpt" }
+
 [roles.face-judge]
 description = "Untouched judge face embeddings and pre-normalisation quality norms ({items: [{path, kps?, box?}]}); never steers selection or generation"
 model = "adaface-ir101-webface12m"

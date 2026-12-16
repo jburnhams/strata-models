@@ -2514,6 +2514,17 @@ METRICS = {
             lambda st, idx: verification_on(st, idx)["tar"],
         ),
         Metric(
+            "tar_at_far01",
+            "dataset",
+            "higher",
+            "Same-person pairs accepted when 0.1 % of different-person pairs are (the strict end, where a wrong name is costly)",
+            "%",
+            None,
+            lambda it, out: verification(it, out, far=0.001)["tar"],
+            verification_prepare,
+            lambda st, idx: verification_on(st, idx, far=0.001)["tar"],
+        ),
+        Metric(
             "desc_fields",
             "mean",
             "higher",
