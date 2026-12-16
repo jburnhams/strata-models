@@ -37,7 +37,7 @@ case $name in
   # transnetv2-pytorch's ffmpeg-python, pandas and tqdm come along unused
   shots) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch transnetv2-pytorch==1.0.5 scenedetect==0.7.3 opencv-python-headless numpy" ;;
   speaker) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* speechbrain>=1.0.2,<2 numpy" ;;   # workers/speaker.py (ECAPA, role speaker-embedding); weights into <models>/speechbrain on first load; torchaudio pinned with torch as for dfn; SpeechBrain from 1.0.2 (earlier ones pass huggingface_hub a use_auth_token it no longer takes)
-  face-judge) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* numpy pillow opencv-python-headless gdown" ;;   # workers/face_judge.py (AdaFace IR-101 WebFace12M, role face-judge)
+  face-judge) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* numpy pillow opencv-python-headless gdown onnxruntime-gpu<1.24" ;;   # workers/face_judge.py (AdaFace IR-101 WebFace12M, role face-judge)
   face-restore-blind) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless scipy pyyaml tqdm lmdb lpips gfpgan" ;;   # workers/face_restore.py (CodeFormer + GFPGAN v1.4, role face-restore-blind)
   face-restore-ref) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless omegaconf einops pytorch-lightning tqdm taming-transformers-rom1504" ;;   # workers/face_restore_ref.py (ReF-LDM, role face-restore-ref)
   face-age) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* transformers==4.51.* timm==0.8.13.dev0 accelerate huggingface-hub onnxruntime opencv-python-headless pillow numpy scipy setuptools<81 strata-python[images]" ;;   # workers/face_age.py (MiVOLO v2, FAHR-FaceAge, InsightFace genderage; role face-age)
@@ -140,6 +140,14 @@ case $name in
     mkdir -p "$models/adaface"
     ckpt=$models/adaface/adaface_ir101_webface12m.ckpt
     [ -f "$ckpt" ] || "$venv/bin/gdown" 1dswnavflETcnAuplZj1IOKKP0eM8ITgT -O "$ckpt"
+    # the recognisers the face-embed role compares: buffalo_l's comes with the faces runtime (insightface fetches the pack), antelopev2's here
+    ant=$models/insightface/models/antelopev2
+    if [ ! -f "$ant/glintr100.onnx" ]; then
+      mkdir -p "$ant"
+      for f in 1k3d68.onnx 2d106det.onnx genderage.onnx glintr100.onnx scrfd_10g_bnkps.onnx; do
+        fetch "https://huggingface.co/DIAMONIK7777/antelopev2/resolve/main/$f" "$ant/$f"
+      done
+    fi
     ;;
   face-restore-blind)
     src=$models/src/codeformer; checkout https://github.com/sczhou/CodeFormer "$src" b33cc7d639d6545bfcccc7e0bc6ae51f24e79c2b

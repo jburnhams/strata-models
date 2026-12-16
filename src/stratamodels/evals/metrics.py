@@ -839,7 +839,10 @@ def verification_on(st, idx=None, far=0.01):
         return dict(auc=float("nan"), tar=float("nan"), threshold=float("nan"), pairs=int(s.size))
     ranks = _avg_ranks(np.concatenate([pos, neg]))  # tied scores share their average rank (a missed face ties at -1)
     auc = (ranks[: pos.size].sum() - pos.size * (pos.size + 1) / 2) / (pos.size * neg.size)
-    thr = float(np.quantile(neg, 1 - far))
+    # the threshold lets through at most `far` of the different-person pairs: the (allowed + 1)-th highest of them (the highest when none
+    # may pass), so a small set never gets an interpolated threshold that lets more through than that
+    allowed = int(np.floor(far * neg.size))
+    thr = float(np.partition(neg, neg.size - 1 - allowed)[neg.size - 1 - allowed])
     tar = float((pos > thr).mean())
     return dict(auc=float(auc), tar=tar, threshold=thr, pairs=int(s.size))
 
@@ -2512,6 +2515,17 @@ METRICS = {
             lambda it, out: verification(it, out)["tar"],
             verification_prepare,
             lambda st, idx: verification_on(st, idx)["tar"],
+        ),
+        Metric(
+            "tar_at_far01",
+            "dataset",
+            "higher",
+            "Same-person pairs accepted when 0.1 % of different-person pairs are (the strict end, where a wrong name is costly)",
+            "%",
+            None,
+            lambda it, out: verification(it, out, far=0.001)["tar"],
+            verification_prepare,
+            lambda st, idx: verification_on(st, idx, far=0.001)["tar"],
         ),
         Metric(
             "desc_fields",
