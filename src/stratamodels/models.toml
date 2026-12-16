@@ -1863,7 +1863,7 @@ used_by = []
 options = { model = "gemini-3-pro-image", mode = "image", max_image_size = "4K", keys = ["gemini"], price = { input = 2.00, output = 12.00, image_output = 120.00 } }
 
 # Meta Model API (runtimes/meta.py): paid per token against meta_budget_usd; eval candidates, no role's default. Ids and list prices from
-# dev.meta.ai/docs/pricing-rate-limits, 2026-12-08 (Ember 1.1 is free to 2026-12-15; the ledger counts the list price all the same).
+# dev.meta.ai/docs/pricing-rate-limits, 2026-12-08 (Ember 1.1 was free to 2026-12-15 and is priced from 2026-12-16: it is no longer a free-group model).
 # `effort`: Ember thinks `high` (Jonathan, 2026-12-08), Spark `medium` (2026-12-09; the contributor ids stay `high`); Wonder `low`, as left alone it
 # thinks at `max`.
 [models."muse-ember-1.1-api"]
@@ -1928,9 +1928,11 @@ used_by = []
 options = { model = "muse-spark-1.2-contributor", effort = "high", price = { input = 0.10, output = 0.20, cache_read = 0.002 } }
 
 # SubQ (runtimes/subq.py): Subquadratic's Savant, a 4M-token reasoning model; paid per token against subq_budget_usd; an eval candidate, no
-# role's default. Id, context, features and rates from docs.subq.ai and subq.ai, 2026-12-11. Free to 2026-12-13 (subq.ai: "Free until December 13"),
-# then $0.10 in, $0.50 out, $0.01 cached input per million (the docs' models page says "Free" without numbers: confirm at console.subq.ai). A price
-# list with `from` dates (day-granular, UTC: Jonathan confirmed the spell ends Sunday 2026-12-13 23:59 PT, i.e. 08:00 UTC on the 14th, so the paid table starts up to 8 h early, which only over-counts). As for Muse Ember: the ledger counts nothing in the free spell, and `list_cost_usd` the rates that follow it.
+# role's default. Id, context, features and rates from docs.subq.ai and subq.ai. Free "for a limited time" with NO announced end date (checked 2026-12-16:
+# docs.subq.ai lists $0, the subq.ai banner says free for a limited time; "free until 13 Dec" came from marketing posts and a $1.96 booking at list price
+# from 12-14 was reversed here). The price list has `from` dates: the free table (`promo`) runs until the paid one starts, $0.10 in, $0.50 out, $0.01 cached
+# input per million. The paid start 2027-01-01 is a PLACEHOLDER: if SubQ starts charging earlier the ledger and the $5 budget count zero until someone moves
+# that date, so re-check docs.subq.ai when the free spell is in the news. As for Muse Ember: the ledger counts nothing in the free spell, and `list_cost_usd` the rates that follow it.
 # Reasoning is always on (low | high | max; medium is sent as high); temperature is fixed at 1. Default limits (docs.subq.ai, per organisation): 10 concurrent calls
 # (`parallel` 8, to leave room), 250 requests a minute (`limits`), 5.5M tokens a minute (not enforced here).
 [models."subq-savant-1.4-api"]
@@ -1945,12 +1947,12 @@ used_by = []
 context_tokens = 4_000_000   # "a 4M-token reasoning model" (docs.subq.ai)
 options = { eval_roles = ["decide"], model = "subq-savant-1.4", effort = "high", parallel = 8, limits = [{ calls = 250, per = "minute" }], price = [
   { from = "2026-01-01", promo = true, input = 0.0, output = 0.0, cache_read = 0.0 },
-  { from = "2026-12-14", input = 0.10, output = 0.50, cache_read = 0.01 },
+  { from = "2027-01-01", input = 0.10, output = 0.50, cache_read = 0.01 },   # placeholder start: SubQ gives no end date (checked 2026-12-16); move it to the day they announce
 ] }
 
 # SubQ Snap (runtimes/subqdecide.py): the Decisions API, a role of its own (`decide`): it answers typed questions with probabilities and writes no
-# text. Free until 2026-12-13 23:59 PT (Jonathan, 2026-12-11); the docs list its rates as "Free" with no numbers, so after that the price is unknown:
-# the paid rates are Jonathan's, from SubQ's pricing page (2026-12-11): text input $0.04, image input $0.08, output free, per million tokens.
+# text. Free for a limited time with no announced end (docs.subq.ai lists "Free", checked 2026-12-16; see the Savant note above for the placeholder date); the
+# paid rates are Jonathan's, from SubQ's pricing page (2026-12-11): text input $0.04, image input $0.08, output free, per million tokens.
 # Limits are SubQ's defaults for it.
 [models."subq-snap-1.3-api"]
 runtime = "subq-decide"
@@ -1962,7 +1964,7 @@ source = "https://docs.subq.ai/endpoints/decisions-api/"
 used_by = []
 options = { model = "subq-snap-1.3", backend = "subq-api", parallel = 50, limits = [{ calls = 1200, per = "minute" }], price = [
   { from = "2026-01-01", promo = true, input = 0.0, image_input = 0.0, output = 0.0 },
-  { from = "2026-12-14", input = 0.04, image_input = 0.08, output = 0.0 },
+  { from = "2027-01-01", input = 0.04, image_input = 0.08, output = 0.0 },   # placeholder start: no end date announced (checked 2026-12-16)
 ] }
 
 # Gemini Decision 1 (runtimes/geminidecide.py): Google's Decisions API, the same params and answers as Snap. Free tier first (Google may train on
@@ -2878,6 +2880,137 @@ licence = "hosted API; vendor terms apply"
 source = "https://openrouter.ai/cloudflare/clef"
 used_by = []
 options = { backend = "openrouter-api", model = "cloudflare/clef", price = { input = 0.24, output = 0.0 }, images = true, parallel = 2, limits = [{ calls = 60, per = "minute" }] }
+
+# Free Gemini models found on the free key's list and answering a probe on 2026-12-16 (Jonathan, 2026-12-16: make more of the free ones). The free key alone (no paid fallback); the ledger counts nothing for it. Tier and size guessed, not measured.
+[models."gemini-3.5-flash-api"]
+runtime = "gemini-api"
+name = "Gemini 3.5 Flash (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+capabilities = ["json-schema"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-3.5-flash", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+[models."gemini-3-flash-preview-api"]
+runtime = "gemini-api"
+name = "Gemini 3 Flash preview (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+capabilities = ["json-schema"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-3-flash-preview", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+[models."gemini-3.1-flash-lite-api"]
+runtime = "gemini-api"
+name = "Gemini 3.1 Flash-Lite (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+capabilities = ["json-schema"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-3.1-flash-lite", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+[models."gemini-2.5-flash-lite-api"]
+runtime = "gemini-api"
+name = "Gemini 2.5 Flash-Lite (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+capabilities = ["json-schema"]
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemini-2.5-flash-lite", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+[models."gemma-4-31b-it-api"]
+runtime = "gemini-api"
+name = "Gemma 4 31B (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemma-4-31b-it", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+[models."gemma-4-26b-a4b-it-api"]
+runtime = "gemini-api"
+name = "Gemma 4 26B-A4B (AI Studio, free key)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+
+vram_gb = 0.0
+licence = "Google AI Studio terms (free tier: Google may use the inputs to improve its products; no private material)"
+source = "https://aistudio.google.com/docs/pricing"
+used_by = []
+options = { model = "gemma-4-26b-a4b-it", keys = ["gemini-free"], price = { input = 0.0, output = 0.0 } }
+
+# Groq and AnyAPI free tiers (runtimes/openaicompat.py; keys GROQ_API_KEY, ANYAPI_API_KEY; added 2026-12-16 from the keys Jonathan gave). Groq: 100 calls and
+# 8,000 tokens a minute per model, so a long prompt is refused (413/429) and `tries = 1` hands it to the next model. AnyAPI: its free models share a 100,000
+# token cap for the team; the NVIDIA ones are trial endpoints that may keep prompts (OpenRouter refuses them under our no-training policy): no private material.
+[models."groq-gpt-oss-120b"]
+runtime = "groq-api"
+name = "GPT-OSS 120B (Groq free)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Hosted free tier: the provider may keep or train on the prompts; no private material"
+source = "https://console.groq.com/docs/models"
+used_by = []
+options = { model = "openai/gpt-oss-120b", parallel = 2, limits = [{ calls = 100, per = "minute" }], tries = 1 }
+
+[models."groq-gpt-oss-20b"]
+runtime = "groq-api"
+name = "GPT-OSS 20B (Groq free)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Hosted free tier: the provider may keep or train on the prompts; no private material"
+source = "https://console.groq.com/docs/models"
+used_by = []
+options = { model = "openai/gpt-oss-20b", parallel = 2, limits = [{ calls = 100, per = "minute" }], tries = 1 }
+
+[models."groq-qwen3.8-27b"]
+runtime = "groq-api"
+name = "Qwen3.8 27B (Groq free)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Hosted free tier: the provider may keep or train on the prompts; no private material"
+source = "https://console.groq.com/docs/models"
+used_by = []
+options = { model = "qwen/qwen3.8-27b", parallel = 2, limits = [{ calls = 100, per = "minute" }], tries = 1 }
+
+[models."anyapi-nemotron-3-ultra"]
+runtime = "anyapi-api"
+name = "Nemotron 3 Ultra (AnyAPI free)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Hosted free tier: the provider may keep or train on the prompts; no private material"
+source = "https://anyapi.ai"
+used_by = []
+options = { model = "nvidia/nemotron-3-ultra-550b-a55b:free", parallel = 2, limits = [{ calls = 10, per = "minute" }], tries = 1 }
+
+[models."anyapi-nemotron-3.5-lightning"]
+runtime = "anyapi-api"
+name = "Nemotron 3.5 Lightning (AnyAPI free)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Hosted free tier: the provider may keep or train on the prompts; no private material"
+source = "https://anyapi.ai"
+used_by = []
+options = { model = "nvidia/nemotron-3.5-lightning:free", parallel = 2, limits = [{ calls = 10, per = "minute" }], tries = 1 }
+
+[models."anyapi-nemotron-3-nano-omni"]
+runtime = "anyapi-api"
+name = "Nemotron 3 Nano Omni 30B-A3B (AnyAPI free)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Hosted free tier: the provider may keep or train on the prompts; no private material"
+source = "https://anyapi.ai"
+used_by = []
+options = { model = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", parallel = 2, limits = [{ calls = 10, per = "minute" }], tries = 1 }
+
 
 # Diagrams drawn by arms of the strata-agent diagram task, recorded (strata-agent `diagram-export`, scripts/evals/diagram_arms_blind.py) so people judge
 # them blind, with each brief's spec shown (evals/specs/diagram-arms-blind.toml). Not models this service runs: replayed by the brief's title.

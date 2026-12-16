@@ -13,6 +13,7 @@ Providers (one per key, see keys.py):
   openrouter    OpenRouter (paid, credits): budget `openrouter_budget_usd`, rollover `openrouter_rollover`; the ledger also names the vendor that served each call
   opencode      OpenCode Go/Zen API: a flat plan, no budget (its windows are read through the CLI), calls and tokens still counted
   nim           NVIDIA NIM (build.nvidia.com): free, rate-limited, no budget
+  groq, anyapi  free tiers (Groq: 8,000 tokens a minute a model; AnyAPI: a 100,000 token team cap), no budget
 None of the vendors shows a key's remaining credit to that key (checked 2026-11-14), so the ledger is the only count: a budget is what the
 key may spend in the period, and the period runs from the last rollover (the rollover day, repeated monthly) to the next. With no rollover
 date the budget is one pot that only goes down.
@@ -54,6 +55,8 @@ PROVIDERS = {
     "cloudflare": dict(label="Cloudflare Workers AI", budgeted=True, free_neurons=True),
     "openrouter": dict(label="OpenRouter", budgeted=True),
     "opencode": dict(label="OpenCode Go API (flat plan)", budgeted=False),
+    "groq": dict(label="Groq (free tier)", budgeted=False),
+    "anyapi": dict(label="AnyAPI (free models)", budgeted=False),
     "pangram": dict(label="Pangram (hosted MCP, API credits)", budgeted=False),
 }
 NEURON_USD = (
