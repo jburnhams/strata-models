@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import App from '../../src/App'
+import { mock } from '../utils/server'
 import { screen, setup, waitFor, within } from '../utils/render'
 
 const keys = () => screen.getAllByRole('row').filter(r => within(r).queryAllByRole('gridcell').length).map(r => ['qwen', 'haiku', 'kimi', 'idle'].find(k => r.textContent!.startsWith(k)))
@@ -14,7 +15,7 @@ describe('Leaderboard', () => {
     expect(haiku).toHaveTextContent('1%')
     expect(haiku).toHaveTextContent('3 better, 1 worse')
     expect(haiku).toHaveTextContent('$1 / $5')
-    expect(screen.getAllByRole('row').find(r => r.textContent!.startsWith('qwen'))).toHaveTextContent('default for text')
+    expect(within(screen.getAllByRole('row').find(r => r.textContent!.startsWith('qwen'))!).getByLabelText('default for text')).toBeInTheDocument()
   })
 
   it('sorts on a column when its header is pressed', async () => {
@@ -53,5 +54,13 @@ describe('Leaderboard', () => {
     await screen.findByText('kimi')
     await user.selectOptions(screen.getByLabelText('Period'), '7')
     expect(await screen.findByText(/in the last 7 days/)).toBeInTheDocument()
+  })
+
+  it('draws every row of a long list, not a virtualised window with fixed-height rows that long cells spill out of', async () => {
+    const base = (await (await fetch('/api/leaderboard?days=30')).json()).models[0]
+    mock.leaderboard = { days: 30, since: 0, models: Array.from({ length: 300 }, (_, i) => ({ ...base, key: `model-${i}`, calls: 1000 - i })) }
+    setup(<App />, { route: '/leaderboard' })
+    await screen.findByText('model-299')
+    expect(screen.getAllByRole('row').filter(r => r.textContent!.startsWith('model-'))).toHaveLength(300)
   })
 })
