@@ -60,6 +60,7 @@ REVIEW_MAX = 10000  # faces in one answer: a person's whole list above a likenes
 REVIEW_CLUSTER = 0.35  # tight: the first round should be faces that are surely one person  # ids per IN (...) when reading many pictures' faces
 CLUSTER_THRESHOLD = 0.55  # cosine distance on ArcFace embeddings: conservative (strata-360's `who`; bright-horizons' unknown groups used 0.55)
 MAX_CLUSTER = 5000  # faces grouped at once: average linkage keeps an n x n distance matrix (5000: 100 MB of float32)
+IDENTIFY_MAX_DISTANCE = 0.5  # a confirmed face further than this from a new face is not evidence of who it is
 SUGGEST_MAX_DISTANCE = 0.6  # identity centroids further apart than this are not worth a person's look
 TRACK_SUGGEST = (
     10,
@@ -704,6 +705,32 @@ class FaceStore:
                 if len(out) >= k:
                     break
             return out
+
+    def identify(self, vector, model, *, k=15, max_distance=IDENTIFY_MAX_DISTANCE, tags=None, include=(), top=5):
+        """Who a face is: the confirmed people among its `k` nearest confirmed faces closer than `max_distance`, best first. Each has `votes`
+        (how many of the nearest faces are theirs), `best` and `mean` distance. Empty when nobody is close enough: an unknown face."""
+        hits = self.search(vector, model, k=k, tags=tags, include=include, named=True, max_distance=max_distance)
+        by: dict[int, list[float]] = {}
+        for h in hits:
+            by.setdefault(int(h["face"]["identity_id"]), []).append(float(h["distance"]))
+        ranked = sorted(by.items(), key=lambda kv: (-len(kv[1]), min(kv[1])))[: max(1, int(top))]
+        out = []
+        with self.session() as s:
+            for iid, ds in ranked:
+                row = s.get(Identity, self._root(s, iid))
+                if row is None:
+                    continue
+                name = row.name or (row.fields or {}).get("name")
+                out.append(
+                    dict(
+                        identity_id=iid,
+                        name=name,
+                        votes=len(ds),
+                        best=round(min(ds), 6),
+                        mean=round(sum(ds) / len(ds), 6),
+                    )
+                )
+        return out
 
     def cluster(
         self,

@@ -8,12 +8,14 @@ import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AsyncButton, BulkBar, Button, Checkbox, DataTable, DataView, EmptyState, Field, Input, NativeSelect, PageHeader, PartialDateField, SelectableGrid, Status, Switch, TableSkeleton, Tabs, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type Column, type PartialDateValue } from 'strata-react'
 import { dateFieldError, datedFields, facesApi, personName, readBirth, readDateSource, readDeath, type Group, type Person, type Suggestion, type Tag } from '../faces'
+import { WhoIsThis } from './WhoIsThis'
 import { SourcePicker, useSource, withSource } from './SourcePicker'
 
 const tabs = [
   { value: 'people', label: 'People' },
   { value: 'groups', label: 'Unnamed groups' },
   { value: 'duplicates', label: 'Possible duplicates' },
+  { value: 'who', label: 'Who is this?' },
   { value: 'tags', label: 'Tags' },
 ]
 
@@ -315,7 +317,7 @@ export default function FacesPage() {
     <div className="grid gap-8">
       <PageHeader title="Faces" scope="Every app's pictures, in one store" finding={finding} />
       <Tabs param="tab" label="Faces" items={tabs}>
-        {v => (v === 'groups' ? <Groups /> : v === 'duplicates' ? <Duplicates /> : v === 'tags' ? <Tags /> : <People />)}
+        {v => (v === 'groups' ? <Groups /> : v === 'duplicates' ? <Duplicates /> : v === 'tags' ? <Tags /> : v === 'who' ? <WhoIsThis /> : <People />)}
       </Tabs>
     </div>
   )

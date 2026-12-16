@@ -706,3 +706,39 @@ def test_propose_endpoint_proposes_names_with_one_seed(client, scheduler, tmp_pa
     assert client.post("/api/faces/propose", json=dict(app="takeout")).json()["qualifying"] == 1
     strict = client.post("/api/faces/propose", json=dict(app="takeout", min_seeds=10, min_purity=0.85)).json()
     assert strict["qualifying"] == 0
+
+
+def test_identify_a_picture_by_path_and_by_upload(client, scheduler, tmp_path):
+    imgs = [index(client, scheduler, picture(tmp_path, "p" * i + ".jpg"), f"r{i}") for i in range(1, 4)]
+    ada = client.post("/api/identities", json=dict(name="Ada")).json()["id"]
+    lefts = [i["faces"][0]["id"] for i in imgs]
+    client.post("/api/faces/assign", json=dict(face_ids=lefts, identity_id=ada, app="bright-horizons"))
+
+    t = worker(scheduler)
+    r = client.post("/api/faces/identify", json=dict(app="a", path=picture(tmp_path, "q.jpg")))
+    t.join()
+    assert r.status_code == 200, r.text
+    faces = r.json()["faces"]
+    assert len(faces) == 2
+    named = [f for f in faces if f["people"]]
+    assert len(named) == 1 and named[0]["people"][0]["identity_id"] == ada
+    assert named[0]["people"][0]["name"] == "Ada" and named[0]["people"][0]["votes"] == 3
+    assert [f["people"] for f in faces if not f["people"]] == [[]]  # the other face is nobody confirmed
+
+    t = worker(scheduler)
+    up = client.post(
+        "/api/faces/identify?app=faces-web",
+        content=open(picture(tmp_path, "u.jpg"), "rb").read(),
+        headers={"content-type": "image/jpeg"},
+    )
+    t.join()
+    assert up.status_code == 200 and len(up.json()["faces"]) == 2
+
+    assert client.post("/api/faces/identify", json=dict(app="a", path=str(tmp_path / "nope.jpg"))).status_code == 400
+    assert client.post("/api/faces/identify", content=b"", headers={"content-type": "image/jpeg"}).status_code == 400
+
+
+def test_identify_rejects_a_body_that_is_not_an_object(client):
+    for body in ("null", '"x"', "[1]"):
+        r = client.post("/api/faces/identify", content=body, headers={"content-type": "application/json"})
+        assert r.status_code == 400, body

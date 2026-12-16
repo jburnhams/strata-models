@@ -30,6 +30,32 @@ describe('Faces: people', () => {
   })
 })
 
+describe('Faces: who is this', () => {
+  it('names the people in a picture that is not in any app', async () => {
+    const { user } = setup(<App />, { route: '/faces?tab=who' })
+    expect(await screen.findByText('Pick a picture')).toBeInTheDocument()
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    await user.upload(input, new File(['x'], 'family.png', { type: 'image/png' }))
+    expect(await screen.findByText('Ada (9)')).toBeInTheDocument()
+    expect(screen.getByText('Nobody I know')).toBeInTheDocument()
+    expect(screen.getByText('Face 1 also looks like person 3.')).toBeInTheDocument()
+    expect(faceMock.calls).toContain('identify image/png 1')
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(await screen.findByText('Pick a picture')).toBeInTheDocument()
+  })
+  it('says so when there is no face in the picture', async () => {
+    const { user } = setup(<App />, { route: '/faces?tab=who' })
+    await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, new File(['xy'], 'empty.png', { type: 'image/png' }))
+    expect(await screen.findByText('No face found in that picture')).toBeInTheDocument()
+  })
+  it('shows why when the picture cannot be read', async () => {
+    faceMock.fail = 'identify'
+    const { user } = setup(<App />, { route: '/faces?tab=who' })
+    await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'x.png', { type: 'image/png' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+})
+
 describe('Faces: checking a person', () => {
   it('lists the doubtful faces and takes the chosen ones off the person, with Undo', async () => {
     const { user, unmount } = setup(<App />, { route: '/faces/people/1' })

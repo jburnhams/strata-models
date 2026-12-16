@@ -88,6 +88,14 @@ export const faceHandlers = [
     const confirmed = (faceMock.faces[id] ?? []).length
     return HttpResponse.json({ basis: items.length ? (confirmed >= 3 ? 'confirmed' : 'group') : null, basis_faces: confirmed >= 3 ? confirmed : items.length, suggested: items.length, confirmed, near: { '0.3': items.filter(f => f.distance < 0.3).length, '0.4': items.filter(f => f.distance < 0.4).length, '0.5': items.length }, counts, left_out: 0, items })
   }),
+  http.post('/api/faces/identify', async ({ request }) => {
+    const f = failing('identify'); if (f) return f
+    const body = await request.blob()
+    faceMock.calls.push(`identify ${request.headers.get('content-type')} ${body.size}`)
+    if (body.size === 2) return HttpResponse.json({ model: 'buffalo', width: 400, height: 200, faces: [] }) // a picture with no face in it
+    // like the service: each face found, with the confirmed people it looks like; the second face is nobody known (and Cy has no name)
+    return HttpResponse.json({ model: 'buffalo', width: 400, height: 200, faces: [{ box: [20, 20, 120, 140], det_score: 0.99, people: [{ identity_id: 1, name: 'Ada', votes: 9, best: 0.12, mean: 0.2 }, { identity_id: 3, name: null, votes: 2, best: 0.4, mean: 0.45 }] }, { box: [220, 30, 300, 130], det_score: 0.9, people: [] }] })
+  }),
   http.get('/api/identities/:id/check', ({ params, request }) => {
     const f = failing('check'); if (f) return f
     const id = Number(params.id), limit = Number(new URL(request.url).searchParams.get('limit') || 48)

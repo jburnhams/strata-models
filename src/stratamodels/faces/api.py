@@ -54,10 +54,11 @@ from typing import Any, cast
 from fastapi import HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from stratamodels import settings
 from stratamodels.faces.propose import HINT_RUN_MIN_PURITY, HINT_RUN_MIN_SEEDS
-from stratamodels.faces.store import FaceStore, NotFound
+from stratamodels.faces.store import IDENTIFY_MAX_DISTANCE, FaceStore, NotFound
 
 ROLE = "faces"
 FIELDS = ["bbox", "kps", "det_score", "embedding", "pose"]
@@ -95,6 +96,16 @@ class SearchIn(BaseModel):
     include: list[str] = Field(default_factory=list)
     named: bool | None = None
     max_distance: float | None = None
+    model: str | None = None
+
+
+class IdentifyIn(BaseModel):
+    app: str
+    path: str
+    k: int = 15
+    max_distance: float | None = None
+    tags: list[str] | None = None
+    include: list[str] = Field(default_factory=list)
     model: str | None = None
 
 
@@ -678,6 +689,52 @@ def mount(app, scheduler, store: FaceStore | None = None):
         except ValueError as e:
             bad(e)
         return dict(model=model, hits=hits)
+
+    def identify_picture(path, b):
+        model = b.model or role_model(None, b.app)[0]
+        r, _, _ = detect(path, b.app, "high", None, model)
+        faces = []
+        for f in r.get("faces") or []:
+            if not f.get("embedding"):
+                continue
+            people = fs.identify(
+                f["embedding"],
+                model,
+                k=b.k,
+                max_distance=b.max_distance if b.max_distance is not None else IDENTIFY_MAX_DISTANCE,
+                tags=b.tags,
+                include=b.include,
+            )
+            faces.append(dict(box=f.get("bbox"), det_score=f.get("det_score"), people=people))
+        return dict(model=model, width=r.get("width"), height=r.get("height"), faces=faces)
+
+    @app.post("/api/faces/identify")
+    async def post_identify(request: Request, app_name: str = Query("faces-web", alias="app")):
+        """Who is in a picture: each face found, with the confirmed people it looks like (none: unknown). Send JSON with a `path` on the
+        server, or the picture itself as the request body (any image type; `app` in the query)."""
+        import tempfile
+
+        ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        try:
+            if ctype in ("", "application/json"):
+                body = await request.json()
+                if not isinstance(body, dict):
+                    raise ValueError("send a JSON object with app and path")
+                b = IdentifyIn(**body)
+                if not os.path.isfile(b.path):
+                    raise ValueError(f"no such picture: {b.path!r}")
+                return await run_in_threadpool(identify_picture, b.path, b)
+            data = await request.body()
+            if not data or len(data) > 40 * 1024 * 1024:
+                raise ValueError("send a picture of up to 40 MB")
+            b = IdentifyIn(app=app_name, path="")
+            with tempfile.TemporaryDirectory(prefix="identify-") as d:
+                p = os.path.join(d, "picture")
+                with open(p, "wb") as fh:
+                    fh.write(data)
+                return await run_in_threadpool(identify_picture, p, b)
+        except ValueError as e:
+            bad(e)
 
     @app.post("/api/faces/cluster")
     def post_cluster(b: ClusterIn):
