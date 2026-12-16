@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-16
+
+**Eval `diagram-arms-blind`: judge specialists, the agent and the agent started from a specialist side by side, with the spec shown**
+Jonathan wants to judge blind, in pairs, the drawings strata-agent's diagram task made: a specialist text-to-SVG model alone, the author agent alone, and the agent started from a specialist's drawing, for each specialist.
+- `evals/specs/diagram-arms-blind.toml`: nine recorded candidates (`agent`, `agent-from-{svgthinker,omnisvg,internsvg}-…`, `specialist-{svgthinker,introsvg,svgen-coder,internsvg,omnisvg}-…`), baseline `agent`, primary metric judged; models `diagram-arm-*` in models.toml (runtime `recorded`, keyed by the brief's title).
+- `scripts/evals/diagram_arms_blind.py`: builds the dataset from strata-agent's `diagram-export` folder (SVG, PNG and a manifest per arm): `input.prompt` is the brief's title and `input.context` its whole spec as text (what to draw, labels, arrangement, requirements, what a judge looks for), which the Judge tab shows beside the pictures; and one recorded file per arm.
+- Metric `diagram_fidelity` (strata-agent's strict vision score of the drawing, 0 to 1).
+
 ## 2026-12-15 (pronouns)
 
 **The pronoun is a plain string in the schema**

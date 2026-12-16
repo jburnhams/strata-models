@@ -1887,6 +1887,11 @@ def _svg_shapes(item, output, error):
     return float(output.get("shapes") or 0) if error is None and isinstance(output, dict) else 0.0
 
 
+def _diagram_fidelity(item, output, error):
+    got = output.get("fidelity") if error is None and isinstance(output, dict) else None
+    return float(got) if isinstance(got, int | float) else 0.0  # a drawing that was never scored counts as nothing
+
+
 def _failed(item, output, error):
     return error is not None
 
@@ -2688,6 +2693,14 @@ METRICS = {
         ),
         Metric(
             "svg_shapes", "mean", "higher", "Shapes a text-to-SVG answer draws: one is not a scene", "", _svg_shapes
+        ),
+        Metric(
+            "diagram_fidelity",
+            "mean",
+            "higher",
+            "A recorded diagram arm's drawing scored by strata-agent's strict vision scorer against the brief's own checks (0 to 1)",
+            "",
+            _diagram_fidelity,
         ),
         Metric("failed", "binary", "lower", "The job failed", "%", _failed),
         Metric(
