@@ -3188,4 +3188,5 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
-options = { model = "glm-5.3", backend = "opencode", min_left = 0.10, parallel = 2 }
+# list_price: Z.ai's price for GLM-5.3 ($1.40 in, $4.40 out, $0.26 cached, per million tokens; OpenRouter lists the same), the figure to judge it by while the plan covers it.
+options = { model = "glm-5.3", backend = "opencode", min_left = 0.10, parallel = 2, list_price = { input = 1.40, output = 4.40, cache_read = 0.26 } }

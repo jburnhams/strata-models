@@ -2,6 +2,13 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-16 (`claude/glm-list-price`)
+
+**GLM 5.3 on the OpenCode Go plan is listed at Z.ai's price**
+Jonathan: GLM showed no cost, so it cannot be compared with models that are charged. A plan model is charged nothing and has no price table (a zero price today would also make it a free model, `routing.zero_priced`), so it had no list price either.
+- `src/stratamodels/runtimes/opencodeapi.py`: `options.list_price` (a price table) is what `list_cost_usd` and the chat answer's `usage.list_cost_usd` price a call at; the charge stays 0 and the model stays out of the free groups. `src/stratamodels/models.toml`: `glm-5.3-opencode-go-api` gets $1.40 in, $4.40 out and $0.26 cached per million tokens (Z.ai's price; OpenRouter lists the same). `tests/unit/test_opencode_api.py`.
+- Other plan models (`glm-5.4`, Kimi) still list at $0 until given a `list_price`.
+
 ## 2026-12-16
 
 **Leaderboard page: every model side by side, sortable on usage, cost, speed, reliability and eval results**

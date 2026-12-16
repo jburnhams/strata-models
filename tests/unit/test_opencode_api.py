@@ -72,6 +72,21 @@ def test_run_sends_a_session_header_counts_tokens_and_costs_nothing(ledger, tmp_
         opencodeapi.run(h, dict(prompt="hi"), post=Post(*tries), sleep=lambda s: None)
 
 
+def test_a_plan_model_with_a_list_price_is_charged_nothing_but_listed_at_it(ledger, tmp_path, monkeypatch):  # noqa: F811
+    key_file(tmp_path, monkeypatch, OPENCODE_API_KEY="oc_sk_0123456789")
+    listed = []
+    real = spend.record
+    monkeypatch.setattr(spend, "record", lambda *a, **k: (listed.append(k.get("list_cost_usd")), real(*a, **k))[1])
+    h = opencodeapi.load(model(model="glm-5.3", list_price=dict(input=1.40, output=4.40, cache_read=0.26)), "/m")
+    out = opencodeapi.run(h, dict(prompt="hi"), post=Post(reply()))
+    assert out["cost_usd"] == 0
+    # 60 uncached in, 40 cached, 10 out
+    assert listed[-1] == pytest.approx((60 * 1.40 + 40 * 0.26 + 10 * 4.40) / 1e6)
+    plain = opencodeapi.load(model(model="glm-5.3"), "/m")
+    opencodeapi.run(plain, dict(prompt="hi"), post=Post(reply()))
+    assert listed[-1] == 0
+
+
 def test_a_model_with_a_reserve_is_refused_when_the_go_windows_are_low(ledger, tmp_path, monkeypatch):  # noqa: F811
     key_file(tmp_path, monkeypatch, OPENCODE_API_KEY="oc_sk_0123456789")
     h = opencodeapi.load(model(model="glm-5.3", min_left=0.10), "/m")
