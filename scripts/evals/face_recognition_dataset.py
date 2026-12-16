@@ -9,6 +9,8 @@ and the person's age at the time when their birth date is known.
 Private: items are written under the data folder (gitignored); no name or path goes into a tracked file.
 
     uv run python scripts/evals/face_recognition_dataset.py --name face-recognition-archive --people 150 --per-person 30 --register
+    # the harder one: only faces a person confirmed, none of the large easy ones
+    uv run python scripts/evals/face_recognition_dataset.py --name face-recognition-hard --human-only --max-iod 40 --min-iod 10 --register
 """
 
 from __future__ import annotations
@@ -47,11 +49,31 @@ def day_key(taken_at: float | None, image_id: int) -> str:
     return datetime.datetime.fromtimestamp(float(taken_at), tz=datetime.UTC).strftime("%Y-%m-%d")
 
 
-def pick_faces(faces: list[dict], per_person: int, min_det: float, min_iod: float, rng: random.Random) -> list[dict]:
-    """One face per picture and per day (the sharpest), over the bar, then up to `per_person` spread at random."""
+def pick_faces(
+    faces: list[dict],
+    per_person: int,
+    min_det: float,
+    min_iod: float,
+    rng: random.Random,
+    *,
+    max_iod: float | None = None,
+    human_only: bool = False,
+    decided_in: frozenset[str] = frozenset(),
+) -> list[dict]:
+    """One face per picture and per day (the sharpest), over the bar, then up to `per_person` spread at random. `human_only` keeps the
+    faces whose current decision is labelled `human` (not the store's own proposals, `hint` and `embed`, or an import, which an earlier
+    recogniser may have made, favouring it); `decided_in` narrows that to decisions made in those apps (an app that confirms with the
+    default label is not always a person's click, so name the apps whose decisions you trust); `max_iod` leaves out the large, easy faces."""
     best: dict[str, dict] = {}
     for f in faces:
-        if float(f.get("det_score") or 0.0) < min_det or float(f.get("iod_px") or 0.0) < min_iod or not f.get("kps"):
+        iod = float(f.get("iod_px") or 0.0)
+        if float(f.get("det_score") or 0.0) < min_det or iod < min_iod or not f.get("kps"):
+            continue
+        if max_iod is not None and iod >= max_iod:
+            continue
+        if (human_only or decided_in) and f.get("decided_by") != "human":
+            continue
+        if decided_in and f.get("decided_app") not in decided_in:
             continue
         key = day_key(f.get("taken_at"), int(f["image_id"]))
         prev = best.get(key)
@@ -63,7 +85,17 @@ def pick_faces(faces: list[dict], per_person: int, min_det: float, min_iod: floa
 
 
 def collect(
-    url: str, *, people: int, per_person: int, min_faces: int, min_det: float, min_iod: float, seed: int
+    url: str,
+    *,
+    people: int,
+    per_person: int,
+    min_faces: int,
+    min_det: float,
+    min_iod: float,
+    seed: int,
+    max_iod: float | None = None,
+    human_only: bool = False,
+    decided_in: frozenset[str] = frozenset(),
 ) -> list[dict]:
     rng = random.Random(seed)
     idents = [p for p in _get(url, "/api/identities?limit=2000")["items"] if int(p.get("faces") or 0) >= min_faces]
@@ -78,7 +110,11 @@ def collect(
             break
         pid = int(p["id"])
         faces = _get(url, f"/api/identities/{pid}/faces?status=confirmed&limit=5000")["items"]
-        chosen = pick_faces(faces, per_person, min_det, min_iod, rng)
+        if (human_only or decided_in) and faces and not any("decided_by" in f for f in faces):
+            raise SystemExit("this service does not say who decided a face yet (`decided_by`): deploy the change first")
+        chosen = pick_faces(
+            faces, per_person, min_det, min_iod, rng, max_iod=max_iod, human_only=human_only, decided_in=decided_in
+        )
         rows = []
         for f in chosen:
             iid = int(f["image_id"])
@@ -95,7 +131,12 @@ def collect(
         dob = (p.get("fields") or {}).get("birth_date")
         for f, path, app in rows:
             band = age_band(age_at(dob, f.get("taken_at"))) if dob else None
-            tags = dict(app=app, iod=iod_bin(f.get("iod_px")), **({"band": band} if band else {}))
+            tags = dict(
+                app=app,
+                iod=iod_bin(f.get("iod_px")),
+                **({"band": band} if band else {}),
+                **({"by": f["decided_by"]} if f.get("decided_by") else {}),
+            )
             items.append(
                 dict(
                     id=f"f{f['id']}",
@@ -116,6 +157,17 @@ def main() -> None:
     ap.add_argument("--min-faces", type=int, default=12)
     ap.add_argument("--min-det", type=float, default=0.7)
     ap.add_argument("--min-iod", type=float, default=20.0)
+    ap.add_argument("--max-iod", type=float, default=None, help="leave out faces this large or larger (a harder set)")
+    ap.add_argument(
+        "--human-only",
+        action="store_true",
+        help="only faces whose decision is labelled human (not hint, embed, auto or import)",
+    )
+    ap.add_argument(
+        "--decided-in",
+        default="",
+        help="with that: only decisions made in these apps (comma separated), the ones whose clicks you trust",
+    )
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument(
         "--register", action="store_true", help="PUT the dataset to the running service (its versioned store)"
@@ -129,6 +181,9 @@ def main() -> None:
         min_det=args.min_det,
         min_iod=args.min_iod,
         seed=args.seed,
+        max_iod=args.max_iod,
+        human_only=args.human_only,
+        decided_in=frozenset(a for a in args.decided_in.split(",") if a),
     )
     out = os.path.join("data", "evals", "datasets", f"{args.name}.jsonl")
     os.makedirs(os.path.dirname(out), exist_ok=True)

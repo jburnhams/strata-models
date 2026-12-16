@@ -885,3 +885,19 @@ def test_together_reads_a_big_person_in_chunks(fs, monkeypatch):
     fs.assign([i["faces"][0]["id"] for i in imgs], ann, "a")
     fs.assign([i["faces"][1]["id"] for i in imgs], bob, "a")
     assert fs.together(ann) == dict(of=5, items=[dict(identity_id=bob, name="Bob", pictures=5)])
+
+
+def test_faces_say_who_decided_them(fs):
+    img = index(fs, "a", "p1", [face(1, seed=1), face(2, x=100, seed=2), face(3, x=200, seed=3)])
+    ids = [f["id"] for f in img["faces"]]
+    pid = fs.create_identity(name="Ann")["id"]
+    assert fs.face(ids[0])["decided_by"] is None and fs.face(ids[0])["decided_app"] is None
+    fs.assign(ids[:1], pid, "strata-models")  # a person's click: the default label
+    fs.assign(ids[1:2], pid, "strata-stills", source="auto", confidence=0.9)
+    fs.assign(ids[2:], pid, "bright-horizons", source="import")
+    got = {f["id"]: (f["decided_by"], f["decided_app"]) for f in fs.faces_of(pid)}
+    assert got == {
+        ids[0]: ("human", "strata-models"),
+        ids[1]: ("auto", "strata-stills"),
+        ids[2]: ("import", "bright-horizons"),
+    }

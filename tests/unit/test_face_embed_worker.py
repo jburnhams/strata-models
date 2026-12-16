@@ -6,6 +6,7 @@ import random
 import sys
 
 import numpy as np
+import pytest
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -73,6 +74,19 @@ def test_dataset_builder_keeps_one_sharp_face_per_day_over_the_bar():
     got = b.pick_faces(faces, per_person=10, min_det=0.7, min_iod=20.0, rng=random.Random(1))
     assert sorted(g["id"] for g in got) == [2, 3, 6]
     assert len(b.pick_faces(faces, per_person=2, min_det=0.7, min_iod=20.0, rng=random.Random(1))) == 2
+    # the harder set: no large faces, and only those a person confirmed
+    small = b.pick_faces(faces, per_person=10, min_det=0.7, min_iod=20.0, rng=random.Random(1), max_iod=40)
+    assert sorted(g["id"] for g in small) == [1, 3]  # face 2, the larger of its day, is out
+    marked = [
+        dict(f, decided_by="human" if f["id"] in (2, 3, 6) else "auto", decided_app="a" if f["id"] in (2, 3) else "b")
+        for f in faces
+    ]
+    only = b.pick_faces(marked, per_person=10, min_det=0.7, min_iod=20.0, rng=random.Random(1), human_only=True)
+    assert sorted(g["id"] for g in only) == [2, 3, 6]
+    narrowed = b.pick_faces(
+        marked, per_person=10, min_det=0.7, min_iod=20.0, rng=random.Random(1), decided_in=frozenset({"a"})
+    )
+    assert sorted(g["id"] for g in narrowed) == [2, 3]  # decided in app a only
     assert [b.iod_bin(x) for x in (None, 10, 30, 50, 120)] == [
         "iod_unknown",
         "iod_lt20",
@@ -80,3 +94,19 @@ def test_dataset_builder_keeps_one_sharp_face_per_day_over_the_bar():
         "iod_40_80",
         "iod_gt80",
     ]
+
+
+def test_dataset_builder_refuses_human_only_from_a_service_that_does_not_say_who_decided(monkeypatch):
+    b = _load(os.path.join(ROOT, "scripts", "evals", "face_recognition_dataset.py"), "face_recognition_dataset")
+
+    def get(url, path):
+        if path.startswith("/api/identities?"):
+            return {"items": [{"id": 1, "faces": 20, "fields": {}}]}
+        return {
+            "items": [{"id": 5, "image_id": 1, "iod_px": 50, "det_score": 0.9, "kps": [[1, 2]], "box": [0, 0, 1, 1]}]
+        }
+
+    monkeypatch.setattr(b, "_get", get)
+    kw = dict(people=1, per_person=5, min_faces=1, min_det=0.5, min_iod=10.0, seed=1)
+    with pytest.raises(SystemExit, match="decided_by"):
+        b.collect("http://x", human_only=True, **kw)
