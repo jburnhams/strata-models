@@ -503,12 +503,12 @@ backend = "opencode"
 model = "opencode-go/glm-5.3"
 family = "glm-5.3"
 roles = ["text", "summarise", "write", "write-story", "edit-story", "judge-story", "judge-lesson", "describe-story", "judge-text"]
-tier = 5
+tier = 4
 group = "medium"
 priority = 50
 price = { in = 0.0, out = 0.0 }
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
-note = "On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
+note = "Tier 4, Sonnet level (Jonathan, 2026-12-16; was 5). The API route (opencode-go-glm-5.3, priority 3) is the one to prefer: this CLI route is the fallback. On the Go plan (text only). The rolling (5 h), weekly and monthly windows are read through the CLI; the model keeps a 10 % reserve (options.min_left)."
 
 [offers."opencode-iceman-contributor-free"]
 backend = "opencode"
@@ -1235,3 +1235,69 @@ capabilities = []
 price = { in = 0.0, out = 0.0 }
 free = true
 note = "Free tier, unmeasured; no private material."
+
+# ---- OpenCode Go plan models through the API (2026-12-16): plan-covered, not free; tiers guessed, not measured ------------------------------------------
+[offers."opencode-go-glm-5.3-flash"]
+backend = "opencode"
+model = "glm-5.3-flash"
+family = "glm-5.3-flash"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 260
+price = { in = 0.0, out = 0.0 }
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan through the API (2026-12-16 probe answered). Keeps a 10 % reserve of the plan windows; unmeasured."
+
+[offers."opencode-go-glm-5.4"]
+backend = "opencode"
+model = "glm-5.4"
+family = "glm-5.4"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 5
+group = "medium"
+priority = 140
+price = { in = 0.0, out = 0.0 }
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan through the API (2026-12-16 probe answered). Keeps a 10 % reserve of the plan windows; unmeasured."
+
+[offers."opencode-go-kimi-k3"]
+backend = "opencode"
+model = "kimi-k3"
+family = "kimi-k3"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4
+group = "medium"
+priority = 150
+price = { in = 0.0, out = 0.0 }
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan through the API (2026-12-16 probe answered). Keeps a 10 % reserve of the plan windows; unmeasured."
+
+[offers."opencode-go-kimi-k3.1-pro"]
+backend = "opencode"
+model = "kimi-k3.1-pro"
+family = "kimi-k3.1-pro"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 5
+group = "medium"
+priority = 160
+price = { in = 0.0, out = 0.0 }
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "On the Go plan through the API (2026-12-16 probe answered). Keeps a 10 % reserve of the plan windows; unmeasured."
+
+[offers."opencode-go-glm-5.3"]
+backend = "opencode"
+model = "glm-5.3"
+family = "glm-5.3"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4                                     # Sonnet level (Jonathan, 2026-12-16)
+group = "medium"
+priority = 3                                 # high: just before Claude Sonnet (4); plan-covered, so cheaper than it
+price = { in = 0.0, out = 0.0 }
+capabilities = ["tools"]
+quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
+note = "GLM 5.3 on the Go plan through the API (2.8 s probe 2026-12-16), set high priority and Sonnet tier by Jonathan; unmeasured by an eval. 10 % plan reserve."
