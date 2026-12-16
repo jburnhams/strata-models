@@ -502,6 +502,16 @@ def test_check_lists_confirmed_faces_that_look_like_someone_else(fs):
         fs.check(999, "buffalo_l")
 
 
+def test_check_without_anyone_to_compare_with_ranks_by_distance_alone(fs):
+    solo = fs.create_identity("Solo")
+    mine = [index(fs, "immich", f"m{i}", [face(3, seed=i)])["faces"][0]["id"] for i in range(5)]
+    far = index(fs, "immich", "far", [face(3, seed=500)])["faces"][0]["id"]
+    fs.assign(mine + [far], solo["id"], "t")
+    r = fs.check(solo["id"], "buffalo_l")
+    assert all(i["margin"] is None and i["closer_to"] is None for i in r["items"])
+    assert [i["distance"] for i in r["items"]] == sorted((i["distance"] for i in r["items"]), reverse=True)
+
+
 def test_faces_under_the_bar_are_kept_but_never_searched_grouped_or_reviewed(clock):
     bar = [0.7, 40.0]
     fs = FaceStore(memory_store(clock).engine, clock=clock, bar=lambda: tuple(bar))
