@@ -14,9 +14,9 @@ const WHERE_WORD = { local: 'Local', cloud: 'Cloud', subscription: 'Subscription
 const num = (v: number | null | undefined) => (v === null || v === undefined ? null : v)
 
 const columns: Column<LeaderboardRow>[] = [
-  { key: 'model', header: 'Model', cell: r => <span className="font-mono" title={`${r.name}${r.default_for.length > 0 ? ` · default for ${r.default_for.join(', ')}` : ''}`}>{r.key}{r.default_for.length > 0 && <span aria-label={`default for ${r.default_for.join(', ')}`}> ★</span>}</span>, truncate: true, className: 'min-w-60 max-w-80', sort: (a, b) => a.key.localeCompare(b.key) },
+  { key: 'model', header: 'Model', cell: r => <span className="font-mono" title={`${r.key} · ${r.name}${r.default_for.length > 0 ? ` · default for ${r.default_for.join(', ')}` : ''}`}>{r.key}{r.default_for.length > 0 && <span aria-label={`default for ${r.default_for.join(', ')}`}> ★</span>}</span>, truncate: true, className: 'min-w-60 max-w-80', sort: (a, b) => a.key.localeCompare(b.key) },
   { key: 'where', header: 'Where', cell: r => <span title={r.backend_name}>{WHERE_WORD[r.where]} · {r.backend_name}</span>, truncate: true, className: 'min-w-44 max-w-56', sort: (a, b) => a.where.localeCompare(b.where) || a.backend_name.localeCompare(b.backend_name) },
-  { key: 'runtime', header: 'Runtime', cell: r => <span className="font-mono">{r.runtime}</span>, truncate: true, className: 'min-w-36', sort: (a, b) => a.runtime.localeCompare(b.runtime), hideBelow: 'lg' },
+  { key: 'runtime', header: 'Runtime', cell: r => <span className="font-mono" title={r.runtime}>{r.runtime}</span>, truncate: true, className: 'min-w-36', sort: (a, b) => a.runtime.localeCompare(b.runtime), hideBelow: 'lg' },
   { key: 'cost', header: 'Cost', cell: r => <Status tone={costClass(r) === 'free' ? 'success' : 'neutral'}>{COST_WORD[costClass(r)]}</Status>, sort: (a, b) => COST_WORD[costClass(a)].localeCompare(COST_WORD[costClass(b)]) },
   { key: 'tier', header: 'Tier', numeric: true, value: r => num(r.tier) },
   { key: 'group', header: 'Group', value: r => r.group || null, missing: 'none' },
