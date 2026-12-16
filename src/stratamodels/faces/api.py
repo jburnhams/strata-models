@@ -32,6 +32,7 @@
   PUT  /api/identities/{id}/apps/{app}   {fields, app_ref?} an app's own fields for a person
   GET  /api/identities/{id}/review?limit=48&min_likeness=&tag=   the next round of their suggested faces, most certain first, each with its `distance` to
                                          the person (their confirmed faces once there are 3, else the tightest group of the suggestions)
+  GET  /api/identities/{id}/together?limit=12   the people confirmed in the same pictures, most shared first (`pictures`), `of` the person's own pictures
   GET  /api/identities/{id}/check?limit=48&min_distance=0.6   confirmed faces that look doubtful (at least that far from the person's centre, or nearer another person's), most
                                          doubtful first, `doubtful` says how many in all, each with `distance`, `margin` and `closer_to`; changes nothing
   POST /api/identities/{id}/montage-set  {n, start, end (Unix times or dates: 1999, 1999-07, 1999-07-04), width?, height?, eye_x?, eye_y?, iod?,
@@ -1102,6 +1103,10 @@ def mount(app, scheduler, store: FaceStore | None = None):
         tag: str | None = None,
     ):
         return fs.review(identity_id, model or role_model()[0], limit, min_likeness=min_likeness, tag=tag)
+
+    @app.get("/api/identities/{identity_id:int}/together")
+    def get_together(identity_id: int, limit: int = 12):
+        return fs.together(identity_id, limit)
 
     @app.get("/api/identities/{identity_id:int}/check")
     def get_check(identity_id: int, limit: int = 48, model: str | None = None, min_distance: float | None = None):

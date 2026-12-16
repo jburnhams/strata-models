@@ -96,6 +96,12 @@ export const faceHandlers = [
     // like the service: each face found, with the confirmed people it looks like; the second face is nobody known (and Cy has no name)
     return HttpResponse.json({ model: 'buffalo', width: 400, height: 200, faces: [{ box: [20, 20, 120, 140], det_score: 0.99, people: [{ identity_id: 1, name: 'Ada', votes: 9, best: 0.12, mean: 0.2 }, { identity_id: 3, name: null, votes: 2, best: 0.4, mean: 0.45 }] }, { box: [220, 30, 300, 130], det_score: 0.9, people: [] }] })
   }),
+  http.get('/api/identities/:id/together', ({ params }) => {
+    const f = failing('together'); if (f) return f
+    faceMock.calls.push(`together ${params.id}`)
+    // like the service: people sharing pictures, most first; only Ada has any
+    return HttpResponse.json(Number(params.id) === 1 ? { of: 12, items: [{ identity_id: 3, name: 'Cy', pictures: 7 }, { identity_id: 9, name: null, pictures: 2 }] } : { of: 0, items: [] })
+  }),
   http.get('/api/identities/:id/check', ({ params, request }) => {
     const f = failing('check'); if (f) return f
     const id = Number(params.id), limit = Number(new URL(request.url).searchParams.get('limit') || 48)

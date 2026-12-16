@@ -30,6 +30,20 @@ describe('Faces: people', () => {
   })
 })
 
+describe('Faces: often in pictures with', () => {
+  it('lists the people who share pictures, linked to their pages, and nothing for a person with none', async () => {
+    const { unmount } = setup(<App />, { route: '/faces/people/1' })
+    expect(await screen.findByText('Often in pictures with')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Cy' })).toHaveAttribute('href', expect.stringContaining('/faces/people/3'))
+    expect(screen.getByText(/7 of 12/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Person 9' })).toBeInTheDocument()
+    unmount()
+    setup(<App />, { route: '/faces/people/3' })
+    await waitFor(() => expect(faceMock.calls).toContain('together 3'))
+    expect(screen.queryByText('Often in pictures with')).not.toBeInTheDocument()
+  })
+})
+
 describe('Faces: who is this', () => {
   it('names the people in a picture that is not in any app', async () => {
     const { user } = setup(<App />, { route: '/faces?tab=who' })

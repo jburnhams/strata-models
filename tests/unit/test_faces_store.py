@@ -848,3 +848,40 @@ def test_identify_ranks_people_by_votes_then_distance(fs):
     assert [g["identity_id"] for g in fs.identify(person(1), "buffalo_l", top=1)] == [ann]
     assert fs.identify(person(5), "buffalo_l") == []  # nobody close enough: an unknown face
     assert fs.identify(person(1), "buffalo_l", max_distance=0.0) == []
+
+
+def test_together_counts_the_pictures_two_people_share(fs):
+    one = index(fs, "a", "p1", [face(1, seed=1), face(2, x=100, seed=2), face(3, x=200, seed=3)])
+    two = index(fs, "a", "p2", [face(1, seed=4), face(2, x=100, seed=5)])
+    three = index(fs, "a", "p3", [face(1, seed=6)])
+    f = lambda img, n: img["faces"][n]["id"]
+    ann, bob, cy = (fs.create_identity(name=n)["id"] for n in ("Ann", "Bob", "Cy"))
+    fs.assign([f(one, 0), f(two, 0), f(three, 0)], ann, "a")
+    fs.assign([f(one, 1), f(two, 1)], bob, "a")
+    fs.assign([f(one, 2)], cy, "a")
+    assert fs.together(ann) == dict(
+        of=3,
+        items=[dict(identity_id=bob, name="Bob", pictures=2), dict(identity_id=cy, name="Cy", pictures=1)],
+    )
+    assert [i["identity_id"] for i in fs.together(ann, limit=1)["items"]] == [bob]
+    assert fs.together(cy) == dict(
+        of=1, items=[dict(identity_id=ann, name="Ann", pictures=1), dict(identity_id=bob, name="Bob", pictures=1)]
+    )
+    lone = fs.create_identity(name="Lone")["id"]
+    assert fs.together(lone) == dict(of=0, items=[])
+    fs.merge(cy, bob, "a")  # Cy is now Bob: one person, in pictures 1 only through Cy
+    assert fs.together(ann)["items"] == [dict(identity_id=bob, name="Bob", pictures=2)]
+    with pytest.raises(NotFound):
+        fs.together(999)
+
+
+def test_together_reads_a_big_person_in_chunks(fs, monkeypatch):
+    from stratamodels.faces import store as store_mod
+
+    monkeypatch.setattr(store_mod, "CHUNK", 2)
+    monkeypatch.setattr(store_mod, "_chunks", lambda ids, n=2: (ids[i : i + n] for i in range(0, len(ids), n)))
+    imgs = [index(fs, "a", f"c{i}", [face(1, seed=i), face(2, x=100, seed=i + 9)]) for i in range(5)]
+    ann, bob = fs.create_identity(name="Ann")["id"], fs.create_identity(name="Bob")["id"]
+    fs.assign([i["faces"][0]["id"] for i in imgs], ann, "a")
+    fs.assign([i["faces"][1]["id"] for i in imgs], bob, "a")
+    assert fs.together(ann) == dict(of=5, items=[dict(identity_id=bob, name="Bob", pictures=5)])
