@@ -36,6 +36,8 @@ export interface Person { id: number; name: string | null; fields: Record<string
 /** The next round of a person's suggested faces, most certain first: `distance` to their model, built from their confirmed faces
  * (`basis` confirmed) or, before 3 are confirmed, from the tightest group of their suggestions (`basis` group). */
 export interface Review { basis: 'confirmed' | 'group' | null; basis_faces: number; suggested: number; confirmed: number; near: Record<string, number>; counts: Record<string, number>; left_out?: number; items: (Face & { distance: number })[] }
+/** A confirmed face that looks doubtful: `distance` from the centre of the person's faces, `margin` above 0 when it is nearer another person (`closer_to`); `margin` is null when nobody else had enough faces to compare. */
+export interface Doubtful extends Face { distance: number; margin: number | null; closer_to: number | null }
 export interface Group { faces: number[]; size: number }
 export interface SearchHit { face: Face; distance: number; app: string; ref: string }
 export interface SuggestResult { model: string; dry_run: boolean; identity_id: number | null; hint_suggested: number; embed_suggested: number; suggested: number; by_person: { identity_id: number; suggested: number }[]; batch: number | null }
@@ -69,6 +71,8 @@ export const facesApi = {
   },
   /** The next round of a person's suggestions (`limit` most certain), or with `minLikeness` every one at least that alike. */
   review: (id: number, limit = 48, minLikeness?: number, source = '') => call<Review>('GET', `/api/identities/${id}/review?limit=${limit}${minLikeness === undefined ? '' : `&min_likeness=${minLikeness}`}${src(source)}`),
+  /** The person's confirmed faces that look doubtful (far from their other faces, or nearer someone else), the most doubtful first, `doubtful` in all; changes nothing. */
+  check: (id: number, limit = 48) => call<{ confirmed: number; basis_faces: number; doubtful: number; items: Doubtful[] }>('GET', `/api/identities/${id}/check?limit=${limit}`),
   rename: (id: number, name: string) => call<Person>('PATCH', `/api/identities/${id}`, { name }),
   updateFields: (id: number, fields: Record<string, unknown>) => call<Person>('PATCH', `/api/identities/${id}`, { fields }),
   create: (name: string) => call<Person>('POST', '/api/identities', { name }),

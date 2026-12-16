@@ -491,10 +491,13 @@ def test_check_lists_confirmed_faces_that_look_like_someone_else(fs):
     fs.assign(bob_faces, bob["id"], "t")
     r = fs.check(ann["id"], "buffalo_l")
     assert (r["confirmed"], r["basis_faces"]) == (7, 7)
+    assert [i["id"] for i in r["items"]] == [stray] and r["doubtful"] == 1  # only the one that looks like someone else
     first = r["items"][0]
-    assert first["id"] == stray and first["closer_to"] == bob["id"] and first["margin"] > 0
-    assert all(i["closer_to"] is None for i in r["items"][1:])
-    assert len(fs.check(ann["id"], "buffalo_l", limit=2)["items"]) == 2
+    assert first["closer_to"] == bob["id"] and first["margin"] > 0
+    everyone = fs.check(ann["id"], "buffalo_l", min_distance=-1.0)  # nothing is too close to ask about
+    assert everyone["doubtful"] == 7 and everyone["items"][0]["id"] == stray
+    assert all(i["closer_to"] is None for i in everyone["items"][1:])
+    assert len(fs.check(ann["id"], "buffalo_l", limit=2, min_distance=-1.0)["items"]) == 2
     few = fs.create_identity("Few")
     fs.assign(ann_faces[:1], few["id"], "t")
     assert fs.check(few["id"], "buffalo_l")["items"] == []
@@ -507,7 +510,8 @@ def test_check_without_anyone_to_compare_with_ranks_by_distance_alone(fs):
     mine = [index(fs, "immich", f"m{i}", [face(3, seed=i)])["faces"][0]["id"] for i in range(5)]
     far = index(fs, "immich", "far", [face(3, seed=500)])["faces"][0]["id"]
     fs.assign(mine + [far], solo["id"], "t")
-    r = fs.check(solo["id"], "buffalo_l")
+    assert fs.check(solo["id"], "buffalo_l")["items"] == []  # a tight set: nothing doubtful
+    r = fs.check(solo["id"], "buffalo_l", min_distance=-1.0)
     assert all(i["margin"] is None and i["closer_to"] is None for i in r["items"])
     assert [i["distance"] for i in r["items"]] == sorted((i["distance"] for i in r["items"]), reverse=True)
 
