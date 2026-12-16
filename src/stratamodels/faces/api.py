@@ -34,6 +34,11 @@
                                          the person (their confirmed faces once there are 3, else the tightest group of the suggestions)
   GET  /api/identities/{id}/check?limit=48&min_distance=0.6   confirmed faces that look doubtful (at least that far from the person's centre, or nearer another person's), most
                                          doubtful first, `doubtful` says how many in all, each with `distance`, `margin` and `closer_to`; changes nothing
+  POST /api/identities/{id}/montage-set  {n, start, end (Unix times or dates: 1999, 1999-07, 1999-07-04), width?, height?, eye_x?, eye_y?, iod?,
+                                         tolerance_years?, iters?, seed?, measure_light?} the best n of the person's confirmed faces between the dates for
+                                         a montage of aligned faces: ages spread evenly, large frontal faces with picture left after the cut, pose and
+                                         light alike, one a day, pictures whose date the age model disagrees with left out; each pick with where it
+                                         goes in the frame (`alignment`) and its pixels (`source`: the original when readable, else the kept copy)
   GET  /api/identities/{id}/faces?status=confirmed&limit=&offset=   a person's faces in that state (`suggested`: waiting for a person), best first
   POST /api/identities/{id}/merge {into, app}; POST /api/identities/{id}/unmerge; POST /api/identities/not-same {a, b}
   GET  /api/identities/merge-suggestions?limit=&model=
@@ -202,6 +207,21 @@ class IdentityPatch(BaseModel):
 class AppFieldsIn(BaseModel):
     fields: dict = Field(default_factory=dict)
     app_ref: str | None = None
+
+
+class MontageIn(BaseModel):
+    n: int = Field(ge=1, le=500)
+    start: float | str
+    end: float | str
+    width: int = Field(default=512, ge=64, le=4096)
+    height: int = Field(default=512, ge=64, le=4096)
+    eye_x: float = 0.5
+    eye_y: float = 0.40
+    iod: float = Field(default=0.28, gt=0.05, lt=0.8)
+    tolerance_years: float = Field(default=3.0, ge=0.5)
+    iters: int = Field(default=4000, ge=0, le=100000)
+    seed: int = 0
+    measure_light: bool = True
 
 
 class MergeIn(BaseModel):
@@ -1022,6 +1042,38 @@ def mount(app, scheduler, store: FaceStore | None = None):
             limit,
             **({} if min_distance is None else {"min_distance": min_distance}),
         )
+
+    @app.post("/api/identities/{identity_id:int}/montage-set")
+    def post_montage_set(identity_id: int, b: MontageIn):
+        from strata_python import montage as strata_montage
+
+        from stratamodels.faces import montage as face_montage
+
+        def crop_path(face_id: int) -> str | None:
+            try:
+                r = _serve_crop(face_id, 160)
+            except HTTPException:
+                return None
+            return getattr(r, "path", None)
+
+        try:
+            return face_montage.select(
+                fs,
+                identity_id,
+                n=b.n,
+                start=b.start,
+                end=b.end,
+                target=strata_montage.Target(b.width, b.height, b.eye_x, b.eye_y, b.iod),
+                tolerance_years=b.tolerance_years,
+                iters=b.iters,
+                seed=b.seed,
+                measure_light=b.measure_light,
+                crop_path=crop_path,
+            )
+        except NotFound as e:
+            raise HTTPException(404, str(e)) from None
+        except ValueError as e:
+            bad(e)
 
     @app.post("/api/identities/{identity_id:int}/merge")
     def post_merge(identity_id: int, b: MergeIn):
