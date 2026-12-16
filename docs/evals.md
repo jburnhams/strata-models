@@ -14,6 +14,9 @@ can be compared and revisited when a new model appears.
    `scripts/eval_faces_dataset.py`).
 3. **Runs through the GPU queue** (`./strata-models eval run NAME`, or Run on the experiment's page): batch jobs like any app's, so an eval
    never fights other work for the card. Outputs are cached by everything that decides them; adding a candidate runs only that candidate.
+   A spec with four or more candidates and a measured primary metric is **raced**: items come in random order in doubling rungs (8, 16, 32, ... all), and after each
+   rung a candidate whose 95 % interval lies wholly behind the leader's is dropped (never the baseline), so losers cost a few items. `--exhaustive` runs everything;
+   a judged primary or `--candidate` never races.
    A candidate on a model with a batch API (Claude) has all its items queued in one call, so they go as one Message Batch at half price
    (usually minutes); other models are queued 32 at a time. A model judge on a batch API asks 64 verdicts at once for the same reason, and
    a runtime that asks Claude in turn (image-kind's reader, vectorise's drawer) sends it as a job. Jonathan, 2026-11-28: every Claude call

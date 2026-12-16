@@ -366,3 +366,22 @@ def test_route_asks_the_service_and_prints_the_ranking(capsys, monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
     with pytest.raises(SystemExit, match="404: no role 'x'"):
         cli.main(["route", "x"])
+
+
+def test_eval_run_races_four_or_more_candidates_unless_exhaustive(capsys, monkeypatch, tmp_path, setup):
+    monkeypatch.setenv("STRATAMODELS_DATABASE_URL", "sqlite:///" + str(tmp_path / "db.sqlite"))
+    with open(os.path.join(os.environ["STRATAMODELS_DATA"], "models.toml"), "w") as f:
+        f.write(
+            '[roles.echo]\nmodel = "small"\n[models.small]\nruntime = "fake"\nname = "small"\nroles = ["echo"]\nvram_gb = 0.0\n'
+        )
+    cands = "".join(
+        f'[[candidates]]\nname = "{n}"\nmodel = "small"\nparams = {{ drop = {d} }}\n'
+        for n, d in (("base", 12), ("a", 12), ("bad", 2), ("worse", 2))
+    )
+    head = 'name = "fake-cli-race"\nquestion = "q"\nrole = "echo"\ndataset = "speech"\nmetrics = ["wer"]\n[decision]\nprimary = "wer"\nbaseline = "base"\n'
+    with open(os.path.join(os.environ["STRATAMODELS_DATA"], "evals", "specs", "fake-cli-race.toml"), "w") as f:
+        f.write(head + cands)
+    assert cli.main(["eval", "run", "fake-cli-race", "--local"]) == 0
+    assert '"dropped": {"bad": 8, "worse": 8}' in capsys.readouterr().out.replace("{'", '{"')
+    assert cli.main(["eval", "run", "fake-cli-race", "--local", "--exhaustive"]) == 0
+    assert '"ran": 32' in capsys.readouterr().out  # bad and worse are the same job: their remaining 32 items run once

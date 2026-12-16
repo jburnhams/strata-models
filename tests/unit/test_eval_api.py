@@ -2,6 +2,7 @@
 
 import collections
 import json
+import os
 import time
 
 import pytest
@@ -19,6 +20,36 @@ def client(scheduler, setup):
         wait=True
     )  # a refresh still queued would call C.analyse after this test, inside the next one's monkeypatched count
     stop.set()
+
+
+RACE_SPEC = """name = "fake-race"
+question = "Which fake transcriber is best?"
+role = "echo"
+dataset = "speech"
+metrics = ["wer", "failed"]
+[decision]
+primary = "wer"
+baseline = "base"
+min_effect = 0.02
+guards = {}
+[[candidates]]
+name = "base"
+model = "small"
+params = { drop = 4 }
+[[candidates]]
+name = "better"
+model = "big"
+params = { drop = 12 }
+[[candidates]]
+name = "bad"
+model = "small"
+params = { drop = 2 }
+[[candidates]]
+name = "worse"
+model = "small"
+params = { drop = 2 }
+options = { tweak = 2 }
+"""
 
 
 def wait_run(client, name):
@@ -984,3 +1015,12 @@ def test_http_push_dataset_spec_and_recorded_outputs(client):
     assert updated_exp["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0
     assert "judgments" not in updated_exp
     assert client.get("/api/evals/ext-exp-copy").json()["candidates"]["arm-a"]["metrics"]["wer"]["value"] == 0.0
+
+
+def test_the_run_button_races_a_spec_with_four_or_more_candidates(client):
+    open(os.path.join(os.environ["STRATAMODELS_DATA"], "evals", "specs", "fake-race.toml"), "w").write(RACE_SPEC)
+    assert client.post("/api/evals/fake-race/run").status_code == 202
+    st = wait_run(client, "fake-race")
+    assert st["state"] == "done" and set(st["result"]["dropped"]) == {"bad", "worse"}
+    assert client.post("/api/evals/fake-race/run", params=dict(exhaustive=True)).status_code == 202
+    assert wait_run(client, "fake-race")["result"].get("dropped") is None  # the same candidates, now every item

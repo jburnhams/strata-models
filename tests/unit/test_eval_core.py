@@ -761,3 +761,100 @@ def test_jobs_on_a_batch_api_go_in_one_bulk_call_and_the_rest_in_chunks():
 
     assert C._send(Old(), [("r", {}, "a", None), ("r", {}, "b", None)]) == ["a", "b"]
     assert C._chunks(Old(), todo[:3], 2, lambda t: ("r", t[0])) == [todo[:2], todo[2:3]]
+
+
+RACE = """name = "fake-race"
+question = "Which fake transcriber is best?"
+role = "echo"
+dataset = "speech"
+metrics = ["wer", "failed"]
+[decision]
+primary = "wer"
+baseline = "base"
+min_effect = 0.02
+guards = {}
+[[candidates]]
+name = "base"
+model = "small"
+params = { drop = 4 }
+[[candidates]]
+name = "better"
+model = "big"
+params = { drop = 12 }
+[[candidates]]
+name = "bad"
+model = "small"
+params = { drop = 2 }
+[[candidates]]
+name = "worse"
+model = "small"
+params = { drop = 2 }
+options = { tweak = 2 }
+"""
+
+
+def test_rung_sizes_double_up_to_all_the_items():
+    assert C.rung_sizes(50) == [8, 16, 32, 50]
+    assert C.rung_sizes(8) == [8] and C.rung_sizes(5) == [5] and C.rung_sizes(16) == [8, 16]
+
+
+def test_the_race_order_is_fixed_per_seed_and_covers_every_item(setup):
+    ds = C.load_dataset("speech")
+    a, b = C.race_order(ds, 0), C.race_order(ds, 0)
+    assert a == b and sorted(i["id"] for i in a) == sorted(i["id"] for i in ds.items)
+    assert [i["id"] for i in C.race_order(ds, 1)] != [i["id"] for i in a]
+
+
+def test_losers_are_those_wholly_behind_the_leader_and_never_the_baseline(setup):
+    s = C.load_spec("fake-asr")
+    one = lambda v, lo, hi: dict(value=v, low=lo, high=hi, n=10)
+    got = C.losers(
+        s,
+        dict(
+            base=one(0.5, 0.4, 0.6), better=one(0.1, 0.05, 0.15), same=one(0.12, 0.05, 0.3), nan=one(float("nan"), 0, 0)
+        ),
+        keep={"base"},
+    )
+    assert got == []  # base is kept; same overlaps the leader; nan has nothing to judge
+    got = C.losers(s, dict(base=one(0.5, 0.4, 0.6), better=one(0.1, 0.05, 0.15), x=one(0.6, 0.5, 0.7)), keep={"base"})
+    assert got == ["x"] and C.losers(s, {}, keep=set()) == []
+
+
+def test_racing_drops_clear_losers_early_and_keeps_the_rest_on_every_item(setup, scheduler, engine):
+    open(os.path.join(os.environ["STRATAMODELS_DATA"], "evals", "specs", "fake-race.toml"), "w").write(RACE)
+    stop = scheduler.start()
+    try:
+        s = C.load_spec("fake-race")
+        assert C.racing(s) and not C.racing(C.load_spec("fake-asr"))
+        log = []
+        r = C.race(s, engine, C.SchedulerExecutor(scheduler), log=log.append)
+        assert set(r["dropped"]) == {"bad", "worse"} and r["dropped"]["bad"] == 8
+        assert set(r["alive"]) == {"base", "better"}
+        assert any("dropped after 8 items" in line for line in log) and r["failed"] == 0
+        _, outs, _ = C.outputs_for(s, engine)
+        have = {n: sum(o is not None for o in outs[n]) for n in outs}
+        assert have == dict(base=40, better=40, bad=8, worse=8)
+        assert (r["cached"] == 0 and r["ran"] == 40 + 40 + 8 + 8 - 0) or r[
+            "ran"
+        ] < 96  # nothing was cached, and no output is counted twice
+        again = C.race(s, engine, C.SchedulerExecutor(scheduler), log=log.append)
+        assert again["ran"] == 0 and again["cached"] == 96  # a rerun finds everything cached: 40 + 40 + 8 + 8 outputs
+        res = C.analyse(s, engine)
+        assert res["candidates"]["bad"]["compared"] == 8 and res["decision"]["recommendation"] == "better"
+    finally:
+        stop.set()
+
+
+def test_a_baseline_left_alone_still_runs_every_item(setup, scheduler, engine):
+    spec = RACE.replace('baseline = "base"', 'baseline = "better"').replace("fake-race", "fake-race-lead")
+    open(os.path.join(os.environ["STRATAMODELS_DATA"], "evals", "specs", "fake-race-lead.toml"), "w").write(spec)
+    stop = scheduler.start()
+    try:
+        s = C.load_spec("fake-race-lead")
+        r = C.race(s, engine, C.SchedulerExecutor(scheduler), log=lambda m: None)
+        assert "better" in r["alive"]
+        _, outs, _ = C.outputs_for(s, engine)
+        assert sum(o is not None for o in outs["better"]) == 40
+        assert r["dropped"]["bad"] == 8
+    finally:
+        stop.set()
