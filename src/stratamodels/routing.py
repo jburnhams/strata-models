@@ -566,6 +566,16 @@ def model_tags(cat, reg):
                         "capabilities": list(o["capabilities"]),
                         "priority": o["priority"],
                     }
+    for m in (
+        reg.models.values()
+    ):  # a recorded model (an eval candidate that replays) serves nothing, but a request for it needs a group
+        loc = cat.local.get(m.key) or {}
+        if m.runtime == "recorded" and m.key not in out and loc.get("group"):
+            out[m.key] = {
+                "size": str(loc["group"]),
+                "capabilities": sorted(loc.get("capabilities") or []),
+                "priority": loc.get("priority"),
+            }
     return out
 
 

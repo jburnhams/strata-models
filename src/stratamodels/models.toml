@@ -3111,16 +3111,6 @@ source = "strata-agent diagram-export, experiments specialist-vs-agent, speciali
 used_by = []
 options = { file = "evals/recorded/diagram-arms-agent-from-omnisvg-4b.jsonl", by = "prompt" }
 
-[models."diagram-arm-agent-from-internsvg-8b"]
-runtime = "recorded"
-name = "Diagram arm: The same agent started from InternSVG-8B's drawing"
-roles = ["svg-draw"]
-vram_gb = 0.0
-licence = "drawings recorded from strata-agent runs"
-source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
-used_by = []
-options = { file = "evals/recorded/diagram-arms-agent-from-internsvg-8b.jsonl", by = "prompt" }
-
 [models."diagram-arm-specialist-svgthinker-7b"]
 runtime = "recorded"
 name = "Diagram arm: SVGThinker-7B alone: the model's one drawing of the brief, fitted to the canvas"

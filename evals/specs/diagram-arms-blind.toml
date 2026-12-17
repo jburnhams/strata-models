@@ -45,11 +45,6 @@ model = "diagram-arm-agent-from-omnisvg-4b"
 note = "The same agent started from OmniSVG 1.1 4B's drawing"
 
 [[candidates]]
-name = "agent-from-internsvg-8b"
-model = "diagram-arm-agent-from-internsvg-8b"
-note = "The same agent started from InternSVG-8B's drawing"
-
-[[candidates]]
 name = "specialist-svgthinker-7b"
 model = "diagram-arm-specialist-svgthinker-7b"
 note = "SVGThinker-7B alone: the model's one drawing of the brief, fitted to the canvas"

@@ -99,14 +99,13 @@ def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writ
     with open(os.path.join(ROOT, "src", "stratamodels", "models.toml"), "rb") as f:
         models = tomllib.load(f)["models"]
     names = [c["name"] for c in eval_spec["candidates"]]
-    assert len(names) == 17
+    assert len(names) == 16
     assert eval_spec["decision"]["baseline"] in names
     # the arm labels strata-agent's `diagram-export` gives its folders (diagrams/export.py `label`)
     labels = [
         "agent",
         "agent+svgthinker-7b",
         "agent+omnisvg-4b",
-        "agent+internsvg-8b",
         "specialist-svgthinker-7b",
         "specialist-introsvg-7b",
         "specialist-svgen-coder-7b",
@@ -181,3 +180,18 @@ def test_a_drawing_that_is_cut_off_or_draws_nothing_is_not_valid_and_unknown_tim
     assert got["B"]["valid"] is False
     assert got["B"]["complete"] is True
     assert got["A"]["seconds"] is None
+
+
+def test_every_recorded_diagram_arm_has_a_size_group_in_the_tags_the_model_config_is_seeded_from():
+    """A request for any model needs a size group, a recorded one included: the table is seeded from these tags (`modelconfig.seed`)."""
+    import tomllib
+
+    from stratamodels import routing
+    from stratamodels.registry import Registry
+
+    with open(os.path.join(ROOT, "evals", "specs", "diagram-arms-blind.toml"), "rb") as f:
+        names = [c["model"] for c in tomllib.load(f)["candidates"]]
+    tags = routing.model_tags(routing.Catalogue.load(), Registry.load())
+    assert names
+    for key in names:
+        assert tags[key]["size"] == "small", key

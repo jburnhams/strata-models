@@ -332,7 +332,6 @@ note = "Free models share a 100,000 token team cap; the NVIDIA ones are trial en
 "diagram-arm-agent" = { group = "small" }
 "diagram-arm-agent-from-svgthinker-7b" = { group = "small" }
 "diagram-arm-agent-from-omnisvg-4b" = { group = "small" }
-"diagram-arm-agent-from-internsvg-8b" = { group = "small" }
 "diagram-arm-specialist-svgthinker-7b" = { group = "small" }
 "diagram-arm-specialist-introsvg-7b" = { group = "small" }
 "diagram-arm-specialist-svgen-coder-7b" = { group = "small" }
