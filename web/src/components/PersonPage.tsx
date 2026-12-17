@@ -439,7 +439,8 @@ function Check({ person, people, open, setOpen }: Open & { person: Person; peopl
   )
 }
 
-const when = (t: number) => format.date(t * 1000)
+const utcDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }) // the range's dates are UTC
+const when = (t: number) => utcDate.format(t * 1000)
 
 /** The best N pictures of the person between two dates, spread over the range: for a montage of faces that line up. */
 function BestPictures({ person, setOpen }: Pick<Open, 'setOpen'> & { person: Person }) {
@@ -472,7 +473,7 @@ function BestPictures({ person, setOpen }: Pick<Open, 'setOpen'> & { person: Per
           <SelectableGrid
             label={`Best pictures of ${who}`} rows={set.items} rowKey={f => String(f.face_id)} selection={{ ...selection, rowLabel: f => `Face ${f.face_id}, ${when(f.taken_at)}` }}
             renderImage={f => <Thumbnail src={facesApi.cropUrl(f.face_id)} alt="" missing="No picture" className="size-full" />}
-            detail={f => `${when(f.taken_at)}${f.age != null ? `, age ${Math.round(f.age)}` : ''}`} onAction={f => setOpen(String(f.face_id))} tileSize="sm"
+            detail={f => `${when(f.taken_at)}${f.age != null ? `, age ${Math.round(f.age)}` : ''}`} onAction={f => setOpen(String(f.face_id))} selectionBehavior="replace" tileSize="sm"
           />
         </div>
       )}
