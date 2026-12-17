@@ -2,6 +2,11 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-17 (`claude/blind-pairs`)
+
+**The Judge tab of `diagram-arms-blind` offers the real contrasts, not one pair for ever**
+Sampled 80 times, `/pair` returned the same pair (SVGThinker's own drawing against the agent) every time: it shows the most different offered pair first, and that pair is always the most different until it is judged. The calibration pair (a specialist alone against the agent) and the start-against-result pair are dropped from `pairs`; the specialists' and the starts' own drawings are looked at in the Outputs tab.
+
 ## 2026-12-17 (`claude/blind-arm-groups`)
 
 **The layout experiments are candidates of `diagram-arms-blind`, with their prompts and their intermediate pictures**
