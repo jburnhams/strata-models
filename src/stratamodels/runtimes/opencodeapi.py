@@ -15,6 +15,8 @@ options (models.toml):
             be left for a call to be made; default 0 (a free model: no check). A Go model that spends the plan sets its own (e.g. 0.10)
   flatten_tools  send tool calls and tool results in the history as plain text (the free SubQ Savant's gateway refuses a non-empty tool result)
   limits, idle_timeout, price: as for runtimes/subq.py (price defaults to free)
+  list_price  what a plan-covered model would cost at the vendor's list (input, output, cache_read per million tokens): sets `list_cost_usd`
+              only; the charge (`cost_usd`) stays `price`, so a zero price still makes the model free to the router
 Every Go request must carry an `x-opencode-session` header, or the gateway answers 400 MissingSessionID: one id per call here.
 `-contributor` models: the provider may train on what is sent (Jonathan, 2026-12-11: personal material is fine for those)."""
 

@@ -2369,6 +2369,7 @@ used_by = []
 options = { model = "iceman-contributor-free", backend = "opencode", effort = "medium", parallel = 4 }
 
 
+# list_price of the two free variants below copies the base model's price table (muse-ember-1.1-api, subq-savant-1.4): update both together.
 [models."muse-ember-1.1-free-opencode-api"]
 runtime = "opencode-api"
 name = "Muse Ember 1.1 (free) through the OpenCode Go API"

@@ -81,7 +81,9 @@ def test_a_plan_model_with_a_list_price_is_charged_nothing_but_listed_at_it(ledg
     out = opencodeapi.run(h, dict(prompt="hi"), post=Post(reply()))
     assert out["cost_usd"] == 0
     # 60 uncached in, 40 cached, 10 out
-    assert listed[-1] == pytest.approx((60 * 1.40 + 40 * 0.26 + 10 * 4.40) / 1e6)
+    expected = (60 * 1.40 + 40 * 0.26 + 10 * 4.40) / 1e6
+    assert listed[-1] == pytest.approx(expected)
+    assert out["list_cost_usd"] == pytest.approx(expected, abs=1e-6)  # what the chat answer reports
     plain = opencodeapi.load(model(model="glm-5.3"), "/m")
     opencodeapi.run(plain, dict(prompt="hi"), post=Post(reply()))
     assert listed[-1] == 0
