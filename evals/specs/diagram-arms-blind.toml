@@ -7,6 +7,15 @@ judge = true                     # blind: which picture is the better drawing of
 similarity = "image"
 
 [decision]
+# The contrasts this eval asks about, and no others (a judged eval otherwise offers the baseline's pairs, and the Judge tab then shows the
+# most different ones first, which were always a specialist alone against the agent: the agent started from a specialist's drawing looks
+# too like the agent's own to be offered). A specialist alone against the agent is left in once, as the calibration.
+pairs = [
+  ["agent", "agent-from-svgthinker-7b"],
+  ["agent", "agent-from-omnisvg-4b"],
+  ["agent-from-svgthinker-7b", "agent-from-omnisvg-4b"],
+  ["agent", "specialist-svgthinker-7b"],
+]
 primary = "judged"
 baseline = "agent"
 min_effect = 0.1

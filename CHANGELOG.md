@@ -7,6 +7,9 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 **The recorded diagram arms can be run: each has a size group**
 `eval run diagram-arms-blind` was refused ("diagram-arm-agent has no size group"): a request to any model needs one, even a recorded one that runs nothing. `src/stratamodels/catalogue.toml` tags the nine `diagram-arm-*` models `small`, so the eval can run and be judged.
 
+**The Judge tab of `diagram-arms-blind` offers the agent against the agent started from a specialist**
+The tab shows the most different pair first, and that was always a specialist alone against the agent, so the agent+specialist pairs were never offered. `evals/specs/diagram-arms-blind.toml` names the pairs the eval asks about (the agent against each starter, the two starters against each other, one specialist alone as calibration).
+
 ## 2026-12-17
 
 **Best pictures: start and end are optional, and estimated ages can reach further back**
