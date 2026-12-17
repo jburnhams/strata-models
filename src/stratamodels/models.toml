@@ -1757,6 +1757,7 @@ vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
 used_by = []
+context_tokens = 100_000   # price band: Haiku 5.5 bills five times above 100k tokens; window 1M
 options = { model = "claude-haiku-5-5", effort = "medium", price = { input = 0.10, output = 0.50, over = 100000, input_over = 0.50, output_over = 2.50 } }
 
 # The same Haiku at low effort, for the role that must not spend its tokens thinking (at medium effort a story reading came back empty at 6000 tokens).
@@ -1768,6 +1769,7 @@ vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
 used_by = []
+context_tokens = 100_000   # price band: Haiku 5.5 bills five times above 100k tokens; window 1M
 options = { model = "claude-haiku-5-5", effort = "low", price = { input = 0.10, output = 0.50, over = 100000, input_over = 0.50, output_over = 2.50 } }
 
 [models.claude-sonnet-5-5-api]
@@ -1779,6 +1781,7 @@ vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
 used_by = []
+context_tokens = 400_000   # window 1M, one price at any length; mid tier
 options = { model = "claude-sonnet-5-5", effort = "medium", price = { input = 2.00, output = 10.00, cache_read = 0.10 } }
 
 [models.claude-opus-5-5-api]
@@ -1790,6 +1793,7 @@ vram_gb = 0.0
 licence = "Anthropic commercial terms (paid per token)"
 source = "https://platform.claude.com/docs/en/about-claude/models/overview"
 used_by = []
+context_tokens = 600_000   # window 1M, one price at any length; top tier
 options = { model = "claude-opus-5-5", effort = "low", price = { input = 4.00, output = 20.00, cache_read = 0.20 } }
 
 # Google AI Studio (runtimes/gemini.py): the free-tier key alone unless `keys` names the paid one ("gemini"), which is a deliberate last
@@ -1803,6 +1807,7 @@ vram_gb = 0.0
 licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
 used_by = []
+context_tokens = 400_000   # window 1M, one price at any length; mid tier
 # The paid key after the free one (Jonathan, 2026-11-30: "you can also use gemini paid api keys as a last resort"): the free tier allows about
 # 20 calls a day and answered 503s through the written-voice pilot's judging.
 options = { model = "gemini-3.8-flash", keys = ["gemini-free", "gemini"], price = [{ input = 0.75, output = 3.75, cache_read = 0.075 }, { from = "2027-01-01", input = 1.50, output = 7.50, cache_read = 0.15 }] }
@@ -1850,6 +1855,7 @@ vram_gb = 0.0
 licence = "Google AI Studio terms (free tier, then paid per token)"
 source = "https://aistudio.google.com/docs/pricing"
 used_by = []
+context_tokens = 400_000   # window 1M, one price at any length; mid tier
 options = { model = "gemini-4-hydrogen", keys = ["gemini-free", "gemini"], price = { input = 1.50, output = 7.50, cache_read = 0.075 } }
 
 [models."gemini-4-neon-api"]
@@ -1929,6 +1935,7 @@ vram_gb = 0.0
 licence = "Meta Model API terms (paid per token; Standard mode, not trained on)"
 source = "https://dev.meta.ai/docs/pricing-rate-limits"
 used_by = []
+context_tokens = 200_000   # window 1M, one price at any length; small tier
 # Muse Ember 1.1 is free to 2026-12-15 (Meta's pricing page): a price list with `from` dates (spend.py: the latest one that has started applies),
 # free first so the ledger does not use up meta_budget_usd, then the list price from 2026-12-16. `promo = true` marks the free spell: the ledger's
 # `list_cost_usd` and the chat answer's `usage.list_cost_usd` price a call at the table that follows it, so the model can be judged on what it will cost.
@@ -2243,6 +2250,7 @@ vram_gb = 0.0
 licence = "OpenRouter terms; the model's own licence applies (hosted free endpoint)"
 source = "https://openrouter.ai/recursive/flint-v1.1:free"
 used_by = []
+context_tokens = 200_000   # window 262k on OpenRouter; small tier
 options = { model = "recursive/flint-v1.1:free", effort = "low", tries = 1, idle_timeout = 60, parallel = 2, limits = [{ calls = 8, per = "minute" }, { calls = 300, per = "day" }], price = { input = 0.0, output = 0.0 } }
 
 
@@ -2353,6 +2361,7 @@ vram_gb = 0.0
 licence = "OpenCode Go plan terms (opencode run, the official binary only)"
 source = "https://opencode.ai/docs/console/go/"
 used_by = []
+context_tokens = 400_000   # window 1M; mid tier
 options = { model = "opencode-go/glm-5.3", min_left = 0.10, timeout = 900 }    # Go's rolling (5 h), weekly and monthly windows are checked first
 
 # OpenCode API (runtimes/opencodeapi.py): the Go endpoint called directly, no `opencode run` process. Same plan and windows as the CLI models
@@ -2366,6 +2375,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms (contributor model: inputs may be used for training)"
 source = "https://opencode.ai/docs/go/"
 used_by = []
+context_tokens = 200_000   # window 262k; small tier
 options = { model = "iceman-contributor-free", backend = "opencode", effort = "medium", parallel = 4 }
 
 
@@ -2378,6 +2388,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
+context_tokens = 200_000   # window 1M; small tier
 options = { model = "muse-ember-1.1-free", backend = "opencode", effort = "low", parallel = 4, list_price = { input = 0.07, output = 0.35, cache_read = 0.002 } }
 
 [models."subq-savant-1.4-free-opencode-api"]
@@ -2398,6 +2409,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms; contributor model: inputs may be used for training"
 source = "https://opencode.ai/docs/go/"
 used_by = []
+context_tokens = 400_000   # window 1M; mid tier
 options = { model = "beam-contributor", backend = "opencode", effort = "low", parallel = 4 }
 
 # ---- Text embeddings (llama-server --embedding): the mail/chat retrieval eval (evals/specs/mail-retrieval.toml) picks the role's model ------------
@@ -3189,6 +3201,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
+context_tokens = 400_000   # window 1M; mid tier
 options = { model = "kimi-k3", backend = "opencode", min_left = 0.10, parallel = 2, list_price = { input = 3.00, output = 15.00, cache_read = 0.30 } }
 
 [models."kimi-k3.1-pro-opencode-go-api"]
@@ -3199,6 +3212,7 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
+context_tokens = 400_000   # window 1M; mid tier
 options = { model = "kimi-k3.1-pro", backend = "opencode", min_left = 0.10, parallel = 2, list_price = { input = 2.00, output = 10.00, cache_read = 0.20 } }
 
 [models."glm-5.3-opencode-go-api"]
@@ -3209,5 +3223,6 @@ vram_gb = 0.0
 licence = "OpenCode Go terms"
 source = "https://opencode.ai/docs/go/"
 used_by = []
+context_tokens = 400_000   # window 1M; mid tier
 # list_price on the plan models: what the same call costs off the plan (secondary sources, 2026-12-16; confirm against the vendor before relying on them: GLM-5.x Z.ai $1.40/$4.40/$0.26, GLM-5.3-Flash $0.15/$0.50/$0.03, Kimi K3 $3/$15/$0.30, K3.1 Pro $2/$10/$0.20; the free Ember and Savant variants list at their base model's price). Z.ai's price for GLM-5.3 ($1.40 in, $4.40 out, $0.26 cached, per million tokens; OpenRouter lists the same), the figure to judge it by while the plan covers it.
 options = { model = "glm-5.3", backend = "opencode", min_left = 0.10, parallel = 2, list_price = { input = 1.40, output = 4.40, cache_read = 0.26 } }
