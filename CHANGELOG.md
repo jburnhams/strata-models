@@ -2,6 +2,11 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-17 (`claude/blind-arm-groups`)
+
+**The recorded diagram arms can be run: each has a size group**
+`eval run diagram-arms-blind` was refused ("diagram-arm-agent has no size group"): a request to any model needs one, even a recorded one that runs nothing. `src/stratamodels/catalogue.toml` tags the nine `diagram-arm-*` models `small`, so the eval can run and be judged.
+
 ## 2026-12-17
 
 **Best pictures: start and end are optional, and estimated ages can reach further back**
