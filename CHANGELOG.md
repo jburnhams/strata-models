@@ -4,6 +4,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-12-17
 
+**Best pictures: start and end are optional, and estimated ages can reach further back**
+Jonathan: leave the dates out for everything there is. `montage-set` without `start` and `end` uses the earliest and latest dates available. With `start` left out (or `use_ages: true`), a picture whose date is missing or disagrees with the face (a scan of a childhood photo carries its scan date) counts at the date its estimated age gives from the person's birth date, when that is earlier than the earliest dated picture, so the range grows to take it in; such picks say `dated_by: "age"` and the answer counts them (`redated`). The web form's From and To are optional.
+- `src/stratamodels/faces/montage.py`, `faces/api.py`, `web/src/components/PersonPage.tsx`, `web/src/faces.ts`, tests in `tests/unit/test_faces_montage.py`, `tests/unit/test_faces_api.py`, `web/tests/integration/Faces.test.tsx`, rebuilt bundle.
+
 **Faces: "Best pictures over time" on a person's page**
 Jonathan: a screen for the best-N route. Under a person's faces (three or more confirmed): how many, from, to (a year, month or day), and Pick shows the chosen pictures in date order with their dates and ages, how many days were candidates and what was left out (no date, generated, date disagrees with the face); a person whose consent forbids montages is told so. Weights were checked by eye on real people (twelve picks over twelve years: frontal, large, evenly aged) and left as they are.
 - `web/src/components/PersonPage.tsx` (`BestPictures`), `web/src/faces.ts`, `web/tests/utils/faces.ts`, `web/tests/integration/Faces.test.tsx`, rebuilt bundle.

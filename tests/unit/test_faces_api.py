@@ -389,6 +389,10 @@ def test_montage_set_over_http(client, tmp_path):
         client.post(f"/api/identities/{who['id']}/montage-set", json=dict(body, end=body["start"])).status_code == 400
     )
     assert client.post(f"/api/identities/{who['id']}/montage-set", json=dict(body, start="soon")).status_code == 400
+    open_ended = client.post(
+        f"/api/identities/{who['id']}/montage-set", json=dict(n=2, iters=100)
+    ).json()  # no dates: all there is
+    assert open_ended["pool"] == 4 and open_ended["range"][0] == 1_500_000_000 and len(open_ended["items"]) == 2
     assert client.post("/api/identities/999/montage-set", json=body).status_code == 404
     assert client.post(f"/api/identities/{who['id']}/montage-set", json=dict(body, n=0)).status_code == 422
 

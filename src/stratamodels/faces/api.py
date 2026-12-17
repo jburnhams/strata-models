@@ -35,7 +35,8 @@
   GET  /api/identities/{id}/together?limit=12   the people confirmed in the same pictures, most shared first (`pictures`), `of` the person's own pictures
   GET  /api/identities/{id}/check?limit=48&min_distance=0.6   confirmed faces that look doubtful (at least that far from the person's centre, or nearer another person's), most
                                          doubtful first, `doubtful` says how many in all, each with `distance`, `margin` and `closer_to`; changes nothing
-  POST /api/identities/{id}/montage-set  {n, start, end (Unix times or dates: 1999, 1999-07, 1999-07-04), width?, height?, eye_x?, eye_y?, iod?,
+  POST /api/identities/{id}/montage-set  {n, start?, end? (Unix times or dates: 1999, 1999-07, 1999-07-04; left out: the earliest and latest there is, a picture with a wrong
+                                         date counting at the date its estimated age gives when that is earlier), use_ages?, width?, height?, eye_x?, eye_y?, iod?,
                                          tolerance_years?, iters?, seed?, measure_light?} the best n of the person's confirmed faces between the dates for
                                          a montage of aligned faces: ages spread evenly, large frontal faces with picture left after the cut, pose and
                                          light alike, one a day, pictures whose date the age model disagrees with left out; each pick with where it
@@ -223,8 +224,11 @@ class AppFieldsIn(BaseModel):
 
 class MontageIn(BaseModel):
     n: int = Field(ge=1, le=500)
-    start: float | str
-    end: float | str
+    start: float | str | None = None  # left out: the earliest date available
+    end: float | str | None = None  # left out: the latest
+    use_ages: bool | None = (
+        None  # pictures with a missing or wrong date count at the date their estimated age gives (default: when start is left out)
+    )
     width: int = Field(default=512, ge=64, le=4096)
     height: int = Field(default=512, ge=64, le=4096)
     eye_x: float = 0.5
@@ -1137,6 +1141,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
                 n=b.n,
                 start=b.start,
                 end=b.end,
+                use_ages=b.use_ages,
                 target=strata_montage.Target(b.width, b.height, b.eye_x, b.eye_y, b.iod),
                 tolerance_years=b.tolerance_years,
                 iters=b.iters,
