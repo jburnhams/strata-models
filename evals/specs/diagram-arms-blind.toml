@@ -1,5 +1,5 @@
 name = "diagram-arms-blind"
-question = "Which way of drawing a diagram or illustration from a brief gives the best picture: a specialist text-to-SVG model alone, strata-agent's author agent alone, or the agent started from a specialist's drawing (and which specialist)? People judge, blind and in pairs, with the brief's spec shown beside the pictures."
+question = "Which way of drawing a diagram or illustration from a brief gives the best picture: strata-agent's author agent alone, started from a specialist text-to-SVG model's drawing (and which specialist), or given a plan (a layout sketch, a specialist's drawing of the layout, an overview in the brief)? People judge those contrasts blind and in pairs, with the brief's spec shown beside the pictures; the specialists' own drawings and the intermediate pictures are compared on fidelity and in the Outputs tab."
 role = "svg-draw"
 dataset = "diagram-arms-blind"   # scripts/evals/diagram_arms_blind.py from `strata-agent diagram-export`: the corpus briefs, input.context is the brief's spec as text
 metrics = ["diagram_fidelity", "svg_shapes", "latency_s", "failed"]
@@ -9,7 +9,7 @@ similarity = "image"
 [decision]
 # The contrasts this eval asks about, and no others (a judged eval otherwise offers the baseline's pairs, and the Judge tab then shows the
 # most different ones first, which were always a specialist alone against the agent: the agent started from a specialist's drawing looks
-# too like the agent's own to be offered). The Judge tab shows the most different pair first, so a pair of a specialist's own drawing (or a bare start) against a finished one would be offered for ever and no other: those are looked at in the Outputs tab, not judged.
+# too like the agent's own to be offered). The Judge tab shows the most different unjudged pair first, so a specialist's own drawing against a finished one (always the most different) would be the only pair offered until all of its pairs were judged. Specialists alone are therefore not judged here: they are compared on `diagram_fidelity` and looked at in the Outputs tab, and the judged contrasts are the starts and the plans.
 pairs = [
   ["agent", "agent-from-svgthinker-7b"],
   ["agent", "agent-from-omnisvg-4b"],

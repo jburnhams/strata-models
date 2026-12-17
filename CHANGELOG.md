@@ -5,7 +5,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 ## 2026-12-17 (`claude/blind-pairs`)
 
 **The Judge tab of `diagram-arms-blind` offers the real contrasts, not one pair for ever**
-Sampled 80 times, `/pair` returned the same pair (SVGThinker's own drawing against the agent) every time: it shows the most different offered pair first, and that pair is always the most different until it is judged. The calibration pair (a specialist alone against the agent) and the start-against-result pair are dropped from `pairs`; the specialists' and the starts' own drawings are looked at in the Outputs tab.
+Sampled 80 times, `/pair` returned the same pair (SVGThinker's own drawing against the agent) every time: it shows the most different unjudged pair first, and that pair is always the most different, so it was the only one offered until all 30 of its briefs were judged. The calibration pair (a specialist alone against the agent) and the start-against-result pair are dropped from `pairs`, and the spec's question is narrowed to the contrasts that are judged; the specialists' and the starts' own drawings are compared on fidelity and looked at in the Outputs tab.
 
 ## 2026-12-17 (`claude/blind-arm-groups`)
 
