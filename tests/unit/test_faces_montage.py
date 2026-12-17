@@ -169,3 +169,30 @@ def test_select_tells_how_the_kept_copy_is_scaled(fs):
     out = FM.select(fs, who["id"], n=2, start="2016", end="2017", iters=50, measure_light=False)
     scale = {i["face_id"]: i["source"]["medium_scale"] for i in out["items"]}
     assert scale == {big: 0.5, small: 1.0}
+
+
+def test_dates_are_optional_and_a_scanned_childhood_picture_stretches_the_start(fs):
+    who = fs.create_identity("Hal", fields=dict(birth_date="2000-01-01"))
+    ids = [put(fs, f"o{i}", day(2010 + i, 6, 1), seed=i) for i in range(6)]
+    scan = put(fs, "scan", day(2024, 3, 3), seed=9)  # a photo of them at three, scanned in 2024
+    fs.assign([*ids, scan], who["id"], "t")
+    fs.set_face_ages([dict(face_id=f, age_years=10.4 + i, source="model", model="m") for i, f in enumerate(ids)])
+    fs.set_face_ages([dict(face_id=scan, age_years=3.0, source="model", model="m")])
+    out = FM.select(fs, who["id"], n=4, iters=100, measure_light=False)
+    assert out["range"][0] == pytest.approx(day(2003, 1, 1), abs=400 * 86400)  # three years old, by the estimated age
+    assert out["range"][1] >= day(2015, 6, 1)
+    by = {i["face_id"]: i["dated_by"] for i in out["items"]}
+    assert (
+        by.get(scan) in ("age", None)
+        and out["redated"] == 1
+        and "date disagrees with the face" not in out["dropped"]["reasons"]
+    )
+    assert scan in by  # the earliest picture is wanted to span the range
+    stated = FM.select(fs, who["id"], n=4, start="2010", end="2016", iters=100, measure_light=False)
+    assert stated["redated"] == 0 and scan not in {i["face_id"] for i in stated["items"]}
+    forced = FM.select(fs, who["id"], n=4, end="2016", use_ages=False, iters=100, measure_light=False)
+    assert forced["redated"] == 0 and forced["range"][0] == pytest.approx(day(2010, 6, 1))
+    only_end = FM.select(fs, who["id"], n=2, start="2012", iters=50, measure_light=False)
+    assert only_end["range"][1] >= day(2015, 6, 1) and only_end["redated"] == 0
+    nobody = fs.create_identity("Ivy")
+    assert FM.select(fs, nobody["id"], n=3)["items"] == []

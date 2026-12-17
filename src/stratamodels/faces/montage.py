@@ -63,13 +63,26 @@ def light_of(path: str) -> tuple[float, float] | None:
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0, (r - b) / (r + b + 1e-6)
 
 
+def _dropped_answer(dropped: dict[str, str]) -> dict:
+    reasons: dict[str, int] = {}
+    for why in dropped.values():
+        key = "date disagrees with the face" if "years off" in why else why
+        reasons[key] = reasons.get(key, 0) + 1
+    return dict(
+        count=len(dropped),
+        reasons=reasons,
+        faces=[dict(face_id=int(k), why=v) for k, v in list(dropped.items())[:50]],
+    )
+
+
 def select(
     store: Any,
     identity_id: int,
     *,
     n: int,
-    start: Any,
-    end: Any,
+    start: Any = None,
+    end: Any = None,
+    use_ages: bool | None = None,
     target: M.Target | None = None,
     tolerance_years: float = 3.0,
     iters: int = 4000,
@@ -80,12 +93,18 @@ def select(
     medium_px: int = 1600,
 ) -> dict:
     """The answer of `montage-set`: {allowed, n, range, pool, dropped, score, parts, weights, target, items}. `crop_path(face_id)` gives a
-    cached crop to measure light on (None when there is none); without it, or with `measure_light` false, light is left out of the score."""
+    cached crop to measure light on (None when there is none); without it, or with `measure_light` false, light is left out of the score.
+
+    `start` and `end` are optional: left out, they are the earliest and latest date available. `use_ages` (default: when `start` is left out)
+    lets a picture whose date is missing or disagrees with the face (a scan of a childhood photo carries its scan date) count at the date its
+    estimated age puts it, given the person's birth date, when that is earlier than the earliest date there is: the range grows to take it in."""
     if n < 1:
         raise ValueError("n is at least 1")
-    t0, t1 = parse_time(start, "start"), parse_time(end, "end")
-    if t1 <= t0:
+    t0 = None if start in (None, "") else parse_time(start, "start")
+    t1 = None if end in (None, "") else parse_time(end, "end")
+    if t0 is not None and t1 is not None and t1 <= t0:
         raise ValueError("end is not after start")
+    ages_ok = (t0 is None) if use_ages is None else use_ages
     target = target or M.Target()
     ident = store.identity(identity_id)
     if ((ident.get("fields") or {}).get("consent") or {}).get("allow_compose") is False:
@@ -144,6 +163,34 @@ def select(
             by_key[key] = r
     kept, off = M.date_outliers(list(faces.values()), tolerance_years)
     dropped.update(off)
+    redated: set[str] = set()
+    birth = (ident.get("fields") or {}).get("birth_date")
+    if ages_ok and isinstance(birth, str) and off:
+        try:
+            born = parse_time(birth, "start")
+        except ValueError:
+            born = None
+        dated = [f.taken_at for f in kept if f.taken_at is not None]
+        earliest = min(dated) if dated else float("inf")
+        if born is not None:
+            for key in list(off):
+                f = faces[key]
+                if f.est_age is None or f.est_age < 0:
+                    continue
+                when = born + f.est_age * 365.25 * M.SECONDS_PER_DAY
+                if when < earliest and (t0 is None or when >= t0):
+                    kept.append(dataclasses.replace(f, taken_at=when, age=f.est_age))
+                    redated.add(key)
+                    del dropped[key]
+    dates = [f.taken_at for f in kept if f.taken_at is not None]
+    if not dates:
+        return dict(allowed=True, n=n, range=[t0, t1], pool=0, found=0, items=[], dropped=_dropped_answer(dropped))
+    if t0 is None:
+        t0 = min(dates)
+    if t1 is None:
+        t1 = math.nextafter(max(dates) + 1.0, math.inf)
+    if t1 <= t0:
+        t1 = math.nextafter(t0 + 1.0, math.inf)
     inside = [f for f in kept if f.taken_at is not None and t0 <= f.taken_at <= t1]
     # one candidate a day, then the best by their own score get their crop read for light
     per_day: dict[int, M.Face] = {}
@@ -183,6 +230,7 @@ def select(
                 score=round(got.face_scores[f.key], 4),
                 luma=f.luma,
                 warmth=f.warmth,
+                dated_by="age" if f.key in redated else "date",
                 source=dict(
                     original=original,
                     medium=medium_url(int(r["image_id"])),
@@ -191,21 +239,14 @@ def select(
                 ),
             )
         )
-    reasons: dict[str, int] = {}
-    for why in dropped.values():
-        key = "date disagrees with the face" if "years off" in why else why
-        reasons[key] = reasons.get(key, 0) + 1
     return dict(
         allowed=True,
         n=n,
         range=[t0, t1],
         pool=len(per_day),
         found=len(items),
-        dropped=dict(
-            count=len(dropped),
-            reasons=reasons,
-            faces=[dict(face_id=int(k), why=v) for k, v in list(dropped.items())[:50]],
-        ),
+        dropped=_dropped_answer(dropped),
+        redated=len(redated),
         score=round(got.score, 4),
         parts={k: round(v, 4) for k, v in got.parts.items()},
         weights=dataclasses.asdict(M.Weights()),

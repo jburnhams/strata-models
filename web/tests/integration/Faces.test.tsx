@@ -34,8 +34,6 @@ describe('Faces: best pictures over time', () => {
   it('picks the best pictures between two dates and says what was left out', async () => {
     const { user } = setup(<App />, { route: '/faces/people/1' })
     await screen.findByRole('heading', { name: 'Best pictures over time' })
-    await user.click(screen.getByRole('button', { name: 'Pick' }))
-    expect(await screen.findByText('Give a start: a year, a month (2019-06) or a day.')).toBeInTheDocument()
     await user.type(screen.getByLabelText(/From/), '2010')
     await user.type(screen.getByLabelText(/To/), '2020')
     const count = screen.getByLabelText(/How many/)
@@ -49,6 +47,16 @@ describe('Faces: best pictures over time', () => {
     expect(screen.getByText(/left out: 3 no date, 2 a generated picture/)).toBeInTheDocument()
     expect(screen.getByText(/age 31/)).toBeInTheDocument()
     expect(faceMock.calls).toContain('montage 1 8 2010..2020')
+  })
+  it('needs no dates: it asks for everything there is and shows pictures dated by their age', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1' })
+    await screen.findByRole('heading', { name: 'Best pictures over time' })
+    await user.click(screen.getByRole('button', { name: 'Pick' }))
+    const grid = await screen.findByRole('grid', { name: 'Best pictures of Ada' })
+    expect(within(grid).getAllByRole('row')).toHaveLength(2)
+    expect(faceMock.calls).toContain('montage 1 12 ..')
+    expect(screen.getByText(/1 picture dated by the age it shows/)).toBeInTheDocument()
+    expect(screen.getByText(/\(by age\)/)).toBeInTheDocument()
   })
   it('says so when nothing fits and when it fails', async () => {
     const { user } = setup(<App />, { route: '/faces/people/1' })
