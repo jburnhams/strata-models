@@ -347,6 +347,8 @@ note = "Free models share a 100,000 token team cap; the NVIDIA ones are trial en
 "adaface-ir101-embed" = { group = "small" }
 "buffalo-l-recognition" = { group = "small" }
 "antelopev2-recognition" = { group = "small" }
+"lvface-b-recognition" = { group = "small" }
+"lvface-l-recognition" = { group = "small" }
 "face-restore-lanczos" = { group = "small" }
 "codeformer" = { group = "small" }
 "gfpgan-v14" = { group = "small" }

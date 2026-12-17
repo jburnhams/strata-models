@@ -30,6 +30,89 @@ describe('Faces: people', () => {
   })
 })
 
+describe('Faces: often in pictures with', () => {
+  it('lists the people who share pictures, linked to their pages, and nothing for a person with none', async () => {
+    const { unmount } = setup(<App />, { route: '/faces/people/1' })
+    expect(await screen.findByText('Often in pictures with')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Cy' })).toHaveAttribute('href', expect.stringContaining('/faces/people/3'))
+    expect(screen.getByText(/7 of 12/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Person 9' })).toBeInTheDocument()
+    unmount()
+    setup(<App />, { route: '/faces/people/3' })
+    await waitFor(() => expect(faceMock.calls).toContain('together 3'))
+    expect(screen.queryByText('Often in pictures with')).not.toBeInTheDocument()
+  })
+})
+
+describe('Faces: who is this', () => {
+  it('names the people in a picture that is not in any app', async () => {
+    const { user } = setup(<App />, { route: '/faces?tab=who' })
+    expect(await screen.findByText('Pick a picture')).toBeInTheDocument()
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    await user.upload(input, new File(['x'], 'family.png', { type: 'image/png' }))
+    expect(await screen.findByText('Ada (9)')).toBeInTheDocument()
+    expect(screen.getByText('Nobody I know')).toBeInTheDocument()
+    expect(screen.getByText('Face 1 also looks like person 3.')).toBeInTheDocument()
+    expect(faceMock.calls).toContain('identify image/png 1')
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(await screen.findByText('Pick a picture')).toBeInTheDocument()
+  })
+  it('says so when there is no face in the picture', async () => {
+    const { user } = setup(<App />, { route: '/faces?tab=who' })
+    await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, new File(['xy'], 'empty.png', { type: 'image/png' }))
+    expect(await screen.findByText('No face found in that picture')).toBeInTheDocument()
+  })
+  it('shows why when the picture cannot be read', async () => {
+    faceMock.fail = 'identify'
+    const { user } = setup(<App />, { route: '/faces?tab=who' })
+    await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'x.png', { type: 'image/png' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+})
+
+describe('Faces: checking a person', () => {
+  it('lists the doubtful faces and takes the chosen ones off the person, with Undo', async () => {
+    const { user, unmount } = setup(<App />, { route: '/faces/people/1' })
+    await user.click(await screen.findByRole('button', { name: 'Check for faces that are not them' }))
+    const grid = await screen.findByRole('grid', { name: 'Doubtful faces of Ada' })
+    expect(faceMock.calls).toContain('check 1 up to 48')
+    const rows = within(grid).getAllByRole('row')
+    expect(rows.map(r => r.getAttribute('aria-label'))).toEqual(['Face 13, Looks like Cy', "Face 12, Far from Ada's other faces"])
+    await user.click(within(rows[0]).getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Not Ada (1)' }))
+    expect(await screen.findByText('Took 1 face off Ada.')).toBeInTheDocument()
+    await commits(unmount, 'assign 13 to 1 rejected by strata-models')
+  })
+  it('says so when nothing looks doubtful, and when the check fails', async () => {
+    faceMock.people = faceMock.people.map(p => (p.id === 3 ? { ...p, faces: 4 } : p)) // Cy has three or more
+    const { user } = setup(<App />, { route: '/faces/people/3' })
+    await user.click(await screen.findByRole('button', { name: 'Check for faces that are not them' }))
+    expect(await screen.findByText('Nothing looks doubtful')).toBeInTheDocument()
+  })
+  it('shows the failure when the check cannot run', async () => {
+    faceMock.fail = 'check'
+    const { user } = setup(<App />, { route: '/faces/people/1' })
+    await user.click(await screen.findByRole('button', { name: 'Check for faces that are not them' }))
+    expect(await screen.findByText(/the face store is busy/)).toBeInTheDocument()
+  })
+  it('closes the photo when the face shown in it is taken off, and brings a face back with Undo', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1?face=13' })
+    await user.click(await screen.findByRole('button', { name: 'Check for faces that are not them' }))
+    const grid = await screen.findByRole('grid', { name: 'Doubtful faces of Ada' })
+    await user.click(within(within(grid).getByRole('row', { name: /Face 13/ })).getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Not Ada (1)' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'In its photo' })).not.toBeInTheDocument())
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(await within(await screen.findByRole('grid', { name: 'Doubtful faces of Ada' })).findByRole('row', { name: /Face 13/ })).toBeInTheDocument()
+    expect(faceMock.calls.filter(c => c.startsWith('assign 13 to 1 rejected'))).toHaveLength(0)
+  })
+  it('offers nothing to check for a person with fewer than three faces', async () => {
+    setup(<App />, { route: '/faces/people/2' })
+    expect(await screen.findByRole('heading', { name: 'Person 2', level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check for faces that are not them' })).not.toBeInTheDocument()
+  })
+})
+
 describe('Faces: a person', () => {
   it('shows their faces, opens one zoomed in its photo with the names of who is beside them', async () => {
     const { user } = setup(<App />, { route: '/faces/people/1' })

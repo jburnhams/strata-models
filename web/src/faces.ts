@@ -17,6 +17,9 @@ export interface Face {
   iod_px?: number | null
   det_score: number
   found_by: string
+  /** The label of the face's current decision (`human`, `hint`, `embed`, `auto`, `import` or an app's own) and the app that made it. */
+  decided_by?: string | null
+  decided_app?: string | null
   identity_id: number | null
   status: 'confirmed' | 'rejected' | 'suggested' | null
   taken_at?: number | null
@@ -36,6 +39,13 @@ export interface Person { id: number; name: string | null; fields: Record<string
 /** The next round of a person's suggested faces, most certain first: `distance` to their model, built from their confirmed faces
  * (`basis` confirmed) or, before 3 are confirmed, from the tightest group of their suggestions (`basis` group). */
 export interface Review { basis: 'confirmed' | 'group' | null; basis_faces: number; suggested: number; confirmed: number; near: Record<string, number>; counts: Record<string, number>; left_out?: number; items: (Face & { distance: number })[] }
+/** A confirmed face that looks doubtful: `distance` from the centre of the person's faces, `margin` above 0 when it is nearer another person (`closer_to`); `margin` is null when nobody else had enough faces to compare. */
+export interface Doubtful extends Face { distance: number; margin: number | null; closer_to: number | null }
+/** A confirmed person a face looks like: `votes` of its nearest confirmed faces are theirs, `best` the closest distance. */
+export interface Likeness { identity_id: number; name: string | null; votes: number; best: number; mean: number }
+export interface Identified { model: string; width: number; height: number; faces: { box: [number, number, number, number]; det_score: number; people: Likeness[] }[] }
+/** The people confirmed in the same pictures as a person: `pictures` shared with them, out of the person's own `of`. */
+export interface Together { of: number; items: { identity_id: number; name: string | null; pictures: number }[] }
 export interface Group { faces: number[]; size: number }
 export interface SearchHit { face: Face; distance: number; app: string; ref: string }
 export interface SuggestResult { model: string; dry_run: boolean; identity_id: number | null; hint_suggested: number; embed_suggested: number; suggested: number; by_person: { identity_id: number; suggested: number }[]; batch: number | null }
@@ -52,6 +62,13 @@ async function call<T>(method: string, u: string, body?: unknown): Promise<T> {
 const src = (source: string) => (source ? `&tag=${encodeURIComponent(source)}` : '')
 
 export const facesApi = {
+  /** Who is in a picture: each face found, with the confirmed people it looks like (none: nobody known). The picture is sent as the body. */
+  identify: async (file: File): Promise<Identified> => {
+    const r = await fetch(withBase(`/api/faces/identify?app=${APP}`), { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error((d as { detail?: string }).detail || `${r.status} ${r.statusText}`)
+    return d as Identified
+  },
   /** People, or with `source` (a tag: an app's name or a tag it gave) only those with faces there, counting those faces. */
   people: (q = '', source = '') => call<{ items: Person[] }>('GET', `/api/identities?limit=500${q ? `&q=${encodeURIComponent(q)}` : ''}${src(source)}`).then(r => r.items),
   person: (id: number) => call<Person>('GET', `/api/identities/${id}`),
@@ -69,6 +86,10 @@ export const facesApi = {
   },
   /** The next round of a person's suggestions (`limit` most certain), or with `minLikeness` every one at least that alike. */
   review: (id: number, limit = 48, minLikeness?: number, source = '') => call<Review>('GET', `/api/identities/${id}/review?limit=${limit}${minLikeness === undefined ? '' : `&min_likeness=${minLikeness}`}${src(source)}`),
+  /** The people confirmed in the same pictures as a person, most shared first. */
+  together: (id: number, limit = 12) => call<Together>('GET', `/api/identities/${id}/together?limit=${limit}`),
+  /** The person's confirmed faces that look doubtful (far from their other faces, or nearer someone else), the most doubtful first, `doubtful` in all; changes nothing. */
+  check: (id: number, limit = 48) => call<{ confirmed: number; basis_faces: number; doubtful: number; items: Doubtful[] }>('GET', `/api/identities/${id}/check?limit=${limit}`),
   rename: (id: number, name: string) => call<Person>('PATCH', `/api/identities/${id}`, { name }),
   updateFields: (id: number, fields: Record<string, unknown>) => call<Person>('PATCH', `/api/identities/${id}`, { fields }),
   create: (name: string) => call<Person>('POST', '/api/identities', { name }),

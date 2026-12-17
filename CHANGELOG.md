@@ -11,6 +11,39 @@ Jonathan: GLM showed no cost, so it cannot be compared with models that are char
 
 ## 2026-12-16
 
+**Faces: LVFace recognisers and a harder recognition eval spec**
+Jonathan wanted newer models in the recognition eval. LVFace (ICCV 2025, MIT code and weights) ships ONNX nets taking the same aligned 112x112 input as InsightFace's, so the existing `onnx` engine runs them: models `lvface-b-recognition` and `lvface-l-recognition` (role `face-embed`, group small; `setup_worker_venv.sh face-judge` fetches the weights into `lvface/`). Both are candidates in `face-recognition`, and a new spec `face-recognition-hard` asks the same of a harder set (only person-confirmed, smaller faces; see the dataset builder's `--human-only`, `--decided-in`, `--max-iod`).
+- `src/stratamodels/models.toml`, `catalogue.toml`, `scripts/setup_worker_venv.sh`, `evals/specs/face-recognition.toml`, `evals/specs/face-recognition-hard.toml`.
+
+**Web bundle rebuilt for the faces screens**
+The built bundle in `src/stratamodels/server/static` now includes Check these, Who is this? and Often in pictures with (deployed 2026-12-16).
+
+**Faces: "Often in pictures with" on a person's page (`GET /api/identities/{id}/together`)**
+Jonathan: pictures and timeline views. The timeline already exists (a person's faces group by decade or age band), so this adds the missing co-appearance: the people confirmed in the same pictures, most shared first, as "7 of 12" (shared pictures of the person's own), each linking to their page. Read-only.
+- `FaceStore.together`, `src/stratamodels/faces/api.py`, `web/src/components/PersonPage.tsx` (`Together`), `web/src/faces.ts`, tests in `tests/unit/test_faces_store.py`, `tests/unit/test_faces_api.py` and `web/tests/integration/Faces.test.tsx`.
+
+**Faces: faces say who decided them (`decided_by`, `decided_app`); the recognition eval builder can make a harder set**
+Jonathan's follow-up on the recognition eval: its confirmed faces were mostly proposed by the baseline model, and large easy faces dominate. Every face row now carries `decided_by` (the label of its current decision: `human` for a person's confirmation, `hint` and `embed` for the store's own proposals, `auto` or `import` or another app's own label when they set one) and `decided_app` (the app that made it). The label is free text, not a closed list, and the default for a caller that sends none is `human`, so `scripts/evals/face_recognition_dataset.py` takes `--human-only` (label `human`), `--decided-in app,app` (narrow to the apps whose clicks you trust) and `--max-iod`, to build a set of person-confirmed, smaller faces for the same `face-recognition` spec.
+- `face_row` in `src/stratamodels/faces/store.py`, `scripts/evals/face_recognition_dataset.py`, `web/src/faces.ts`, tests in `tests/unit/test_faces_store.py` and `tests/unit/test_face_embed_worker.py`.
+
+**Faces: "Who is this?" (`POST /api/faces/identify`) and a tab for it**
+Jonathan: any picture should be nameable, not only those an app indexed. The call finds each face in a picture (JSON `path` on the server, or the picture as the request body) and answers the confirmed people it looks like (`votes` of its 15 nearest confirmed faces closer than 0.5, `best` and `mean` distance); no one close enough means an unknown face. Read-only, nothing is stored. The Faces page has a "Who is this?" tab: choose a picture, see the faces boxed and named.
+- `FaceStore.identify`, `src/stratamodels/faces/api.py`, `web/src/components/WhoIsThis.tsx`, `web/src/faces.ts`, tests in `tests/unit/test_faces_api.py` and `web/tests/integration/Faces.test.tsx`.
+
+**Faces: change feed (`GET /api/faces/changes?since=`)**
+Jonathan: apps should be able to follow the face store instead of re-reading it. The call answers the decisions made after `since` (an earlier answer's `next`, 0 to start), oldest first: face, the picture's app and ref, person, status, who decided and when, and whether its batch was undone. `app`, `status` and `limit` narrow it; `undone_since` also lists batches undone since then, since an undo adds no new row.
+- `FaceStore.changes`, `src/stratamodels/faces/api.py`, test in `tests/unit/test_faces_api.py`.
+
+**Faces: "Check for faces that are not them" on a person's page** (and `check` answers only the doubtful ones)
+Jonathan: wrong confirmations should be easy to find. Under a person's faces (three or more confirmed), a button opens "Check these": the faces from `GET /api/identities/{id}/check`, each marked "Looks like <name>" or "Far from <name>'s other faces"; choosing some and pressing "Not <name>" records a rejection (an Undo window first, as everywhere on these screens). `GET /api/identities/{id}/check` now answers only faces at least `min_distance` (0.6) from the person's centre or nearer someone else, with `doubtful` counting them all (before it answered every face, ranked): on the live store 0 to 160 of a person's faces, none for the two cleanest people. Built from strata-react's `SelectableGrid`, `BulkBar` and `UndoBar`, no new component. The built bundle in `server/static` is rebuilt at deploy.
+- `web/src/faces.ts` (`Doubtful`, `facesApi.check`), `web/src/components/PersonPage.tsx` (`Check`), `web/tests/utils/faces.ts`, `web/tests/integration/Faces.test.tsx`.
+
+**`POST /api/identities/{id}/montage-set`: the best N pictures of a person over a date range, for a montage of aligned faces**
+Jonathan: per person, give N, a start and an end date and get the best N pictures across the range, for a montage video of aligned, similar-looking faces with the most resolution and picture around them. The choosing is `strata_python.montage` (strata-python #272: face and set scores, the age-model date check, annealing with `search.anneal_subset`); this is the store's side. Candidates are the person's confirmed faces (generated and derivative pictures excluded, `consent.allow_compose` false refused), pictures whose date the stored age-model estimates disagree with are dropped and listed, one candidate a day, the 300 best get their cached crop read for brightness and colour balance, and the picks come back in time order with where each goes in the frame (scale, turn, offset, how much of the frame the picture fills) and its pixels (the original when readable, else the kept copy).
+- `src/stratamodels/faces/montage.py` **new**, `faces/api.py`, `docs/database.md`, `pyproject.toml` and `uv.lock` (strata-python `>=1.0.10,<2`: the montage module and `faces.check` ship in 1.0.10; 1.0 changes only the order of `Story` fields, nothing here uses it), `tests/unit/test_faces_montage.py` **new**, `tests/unit/test_faces_api.py`.
+- Review fixes: an end year includes fractions of its last second; the shortlist is never smaller than `n`; pictures with neither a readable original nor a kept copy are left out; each pick's `source.medium_scale` says how far the kept copy is scaled against the original the alignment is in.
+- Not yet: the weights are first guesses (strata-python), to be tuned on real people; the web screen; pose is read as (pitch, yaw) from the stored pose.
+
 **Leaderboard page: every model side by side, sortable on usage, cost, speed, reliability and eval results**
 Jonathan asked for one table to compare the models by usage, cost, speed and anything else useful. It reads what the service already keeps; nothing new is recorded.
 - `GET /api/leaderboard?days=30` (`leaderboard.py`): one row per registry model: where it runs (local, cloud API, subscription), free or paid, tier, size group (the Model config table wins over the catalogue), priority, capabilities, VRAM, price per million tokens, calls, failures and error rate, median call, seconds per 1k tokens, tokens out, spend and per call (cloud, from the API ledger), GPU time (local, from the job table), and the evals' verdicts (better, worse, same, baseline counts and their net). `Store.job_usage` and `Store.api_usage` are the two new reads.

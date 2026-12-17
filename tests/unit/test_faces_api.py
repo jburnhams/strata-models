@@ -347,9 +347,50 @@ def test_check_over_http(client, scheduler, tmp_path):
     who = client.post("/api/identities", json=dict(name="Ann")).json()
     ids = [i["faces"][0]["id"] for i in imgs]
     client.post("/api/faces/assign", json=dict(face_ids=ids, identity_id=who["id"], app="t"))
-    r = client.get(f"/api/identities/{who['id']}/check", params=dict(limit=2)).json()
-    assert r["confirmed"] == 4 and len(r["items"]) == 2
+    clean = client.get(f"/api/identities/{who['id']}/check").json()
+    assert clean["confirmed"] == 4 and clean["items"] == [] and clean["doubtful"] == 0
+    r = client.get(f"/api/identities/{who['id']}/check", params=dict(limit=2, min_distance=-1)).json()
+    assert r["confirmed"] == 4 and r["doubtful"] == 4 and len(r["items"]) == 2
     assert client.get("/api/identities/999/check").status_code == 404
+
+
+def test_montage_set_over_http(client, tmp_path):
+    def made(i):
+        cx = 100.0
+        return dict(
+            bbox=[cx - 40, 20, cx + 40, 90], det_score=0.9, embedding=person(3, 0.01, i), pose=[0, 1, 0],
+            kps=[[cx - 20, 45], [cx + 20, 45], [cx, 60], [cx - 14, 75], [cx + 14, 75]],
+        )  # fmt: skip
+
+    ids = []
+    for i in range(4):
+        r = client.post(
+            "/api/faces/images",
+            json=dict(app="strata-360", ref=f"m{i}", faces=[made(i)], model="buffalo_l", path=picture(tmp_path, f"m{i}.jpg", 200, 120),
+                      taken_at=1_500_000_000 + i * 90_000, width=200, height=120),
+        )  # fmt: skip
+        assert r.status_code == 200
+        ids.append(r.json()["faces"][0]["id"])
+    who = client.post("/api/identities", json=dict(name="Ann")).json()
+    client.post("/api/faces/assign", json=dict(face_ids=ids, identity_id=who["id"], app="t"))
+    body = dict(n=2, start=1_500_000_000, end=1_500_000_000 + 4 * 90_000, iters=100)
+    r = client.post(f"/api/identities/{who['id']}/montage-set", json=body)
+    assert r.status_code == 200
+    got = r.json()
+    assert got["allowed"] is True
+    assert got["n"] == 2
+    assert got["pool"] == 4
+    assert len(got["items"]) == 2
+    for it in got["items"]:
+        assert it["source"]["medium"] == f"/api/faces/images/{it['image_id']}/picture"
+        assert set(it["alignment"]) == {"scale", "rotation_deg", "tx", "ty", "coverage", "native"}
+        assert it["luma"] is not None  # the cached crop was read
+    assert (
+        client.post(f"/api/identities/{who['id']}/montage-set", json=dict(body, end=body["start"])).status_code == 400
+    )
+    assert client.post(f"/api/identities/{who['id']}/montage-set", json=dict(body, start="soon")).status_code == 400
+    assert client.post("/api/identities/999/montage-set", json=body).status_code == 404
+    assert client.post(f"/api/identities/{who['id']}/montage-set", json=dict(body, n=0)).status_code == 422
 
 
 def test_delete_pictures_one_or_by_tag_with_their_kept_copies(client, scheduler, tmp_path):
@@ -704,3 +745,88 @@ def test_propose_endpoint_proposes_names_with_one_seed(client, scheduler, tmp_pa
     assert client.post("/api/faces/propose", json=dict(app="takeout")).json()["qualifying"] == 1
     strict = client.post("/api/faces/propose", json=dict(app="takeout", min_seeds=10, min_purity=0.85)).json()
     assert strict["qualifying"] == 0
+
+
+def test_identify_a_picture_by_path_and_by_upload(client, scheduler, tmp_path):
+    imgs = [index(client, scheduler, picture(tmp_path, "p" * i + ".jpg"), f"r{i}") for i in range(1, 4)]
+    ada = client.post("/api/identities", json=dict(name="Ada")).json()["id"]
+    lefts = [i["faces"][0]["id"] for i in imgs]
+    client.post("/api/faces/assign", json=dict(face_ids=lefts, identity_id=ada, app="bright-horizons"))
+
+    t = worker(scheduler)
+    r = client.post("/api/faces/identify", json=dict(app="a", path=picture(tmp_path, "q.jpg")))
+    t.join()
+    assert r.status_code == 200, r.text
+    faces = r.json()["faces"]
+    assert len(faces) == 2
+    named = [f for f in faces if f["people"]]
+    assert len(named) == 1 and named[0]["people"][0]["identity_id"] == ada
+    assert named[0]["people"][0]["name"] == "Ada" and named[0]["people"][0]["votes"] == 3
+    assert [f["people"] for f in faces if not f["people"]] == [[]]  # the other face is nobody confirmed
+
+    t = worker(scheduler)
+    up = client.post(
+        "/api/faces/identify?app=faces-web",
+        content=open(picture(tmp_path, "u.jpg"), "rb").read(),
+        headers={"content-type": "image/jpeg"},
+    )
+    t.join()
+    assert up.status_code == 200 and len(up.json()["faces"]) == 2
+
+    assert client.post("/api/faces/identify", json=dict(app="a", path=str(tmp_path / "nope.jpg"))).status_code == 400
+    assert client.post("/api/faces/identify", content=b"", headers={"content-type": "image/jpeg"}).status_code == 400
+
+
+def test_identify_rejects_a_body_that_is_not_an_object(client):
+    for body in ("null", '"x"', "[1]"):
+        r = client.post("/api/faces/identify", content=body, headers={"content-type": "application/json"})
+        assert r.status_code == 400, body
+
+
+def test_changes_feed_follows_decisions(client, scheduler, tmp_path):
+    imgs = [index(client, scheduler, picture(tmp_path, "p" * i + ".jpg"), f"r{i}") for i in range(1, 4)]
+    lefts = [i["faces"][0]["id"] for i in imgs]
+    ada = client.post("/api/identities", json=dict(name="Ada")).json()["id"]
+    assert client.get("/api/faces/changes").json() == dict(items=[], next=0, undone_batches=[])
+    first = client.post(
+        "/api/faces/assign", json=dict(face_ids=lefts[:2], identity_id=ada, app="bright-horizons")
+    ).json()
+    got = client.get("/api/faces/changes").json()
+    assert [(c["face_id"], c["status"], c["identity_id"], c["app"], c["undone"]) for c in got["items"]] == [
+        (lefts[0], "confirmed", ada, "bright-horizons", False),
+        (lefts[1], "confirmed", ada, "bright-horizons", False),
+    ]
+    assert got["items"][0]["image_ref"] == "r1" and got["items"][0]["image_app"] == "bright-horizons"
+    cursor = got["next"]
+    assert client.get("/api/faces/changes", params=dict(since=cursor)).json()["items"] == []
+    assert client.get("/api/faces/changes", params=dict(since=cursor)).json()["next"] == cursor
+
+    client.post(
+        "/api/faces/assign", json=dict(face_ids=lefts[2:], identity_id=ada, app="strata-stills", status="rejected")
+    )
+    new = client.get("/api/faces/changes", params=dict(since=cursor)).json()
+    assert [(c["face_id"], c["status"]) for c in new["items"]] == [(lefts[2], "rejected")]
+    only = client.get("/api/faces/changes", params=dict(app="bright-horizons", limit=1)).json()
+    assert len(only["items"]) == 1 and only["next"] == only["items"][0]["id"]
+    assert [c["status"] for c in client.get("/api/faces/changes", params=dict(status="rejected")).json()["items"]] == [
+        "rejected"
+    ]
+    assert client.get("/api/faces/changes", params=dict(status="maybe")).status_code == 400
+
+    client.post(f"/api/faces/batches/{first['batch']}/undo")
+    after = client.get("/api/faces/changes", params=dict(undone_since=0)).json()
+    assert after["undone_batches"] == [first["batch"]] and all(
+        c["undone"] for c in after["items"] if c["batch_id"] == first["batch"]
+    )
+
+
+def test_together_over_http(client, scheduler, tmp_path):
+    img = index(client, scheduler, picture(tmp_path, "t.jpg"), "r1")
+    a, b = (client.post("/api/identities", json=dict(name=n)).json()["id"] for n in ("Ann", "Bob"))
+    left, right = (f["id"] for f in img["faces"])
+    client.post("/api/faces/assign", json=dict(face_ids=[left], identity_id=a, app="x"))
+    client.post("/api/faces/assign", json=dict(face_ids=[right], identity_id=b, app="x"))
+    assert client.get(f"/api/identities/{a}/together").json() == dict(
+        of=1, items=[dict(identity_id=b, name="Bob", pictures=1)]
+    )
+    assert client.get("/api/identities/999/together").status_code == 404

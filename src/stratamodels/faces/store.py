@@ -55,10 +55,12 @@ HINT_STATUSES = ("possible", "confirmed")
 CHUNK = 5000
 REVIEW_MIN_CONFIRMED = 3  # confirmed faces before a person's own faces, not an app's labels, rank their suggestions
 REVIEW_POOL = 2000  # most confident suggestions grouped for the first round
+CHECK_MIN_DISTANCE = 0.6  # cosine distance from the centre of a person's faces beyond which a confirmed face is doubtful (most sit under 0.45)
 REVIEW_MAX = 10000  # faces in one answer: a person's whole list above a likeness, at once
 REVIEW_CLUSTER = 0.35  # tight: the first round should be faces that are surely one person  # ids per IN (...) when reading many pictures' faces
 CLUSTER_THRESHOLD = 0.55  # cosine distance on ArcFace embeddings: conservative (strata-360's `who`; bright-horizons' unknown groups used 0.55)
 MAX_CLUSTER = 5000  # faces grouped at once: average linkage keeps an n x n distance matrix (5000: 100 MB of float32)
+IDENTIFY_MAX_DISTANCE = 0.5  # a confirmed face further than this from a new face is not evidence of who it is
 SUGGEST_MAX_DISTANCE = 0.6  # identity centroids further apart than this are not worth a person's look
 TRACK_SUGGEST = (
     10,
@@ -107,9 +109,11 @@ def face_row(f, state=None):
         found_by=f.found_by,
         identity_id=None,
         status=None,
+        decided_by=None,
+        decided_app=None,
     )
     if state is not None:
-        out.update(identity_id=state.identity_id, status=state.status)
+        out.update(identity_id=state.identity_id, status=state.status, decided_by=state.source, decided_app=state.app)
     return out
 
 
@@ -703,6 +707,32 @@ class FaceStore:
                 if len(out) >= k:
                     break
             return out
+
+    def identify(self, vector, model, *, k=15, max_distance=IDENTIFY_MAX_DISTANCE, tags=None, include=(), top=5):
+        """Who a face is: the confirmed people among its `k` nearest confirmed faces closer than `max_distance`, best first. Each has `votes`
+        (how many of the nearest faces are theirs), `best` and `mean` distance. Empty when nobody is close enough: an unknown face."""
+        hits = self.search(vector, model, k=k, tags=tags, include=include, named=True, max_distance=max_distance)
+        by: dict[int, list[float]] = {}
+        for h in hits:
+            by.setdefault(int(h["face"]["identity_id"]), []).append(float(h["distance"]))
+        ranked = sorted(by.items(), key=lambda kv: (-len(kv[1]), min(kv[1])))[: max(1, int(top))]
+        out = []
+        with self.session() as s:
+            for iid, ds in ranked:
+                row = s.get(Identity, self._root(s, iid))
+                if row is None:
+                    continue
+                name = row.name or (row.fields or {}).get("name")
+                out.append(
+                    dict(
+                        identity_id=iid,
+                        name=name,
+                        votes=len(ds),
+                        best=round(min(ds), 6),
+                        mean=round(sum(ds) / len(ds), 6),
+                    )
+                )
+        return out
 
     def cluster(
         self,
@@ -1486,11 +1516,114 @@ class FaceStore:
         out["items"] = [dict(face_row(faces[cand[i]], mine[cand[i]]), distance=round(float(d[i]), 6)) for i in order]
         return out
 
-    def check(self, identity_id, model, limit=48, min_confirmed=REVIEW_MIN_CONFIRMED, others=200):
+    def changes(self, since=0, *, limit=500, app=None, status=None, undone_since=None):
+        """Decisions made after `since` (an earlier answer's `next`), oldest first: what another app reads to follow the store (a face
+        confirmed as a person, rejected, suggested). Each has the decision's id, face, picture (`app`/`ref` it was indexed under), person,
+        status, who decided (`app`, `source`) and when. `app` and `status` narrow it. `undone` is true when its batch has since been undone
+        (a decision undone later than it was read is only seen again through `undone_batches`: batches undone at or after `undone_since`).
+        `next` is where to carry on: the last id answered, or `since` when nothing is new."""
+        limit = max(1, min(int(limit), 2000))
+        with self.session() as s:
+            q = (
+                sa.select(FaceAssignment, Face.image_id, FaceImage.app, FaceImage.ref, FaceBatch.undone_at)
+                .join(Face, Face.id == FaceAssignment.face_id)
+                .join(FaceImage, FaceImage.id == Face.image_id)
+                .outerjoin(FaceBatch, FaceBatch.id == FaceAssignment.batch_id)
+                .where(FaceAssignment.id > int(since))
+                .order_by(FaceAssignment.id)
+                .limit(limit)
+            )
+            if app:
+                q = q.where(FaceAssignment.app == app)
+            if status:
+                q = q.where(FaceAssignment.status == status)
+            rows = s.execute(q).all()
+            items = [
+                dict(
+                    id=a.id,
+                    face_id=a.face_id,
+                    image_id=image_id,
+                    image_app=image_app,
+                    image_ref=image_ref,
+                    status=a.status,
+                    identity_id=a.identity_id,
+                    app=a.app,
+                    source=a.source,
+                    confidence=a.confidence,
+                    at=a.at,
+                    batch_id=a.batch_id,
+                    undone=undone_at is not None,
+                )
+                for a, image_id, image_app, image_ref, undone_at in rows
+            ]
+            undone = []
+            if undone_since is not None:
+                undone = list(
+                    s.scalars(
+                        sa.select(FaceBatch.id).where(FaceBatch.undone_at >= float(undone_since)).order_by(FaceBatch.id)
+                    )
+                )
+            return dict(items=items, next=items[-1]["id"] if items else int(since), undone_batches=undone)
+
+    def together(self, identity_id, limit=12):
+        """The people confirmed in the same pictures as this person, most pictures first: `pictures` they share, and the person's own count
+        (`of`), so a share reads as "in 40 of 200". Read-only; merged people count as their survivor."""
+        limit = max(1, min(int(limit), 100))
+        with self.session() as s:
+            root = self._root(s, identity_id)
+            if s.get(Identity, root) is None:
+                raise NotFound(f"no such person: {identity_id}")
+            members = set(self._members(s, root))
+            current = self._current(s)
+            theirs = {a.face_id for a in current.values() if a.status == "confirmed" and a.identity_id in members}
+            if not theirs:
+                return dict(of=0, items=[])
+            images = set()
+            for part in _chunks(sorted(theirs)):
+                images.update(i for (i,) in s.execute(sa.select(Face.image_id).where(Face.id.in_(part))))
+            others = []
+            for part in _chunks(sorted(images)):
+                rows = s.execute(sa.select(Face.id, Face.image_id).where(Face.image_id.in_(part)))
+                others.extend((f, i) for f, i in rows if f not in theirs)
+            state = {}
+            for part in _chunks([f for f, _ in others]):
+                state.update(self._current(s, part))
+            shared: dict[int, set[int]] = {}
+            roots: dict[int, int] = {}
+            for fid, image_id in others:
+                a = state.get(fid)
+                if (
+                    a is not None
+                    and a.status == "confirmed"
+                    and a.identity_id is not None
+                    and a.identity_id not in members
+                ):
+                    if a.identity_id not in roots:
+                        roots[a.identity_id] = self._root(s, a.identity_id)
+                    shared.setdefault(roots[a.identity_id], set()).add(image_id)
+            ranked = sorted(shared.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:limit]
+            items = []
+            for iid, imgs in ranked:
+                row = s.get(Identity, iid)
+                name = (row.name or (row.fields or {}).get("name")) if row is not None else None
+                items.append(dict(identity_id=iid, name=name, pictures=len(imgs)))
+            return dict(of=len(images), items=items)
+
+    def check(
+        self,
+        identity_id,
+        model,
+        limit=48,
+        min_confirmed=REVIEW_MIN_CONFIRMED,
+        others=200,
+        min_distance=CHECK_MIN_DISTANCE,
+    ):
         """Confirmed faces of a person that look doubtful, the most doubtful first. A face is doubtful when it sits far from the centre of the
         person's densest bunch of confirmed faces (`distance`), or closer to another person's centre than to this one's (`closer_to`, with
         that person's id; each other person is their `others` most confident confirmed faces, centre as in `review`). Needs `min_confirmed`
-        confirmed faces to say anything. Answers {confirmed, basis_faces, items: faces with `distance`, `margin` (own distance minus the
+        confirmed faces to say anything. Only doubtful faces are answered: at least `min_distance` from the centre (default 0.6, cosine; a
+        person's faces mostly sit under 0.45) or nearer someone else, so a clean person gets none. Answers {confirmed, basis_faces, doubtful (how many
+        there are in all), items (at most `limit`): faces with `distance`, `margin` (own distance minus the
         nearest other person's: positive means closer to someone else; None when nobody else has enough faces to compare with) and `closer_to`}; nothing is changed (the cost grows with the number of people with confirmed faces: one read of each), a person rejects a face in the
         usual way (`assign` with status `rejected`)."""
         with self.session() as s:
@@ -1503,7 +1636,7 @@ class FaceStore:
                 if a.status == "confirmed" and a.identity_id is not None:
                     by_person[a.identity_id].append(f)
             mine = by_person.get(root, [])
-            out = dict(confirmed=len(mine), basis_faces=0, items=[])
+            out = dict(confirmed=len(mine), basis_faces=0, doubtful=0, items=[])
             if len(mine) < min_confirmed:
                 return out
             emb: dict[int, np.ndarray] = {}
@@ -1549,8 +1682,10 @@ class FaceStore:
             j = dr.argmin(1)
             margin = d - dr[np.arange(len(ids)), j]
             closer = [pids[k] if margin[i] > 0 else None for i, k in enumerate(j)]
+        keep = (d >= float(min_distance)) if margin is None else ((d >= float(min_distance)) | (margin > 0))
+        out["doubtful"] = int(keep.sum())
         rank = (-d,) if margin is None else (-d, ~(margin > 0))
-        order = np.lexsort(rank)[: max(1, min(int(limit), REVIEW_MAX))]
+        order = [int(i) for i in np.lexsort(rank) if keep[i]][: max(1, min(int(limit), REVIEW_MAX))]
         with self.session() as s:
             faces = {}
             for part in _chunks([ids[i] for i in order]):

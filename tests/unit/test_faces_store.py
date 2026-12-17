@@ -491,10 +491,13 @@ def test_check_lists_confirmed_faces_that_look_like_someone_else(fs):
     fs.assign(bob_faces, bob["id"], "t")
     r = fs.check(ann["id"], "buffalo_l")
     assert (r["confirmed"], r["basis_faces"]) == (7, 7)
+    assert [i["id"] for i in r["items"]] == [stray] and r["doubtful"] == 1  # only the one that looks like someone else
     first = r["items"][0]
-    assert first["id"] == stray and first["closer_to"] == bob["id"] and first["margin"] > 0
-    assert all(i["closer_to"] is None for i in r["items"][1:])
-    assert len(fs.check(ann["id"], "buffalo_l", limit=2)["items"]) == 2
+    assert first["closer_to"] == bob["id"] and first["margin"] > 0
+    everyone = fs.check(ann["id"], "buffalo_l", min_distance=-1.0)  # nothing is too close to ask about
+    assert everyone["doubtful"] == 7 and everyone["items"][0]["id"] == stray
+    assert all(i["closer_to"] is None for i in everyone["items"][1:])
+    assert len(fs.check(ann["id"], "buffalo_l", limit=2, min_distance=-1.0)["items"]) == 2
     few = fs.create_identity("Few")
     fs.assign(ann_faces[:1], few["id"], "t")
     assert fs.check(few["id"], "buffalo_l")["items"] == []
@@ -507,7 +510,8 @@ def test_check_without_anyone_to_compare_with_ranks_by_distance_alone(fs):
     mine = [index(fs, "immich", f"m{i}", [face(3, seed=i)])["faces"][0]["id"] for i in range(5)]
     far = index(fs, "immich", "far", [face(3, seed=500)])["faces"][0]["id"]
     fs.assign(mine + [far], solo["id"], "t")
-    r = fs.check(solo["id"], "buffalo_l")
+    assert fs.check(solo["id"], "buffalo_l")["items"] == []  # a tight set: nothing doubtful
+    r = fs.check(solo["id"], "buffalo_l", min_distance=-1.0)
     assert all(i["margin"] is None and i["closer_to"] is None for i in r["items"])
     assert [i["distance"] for i in r["items"]] == sorted((i["distance"] for i in r["items"]), reverse=True)
 
@@ -818,3 +822,82 @@ def test_identities_query_count_is_bounded_and_rolls_up_merges(fs):
     assert (single["faces"], single["suggested"]) == (3, 1)
     tagged = {p["id"]: p for p in fs.identities(limit=500, tag="trip")}
     assert (tagged[people[0]["id"]]["faces"], tagged[people[0]["id"]]["suggested"]) == (2, 1)
+
+
+def test_identify_ranks_people_by_votes_then_distance(fs):
+    img = index(
+        fs,
+        "a",
+        "p1",
+        [
+            face(1, seed=1),
+            face(1, x=100, seed=2),
+            face(1, x=200, seed=3),
+            face(1, x=300, seed=4),
+            face(9, x=400, seed=5),
+        ],
+    )
+    ids = [f["id"] for f in img["faces"]]
+    ann, bob = fs.create_identity(name="Ann")["id"], fs.create_identity(name="Bob")["id"]
+    fs.assign(ids[:3], ann, "a")
+    fs.assign(ids[3:4], bob, "a")
+    fs.assign(ids[4:], fs.create_identity(name="Far")["id"], "a")  # looks nothing like the query
+    got = fs.identify(person(1), "buffalo_l")
+    assert [(g["identity_id"], g["name"], g["votes"]) for g in got] == [(ann, "Ann", 3), (bob, "Bob", 1)]
+    assert got[0]["best"] <= got[0]["mean"] and got[0]["best"] < 0.1  # the closest of its three, and their average
+    assert [g["identity_id"] for g in fs.identify(person(1), "buffalo_l", top=1)] == [ann]
+    assert fs.identify(person(5), "buffalo_l") == []  # nobody close enough: an unknown face
+    assert fs.identify(person(1), "buffalo_l", max_distance=0.0) == []
+
+
+def test_together_counts_the_pictures_two_people_share(fs):
+    one = index(fs, "a", "p1", [face(1, seed=1), face(2, x=100, seed=2), face(3, x=200, seed=3)])
+    two = index(fs, "a", "p2", [face(1, seed=4), face(2, x=100, seed=5)])
+    three = index(fs, "a", "p3", [face(1, seed=6)])
+    f = lambda img, n: img["faces"][n]["id"]
+    ann, bob, cy = (fs.create_identity(name=n)["id"] for n in ("Ann", "Bob", "Cy"))
+    fs.assign([f(one, 0), f(two, 0), f(three, 0)], ann, "a")
+    fs.assign([f(one, 1), f(two, 1)], bob, "a")
+    fs.assign([f(one, 2)], cy, "a")
+    assert fs.together(ann) == dict(
+        of=3,
+        items=[dict(identity_id=bob, name="Bob", pictures=2), dict(identity_id=cy, name="Cy", pictures=1)],
+    )
+    assert [i["identity_id"] for i in fs.together(ann, limit=1)["items"]] == [bob]
+    assert fs.together(cy) == dict(
+        of=1, items=[dict(identity_id=ann, name="Ann", pictures=1), dict(identity_id=bob, name="Bob", pictures=1)]
+    )
+    lone = fs.create_identity(name="Lone")["id"]
+    assert fs.together(lone) == dict(of=0, items=[])
+    fs.merge(cy, bob, "a")  # Cy is now Bob: one person, in pictures 1 only through Cy
+    assert fs.together(ann)["items"] == [dict(identity_id=bob, name="Bob", pictures=2)]
+    with pytest.raises(NotFound):
+        fs.together(999)
+
+
+def test_together_reads_a_big_person_in_chunks(fs, monkeypatch):
+    from stratamodels.faces import store as store_mod
+
+    monkeypatch.setattr(store_mod, "CHUNK", 2)
+    monkeypatch.setattr(store_mod, "_chunks", lambda ids, n=2: (ids[i : i + n] for i in range(0, len(ids), n)))
+    imgs = [index(fs, "a", f"c{i}", [face(1, seed=i), face(2, x=100, seed=i + 9)]) for i in range(5)]
+    ann, bob = fs.create_identity(name="Ann")["id"], fs.create_identity(name="Bob")["id"]
+    fs.assign([i["faces"][0]["id"] for i in imgs], ann, "a")
+    fs.assign([i["faces"][1]["id"] for i in imgs], bob, "a")
+    assert fs.together(ann) == dict(of=5, items=[dict(identity_id=bob, name="Bob", pictures=5)])
+
+
+def test_faces_say_who_decided_them(fs):
+    img = index(fs, "a", "p1", [face(1, seed=1), face(2, x=100, seed=2), face(3, x=200, seed=3)])
+    ids = [f["id"] for f in img["faces"]]
+    pid = fs.create_identity(name="Ann")["id"]
+    assert fs.face(ids[0])["decided_by"] is None and fs.face(ids[0])["decided_app"] is None
+    fs.assign(ids[:1], pid, "strata-models")  # a person's click: the default label
+    fs.assign(ids[1:2], pid, "strata-stills", source="auto", confidence=0.9)
+    fs.assign(ids[2:], pid, "bright-horizons", source="import")
+    got = {f["id"]: (f["decided_by"], f["decided_app"]) for f in fs.faces_of(pid)}
+    assert got == {
+        ids[0]: ("human", "strata-models"),
+        ids[1]: ("auto", "strata-stills"),
+        ids[2]: ("import", "bright-horizons"),
+    }

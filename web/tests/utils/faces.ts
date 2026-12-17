@@ -88,6 +88,29 @@ export const faceHandlers = [
     const confirmed = (faceMock.faces[id] ?? []).length
     return HttpResponse.json({ basis: items.length ? (confirmed >= 3 ? 'confirmed' : 'group') : null, basis_faces: confirmed >= 3 ? confirmed : items.length, suggested: items.length, confirmed, near: { '0.3': items.filter(f => f.distance < 0.3).length, '0.4': items.filter(f => f.distance < 0.4).length, '0.5': items.length }, counts, left_out: 0, items })
   }),
+  http.post('/api/faces/identify', async ({ request }) => {
+    const f = failing('identify'); if (f) return f
+    const body = await request.blob()
+    faceMock.calls.push(`identify ${request.headers.get('content-type')} ${body.size}`)
+    if (body.size === 2) return HttpResponse.json({ model: 'buffalo', width: 400, height: 200, faces: [] }) // a picture with no face in it
+    // like the service: each face found, with the confirmed people it looks like; the second face is nobody known (and Cy has no name)
+    return HttpResponse.json({ model: 'buffalo', width: 400, height: 200, faces: [{ box: [20, 20, 120, 140], det_score: 0.99, people: [{ identity_id: 1, name: 'Ada', votes: 9, best: 0.12, mean: 0.2 }, { identity_id: 3, name: null, votes: 2, best: 0.4, mean: 0.45 }] }, { box: [220, 30, 300, 130], det_score: 0.9, people: [] }] })
+  }),
+  http.get('/api/identities/:id/together', ({ params }) => {
+    const f = failing('together'); if (f) return f
+    faceMock.calls.push(`together ${params.id}`)
+    // like the service: people sharing pictures, most first; only Ada has any
+    return HttpResponse.json(Number(params.id) === 1 ? { of: 12, items: [{ identity_id: 3, name: 'Cy', pictures: 7 }, { identity_id: 9, name: null, pictures: 2 }] } : { of: 0, items: [] })
+  }),
+  http.get('/api/identities/:id/check', ({ params, request }) => {
+    const f = failing('check'); if (f) return f
+    const id = Number(params.id), limit = Number(new URL(request.url).searchParams.get('limit') || 48)
+    faceMock.calls.push(`check ${id} up to ${limit}`)
+    // like the service: only the doubtful ones, most doubtful first; here Ada's last face looks like someone else and the one before is only far from the rest
+    const mine = faceMock.faces[id] ?? []
+    const items = id === 1 ? mine.slice(-2).reverse().map((f, i) => ({ ...f, distance: 0.8 - i * 0.2, margin: i === 0 ? 0.3 : null, closer_to: i === 0 ? 3 : null })) : []
+    return HttpResponse.json({ confirmed: mine.length, basis_faces: mine.length, doubtful: items.length, items: items.slice(0, limit) })
+  }),
   http.get('/api/identities/:id/faces', ({ params, request }) => {
     const q = new URL(request.url).searchParams
     if (faceMock.fail === 'faces' && q.get('offset')) return HttpResponse.json({ detail: 'the face store is busy' }, { status: 500 })

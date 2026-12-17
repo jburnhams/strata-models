@@ -32,8 +32,14 @@
   PUT  /api/identities/{id}/apps/{app}   {fields, app_ref?} an app's own fields for a person
   GET  /api/identities/{id}/review?limit=48&min_likeness=&tag=   the next round of their suggested faces, most certain first, each with its `distance` to
                                          the person (their confirmed faces once there are 3, else the tightest group of the suggestions)
-  GET  /api/identities/{id}/check?limit=48   confirmed faces that look doubtful (far from the person's centre, or nearer another person's), most
-                                         doubtful first, each with `distance`, `margin` and `closer_to`; changes nothing
+  GET  /api/identities/{id}/together?limit=12   the people confirmed in the same pictures, most shared first (`pictures`), `of` the person's own pictures
+  GET  /api/identities/{id}/check?limit=48&min_distance=0.6   confirmed faces that look doubtful (at least that far from the person's centre, or nearer another person's), most
+                                         doubtful first, `doubtful` says how many in all, each with `distance`, `margin` and `closer_to`; changes nothing
+  POST /api/identities/{id}/montage-set  {n, start, end (Unix times or dates: 1999, 1999-07, 1999-07-04), width?, height?, eye_x?, eye_y?, iod?,
+                                         tolerance_years?, iters?, seed?, measure_light?} the best n of the person's confirmed faces between the dates for
+                                         a montage of aligned faces: ages spread evenly, large frontal faces with picture left after the cut, pose and
+                                         light alike, one a day, pictures whose date the age model disagrees with left out; each pick with where it
+                                         goes in the frame (`alignment`) and its pixels (`source`: the original when readable, else the kept copy)
   GET  /api/identities/{id}/faces?status=confirmed&limit=&offset=   a person's faces in that state (`suggested`: waiting for a person), best first
   POST /api/identities/{id}/merge {into, app}; POST /api/identities/{id}/unmerge; POST /api/identities/not-same {a, b}
   GET  /api/identities/merge-suggestions?limit=&model=
@@ -54,10 +60,11 @@ from typing import Any, cast
 from fastapi import HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from stratamodels import settings
 from stratamodels.faces.propose import HINT_RUN_MIN_PURITY, HINT_RUN_MIN_SEEDS
-from stratamodels.faces.store import FaceStore, NotFound
+from stratamodels.faces.store import IDENTIFY_MAX_DISTANCE, STATUSES, FaceStore, NotFound
 
 ROLE = "faces"
 FIELDS = ["bbox", "kps", "det_score", "embedding", "pose"]
@@ -95,6 +102,16 @@ class SearchIn(BaseModel):
     include: list[str] = Field(default_factory=list)
     named: bool | None = None
     max_distance: float | None = None
+    model: str | None = None
+
+
+class IdentifyIn(BaseModel):
+    app: str
+    path: str
+    k: int = 15
+    max_distance: float | None = None
+    tags: list[str] | None = None
+    include: list[str] = Field(default_factory=list)
     model: str | None = None
 
 
@@ -202,6 +219,21 @@ class IdentityPatch(BaseModel):
 class AppFieldsIn(BaseModel):
     fields: dict = Field(default_factory=dict)
     app_ref: str | None = None
+
+
+class MontageIn(BaseModel):
+    n: int = Field(ge=1, le=500)
+    start: float | str
+    end: float | str
+    width: int = Field(default=512, ge=64, le=4096)
+    height: int = Field(default=512, ge=64, le=4096)
+    eye_x: float = 0.5
+    eye_y: float = 0.40
+    iod: float = Field(default=0.28, gt=0.05, lt=0.8)
+    tolerance_years: float = Field(default=3.0, ge=0.5)
+    iters: int = Field(default=4000, ge=0, le=100000)
+    seed: int = 0
+    measure_light: bool = True
 
 
 class MergeIn(BaseModel):
@@ -679,6 +711,64 @@ def mount(app, scheduler, store: FaceStore | None = None):
             bad(e)
         return dict(model=model, hits=hits)
 
+    def identify_picture(path, b):
+        model = b.model or role_model(None, b.app)[0]
+        r, _, _ = detect(path, b.app, "high", None, model)
+        faces = []
+        for f in r.get("faces") or []:
+            if not f.get("embedding"):
+                continue
+            people = fs.identify(
+                f["embedding"],
+                model,
+                k=b.k,
+                max_distance=b.max_distance if b.max_distance is not None else IDENTIFY_MAX_DISTANCE,
+                tags=b.tags,
+                include=b.include,
+            )
+            faces.append(dict(box=f.get("bbox"), det_score=f.get("det_score"), people=people))
+        return dict(model=model, width=r.get("width"), height=r.get("height"), faces=faces)
+
+    @app.post("/api/faces/identify")
+    async def post_identify(request: Request, app_name: str = Query("faces-web", alias="app")):
+        """Who is in a picture: each face found, with the confirmed people it looks like (none: unknown). Send JSON with a `path` on the
+        server, or the picture itself as the request body (any image type; `app` in the query)."""
+        import tempfile
+
+        ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        try:
+            if ctype in ("", "application/json"):
+                body = await request.json()
+                if not isinstance(body, dict):
+                    raise ValueError("send a JSON object with app and path")
+                b = IdentifyIn(**body)
+                if not os.path.isfile(b.path):
+                    raise ValueError(f"no such picture: {b.path!r}")
+                return await run_in_threadpool(identify_picture, b.path, b)
+            data = await request.body()
+            if not data or len(data) > 40 * 1024 * 1024:
+                raise ValueError("send a picture of up to 40 MB")
+            b = IdentifyIn(app=app_name, path="")
+            with tempfile.TemporaryDirectory(prefix="identify-") as d:
+                p = os.path.join(d, "picture")
+                with open(p, "wb") as fh:
+                    fh.write(data)
+                return await run_in_threadpool(identify_picture, p, b)
+        except ValueError as e:
+            bad(e)
+
+    @app.get("/api/faces/changes")
+    def get_changes(
+        since: int = 0,
+        limit: int = 500,
+        app_name: str | None = Query(None, alias="app"),
+        status: str | None = None,
+        undone_since: float | None = None,
+    ):
+        if status is not None and status not in STATUSES:
+            raise HTTPException(400, f"status is one of {', '.join(STATUSES)}")
+        return fs.changes(since, limit=limit, app=app_name, status=status, undone_since=undone_since)
+
     @app.post("/api/faces/cluster")
     def post_cluster(b: ClusterIn):
         model = b.model or role_model(None, b.app)[0]
@@ -1014,9 +1104,51 @@ def mount(app, scheduler, store: FaceStore | None = None):
     ):
         return fs.review(identity_id, model or role_model()[0], limit, min_likeness=min_likeness, tag=tag)
 
+    @app.get("/api/identities/{identity_id:int}/together")
+    def get_together(identity_id: int, limit: int = 12):
+        return fs.together(identity_id, limit)
+
     @app.get("/api/identities/{identity_id:int}/check")
-    def get_check(identity_id: int, limit: int = 48, model: str | None = None):
-        return fs.check(identity_id, model or role_model()[0], limit)
+    def get_check(identity_id: int, limit: int = 48, model: str | None = None, min_distance: float | None = None):
+        return fs.check(
+            identity_id,
+            model or role_model()[0],
+            limit,
+            **({} if min_distance is None else {"min_distance": min_distance}),
+        )
+
+    @app.post("/api/identities/{identity_id:int}/montage-set")
+    def post_montage_set(identity_id: int, b: MontageIn):
+        from strata_python import montage as strata_montage
+
+        from stratamodels.faces import montage as face_montage
+
+        def crop_path(face_id: int) -> str | None:
+            try:
+                r = _serve_crop(face_id, 160)
+            except HTTPException:
+                return None
+            return getattr(r, "path", None)
+
+        try:
+            return face_montage.select(
+                fs,
+                identity_id,
+                n=b.n,
+                start=b.start,
+                end=b.end,
+                target=strata_montage.Target(b.width, b.height, b.eye_x, b.eye_y, b.iod),
+                tolerance_years=b.tolerance_years,
+                iters=b.iters,
+                seed=b.seed,
+                measure_light=b.measure_light,
+                crop_path=crop_path,
+                medium_px=MEDIUM_PX,
+            )
+        except NotFound as e:
+            raise HTTPException(404, str(e)) from None
+        except ValueError as e:
+            bad(e)
 
     @app.post("/api/identities/{identity_id:int}/merge")
     def post_merge(identity_id: int, b: MergeIn):
