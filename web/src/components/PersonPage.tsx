@@ -460,8 +460,8 @@ function BestPictures({ person, setOpen }: Pick<Open, 'setOpen'> & { person: Per
       <p className="type-body-sm max-w-prose text-muted-foreground">{`The best pictures of ${who} between two dates (leave them out for everything there is), spread evenly over their ages: large, front-facing, with room around the face, alike in pose and light. Pictures whose date does not fit the face are left out.`}</p>
       <form className="flex flex-wrap items-start gap-3" onSubmit={e => { e.preventDefault(); pick.run() }}>
         <Field label="How many" error={pick.fieldErrors.n} className="w-28"><NumberField value={n} min={2} max={60} step={1} onChange={v => { setN(v); pick.clearFieldError('n') }} /></Field>
-        <Field label="From" hint="Year, month or day; empty: the earliest" error={pick.fieldErrors.start} className="w-52"><Input value={start} onChange={e => { setStart(e.target.value); pick.clearFieldError('start') }} /></Field>
-        <Field label="To" hint="Year, month or day; empty: the latest" error={pick.fieldErrors.end} className="w-52"><Input value={end} onChange={e => { setEnd(e.target.value); pick.clearFieldError('end') }} /></Field>
+        <Field label="From" hint="Year, month or day; empty: the earliest" className="w-52"><Input value={start} onChange={e => setStart(e.target.value)} /></Field>
+        <Field label="To" hint="Year, month or day; empty: the latest" className="w-52"><Input value={end} onChange={e => setEnd(e.target.value)} /></Field>
         <div className="pt-6"><AsyncButton type="submit" phase={pick.phase} error={pick.error} labels={{ idle: 'Pick', pending: 'Picking…', done: 'Picked' }} /></div>
       </form>
       {pick.error && <p role="alert" className="type-body-sm text-destructive">{pick.error}</p>}

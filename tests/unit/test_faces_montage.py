@@ -196,3 +196,17 @@ def test_dates_are_optional_and_a_scanned_childhood_picture_stretches_the_start(
     assert only_end["range"][1] >= day(2015, 6, 1) and only_end["redated"] == 0
     nobody = fs.create_identity("Ivy")
     assert FM.select(fs, nobody["id"], n=3)["items"] == []
+
+
+def test_an_open_range_stays_inside_the_end_or_start_that_was_given(fs):
+    who = fs.create_identity("Jo")
+    ids = [put(fs, f"e{i}", day(2015 + i, 6, 1), seed=i) for i in range(4)]
+    fs.assign(ids, who["id"], "t")
+    before = FM.select(fs, who["id"], n=2, end="2005", iters=50, measure_light=False)
+    assert (
+        before["items"] == [] and before["pool"] == 0
+    )  # nothing before the end: not widened to the pictures there are
+    after = FM.select(fs, who["id"], n=2, start="2030", iters=50, measure_light=False)
+    assert after["items"] == []
+    mid = FM.select(fs, who["id"], n=2, end="2016", iters=50, measure_light=False)
+    assert mid["range"][0] == day(2015, 6, 1) and {i["face_id"] for i in mid["items"]} <= set(ids[:2])

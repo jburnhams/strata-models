@@ -182,7 +182,12 @@ def select(
                     kept.append(dataclasses.replace(f, taken_at=when, age=f.est_age))
                     redated.add(key)
                     del dropped[key]
-    dates = [f.taken_at for f in kept if f.taken_at is not None]
+    # the open end of the range is the earliest or latest date there is within the end that was stated
+    dates = [
+        f.taken_at
+        for f in kept
+        if f.taken_at is not None and (t0 is None or f.taken_at >= t0) and (t1 is None or f.taken_at <= t1)
+    ]
     if not dates:
         return dict(allowed=True, n=n, range=[t0, t1], pool=0, found=0, items=[], dropped=_dropped_answer(dropped))
     if t0 is None:
