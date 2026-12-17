@@ -2,6 +2,12 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-17 (`claude/model-context-limits`)
+
+**Context sizes for the models in use most**
+Jonathan: back-populate `context_tokens` for the other models we use most, as the smallest of the limit for the price band, the model's window and a sensible size for its tier. The field is where an agent compacts or routes before a history fills (`strata-agent` review context limits), so it is a working size, not the window.
+- `src/stratamodels/models.toml`: Haiku 5.5 (both) 100k (it bills five times above 100k); Muse Ember 1.1 (both), Flint 1.1 and Iceman 200k (small tier, windows 1M / 262k / 262k); Sonnet 5.5, Gemini 3.8 Flash, Gemini 4 Hydrogen, GLM 5.3 (both), Beam, Kimi K3 and K3.1 Pro 400k (mid tier, windows 1M, one price at any length); Opus 5.5 600k (top tier); SubQ Savant 1.4 keeps its 4M (a test pins it; its own retrieval score falls from 98% at 128k to 93% at 4M, so a lower working size is worth a decision). Models whose window was not confirmed (GLM 5.4, GLM 5.3 Flash, the flash-lite and Gemma families, Cloudflare, Groq, OpenRouter and Nemotron models) are left unset.
+
 ## 2026-12-17
 
 **Best pictures: start and end are optional, and estimated ages can reach further back**
