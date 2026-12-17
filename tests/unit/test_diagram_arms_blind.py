@@ -99,7 +99,7 @@ def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writ
     with open(os.path.join(ROOT, "src", "stratamodels", "models.toml"), "rb") as f:
         models = tomllib.load(f)["models"]
     names = [c["name"] for c in eval_spec["candidates"]]
-    assert len(names) == 9
+    assert len(names) == 17
     assert eval_spec["decision"]["baseline"] in names
     # the arm labels strata-agent's `diagram-export` gives its folders (diagrams/export.py `label`)
     labels = [
@@ -112,8 +112,18 @@ def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writ
         "specialist-svgen-coder-7b",
         "specialist-internsvg-8b",
         "specialist-omnisvg-4b",
+        "agent-haiku",
+        "agent+layout-claude-haiku-5-5-api",
+        "agent+layout-claude-haiku-5-5-api-svgdraw-svgthinker-7b",
+        "agent+svgthinker-7b-haiku",
+        "agent-overview-in-brief",
+        "agent-gold-layout",
     ]
-    assert sorted(B.slug(x) for x in labels) == sorted(names)
+    starts = [
+        "start-layout-sketch",
+        "start-layout-svgthinker",
+    ]  # the intermediate picture of the arms that began from a layout
+    assert sorted([B.slug(x) for x in labels] + starts) == sorted(names)
     for c in eval_spec["candidates"]:
         model = models[c["model"]]
         assert model["runtime"] == "recorded"
@@ -125,7 +135,21 @@ def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writ
         (export / label).mkdir(parents=True)
         (export / label / "t3-gingerbread.svg").write_text(SVG)
         (export / label / "t3-gingerbread.png").write_bytes(b"png")
-        drawings.append({"arm": label, "brief": "t3-gingerbread", "seconds": 1.0, "fidelity": 0.5})
+        before = [{"role": "layout", "model": "m", "sent": "s", "answer": "a"}] if "layout" in label else []
+        started = "layout" in label
+        if started:
+            (export / label / "t3-gingerbread.start.svg").write_text(SVG)
+            (export / label / "t3-gingerbread.start.png").write_bytes(b"png")
+        drawings.append(
+            {
+                "arm": label,
+                "brief": "t3-gingerbread",
+                "seconds": 1.0,
+                "fidelity": 0.5,
+                "start": started,
+                "before": before,
+            }
+        )
     (export / "manifest.json").write_text(json.dumps({"briefs": {"t3-gingerbread": BRIEF}, "drawings": drawings}))
     data = tmp_path / "data"
     monkeypatch.setattr(settings, "data_dir", lambda: str(data))
@@ -135,6 +159,13 @@ def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writ
         written = data / "evals" / "recorded" / f"diagram-arms-{c['name']}.jsonl"
         assert json.loads(written.read_text().splitlines()[0])["key"] == "The gingerbread man runs away"
     assert (data / "evals" / "datasets" / "diagram-arms-blind.jsonl").is_file()
+    # the layout arm carries the steps before the author's turn, and its start is a candidate of its own with no score or time
+    final = json.loads((data / "evals" / "recorded" / "diagram-arms-agent-from-layout-sketch.jsonl").read_text())[
+        "output"
+    ]
+    assert final["pipeline"][0]["role"] == "layout"
+    start = json.loads((data / "evals" / "recorded" / "diagram-arms-start-layout-sketch.jsonl").read_text())["output"]
+    assert start["fidelity"] is None and start["seconds"] is None and "pipeline" not in start
 
 
 def test_a_drawing_that_is_cut_off_or_draws_nothing_is_not_valid_and_unknown_time_is_not_instant(tmp_path):
