@@ -3,7 +3,11 @@ in pairs, the drawings of the same brief made by a specialist text-to-SVG model 
 started from a specialist's drawing, with the brief's whole spec beside the pictures.
 
     strata-agent diagram-export --experiment NAME ... --corpus <strata-agent>/docs/diagram-briefs/corpus --out EXPORT
-    uv run python scripts/evals/diagram_arms_blind.py --export EXPORT
+    uv run python scripts/evals/diagram_arms_blind.py --export EXPORT [--export EXPORT2 ...]
+
+An arm that began from a picture (a specialist's, or a layout sketch) also has that start as a candidate of its own (`start-<arm>`), so the
+intermediate picture can be looked at beside the final one, and each drawing carries the steps before the author's first turn (the layout the
+planner wrote, the words a specialist drew from, the overview a brief was written with) as the `pipeline` the Outputs tab shows.
 
 Writes the dataset (one item per brief: input.prompt the title and intent, input.context the spec as text: what to draw, labels, how the
 pieces relate, what a judge should look for), and for each arm folder `<data>/evals/recorded/diagram-arms-<arm>.jsonl`, the records the `recorded`
@@ -50,19 +54,31 @@ def spec_text(brief):
     return "\n".join(out)
 
 
+# Arms whose export label is long or is also another arm's (the agent started from SVGThinker with a different author), by the name
+# their candidate has.
+ALIASES = {
+    "agent+layout-claude-haiku-5-5-api": "agent-from-layout-sketch",
+    "agent+layout-claude-haiku-5-5-api-svgdraw-svgthinker-7b": "agent-from-layout-svgthinker",
+    "agent+svgthinker-7b-haiku": "agent-from-svgthinker-haiku",
+}
+
+
 def slug(arm):
     """An arm label as a file name: `agent+omnisvg-4b` (the agent started from that model's drawing) is `agent-from-omnisvg-4b`."""
-    return arm.replace("+", "-from-")
+    return ALIASES.get(arm) or arm.replace("+", "-from-")
 
 
-def arm_records(export, arm, drawings, briefs, data):
-    """The records of one arm: {key (the item's prompt): output}, copying its files under the data folder."""
-    dest = os.path.join(data, "generated", "recorded", "diagram-arms", slug(arm))
+def arm_records(export, arm, drawings, briefs, data, start=False):
+    """The records of one arm: {key (the item's prompt): output}, copying its files under the data folder. With `start` the records are of
+    the arm's starting picture (`<brief>.start.svg`), the intermediate result, instead of its drawing."""
+    name = ("start-" + slug(arm).removeprefix("agent-from-")) if start else slug(arm)
+    dest = os.path.join(data, "generated", "recorded", "diagram-arms", name)
     os.makedirs(dest, exist_ok=True)
     records = {}
     for d in drawings:
         stem = d["brief"]
-        svg_in, png_in = (os.path.join(export, arm, f"{stem}.{ext}") for ext in ("svg", "png"))
+        tail = ".start" if start else ""
+        svg_in, png_in = (os.path.join(export, arm, f"{stem}{tail}.{ext}") for ext in ("svg", "png"))
         if not (os.path.isfile(svg_in) and os.path.isfile(png_in)):
             continue
         svg_out, png_out = (os.path.join(dest, f"{stem}.{ext}") for ext in ("svg", "png"))
@@ -80,9 +96,10 @@ def arm_records(export, arm, drawings, briefs, data):
             complete=complete,
             shapes=shapes,
             seconds=float(d["seconds"])
-            if isinstance(d.get("seconds"), int | float)
+            if isinstance(d.get("seconds"), int | float) and not start
             else None,  # unknown is not instant
-            fidelity=d.get("fidelity"),
+            fidelity=None if start else d.get("fidelity"),
+            **({"pipeline": d["before"]} if d.get("before") and not start else {}),
             width=int(briefs[stem].get("width", 800)),
             height=int(briefs[stem].get("height", 600)),
         )
@@ -98,24 +115,33 @@ def main():
     ap.add_argument(
         "--export",
         required=True,
-        help="the folder `strata-agent diagram-export` wrote (manifest.json and a folder per arm)",
+        action="append",
+        help="a folder `strata-agent diagram-export` wrote (manifest.json and a folder per arm); repeatable, the arms of all are used",
     )
     a = ap.parse_args()
-    with open(os.path.join(a.export, "manifest.json"), encoding="utf8") as f:
-        manifest = json.load(f)
-    briefs = manifest["briefs"]
+    briefs = {}
+    arms = {}  # arm -> (export folder, its drawings)
+    for export in a.export:
+        with open(os.path.join(export, "manifest.json"), encoding="utf8") as f:
+            manifest = json.load(f)
+        briefs.update(manifest["briefs"])
+        for d in manifest["drawings"]:
+            arms.setdefault(d["arm"], (export, []))[1].append(d)
     data = settings.data_dir()
-    arms = {}
-    for d in manifest["drawings"]:
-        arms.setdefault(d["arm"], []).append(d)
     os.makedirs(os.path.join(data, "evals", "recorded"), exist_ok=True)
-    for arm, drawings in sorted(arms.items()):
-        records = arm_records(a.export, arm, drawings, briefs, data)
-        path = os.path.join(data, "evals", "recorded", f"diagram-arms-{slug(arm)}.jsonl")
-        with open(path, "w", encoding="utf8") as f:
-            for key, output in records.items():
-                f.write(json.dumps({"key": key, "output": output}, ensure_ascii=False) + "\n")
-        print(f"{arm}: {len(records)} drawings")
+    for arm, (export, drawings) in sorted(arms.items()):
+        for start in (False, True):
+            if start and not any(d.get("start") for d in drawings):
+                continue
+            records = arm_records(
+                export, arm, [d for d in drawings if d.get("start") or not start], briefs, data, start
+            )
+            name = ("start-" + slug(arm).removeprefix("agent-from-")) if start else slug(arm)
+            path = os.path.join(data, "evals", "recorded", f"diagram-arms-{name}.jsonl")
+            with open(path, "w", encoding="utf8") as f:
+                for key, output in records.items():
+                    f.write(json.dumps({"key": key, "output": output}, ensure_ascii=False) + "\n")
+            print(f"{name}: {len(records)} drawings")
     items = []
     for stem, brief in sorted(briefs.items()):
         m = re.match(r"^t(\d)-", stem)

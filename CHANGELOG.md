@@ -2,6 +2,17 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-17 (`claude/blind-arm-groups`)
+
+**The layout experiments are candidates of `diagram-arms-blind`, with their prompts and their intermediate pictures**
+Jonathan: add the layout runs to the evals so the layout prompts, the intermediate results and the final ones can be seen. Eight candidates join the eight that had drawings: the plain Haiku-author agent (`agent-haiku`, the baseline of the new group), the agent from a layout sketch, from SVGThinker's drawing of the layout words, from SVGThinker's drawing of the whole brief (same author), with an overview written with the spec, and with a layout written backwards from the agent's own finished drawings (`agent-gold-layout`, the best a layout could give); and the two intermediate pictures, `start-layout-sketch` and `start-layout-svgthinker`, as candidates of their own. Each final drawing carries the steps before the author's first turn as its `pipeline` (what the planner was sent and answered, the words a specialist drew from, the overview and what wrote it), shown in the Outputs tab. `scripts/evals/diagram_arms_blind.py` takes several `--export` folders. The judge pairs name each way of giving a plan against the plain Haiku agent, and the sketch against what the agent made of it.
+
+**The recorded diagram arms can be run: each has a size group**
+`eval run diagram-arms-blind` was refused ("diagram-arm-agent has no size group"): a request to any model needs one, even a recorded one that runs nothing. `src/stratamodels/catalogue.toml` tags the recorded `diagram-arm-*` models `small`, and `routing.model_tags` now returns those tags for recorded models (it skipped them, so `modelconfig.seed` wrote no row and the eval was still refused through the service). The InternSVG starter candidate is dropped: its model never loaded, so it has no drawing for any brief and could not be judged.
+
+**The Judge tab of `diagram-arms-blind` offers the agent against the agent started from a specialist**
+The tab shows the most different pair first, and that was always a specialist alone against the agent, so the agent+specialist pairs were never offered. `evals/specs/diagram-arms-blind.toml` names the pairs the eval asks about (the agent against each starter, the two starters against each other, one specialist alone as calibration).
+
 ## 2026-12-17
 
 **Context sizes for the models in use most**

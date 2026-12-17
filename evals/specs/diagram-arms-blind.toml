@@ -7,6 +7,21 @@ judge = true                     # blind: which picture is the better drawing of
 similarity = "image"
 
 [decision]
+# The contrasts this eval asks about, and no others (a judged eval otherwise offers the baseline's pairs, and the Judge tab then shows the
+# most different ones first, which were always a specialist alone against the agent: the agent started from a specialist's drawing looks
+# too like the agent's own to be offered). A specialist alone against the agent is left in once, as the calibration.
+pairs = [
+  ["agent", "agent-from-svgthinker-7b"],
+  ["agent", "agent-from-omnisvg-4b"],
+  ["agent-from-svgthinker-7b", "agent-from-omnisvg-4b"],
+  ["agent", "specialist-svgthinker-7b"],
+  # the layout experiments (Haiku author): each way of giving the agent a plan, against the plain Haiku agent, and a start against its result
+  ["agent-haiku", "agent-from-layout-sketch"],
+  ["agent-haiku", "agent-from-layout-svgthinker"],
+  ["agent-haiku", "agent-overview-in-brief"],
+  ["agent-haiku", "agent-gold-layout"],
+  ["agent-from-layout-sketch", "start-layout-sketch"],
+]
 primary = "judged"
 baseline = "agent"
 min_effect = 0.1
@@ -28,11 +43,6 @@ note = "The same agent started from SVGThinker-7B's drawing of the whole brief, 
 name = "agent-from-omnisvg-4b"
 model = "diagram-arm-agent-from-omnisvg-4b"
 note = "The same agent started from OmniSVG 1.1 4B's drawing"
-
-[[candidates]]
-name = "agent-from-internsvg-8b"
-model = "diagram-arm-agent-from-internsvg-8b"
-note = "The same agent started from InternSVG-8B's drawing"
 
 [[candidates]]
 name = "specialist-svgthinker-7b"
@@ -58,3 +68,43 @@ note = "InternSVG-8B alone"
 name = "specialist-omnisvg-4b"
 model = "diagram-arm-specialist-omnisvg-4b"
 note = "OmniSVG 1.1 4B alone"
+
+[[candidates]]
+name = "agent-haiku"
+model = "diagram-arm-agent-haiku"
+note = "The author agent alone with a Haiku author and SubQ judge: the plain baseline of the layout experiments (strata-agent experiment layout-start-2)"
+
+[[candidates]]
+name = "agent-from-layout-sketch"
+model = "diagram-arm-agent-from-layout-sketch"
+note = "The agent started from a rough layout sketch (blocks and ids from a Haiku planner that sees only the author-visible brief)"
+
+[[candidates]]
+name = "start-layout-sketch"
+model = "diagram-arm-start-layout-sketch"
+note = "The layout sketch alone: the first picture the agent was started from (intermediate result)"
+
+[[candidates]]
+name = "agent-from-layout-svgthinker"
+model = "diagram-arm-agent-from-layout-svgthinker"
+note = "The agent started from SVGThinker-7B's drawing of the planner's layout words"
+
+[[candidates]]
+name = "start-layout-svgthinker"
+model = "diagram-arm-start-layout-svgthinker"
+note = "SVGThinker-7B's drawing of the planner's layout words alone (intermediate result)"
+
+[[candidates]]
+name = "agent-from-svgthinker-haiku"
+model = "diagram-arm-agent-from-svgthinker-haiku"
+note = "The agent (Haiku author, SubQ judge) started from SVGThinker-7B's drawing of the whole brief"
+
+[[candidates]]
+name = "agent-overview-in-brief"
+model = "diagram-arm-agent-overview-in-brief"
+note = "The agent with a layout overview written with the spec as part of its brief"
+
+[[candidates]]
+name = "agent-gold-layout"
+model = "diagram-arm-agent-gold-layout"
+note = "The agent with a layout description written backwards from the agent's own finished drawings: the best a layout overview could give"

@@ -3111,16 +3111,6 @@ source = "strata-agent diagram-export, experiments specialist-vs-agent, speciali
 used_by = []
 options = { file = "evals/recorded/diagram-arms-agent-from-omnisvg-4b.jsonl", by = "prompt" }
 
-[models."diagram-arm-agent-from-internsvg-8b"]
-runtime = "recorded"
-name = "Diagram arm: The same agent started from InternSVG-8B's drawing"
-roles = ["svg-draw"]
-vram_gb = 0.0
-licence = "drawings recorded from strata-agent runs"
-source = "strata-agent diagram-export, experiments specialist-vs-agent, specialist-vs-agent-2, specialist-start"
-used_by = []
-options = { file = "evals/recorded/diagram-arms-agent-from-internsvg-8b.jsonl", by = "prompt" }
-
 [models."diagram-arm-specialist-svgthinker-7b"]
 runtime = "recorded"
 name = "Diagram arm: SVGThinker-7B alone: the model's one drawing of the brief, fitted to the canvas"
@@ -3173,6 +3163,87 @@ options = { file = "evals/recorded/diagram-arms-specialist-omnisvg-4b.jsonl", by
 
 # OpenCode Go plan models through the API (2026-12-16, probed: each answered a one-word call in 2-5 s). Not free: they spend the Go plan's windows, so each keeps a 10 % reserve
 # (`min_left`), like glm-5.3 on the CLI route. Tier and size guessed, not measured: eval before trusting the order.
+
+[models."diagram-arm-agent-haiku"]
+runtime = "recorded"
+name = "Diagram arm: The author agent alone with a Haiku author and SubQ judge: the plain baseline of the layout experiments (strata-agent experiment layout-start-2)"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments layout-start-2, layout-start-2-overview, layout-start-2-gold"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-haiku.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-layout-sketch"]
+runtime = "recorded"
+name = "Diagram arm: The agent started from a rough layout sketch (blocks and ids from a Haiku planner that sees only the author-visible brief)"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments layout-start-2, layout-start-2-overview, layout-start-2-gold"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-layout-sketch.jsonl", by = "prompt" }
+
+[models."diagram-arm-start-layout-sketch"]
+runtime = "recorded"
+name = "Diagram arm: The layout sketch alone: the first picture the agent was started from (intermediate result)"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments layout-start-2, layout-start-2-overview, layout-start-2-gold"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-start-layout-sketch.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-layout-svgthinker"]
+runtime = "recorded"
+name = "Diagram arm: The agent started from SVGThinker-7B's drawing of the planner's layout words"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments layout-start-2, layout-start-2-overview, layout-start-2-gold"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-layout-svgthinker.jsonl", by = "prompt" }
+
+[models."diagram-arm-start-layout-svgthinker"]
+runtime = "recorded"
+name = "Diagram arm: SVGThinker-7B's drawing of the planner's layout words alone (intermediate result)"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments layout-start-2, layout-start-2-overview, layout-start-2-gold"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-start-layout-svgthinker.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-svgthinker-haiku"]
+runtime = "recorded"
+name = "Diagram arm: The agent (Haiku author, SubQ judge) started from SVGThinker-7B's drawing of the whole brief"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments layout-start-2, layout-start-2-overview, layout-start-2-gold"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-svgthinker-haiku.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-overview-in-brief"]
+runtime = "recorded"
+name = "Diagram arm: The agent with a layout overview written with the spec as part of its brief"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments layout-start-2, layout-start-2-overview, layout-start-2-gold"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-overview-in-brief.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-gold-layout"]
+runtime = "recorded"
+name = "Diagram arm: The agent with a layout description written backwards from the agent's own finished drawings: the best a layout overview could give"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiments layout-start-2, layout-start-2-overview, layout-start-2-gold"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-gold-layout.jsonl", by = "prompt" }
+
 [models."glm-5.3-flash-opencode-go-api"]
 runtime = "opencode-api"
 name = "GLM 5.3 Flash (OpenCode Go plan, API)"

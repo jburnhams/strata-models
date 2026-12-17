@@ -328,6 +328,23 @@ note = "Free models share a 100,000 token team cap; the NVIDIA ones are trial en
 "svgdraw-introsvg-7b" = { group = "small" }
 "svgdraw-svgen-coder-7b" = { group = "small" }
 "svgdraw-internsvg-8b" = { group = "small" }
+# recorded diagrams of the strata-agent arms (evals/specs/diagram-arms-blind.toml): replayed, nothing runs, but a request needs a group
+"diagram-arm-agent" = { group = "small" }
+"diagram-arm-agent-from-svgthinker-7b" = { group = "small" }
+"diagram-arm-agent-from-omnisvg-4b" = { group = "small" }
+"diagram-arm-specialist-svgthinker-7b" = { group = "small" }
+"diagram-arm-specialist-introsvg-7b" = { group = "small" }
+"diagram-arm-specialist-svgen-coder-7b" = { group = "small" }
+"diagram-arm-specialist-internsvg-8b" = { group = "small" }
+"diagram-arm-specialist-omnisvg-4b" = { group = "small" }
+"diagram-arm-agent-haiku" = { group = "small" }
+"diagram-arm-agent-from-layout-sketch" = { group = "small" }
+"diagram-arm-start-layout-sketch" = { group = "small" }
+"diagram-arm-agent-from-layout-svgthinker" = { group = "small" }
+"diagram-arm-start-layout-svgthinker" = { group = "small" }
+"diagram-arm-agent-from-svgthinker-haiku" = { group = "small" }
+"diagram-arm-agent-overview-in-brief" = { group = "small" }
+"diagram-arm-agent-gold-layout" = { group = "small" }
 "svgdraw-omnisvg-4b" = { group = "small" }
 "vectorise-unlimitedsvg" = { group = "small" }
 "vectorise-refinesvg-7b" = { group = "small" }
