@@ -96,6 +96,17 @@ export const faceHandlers = [
     // like the service: each face found, with the confirmed people it looks like; the second face is nobody known (and Cy has no name)
     return HttpResponse.json({ model: 'buffalo', width: 400, height: 200, faces: [{ box: [20, 20, 120, 140], det_score: 0.99, people: [{ identity_id: 1, name: 'Ada', votes: 9, best: 0.12, mean: 0.2 }, { identity_id: 3, name: null, votes: 2, best: 0.4, mean: 0.45 }] }, { box: [220, 30, 300, 130], det_score: 0.9, people: [] }] })
   }),
+  http.post('/api/identities/:id/montage-set', async ({ params, request }) => {
+    const f = failing('montage'); if (f) return f
+    const b = await request.json() as { n: number; start: string; end: string }
+    faceMock.calls.push(`montage ${params.id} ${b.n} ${b.start}..${b.end}`)
+    const id = Number(params.id)
+    if (id === 3) return HttpResponse.json({ allowed: false, n: b.n, items: [], pool: 0, dropped: [] })
+    if (b.start === '1990') return HttpResponse.json({ allowed: true, n: b.n, pool: 4, found: 0, dropped: { count: 0, reasons: {} }, items: [] })
+    // like the service: the picks in date order, with the age at the time, and what was left out
+    const items = (faceMock.faces[id] ?? []).slice(0, 2).map((x, i) => ({ face_id: x.id, image_id: x.image_id, app: 'a', ref: `r${i}`, taken_at: 1500000000 + i * 31536000, age: i ? null : 31.4, score: 0.9 }))
+    return HttpResponse.json({ allowed: true, n: b.n, pool: 40, found: items.length, score: 0.7, parts: { face: 0.9, ages: 0.8, alike: 0.7 }, dropped: { count: 5, reasons: { 'no date': 3, 'a generated picture': 2 } }, items })
+  }),
   http.get('/api/identities/:id/together', ({ params }) => {
     const f = failing('together'); if (f) return f
     faceMock.calls.push(`together ${params.id}`)

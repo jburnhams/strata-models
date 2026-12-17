@@ -2,6 +2,13 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-17
+
+**Faces: "Best pictures over time" on a person's page**
+Jonathan: a screen for the best-N route. Under a person's faces (three or more confirmed): how many, from, to (a year, month or day), and Pick shows the chosen pictures in date order with their dates and ages, how many days were candidates and what was left out (no date, generated, date disagrees with the face); a person whose consent forbids montages is told so. Weights were checked by eye on real people (twelve picks over twelve years: frontal, large, evenly aged) and left as they are.
+- `web/src/components/PersonPage.tsx` (`BestPictures`), `web/src/faces.ts`, `web/tests/utils/faces.ts`, `web/tests/integration/Faces.test.tsx`, rebuilt bundle.
+
+
 ## 2026-12-16 (`claude/glm-list-price`)
 
 **GLM 5.3 on the OpenCode Go plan is listed at Z.ai's price**

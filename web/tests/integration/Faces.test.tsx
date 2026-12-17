@@ -30,6 +30,49 @@ describe('Faces: people', () => {
   })
 })
 
+describe('Faces: best pictures over time', () => {
+  it('picks the best pictures between two dates and says what was left out', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1' })
+    await screen.findByRole('heading', { name: 'Best pictures over time' })
+    await user.click(screen.getByRole('button', { name: 'Pick' }))
+    expect(await screen.findByText('Give a start: a year, a month (2019-06) or a day.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/From/), '2010')
+    await user.type(screen.getByLabelText(/To/), '2020')
+    const count = screen.getByLabelText(/How many/)
+    await user.clear(count)
+    await user.click(screen.getByRole('button', { name: 'Pick' }))
+    expect(await screen.findByText('Give how many pictures, at least 2.')).toBeInTheDocument()
+    await user.type(count, '8')
+    await user.click(screen.getByRole('button', { name: 'Pick' }))
+    const grid = await screen.findByRole('grid', { name: 'Best pictures of Ada' })
+    expect(within(grid).getAllByRole('row')).toHaveLength(2)
+    expect(screen.getByText(/left out: 3 no date, 2 a generated picture/)).toBeInTheDocument()
+    expect(screen.getByText(/age 31/)).toBeInTheDocument()
+    expect(faceMock.calls).toContain('montage 1 8 2010..2020')
+  })
+  it('says so when nothing fits and when it fails', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1' })
+    await screen.findByRole('heading', { name: 'Best pictures over time' })
+    await user.type(screen.getByLabelText(/From/), '1990')
+    await user.type(screen.getByLabelText(/To/), '1991')
+    await user.click(await screen.findByRole('button', { name: /^Pick/ }))
+    expect(await screen.findByText('No pictures fit')).toBeInTheDocument()
+    faceMock.fail = 'montage'
+    await user.click(await screen.findByRole('button', { name: /^Pick/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('the face store is busy')
+    expect(screen.queryByText('No pictures fit')).not.toBeInTheDocument() // the old answer is not left beside the error
+  })
+  it('explains a person whose consent does not allow montages', async () => {
+    faceMock.people = faceMock.people.map(p => (p.id === 3 ? { ...p, faces: 4 } : p))
+    const { user } = setup(<App />, { route: '/faces/people/3' })
+    await screen.findByRole('heading', { name: 'Best pictures over time' })
+    await user.type(screen.getByLabelText(/From/), '2010')
+    await user.type(screen.getByLabelText(/To/), '2020')
+    await user.click(screen.getByRole('button', { name: 'Pick' }))
+    expect(await screen.findByText(/is not to be used in montages/)).toBeInTheDocument()
+  })
+})
+
 describe('Faces: often in pictures with', () => {
   it('lists the people who share pictures, linked to their pages, and nothing for a person with none', async () => {
     const { unmount } = setup(<App />, { route: '/faces/people/1' })

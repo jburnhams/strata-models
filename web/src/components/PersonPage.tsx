@@ -10,7 +10,7 @@ import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { AsyncButton, BulkBar, Button, Checkbox, DataView, Disclosure, EmptyState, Field, Input, NativeSelect, NumberField, PageHeader, PartialDateField, SelectableGrid, Skeleton, Status, TableSkeleton, TextLink, Thumbnail, UndoBar, format, formatPartialDate, useAsyncAction, useLoad, useSearchParam, useSelection, useUndoable, type PartialDateValue } from 'strata-react'
-import { dateFieldError, datedFields, facesApi, personName, readBirth, readDateSource, readDeath, type Doubtful, type Face, type Person, type ReferencePack, type ReferencePose, type Relation, type Relative } from '../faces'
+import { dateFieldError, datedFields, facesApi, personName, readBirth, readDateSource, readDeath, type BestSet, type Doubtful, type Face, type Person, type ReferencePack, type ReferencePose, type Relation, type Relative } from '../faces'
 import { FaceInPhoto } from './FaceInPhoto'
 import { SourcePicker, useSource, withSource } from './SourcePicker'
 
@@ -439,6 +439,48 @@ function Check({ person, people, open, setOpen }: Open & { person: Person; peopl
   )
 }
 
+const utcDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }) // the range's dates are UTC
+const when = (t: number) => utcDate.format(t * 1000)
+
+/** The best N pictures of the person between two dates, spread over the range: for a montage of faces that line up. */
+function BestPictures({ person, setOpen }: Pick<Open, 'setOpen'> & { person: Person }) {
+  const who = personName(person)
+  const [n, setN] = useState<number | null>(12)
+  const [start, setStart] = useState('')
+  const [end, setEnd] = useState('')
+  const [set, setSet] = useState<BestSet | null>(null)
+  const pick = useAsyncAction(async () => { setSet(null); setSet(await facesApi.bestSet(person.id, n ?? 0, start.trim(), end.trim())) }, {
+    validate: () => ({ n: n !== null && n >= 2 ? undefined : 'Give how many pictures, at least 2.', start: start.trim() ? undefined : 'Give a start: a year, a month (2019-06) or a day.', end: end.trim() ? undefined : 'Give an end: a year, a month or a day.' }),
+  })
+  const selection = useSelection(set?.items ?? [], f => String(f.face_id))
+  const reasons = set && !Array.isArray(set.dropped) && set.dropped ? Object.entries(set.dropped.reasons).sort(([, a], [, b]) => b - a) : []
+  return (
+    <section aria-labelledby="best" className="grid gap-4">
+      <h2 id="best" className="type-heading">Best pictures over time</h2>
+      <p className="type-body-sm max-w-prose text-muted-foreground">{`The best pictures of ${who} between two dates, spread evenly over their ages: large, front-facing, with room around the face, alike in pose and light. Pictures whose date does not fit the face are left out.`}</p>
+      <form className="flex flex-wrap items-start gap-3" onSubmit={e => { e.preventDefault(); pick.run() }}>
+        <Field label="How many" error={pick.fieldErrors.n} className="w-28"><NumberField value={n} min={2} max={60} step={1} onChange={v => { setN(v); pick.clearFieldError('n') }} /></Field>
+        <Field label="From" hint="Year, month or day" error={pick.fieldErrors.start} className="w-40"><Input value={start} onChange={e => { setStart(e.target.value); pick.clearFieldError('start') }} /></Field>
+        <Field label="To" hint="Year, month or day" error={pick.fieldErrors.end} className="w-40"><Input value={end} onChange={e => { setEnd(e.target.value); pick.clearFieldError('end') }} /></Field>
+        <div className="pt-6"><AsyncButton type="submit" phase={pick.phase} error={pick.error} labels={{ idle: 'Pick', pending: 'Picking…', done: 'Picked' }} /></div>
+      </form>
+      {pick.error && <p role="alert" className="type-body-sm text-destructive">{pick.error}</p>}
+      {set && !set.allowed && <EmptyState title={`${who} is not to be used in montages`}>Their consent setting does not allow composing pictures of them.</EmptyState>}
+      {set && set.allowed && set.items.length === 0 && <EmptyState title="No pictures fit">{`Nothing usable between those dates (${format.count(set.pool, 'candidate day')}). Try a wider range.`}</EmptyState>}
+      {set && set.items.length > 0 && (
+        <div className="grid gap-3">
+          <p className="type-body-sm text-muted-foreground">{`${format.count(set.items.length, 'picture')} from ${format.count(set.pool, 'candidate day')}${reasons.length ? `; left out: ${reasons.map(([why, c]) => `${format.integer(c)} ${why}`).join(', ')}` : ''}.`}</p>
+          <SelectableGrid
+            label={`Best pictures of ${who}`} rows={set.items} rowKey={f => String(f.face_id)} selection={{ ...selection, rowLabel: f => `Face ${f.face_id}, ${when(f.taken_at)}` }}
+            renderImage={f => <Thumbnail src={facesApi.cropUrl(f.face_id)} alt="" missing="No picture" className="size-full" />}
+            detail={f => `${when(f.taken_at)}${f.age != null ? `, age ${Math.round(f.age)}` : ''}`} onAction={f => setOpen(String(f.face_id))} selectionBehavior="replace" tileSize="sm"
+          />
+        </div>
+      )}
+    </section>
+  )
+}
+
 const PAGE = 200
 
 function Suggested({ person, open, setOpen }: Open & { person: Person }) {
@@ -761,6 +803,7 @@ export default function PersonPage() {
         ) : null)}
       </DataView>
       {p && p.faces > 0 && <Together key={`together-${p.id}`} person={p} source={source} />}
+      {p && p.faces >= 3 && <BestPictures key={`best-${p.id}`} person={p} setOpen={setOpen} />}
       {p && p.faces >= 3 && (check
         ? <Check key={`check-${p.id}`} person={p} people={people.status === 'ready' ? people.data : []} open={open} setOpen={setOpen} />
         : <div><Button variant="ghost" onPress={() => setCheck(true)}>Check for faces that are not them</Button></div>)}
