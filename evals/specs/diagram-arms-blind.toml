@@ -1,5 +1,5 @@
 name = "diagram-arms-blind"
-question = "Which way of drawing a diagram or illustration from a brief gives the best picture: a specialist text-to-SVG model alone, strata-agent's author agent alone, or the agent started from a specialist's drawing (and which specialist)? People judge, blind and in pairs, with the brief's spec shown beside the pictures."
+question = "Which way of drawing a diagram or illustration from a brief gives the best picture: strata-agent's author agent alone, started from a specialist text-to-SVG model's drawing (and which specialist), or given a plan (a layout sketch, a specialist's drawing of the layout, an overview in the brief)? People judge those contrasts blind and in pairs, with the brief's spec shown beside the pictures; the specialists' own drawings and the intermediate pictures are compared on fidelity and in the Outputs tab."
 role = "svg-draw"
 dataset = "diagram-arms-blind"   # scripts/evals/diagram_arms_blind.py from `strata-agent diagram-export`: the corpus briefs, input.context is the brief's spec as text
 metrics = ["diagram_fidelity", "svg_shapes", "latency_s", "failed"]
@@ -9,18 +9,16 @@ similarity = "image"
 [decision]
 # The contrasts this eval asks about, and no others (a judged eval otherwise offers the baseline's pairs, and the Judge tab then shows the
 # most different ones first, which were always a specialist alone against the agent: the agent started from a specialist's drawing looks
-# too like the agent's own to be offered). A specialist alone against the agent is left in once, as the calibration.
+# too like the agent's own to be offered). The Judge tab shows the most different unjudged pair first, so a specialist's own drawing against a finished one (always the most different) would be the only pair offered until all of its pairs were judged. Specialists alone are therefore not judged here: they are compared on `diagram_fidelity` and looked at in the Outputs tab, and the judged contrasts are the starts and the plans.
 pairs = [
   ["agent", "agent-from-svgthinker-7b"],
   ["agent", "agent-from-omnisvg-4b"],
   ["agent-from-svgthinker-7b", "agent-from-omnisvg-4b"],
-  ["agent", "specialist-svgthinker-7b"],
-  # the layout experiments (Haiku author): each way of giving the agent a plan, against the plain Haiku agent, and a start against its result
+  # the layout experiments (Haiku author): each way of giving the agent a plan, against the plain Haiku agent
   ["agent-haiku", "agent-from-layout-sketch"],
   ["agent-haiku", "agent-from-layout-svgthinker"],
   ["agent-haiku", "agent-overview-in-brief"],
   ["agent-haiku", "agent-gold-layout"],
-  ["agent-from-layout-sketch", "start-layout-sketch"],
 ]
 primary = "judged"
 baseline = "agent"
