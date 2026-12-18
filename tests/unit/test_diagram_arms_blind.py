@@ -144,8 +144,15 @@ def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writ
         (export / label).mkdir(parents=True)
         (export / label / "t3-gingerbread.svg").write_text(SVG)
         (export / label / "t3-gingerbread.png").write_bytes(b"png")
-        before = [{"role": "layout", "model": "m", "sent": "s", "answer": "a"}] if "layout" in label or "parts" in label else []
-        started = any(k in label for k in ("layout", "parts", "gold-haiku", "gold-svgthinker")) and label != "agent-gold-layout"
+        before = (
+            [{"role": "layout", "model": "m", "sent": "s", "answer": "a"}]
+            if "layout" in label or "parts" in label
+            else []
+        )
+        started = (
+            any(k in label for k in ("layout", "parts", "gold-haiku", "gold-svgthinker"))
+            and label != "agent-gold-layout"
+        )
         if started:
             (export / label / "t3-gingerbread.start.svg").write_text(SVG)
             (export / label / "t3-gingerbread.start.png").write_bytes(b"png")
