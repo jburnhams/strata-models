@@ -99,7 +99,7 @@ def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writ
     with open(os.path.join(ROOT, "src", "stratamodels", "models.toml"), "rb") as f:
         models = tomllib.load(f)["models"]
     names = [c["name"] for c in eval_spec["candidates"]]
-    assert len(names) == 16
+    assert len(names) == 26
     assert eval_spec["decision"]["baseline"] in names
     # the arm labels strata-agent's `diagram-export` gives its folders (diagrams/export.py `label`)
     labels = [
@@ -117,11 +117,21 @@ def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writ
         "agent+svgthinker-7b-haiku",
         "agent-overview-in-brief",
         "agent-gold-layout",
+        "agent+parts-svgthinker",
+        "agent+parts-agent",
+        "agent+parts-full",
+        "agent+gold-haiku",
+        "agent+gold-svgthinker",
     ]
     starts = [
         "start-layout-sketch",
         "start-layout-svgthinker",
-    ]  # the intermediate picture of the arms that began from a layout
+        "start-parts-svgthinker",
+        "start-parts-agent",
+        "start-parts-full",
+        "start-gold-haiku",
+        "start-gold-svgthinker",
+    ]  # the intermediate picture of the arms that began from a layout, from parts or from a gold drawing
     assert sorted([B.slug(x) for x in labels] + starts) == sorted(names)
     for c in eval_spec["candidates"]:
         model = models[c["model"]]
@@ -134,8 +144,8 @@ def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writ
         (export / label).mkdir(parents=True)
         (export / label / "t3-gingerbread.svg").write_text(SVG)
         (export / label / "t3-gingerbread.png").write_bytes(b"png")
-        before = [{"role": "layout", "model": "m", "sent": "s", "answer": "a"}] if "layout" in label else []
-        started = "layout" in label
+        before = [{"role": "layout", "model": "m", "sent": "s", "answer": "a"}] if "layout" in label or "parts" in label else []
+        started = any(k in label for k in ("layout", "parts", "gold-haiku", "gold-svgthinker")) and label != "agent-gold-layout"
         if started:
             (export / label / "t3-gingerbread.start.svg").write_text(SVG)
             (export / label / "t3-gingerbread.start.png").write_bytes(b"png")
