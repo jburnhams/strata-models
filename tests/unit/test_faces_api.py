@@ -858,7 +858,9 @@ def test_a_picture_lying_on_its_side_is_shown_upright_and_so_are_its_faces(clien
         client.put(f"/api/faces/{f2}/rotation", json=dict(turns=0)).json()["rotation"] == 0
     )  # this face is upright in a turned picture
     assert client.put(f"/api/faces/{f2}/rotation", json=dict(turns=None)).json()["rotation"] is None
-    assert client.put(f"/api/faces/{f2}/rotation", json=dict(turns=1, source="auto")).status_code == 400  # a face is turned by a person for now
+    assert (
+        client.put(f"/api/faces/{f2}/rotation", json=dict(turns=1, source="auto")).status_code == 400
+    )  # a face is turned by a person for now
     assert client.put(f"/api/faces/images/{img['id']}/rotation", json=dict(turns=9)).status_code == 400
     assert client.put(f"/api/faces/images/{img['id']}/rotation", json=dict(turns=None)).status_code == 400
     assert client.put(f"/api/faces/{f1}/rotation", json=dict(turns=7)).status_code == 400
