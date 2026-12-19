@@ -180,6 +180,9 @@ def test_every_candidate_of_the_spec_has_its_model_and_the_file_the_builder_writ
         "output"
     ]
     assert final["pipeline"][0]["role"] == "layout"
+    assert final["pipeline"][-1]["role"] == "start" and os.path.isfile(
+        final["pipeline"][-1]["image"]
+    )  # the start picture shows under the steps
     start = json.loads((data / "evals" / "recorded" / "diagram-arms-start-layout-sketch.jsonl").read_text())["output"]
     assert start["fidelity"] is None and start["seconds"] is None and "pipeline" not in start
 

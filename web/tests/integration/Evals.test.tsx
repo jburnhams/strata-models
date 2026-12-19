@@ -231,7 +231,7 @@ describe('An experiment', () => {
   it('lays picture outputs out in one comparison grid, with a pipeline\'s steps under its tile, and steps through items by key', async () => {
     const d = evalFixtures.outputs()
     const pic = (n: string, extra = {}) => ({ output: { path: `/o/${n}.png`, width: 64, height: 64, ...extra }, error: null, run_s: 2 });
-    (d.items[0] as { outputs: Record<string, unknown> }).outputs = { 'large-v3': pic('a'), turbo: pic('b', { pipeline: [{ role: 'text', model: 'qwen3.5-9b-vl', sent: 'a cat', answer: 'a ginger cat' }] }), small: { output: null, error: 'out of memory' } }
+    (d.items[0] as { outputs: Record<string, unknown> }).outputs = { 'large-v3': pic('a'), turbo: pic('b', { pipeline: [{ role: 'text', model: 'qwen3.5-9b-vl', sent: 'a cat', answer: 'a ginger cat', image: '/o/start.png' }] }), small: { output: null, error: 'out of memory' } }
     server.use(http.get('/api/evals/:name/outputs', () => HttpResponse.json(d)))
     const { user } = setup(<App />, { route: '/evals/transcribe-en?tab=outputs' })
     const grid = await screen.findByLabelText(/Item u1: 2\spictures/)
@@ -239,6 +239,7 @@ describe('An experiment', () => {
     expect(within(grid).getAllByText('2.0 s in all').length).toBeGreaterThan(0) // not blind: each tile names its candidate and time
     await user.click(within(grid).getByRole('button', { name: /Pipeline: 1 steps/ }))
     expect(screen.getByText('a ginger cat')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: "Step 1's picture" })).toHaveAttribute('src', expect.stringContaining(encodeURIComponent('/o/start.png')))
     expect(screen.getByText('Failed: out of memory')).toBeInTheDocument() // a failure stays a card beside the grid
     await user.keyboard('j')
     expect(await screen.findByText('Prompt: a dog')).toBeInTheDocument()

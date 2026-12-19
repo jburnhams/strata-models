@@ -132,8 +132,8 @@ export const api = {
 // ---- evals -------------------------------------------------------------------------------------------------------------------------------
 export interface Stage { role: string; model: string | null; params: Record<string, unknown>; options: Record<string, unknown>; input: string; send: string; into: string; note: string }
 export interface Candidate { name: string; model: string; params: Record<string, unknown>; options: Record<string, unknown>; note: string; stages?: Stage[] }
-/** One step of a pipeline candidate's output: what it was sent and (for a stage) what it answered. The last step is the candidate's own job. */
-export interface Step { role: string; model: string; sent: string; answer?: string; params?: Record<string, unknown>; run_s?: number | null; load_s?: number | null; tokens_out?: number | null }
+/** One step of a pipeline candidate's output: what it was sent and (for a stage) what it answered, and the picture it made (a path the images route serves), if it made one. The last step is the candidate's own job. */
+export interface Step { role: string; model: string; sent: string; answer?: string; image?: string; params?: Record<string, unknown>; run_s?: number | null; load_s?: number | null; tokens_out?: number | null }
 export interface ItemOutputs { id: string; input: Record<string, unknown>; has_media: boolean; reference: Record<string, unknown> | null; outputs: Record<string, { output: unknown; error: string | null; run_s?: number | null; load_s?: number | null } | null> }
 export interface Experiment {
   name: string; question?: string; role?: string; dataset?: string; metrics?: string[]; candidates?: Candidate[]; primary?: string; baseline?: string
