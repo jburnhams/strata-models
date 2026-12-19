@@ -66,12 +66,6 @@ def light_of(path: str) -> tuple[float, float] | None:
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0, (r - b) / (r + b + 1e-6)
 
 
-def quarter_turns(kps: Any) -> int:
-    """Quarter turns clockwise that bring a face upright by its eye line alone: a hint, not a decision (a tilted head or a profile has the same eye line as a picture on its side)."""
-    (x0, y0), (x1, y1) = kps[0], kps[1]
-    return (-round(math.degrees(math.atan2(y1 - y0, x1 - x0)) / 90.0)) % 4
-
-
 def _dropped_answer(dropped: dict[str, str]) -> dict:
     reasons: dict[str, int] = {}
     for why in dropped.values():

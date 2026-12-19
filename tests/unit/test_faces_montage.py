@@ -233,13 +233,6 @@ def test_a_wrongly_dated_picture_is_weighed_by_its_age_not_left_out_and_dates_co
     assert min(i["taken_at"] for i in out["items"]) < day(2006, 1, 1)
 
 
-def test_the_eye_line_is_only_a_hint_of_which_way_up():
-    assert FM.quarter_turns([(400, 300), (600, 300)]) == 0
-    assert FM.quarter_turns([(500, 200), (500, 400)]) == 3  # the right eye below the left: turned a quarter clockwise
-    assert FM.quarter_turns([(600, 300), (400, 300)]) == 2
-    assert FM.quarter_turns([(500, 400), (500, 200)]) == 1
-
-
 def test_a_pick_says_how_far_to_turn_it_upright_from_what_is_stored(fs):
     who = fs.create_identity("Lu")
     ids = [put(fs, f"r{i}", day(2010 + i, 6, 1), seed=i) for i in range(3)]
