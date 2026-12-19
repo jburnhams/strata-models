@@ -47,7 +47,7 @@ export interface Identified { model: string; width: number; height: number; face
 /** The people confirmed in the same pictures as a person: `pictures` shared with them, out of the person's own `of`. */
 export interface Together { of: number; items: { identity_id: number; name: string | null; pictures: number }[] }
 /** One of the best N pictures of a person over a date range: where it was taken, how old they were, and its own score. */
-export interface BestPick { face_id: number; image_id: number; app: string; ref: string; taken_at: number; age: number | null; score: number; dated_by?: 'date' | 'age' }
+export interface BestPick { face_id: number; image_id: number; app: string; ref: string; taken_at: number; age: number | null; score: number; dated_by?: 'date' | 'age'; rotate?: number }
 export interface BestSet { allowed: boolean; n: number; pool: number; range?: [number, number]; redated?: number; found?: number; score?: number; parts?: Record<string, number>; dropped?: { count: number; reasons: Record<string, number> } | unknown[]; items: BestPick[] }
 export interface Group { faces: number[]; size: number }
 export interface SearchHit { face: Face; distance: number; app: string; ref: string }

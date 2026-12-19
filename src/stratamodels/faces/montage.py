@@ -22,6 +22,9 @@ from stratamodels.db.models import FaceImage
 from stratamodels.faces.store import NotFound
 
 EXCLUDED_CAPTURE_TYPES = frozenset({"generated", "derivative"})
+# Dates over everything else: an even spread over the range counts (1.5) well above the faces' own score (0.45); the `quality` slot is spent on how far a date
+# can be trusted (1 a date the face agrees with, 0 a date read off the face's apparent age), so a reliably dated picture is preferred, never required.
+WEIGHTS = M.Weights(quality=0.3, ages=1.5)
 SHORTLIST = 300  # candidates whose crops are read for light: the best by their own score, so a long archive costs a bounded read
 
 
@@ -63,6 +66,12 @@ def light_of(path: str) -> tuple[float, float] | None:
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0, (r - b) / (r + b + 1e-6)
 
 
+def quarter_turns(kps: Any) -> int:
+    """Quarter turns clockwise that bring a face upright, from its eye line (a scan or a phone picture without orientation lies on its side); 0 for upright."""
+    (x0, y0), (x1, y1) = kps[0], kps[1]
+    return (-round(math.degrees(math.atan2(y1 - y0, x1 - x0)) / 90.0)) % 4
+
+
 def _dropped_answer(dropped: dict[str, str]) -> dict:
     reasons: dict[str, int] = {}
     for why in dropped.values():
@@ -95,16 +104,17 @@ def select(
     """The answer of `montage-set`: {allowed, n, range, pool, dropped, score, parts, weights, target, items}. `crop_path(face_id)` gives a
     cached crop to measure light on (None when there is none); without it, or with `measure_light` false, light is left out of the score.
 
-    `start` and `end` are optional: left out, they are the earliest and latest date available. `use_ages` (default: when `start` is left out)
-    lets a picture whose date is missing or disagrees with the face (a scan of a childhood photo carries its scan date) count at the date its
-    estimated age puts it, given the person's birth date, when that is earlier than the earliest date there is: the range grows to take it in."""
+    `start` and `end` are optional: left out, they are the earliest and latest date available. `use_ages` (default true) lets a picture whose date
+    is missing or disagrees with the face (a scan of a childhood photo carries its scan date) count at the date its estimated age puts it, given
+    the person's birth date, instead of being left out: such a picture is scored as less reliably dated (`WEIGHTS`), so one with a trustworthy date is
+    preferred, and the range grows to take in an earlier one. Even coverage of the range outweighs the pictures' own scores (`WEIGHTS`)."""
     if n < 1:
         raise ValueError("n is at least 1")
     t0 = None if start in (None, "") else parse_time(start, "start")
     t1 = None if end in (None, "") else parse_time(end, "end")
     if t0 is not None and t1 is not None and t1 <= t0:
         raise ValueError("end is not after start")
-    ages_ok = (t0 is None) if use_ages is None else use_ages
+    ages_ok = True if use_ages is None else use_ages
     target = target or M.Target()
     ident = store.identity(identity_id)
     if ((ident.get("fields") or {}).get("consent") or {}).get("allow_compose") is False:
@@ -170,18 +180,19 @@ def select(
             born = parse_time(birth, "start")
         except ValueError:
             born = None
-        dated = [f.taken_at for f in kept if f.taken_at is not None]
-        earliest = min(dated) if dated else float("inf")
         if born is not None:
             for key in list(off):
                 f = faces[key]
                 if f.est_age is None or f.est_age < 0:
                     continue
                 when = born + f.est_age * 365.25 * M.SECONDS_PER_DAY
-                if when < earliest and (t0 is None or when >= t0):
+                if (t0 is None or when >= t0) and (t1 is None or when <= t1):
                     kept.append(dataclasses.replace(f, taken_at=when, age=f.est_age))
                     redated.add(key)
                     del dropped[key]
+    kept = [
+        dataclasses.replace(f, quality=0.0 if f.key in redated else 1.0) for f in kept
+    ]  # how far the date can be trusted
     # the open end of the range is the earliest or latest date there is within the end that was stated
     dates = [
         f.taken_at
@@ -201,11 +212,18 @@ def select(
     per_day: dict[int, M.Face] = {}
     for f in inside:
         day = int((f.taken_at or 0.0) // M.SECONDS_PER_DAY)
-        if day not in per_day or M.face_score(f, target) > M.face_score(per_day[day], target):
+        if day not in per_day or M.face_score(f, target, WEIGHTS) > M.face_score(per_day[day], target, WEIGHTS):
             per_day[day] = f
-    short = sorted(per_day.values(), key=lambda f: -M.face_score(f, target))[
-        : max(SHORTLIST, n)
-    ]  # never fewer than asked for
+    # the shortlist keeps the best of every stretch of the range first (a poor scan from a sparse year must not lose to a dense year's best), then the best of the rest
+    ranked = sorted(per_day.values(), key=lambda f: -M.face_score(f, target, WEIGHTS))
+    room = max(SHORTLIST, n)  # never fewer than asked for
+    stretches = max(1, min(room // 2, max(n * 4, 40)))
+    width = (t1 - t0) / stretches or 1.0
+    best_of: dict[int, M.Face] = {}
+    for f in ranked:
+        best_of.setdefault(min(stretches - 1, int(((f.taken_at or t0) - t0) / width)), f)
+    short = list(best_of.values())
+    short += [f for f in ranked if f not in short][: max(0, room - len(short))]
     if measure_light and crop_path is not None:
         lit: list[M.Face] = []
         for f in short:
@@ -213,7 +231,7 @@ def select(
             reading = light_of(p) if p and os.path.isfile(p) else None
             lit.append(dataclasses.replace(f, luma=reading[0], warmth=reading[1]) if reading else f)
         short = lit
-    got = M.pick(short, n, start=t0, end=t1, target=target, iters=iters, seed=seed)
+    got = M.pick(short, n, start=t0, end=t1, target=target, weights=WEIGHTS, iters=iters, seed=seed)
     items = []
     for f in got.faces:
         r, im = by_key[f.key], info[int(by_key[f.key]["image_id"])]
@@ -235,6 +253,7 @@ def select(
                 score=round(got.face_scores[f.key], 4),
                 luma=f.luma,
                 warmth=f.warmth,
+                rotate=quarter_turns(f.kps),
                 dated_by="age" if f.key in redated else "date",
                 source=dict(
                     original=original,
@@ -254,7 +273,7 @@ def select(
         redated=len(redated),
         score=round(got.score, 4),
         parts={k: round(v, 4) for k, v in got.parts.items()},
-        weights=dataclasses.asdict(M.Weights()),
+        weights=dataclasses.asdict(WEIGHTS),
         target=dataclasses.asdict(target),
         items=items,
     )
