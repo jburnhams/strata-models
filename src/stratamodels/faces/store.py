@@ -704,6 +704,41 @@ class FaceStore:
             s.commit()
             return [f.id for f in faces]
 
+    def rotation_candidates(self, *, after=0, limit=100, recheck=False, scan=2000):
+        """Pictures worth looking at for a turn: a kept copy, not yet checked (`rotation` null; with `recheck`, also those an automatic check found upright),
+        and every landmarked face lying the same quarter turn off upright by its eye line. Reads the `scan` pictures after id `after`; answers
+        ({image_id, medium, turns, faces} for up to `limit` of them, the last picture id read), so a caller pages on with it."""
+        from stratamodels.faces.orientation import candidate_turns
+
+        with self.session() as s:
+            q = sa.select(FaceImage.id, FaceImage.medium).where(
+                FaceImage.id > int(after), FaceImage.medium.is_not(None)
+            )
+            if recheck:
+                q = q.where(
+                    sa.or_(
+                        FaceImage.rotation.is_(None),
+                        sa.and_(FaceImage.rotation_source == "auto", FaceImage.rotation == 0),
+                    )
+                )
+            else:
+                q = q.where(FaceImage.rotation.is_(None))
+            rows = list(s.execute(q.order_by(FaceImage.id).limit(max(1, int(scan)))))
+            if not rows:
+                return [], int(after)
+            by: dict[int, list] = {}
+            for f in s.scalars(sa.select(Face).where(Face.image_id.in_([r[0] for r in rows]))):
+                by.setdefault(f.image_id, []).append(dict(kps=f.kps))
+            out, last = [], rows[-1][0]
+            for image_id, medium in rows:
+                turns = candidate_turns(by.get(image_id, []))
+                if turns:
+                    out.append(dict(image_id=image_id, medium=medium, turns=turns, faces=len(by[image_id])))
+                    if len(out) >= int(limit):
+                        last = image_id
+                        break
+            return out, last
+
     def set_face_rotation(self, face_id, turns):
         """A face's own quarter turns clockwise to upright, when it differs from its picture's (None: follow the picture)."""
         if turns is not None and int(turns) not in (0, 1, 2, 3):

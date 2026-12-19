@@ -2,6 +2,9 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-19 (`claude/faces-rotation-detect`)
+- Faces: pictures lying on their side are found and turned. After a picture is indexed, when every landmarked face in it lies the same quarter turn off upright by its eye line, the picture is looked at four ways (turned 0-3 quarter turns) by `image-embed` (CLIP ViT-B/32) and a small head (`faces/orientation.py`, fitted on pictures turned by known amounts, shipped as `orientation.npz`); a clear answer is stored as an automatic rotation (never over a person's), an unclear one marks the picture checked. `POST /api/faces/rotation/check` runs the same over the unchecked candidates in pages (`dry_run` by default; `image_ids` to look at chosen pictures; `recheck`). `STRATA_FACES_AUTO_ROTATE=0` turns the check at index time off. Face-only turns (a person lying down in an upright picture) are not detected yet.
+
 ## 2026-12-19 (`claude/faces-rotation`)
 - Faces: a picture or a face can be turned upright. New columns `face_images.rotation` / `rotation_source` and `faces.rotation` (quarter turns clockwise on top of the EXIF turn; a face's own turn wins, else its picture's), `PUT /api/faces/images/{id}/rotation` and `PUT /api/faces/{id}/rotation`. The kept-copy preview (`/picture`) and every face crop are served turned upright; the stored boxes stay in the un-turned picture. The photo view has Turn left / Turn right and moves its boxes with the turn; best-picture picks carry the stored `rotate`. Detecting which pictures need it follows in a later change.
 
