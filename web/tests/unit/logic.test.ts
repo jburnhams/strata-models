@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bucketSeries, costClass, describeJob, evalsWords, filterRows, finding, leaderboardFinding, processName, seconds, spendFinding, ticksOf, usd, vramParts } from '../../src/logic'
 import { jobsUrl, spendUrl } from '../../src/api'
+import { turnBox } from '../../src/faces'
 import { appParts, byApp } from '../../src/components/UsagePage'
 import { fixtures, leaderboardFixture, spendFixtures } from '../utils/server'
 
@@ -168,5 +169,17 @@ describe('the leaderboard helpers', () => {
     expect(evalsWords(rows[3].evals)).toBe('')
     expect(leaderboardFinding(rows, 30)).toBe('haiku was called most in the last 30 days: 200 calls of 330. 3 of 4 models were used, and the cloud ones cost $0.35.')
     expect(leaderboardFinding([rows[3]], 7)).toBe('No model was called in the last 7 days.')
+  })
+})
+
+describe('turnBox', () => {
+  it('moves a box with its picture turned clockwise by quarter turns, and back after four', () => {
+    const b: [number, number, number, number] = [10, 20, 30, 60] // in a 200 x 100 picture
+    expect(turnBox(b, 200, 100, 0)).toEqual(b)
+    expect(turnBox(b, 200, 100, 1)).toEqual([40, 10, 80, 30]) // 100 x 200 once turned
+    expect(turnBox(b, 200, 100, 2)).toEqual([170, 40, 190, 80])
+    expect(turnBox(b, 200, 100, 3)).toEqual([20, 170, 60, 190])
+    expect(turnBox(b, 200, 100, 5)).toEqual(turnBox(b, 200, 100, 1))
+    expect(turnBox(b, 200, 100, -1)).toEqual(turnBox(b, 200, 100, 3))
   })
 })

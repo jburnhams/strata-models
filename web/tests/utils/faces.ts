@@ -260,6 +260,14 @@ export const faceHandlers = [
     faceMock.tags = faceMock.tags.map(t => (t.tag === params.tag ? { ...t, opt_in: b.opt_in, share_named: b.share_named ?? t.share_named } : t))
     return HttpResponse.json({ tag: params.tag, opt_in: b.opt_in, share_named: b.share_named ?? false })
   }),
+  http.put('/api/faces/images/:id/rotation', async ({ params, request }) => {
+    const b = (await request.json()) as { turns: number }
+    faceMock.calls.push(`turn ${params.id} ${b.turns}`)
+    const i = faceMock.images[Number(params.id)]
+    if (!i) return notFound('picture')
+    i.rotation = b.turns
+    return HttpResponse.json(i)
+  }),
   http.get('/api/faces/images/:id', ({ params }) => { const i = faceMock.images[Number(params.id)]; return i ? HttpResponse.json(i) : notFound('picture') }),
   http.get('/api/faces/:id', ({ params }) => {
     const id = Number(params.id)

@@ -2,6 +2,9 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-19 (`claude/faces-rotation`)
+- Faces: a picture or a face can be turned upright. New columns `face_images.rotation` / `rotation_source` and `faces.rotation` (quarter turns clockwise on top of the EXIF turn; a face's own turn wins, else its picture's), `PUT /api/faces/images/{id}/rotation` and `PUT /api/faces/{id}/rotation`. The kept-copy preview (`/picture`) and every face crop are served turned upright; the stored boxes stay in the un-turned picture. The photo view has Turn left / Turn right and moves its boxes with the turn; best-picture picks carry the stored `rotate`. Detecting which pictures need it follows in a later change.
+
 ## 2026-12-19 (`claude/montage-dates-weight`)
 - Best pictures: a picture whose date disagrees with the face (or has none) is no longer left out: it counts at the date its estimated age gives (birth date needed) and is scored as less reliably dated. Even date coverage now outweighs the pictures' own scores, and the shortlist keeps the best of every stretch of the range, so a sparse early period (childhood scans) is covered instead of jumping from one year to the next decade. Each pick says `rotate` (quarter turns to upright from the eye line) and the web preview turns it.
 

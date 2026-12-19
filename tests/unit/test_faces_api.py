@@ -834,3 +834,36 @@ def test_together_over_http(client, scheduler, tmp_path):
         of=1, items=[dict(identity_id=b, name="Bob", pictures=1)]
     )
     assert client.get("/api/identities/999/together").status_code == 404
+
+
+def test_a_picture_lying_on_its_side_is_shown_upright_and_so_are_its_faces(client, scheduler, tmp_path):
+    img = index(client, scheduler, picture(tmp_path), "rot")  # 200 x 100
+    f1, f2 = (f["id"] for f in img["faces"])
+    assert img["rotation"] is None and img["faces"][0]["rotation"] is None
+    flat = client.get(f"/api/faces/images/{img['id']}/picture")
+    assert size_of(flat)[0] > size_of(flat)[1]
+    crop_before = client.get(f"/api/faces/{f1}/crop", params=dict(px=64))
+    one = client.put(f"/api/faces/images/{img['id']}/rotation", json=dict(turns=1))
+    assert one.status_code == 200 and one.json()["rotation"] == 1 and one.json()["rotation_source"] == "human"
+    turned = client.get(f"/api/faces/images/{img['id']}/picture")
+    assert size_of(turned) == (size_of(flat)[1], size_of(flat)[0])  # a quarter turn swaps the sides
+    w, h = size_of(crop_before)
+    after = client.get(f"/api/faces/{f1}/crop", params=dict(px=64))
+    assert size_of(after) == (h, w)  # the cached crop was dropped and cut again, turned
+    assert (
+        client.put(f"/api/faces/images/{img['id']}/rotation", json=dict(turns=2, source="auto")).json()["rotation"]
+        == 2 - 1
+    )  # an automatic answer never replaces a person's
+    assert (
+        client.put(f"/api/faces/{f2}/rotation", json=dict(turns=0)).json()["rotation"] == 0
+    )  # this face is upright in a turned picture
+    assert client.put(f"/api/faces/{f2}/rotation", json=dict(turns=None)).json()["rotation"] is None
+    assert (
+        client.put(f"/api/faces/{f2}/rotation", json=dict(turns=1, source="auto")).status_code == 400
+    )  # a face is turned by a person for now
+    assert client.put(f"/api/faces/images/{img['id']}/rotation", json=dict(turns=9)).status_code == 400
+    assert client.put(f"/api/faces/images/{img['id']}/rotation", json=dict(turns=None)).status_code == 400
+    assert client.put(f"/api/faces/{f1}/rotation", json=dict(turns=7)).status_code == 400
+    assert client.put("/api/faces/images/9999/rotation", json=dict(turns=1)).status_code == 404
+    assert client.put("/api/faces/9999/rotation", json=dict(turns=1)).status_code == 404
+    assert client.put(f"/api/faces/images/{img['id']}/rotation", json=dict(turns=0, source="x")).status_code == 400

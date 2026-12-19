@@ -34,7 +34,7 @@ export interface Face {
   effective_age_years?: number | null
   age_band?: string | null
 }
-export interface FaceImage { id: number; app: string; ref: string; path: string | null; width: number | null; height: number | null; taken_at: number | null; capture_type?: string | null; taken_precision?: string | null; taken_source?: string | null; medium: string | null; tags: string[]; faces: Face[] }
+export interface FaceImage { id: number; app: string; ref: string; path: string | null; width: number | null; height: number | null; taken_at: number | null; capture_type?: string | null; taken_precision?: string | null; taken_source?: string | null; medium: string | null; rotation?: number | null; rotation_source?: string | null; tags: string[]; faces: Face[] }
 export interface Person { id: number; name: string | null; fields: Record<string, unknown>; apps: Record<string, { app_ref: string | null; fields: Record<string, unknown> }>; merged_into: number | null; merged: number[]; faces: number; suggested: number }
 /** The next round of a person's suggested faces, most certain first: `distance` to their model, built from their confirmed faces
  * (`basis` confirmed) or, before 3 are confirmed, from the tightest group of their suggestions (`basis` group). */
@@ -49,6 +49,14 @@ export interface Together { of: number; items: { identity_id: number; name: stri
 /** One of the best N pictures of a person over a date range: where it was taken, how old they were, and its own score. */
 export interface BestPick { face_id: number; image_id: number; app: string; ref: string; taken_at: number; age: number | null; score: number; dated_by?: 'date' | 'age'; rotate?: number }
 export interface BestSet { allowed: boolean; n: number; pool: number; range?: [number, number]; redated?: number; found?: number; score?: number; parts?: Record<string, number>; dropped?: { count: number; reasons: Record<string, number> } | unknown[]; items: BestPick[] }
+/** A box in a picture's own pixels (w by h) as it lies once the picture is turned `turns` quarter turns clockwise (the upright preview). */
+export function turnBox([x0, y0, x1, y1]: [number, number, number, number], w: number, h: number, turns: number): [number, number, number, number] {
+  const t = ((turns % 4) + 4) % 4
+  if (t === 1) return [h - y1, x0, h - y0, x1]
+  if (t === 2) return [w - x1, h - y1, w - x0, h - y0]
+  if (t === 3) return [y0, w - x1, y1, w - x0]
+  return [x0, y0, x1, y1]
+}
 export interface Group { faces: number[]; size: number }
 export interface SearchHit { face: Face; distance: number; app: string; ref: string }
 export interface SuggestResult { model: string; dry_run: boolean; identity_id: number | null; hint_suggested: number; embed_suggested: number; suggested: number; by_person: { identity_id: number; suggested: number }[]; batch: number | null }
@@ -108,6 +116,8 @@ export const facesApi = {
     call<{ model: string; pending: number; saved: number; skipped: number; dry_run: boolean }>('POST', '/api/faces/estimate-ages', { app: APP, ...opts }),
   face: (id: number) => call<Face>('GET', `/api/faces/${id}`),
   image: (id: number) => call<FaceImage>('GET', `/api/faces/images/${id}`),
+  /** Quarter turns clockwise (0-3, on top of EXIF) that make a picture upright; its preview and every face's crop follow. */
+  setImageRotation: (id: number, turns: number) => call<FaceImage>('PUT', `/api/faces/images/${id}/rotation`, { turns }),
   /** Nearest matching faces to `faceId` across all tags/identities (confirmed, suggested, rejected, or untagged). */
   search: (faceId: number, k = 48, source = '') =>
     call<{ model: string; hits: SearchHit[] }>('POST', '/api/faces/search', {
@@ -132,7 +142,7 @@ export const facesApi = {
   setTag: (tag: string, optIn: boolean, shareNamed?: boolean) =>
     call<unknown>('PUT', `/api/faces/tags/${encodeURIComponent(tag)}`, shareNamed === undefined ? { opt_in: optIn } : { opt_in: optIn, share_named: shareNamed }),
   cropUrl: (faceId: number, px = 192) => withBase(`/api/faces/crops/${faceId}_${px}.webp`),
-  pictureUrl: (imageId: number) => withBase(`/api/faces/images/${imageId}/picture`),
+  pictureUrl: (imageId: number, turns = 0) => withBase(`/api/faces/images/${imageId}/picture${turns ? `?r=${turns}` : ''}`), // the turn in the URL: a turned picture is another file for the browser's cache
   referencePacks: (id: number) => call<{ items: ReferencePack[] }>('GET', `/api/identities/${id}/reference-packs`).then(r => r.items),
   generateReferencePack: (id: number, body: { target_age: number; gender?: string | null; poses?: ReferencePose[]; seed?: number | null }) =>
     call<ReferencePack>('POST', `/api/identities/${id}/reference-packs`, body),

@@ -182,6 +182,13 @@ describe('Faces: a person', () => {
     await user.dblClick(within(grid).getByRole('row', { name: 'Face 13' })) // opening a tile shows it in its photo too
     expect(await screen.findByText('No copy of this photo is kept')).toBeInTheDocument()
   })
+  it('turns a photo that lies on its side and moves its boxes with it', async () => {
+    const { user } = setup(<App />, { route: '/faces/people/1?face=11' })
+    await screen.findByRole('listbox', { name: 'Faces in this photo' })
+    await user.click(screen.getByRole('button', { name: 'Turn right' }))
+    await waitFor(() => expect(faceMock.calls).toContain('turn 100 1'))
+    await waitFor(async () => { await user.click(screen.getByRole('button', { name: 'Turn left' })); expect(faceMock.calls).toContain('turn 100 0') }) // once the photo has reloaded turned, a turn back is upright
+  })
   it('says when a photo has no kept copy, and when its size is not known', async () => {
     setup(<App />, { route: '/faces/people/1?face=13' })
     expect(await screen.findByText('No copy of this photo is kept')).toBeInTheDocument()
