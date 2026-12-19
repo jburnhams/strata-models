@@ -472,7 +472,7 @@ function BestPictures({ person, setOpen }: Pick<Open, 'setOpen'> & { person: Per
           <p className="type-body-sm text-muted-foreground">{`${format.count(set.items.length, 'picture')} from ${format.count(set.pool, 'candidate day')}${set.redated ? `, ${format.count(set.redated, 'picture')} dated by the age it shows` : ''}${reasons.length ? `; left out: ${reasons.map(([why, c]) => `${format.integer(c)} ${why}`).join(', ')}` : ''}.`}</p>
           <SelectableGrid
             label={`Best pictures of ${who}`} rows={set.items} rowKey={f => String(f.face_id)} selection={{ ...selection, rowLabel: f => `Face ${f.face_id}, ${when(f.taken_at)}` }}
-            renderImage={f => <Thumbnail src={facesApi.cropUrl(f.face_id)} alt="" missing="No picture" className="size-full" />}
+            renderImage={f => <div className="size-full" style={f.rotate ? { transform: `rotate(${f.rotate * 90}deg)` } : undefined}><Thumbnail src={facesApi.cropUrl(f.face_id)} alt="" missing="No picture" className="size-full" /></div>}
             detail={f => `${when(f.taken_at)}${f.dated_by === 'age' ? ' (by age)' : ''}${f.age != null ? `, age ${Math.round(f.age)}` : ''}`} onAction={f => setOpen(String(f.face_id))} selectionBehavior="replace" tileSize="sm"
           />
         </div>

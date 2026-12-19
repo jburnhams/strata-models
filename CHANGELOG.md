@@ -2,6 +2,9 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-19 (`claude/montage-dates-weight`)
+- Best pictures: a picture whose date disagrees with the face (or has none) is no longer left out: it counts at the date its estimated age gives (birth date needed) and is scored as less reliably dated. Even date coverage now outweighs the pictures' own scores, and the shortlist keeps the best of every stretch of the range, so a sparse early period (childhood scans) is covered instead of jumping from one year to the next decade. Each pick says `rotate` (quarter turns to upright from the eye line) and the web preview turns it.
+
 ## 2026-12-18 (`claude/blind-parts-gold`)
 
 **The parts and gold-start experiments are candidates of `diagram-arms-blind`**

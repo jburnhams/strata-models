@@ -210,3 +210,31 @@ def test_an_open_range_stays_inside_the_end_or_start_that_was_given(fs):
     assert after["items"] == []
     mid = FM.select(fs, who["id"], n=2, end="2016", iters=50, measure_light=False)
     assert mid["range"][0] == day(2015, 6, 1) and {i["face_id"] for i in mid["items"]} <= set(ids[:2])
+
+
+def test_a_wrongly_dated_picture_is_weighed_by_its_age_not_left_out_and_dates_come_first(fs):
+    who = fs.create_identity("Kit", fields=dict(birth_date="2000-01-01"))
+    early = [
+        put(fs, f"c{i}", day(2003 + i, 6, 1), seed=i) for i in range(2)
+    ]  # two scans of the childhood, dated by their scan day below
+    later = [put(fs, f"l{i}", day(2012 + i, 6, 1), seed=10 + i) for i in range(8)]
+    fs.assign([*early, *later], who["id"], "t")
+    ages = [dict(face_id=f, age_years=3.5 + i, source="model", model="m") for i, f in enumerate(early)]
+    ages += [dict(face_id=f, age_years=12.5 + i, source="model", model="m") for i, f in enumerate(later)]
+    fs.set_face_ages(ages)
+    scan = put(fs, "scan", day(2020, 1, 1), seed=33)  # really about five, but dated 2020
+    fs.assign([scan], who["id"], "t")
+    fs.set_face_ages([dict(face_id=scan, age_years=5.0, source="model", model="m")])
+    out = FM.select(fs, who["id"], n=6, start="2000", end="2024", iters=300, measure_light=False)
+    by = {i["face_id"]: i for i in out["items"]}
+    assert out["redated"] == 1 and "date disagrees with the face" not in out["dropped"]["reasons"]
+    assert by[scan]["dated_by"] == "age" and by[scan]["taken_at"] == pytest.approx(day(2005, 1, 1), abs=60 * 86400)
+    assert {early[0], early[1]} & set(by)  # childhood is covered, not only 2012 on
+    assert min(i["taken_at"] for i in out["items"]) < day(2006, 1, 1)
+
+
+def test_a_face_lying_on_its_side_is_to_be_turned_upright():
+    assert FM.quarter_turns([(400, 300), (600, 300)]) == 0
+    assert FM.quarter_turns([(500, 200), (500, 400)]) == 3  # the right eye below the left: turned a quarter clockwise
+    assert FM.quarter_turns([(600, 300), (400, 300)]) == 2
+    assert FM.quarter_turns([(500, 400), (500, 200)]) == 1
