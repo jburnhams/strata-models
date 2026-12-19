@@ -912,3 +912,60 @@ def test_pictures_lying_on_their_side_are_found_by_looking_at_them_four_ways(cli
         "/api/faces/rotation/check", json=dict(limit=5)
     ).json()  # the faces here have one landmark: no candidates
     assert none["items"] == [] and none["looked_at"] == 0 and none["next"] is None
+
+
+def test_indexing_a_picture_whose_faces_all_lie_sideways_checks_it_after(client, scheduler, tmp_path, monkeypatch):
+    """The background check, run inline: it waits on a job, and here waiting steps the scheduler on the same thread (the in-memory test database is not for two threads at once)."""
+    import types
+
+    from stratamodels.faces import api, orientation
+
+    w = np.zeros((512, 4))
+    w[:4, :4] = 10 * np.eye(4)
+    monkeypatch.setattr(
+        orientation, "head", lambda: dict(model="fakeclip", mu=np.zeros(512), sd=np.ones(512), W=w, b=np.zeros(4))
+    )
+    monkeypatch.setenv("STRATA_FACES_AUTO_ROTATE", "1")
+    inner = fake.run
+
+    def run(handle, params):
+        if "embedding" in (params.get("fields") or []):
+            side = [
+                [100, 100],
+                [100, 140],
+                [80, 120],
+                [90, 150],
+                [90, 130],
+            ]  # the eye line runs downwards: lying a quarter turn clockwise
+            return dict(
+                width=200,
+                height=100,
+                faces=[dict(bbox=[10, 10, 60, 70], det_score=0.9, kps=side, pose=[0, 0, 0], embedding=person(1))],
+            )
+        return inner(handle, params)
+
+    monkeypatch.setattr(fake, "run", run)
+    real_wait = scheduler.wait
+
+    def wait(job_id, timeout=0.0):
+        while real_wait(job_id, 0)["status"] not in ("done", "failed", "cancelled"):
+            scheduler.step()
+        return real_wait(job_id, 0)
+
+    monkeypatch.setattr(scheduler, "wait", wait)
+
+    class Now:
+        def __init__(self, target, **kw):
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    monkeypatch.setattr(
+        api,
+        "threading",
+        types.SimpleNamespace(Thread=Now, Lock=threading.Lock, Timer=threading.Timer, get_ident=threading.get_ident),
+    )
+    r = client.post("/api/faces/images", json=dict(app="bright-horizons", ref="auto-turn", path=picture(tmp_path)))
+    assert r.status_code == 200
+    assert client.get(f"/api/faces/images/{r.json()['id']}").json()["rotation"] == 1
