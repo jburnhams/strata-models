@@ -3296,7 +3296,7 @@ options = { file = "evals/recorded/diagram-arms-agent-from-parts-full.jsonl", by
 
 [models."diagram-arm-start-parts-full"]
 runtime = "recorded"
-name = "Diagram arm: As parts-agent, but the element descriptions are written from the whole brief including the judge's specification: the answer-key upper bound"
+name = "Diagram arm: The starting picture alone: the elements drawn one by one by an agent run each, described from the whole brief including the judge's specification (the answer-key upper bound), assembled by the planner"
 roles = ["svg-draw"]
 vram_gb = 0.0
 licence = "drawings recorded from strata-agent runs"
