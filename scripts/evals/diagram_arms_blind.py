@@ -99,11 +99,24 @@ def arm_records(export, arm, drawings, briefs, data, start=False):
             if isinstance(d.get("seconds"), int | float) and not start
             else None,  # unknown is not instant
             fidelity=None if start else d.get("fidelity"),
-            **({"pipeline": d["before"]} if d.get("before") and not start else {}),
+            **({"pipeline": steps(d, export, arm, stem, dest)} if d.get("before") and not start else {}),
             width=int(briefs[stem].get("width", 800)),
             height=int(briefs[stem].get("height", 600)),
         )
     return records
+
+
+def steps(d, export, arm, stem, dest):
+    """The steps before the author's turn, then (when the arm kept it) the picture it started from, shown under the last step."""
+    out = [dict(s) for s in d["before"]]
+    start = os.path.join(export, arm, f"{stem}.start.png")
+    if d.get("start") and os.path.isfile(start):
+        kept = os.path.join(dest, f"{stem}.start.png")
+        shutil.copyfile(start, kept)
+        out.append(
+            dict(role="start", model="assembled picture", sent="The picture the author started from", image=kept)
+        )
+    return out
 
 
 def prompt(brief):

@@ -11,6 +11,11 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 ## 2026-12-19 (`claude/montage-dates-weight`)
 - Best pictures: a picture whose date disagrees with the face (or has none) is no longer left out: it counts at the date its estimated age gives (birth date needed) and is scored as less reliably dated. Even date coverage now outweighs the pictures' own scores, and the shortlist keeps the best of every stretch of the range, so a sparse early period (childhood scans) is covered instead of jumping from one year to the next decade. Each pick says `rotate` (quarter turns to upright from the eye line) and the web preview turns it.
 
+## 2026-12-19 (`claude/step-pictures`)
+
+**A step of an eval output can show a picture**
+A pipeline step may carry an `image` (a path the images route serves), and the Outputs and Judge tabs show it under the step's text. The `diagram-arms-blind` loader adds the picture an arm started from as the last step of its pipeline, so a layout, parts or gold start can be seen with the text that made it.
+
 ## 2026-12-18 (`claude/blind-parts-gold`)
 
 **The parts and gold-start experiments are candidates of `diagram-arms-blind`**
