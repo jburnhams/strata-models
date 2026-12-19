@@ -49,6 +49,7 @@ The `model` of a search or clustering defaults to the `faces` role's model: embe
 stored, but search, clustering, review and propose only see faces over the store's bar (settings faces_min_score and faces_min_px), so a
 caller never has to leave out tiny or doubtful faces itself; `min_score` on a clustering can only raise the bar."""
 
+import contextlib
 import glob
 import hashlib
 import logging
@@ -346,6 +347,27 @@ class ImageDateItemIn(BaseModel):
     capture_type: str | None = None
 
 
+class RotationIn(BaseModel):
+    turns: int | None  # quarter turns clockwise that make it upright (0-3); null on a face: follow its picture
+    source: str = "human"
+
+
+def upright(path: str, turns: int, out: str) -> str:
+    """The picture at `path` turned `turns` quarter turns clockwise, written to `out` (WebP) unless it is there; answers the file to serve."""
+    if not turns or turns % 4 == 0:
+        return path
+    if not os.path.isfile(out):
+        from PIL import Image
+
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with Image.open(path) as im:
+            im.transpose(
+                {1: Image.Transpose.ROTATE_270, 2: Image.Transpose.ROTATE_180, 3: Image.Transpose.ROTATE_90}[turns % 4]
+            ).save(out + ".part", "WEBP", quality=90)
+        os.replace(out + ".part", out)
+    return out
+
+
 class ImageDatesIn(BaseModel):
     app: str
     items: list[ImageDateItemIn]
@@ -561,11 +583,46 @@ def mount(app, scheduler, store: FaceStore | None = None):
 
     @app.get("/api/faces/images/{image_id:int}/picture")
     def get_picture(image_id: int):
+        """The kept copy, turned upright when the picture was found to lie on its side (`rotation`); the faces' boxes are in the un-turned picture."""
         img = fs.image(image_id)
         p = os.path.join(settings.data_dir(), img["medium"]) if img["medium"] else None
         if p is None or not os.path.isfile(p):
             raise HTTPException(404, "no copy of this picture is kept")
-        return FileResponse(p, media_type="image/webp", headers={"Cache-Control": "max-age=86400"})
+        turns = int(img.get("rotation") or 0)
+        p = upright(p, turns, os.path.join(faces_dir(), "upright", f"{image_id}_{turns}_{os.stat(p).st_mtime_ns}.webp"))
+        return FileResponse(p, media_type="image/webp", headers={"Cache-Control": "max-age=3600"})
+
+    def _forget_turned(image_id: int, face_ids) -> None:
+        _invalidate_face_crops({int(f) for f in face_ids})
+        for name in glob.glob(os.path.join(faces_dir(), "upright", f"{int(image_id)}_*")):
+            with contextlib.suppress(OSError):
+                os.remove(name)
+
+    @app.put("/api/faces/images/{image_id:int}/rotation")
+    def put_image_rotation(image_id: int, b: RotationIn):
+        """Say how many quarter turns clockwise make this picture upright (on top of its EXIF turn); previews and every face's crop follow. 0: it is upright."""
+        if b.turns is None:
+            raise HTTPException(400, "turns is 0, 1, 2 or 3")
+        try:
+            fids = fs.set_rotation(image_id, b.turns, source=b.source)
+        except NotFound as e:
+            raise HTTPException(404, str(e)) from None
+        except ValueError as e:
+            bad(e)
+        _forget_turned(image_id, fids)
+        return fs.image(image_id)
+
+    @app.put("/api/faces/{face_id:int}/rotation")
+    def put_face_rotation(face_id: int, b: RotationIn):
+        """Turn one face upright without its picture (a person lying down in an upright picture); null follows the picture again."""
+        try:
+            fs.set_face_rotation(face_id, b.turns)
+        except NotFound as e:
+            raise HTTPException(404, str(e)) from None
+        except ValueError as e:
+            bad(e)
+        _invalidate_face_crops({int(face_id)})
+        return fs.face(face_id)
 
     def delete(ids=None, app_name=None, tag=None, dry_run=True):
         try:
@@ -666,7 +723,10 @@ def mount(app, scheduler, store: FaceStore | None = None):
         os.makedirs(os.path.dirname(fast_path), exist_ok=True)
         tmp = f"{fast_path}.part.{threading.get_ident()}"
         try:
-            shutil.copyfile(out, tmp)
+            if (
+                upright(out, int(info.get("turn") or 0), tmp) == out
+            ):  # a face on its side is turned upright as it is cached
+                shutil.copyfile(out, tmp)
             os.replace(tmp, fast_path)
             return FileResponse(fast_path, media_type="image/webp", headers=_CROP_HEADERS)
         except OSError:

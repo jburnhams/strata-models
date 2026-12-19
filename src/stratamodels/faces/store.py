@@ -107,6 +107,7 @@ def face_row(f, state=None):
         kps=f.kps or [],
         pose=f.pose or [],
         found_by=f.found_by,
+        rotation=f.rotation,
         identity_id=None,
         status=None,
         decided_by=None,
@@ -279,6 +280,8 @@ class FaceStore:
             taken_precision=img.taken_precision,
             taken_source=img.taken_source,
             medium=img.medium,
+            rotation=img.rotation,
+            rotation_source=img.rotation_source,
             model=img.model,
             settings_hash=img.settings_hash,
             created_at=img.created_at,
@@ -666,8 +669,46 @@ class FaceStore:
                 raise NotFound(f"no such face: {face_id}")
             img = s.get(FaceImage, f.image_id)
             return dict(
-                path=img.path, medium=img.medium, width=img.width, height=img.height, box=[f.x0, f.y0, f.x1, f.y1]
+                path=img.path,
+                medium=img.medium,
+                width=img.width,
+                height=img.height,
+                box=[f.x0, f.y0, f.x1, f.y1],
+                turn=f.rotation if f.rotation is not None else img.rotation or 0,
             )
+
+    def set_rotation(self, image_id, turns, *, source="human"):
+        """Say how many quarter turns clockwise (0-3, on top of the EXIF turn) make a picture upright: its faces' own rotations are cleared, so every face
+        follows it. Answers the face ids whose crops changed. `source` is `human` or `auto`; an automatic one never replaces a human one."""
+        turns = int(turns)
+        if turns not in (0, 1, 2, 3):
+            raise ValueError("turns is 0, 1, 2 or 3 quarter turns clockwise")
+        if source not in ("human", "auto"):
+            raise ValueError("source is human or auto")
+        with self.session() as s:
+            img = s.get(FaceImage, int(image_id))
+            if img is None:
+                raise NotFound(f"no such picture: {image_id}")
+            if source == "auto" and img.rotation_source == "human":
+                return []
+            faces = list(s.scalars(sa.select(Face).where(Face.image_id == img.id)))
+            img.rotation, img.rotation_source = turns, source
+            for f in faces:
+                f.rotation = None
+            s.commit()
+            return [f.id for f in faces]
+
+    def set_face_rotation(self, face_id, turns):
+        """A face's own quarter turns clockwise to upright, when it differs from its picture's (None: follow the picture)."""
+        if turns is not None and int(turns) not in (0, 1, 2, 3):
+            raise ValueError("turns is 0, 1, 2, 3 or null")
+        with self.session() as s:
+            f = s.get(Face, int(face_id))
+            if f is None:
+                raise NotFound(f"no such face: {face_id}")
+            f.rotation = None if turns is None else int(turns)
+            s.commit()
+            return f.id
 
     # ---- search and clustering -----------------------------------------------------------------------------------------------------------
     def search(self, vector, model, *, k=20, tags=None, include=(), named=None, max_distance=None, exclude=()):
@@ -1384,6 +1425,7 @@ class FaceStore:
                 else:
                     eff = None
                 d.update(
+                    turn=f.rotation if f.rotation is not None else img.rotation or 0,
                     taken_at=img.taken_at,
                     taken_precision=img.taken_precision,
                     capture_type=img.capture_type,

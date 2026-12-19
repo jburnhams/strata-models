@@ -67,7 +67,7 @@ def light_of(path: str) -> tuple[float, float] | None:
 
 
 def quarter_turns(kps: Any) -> int:
-    """Quarter turns clockwise that bring a face upright, from its eye line (a scan or a phone picture without orientation lies on its side); 0 for upright."""
+    """Quarter turns clockwise that bring a face upright by its eye line alone: a hint, not a decision (a tilted head or a profile has the same eye line as a picture on its side)."""
     (x0, y0), (x1, y1) = kps[0], kps[1]
     return (-round(math.degrees(math.atan2(y1 - y0, x1 - x0)) / 90.0)) % 4
 
@@ -253,7 +253,7 @@ def select(
                 score=round(got.face_scores[f.key], 4),
                 luma=f.luma,
                 warmth=f.warmth,
-                rotate=quarter_turns(f.kps),
+                rotate=int(r.get("turn") or 0),
                 dated_by="age" if f.key in redated else "date",
                 source=dict(
                     original=original,

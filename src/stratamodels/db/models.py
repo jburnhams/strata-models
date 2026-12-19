@@ -405,6 +405,10 @@ class FaceImage(Base):
         sa.String(128), default=None
     )  # the model and settings it was last indexed with
     settings_hash: Mapped[str | None] = mapped_column(sa.String(32), default=None)
+    rotation: Mapped[int | None] = mapped_column(
+        sa.SmallInteger, default=None
+    )  # quarter turns clockwise, on top of the EXIF turn, that make the picture upright (a scan lying on its side); None not checked, 0 checked
+    rotation_source: Mapped[str | None] = mapped_column(sa.String(16), default=None)  # auto | human
 
 
 class FaceImageTag(Base):
@@ -443,6 +447,9 @@ class Face(Base):
     kps: Mapped[list | None] = mapped_column(sa.JSON, default=None)
     pose: Mapped[list | None] = mapped_column(sa.JSON, default=None)
     found_by: Mapped[str] = mapped_column(sa.String(32), default="scan")  # scan | view | import
+    rotation: Mapped[int | None] = mapped_column(
+        sa.SmallInteger, default=None
+    )  # quarter turns clockwise that make this face upright when it differs from its picture's (a person lying down in an upright picture); None: the picture's
 
 
 class FaceEmbedding(Base):
