@@ -221,7 +221,7 @@ def select(
     width = (t1 - t0) / stretches or 1.0
     best_of: dict[int, M.Face] = {}
     for f in ranked:
-        best_of.setdefault(min(stretches - 1, int(((f.taken_at or t0) - t0) / width)), f)
+        best_of.setdefault(min(stretches - 1, int(((f.taken_at if f.taken_at is not None else t0) - t0) / width)), f)
     short = list(best_of.values())
     short += [f for f in ranked if f not in short][: max(0, room - len(short))]
     if measure_light and crop_path is not None:
@@ -271,7 +271,11 @@ def select(
         found=len(items),
         dropped=_dropped_answer(dropped),
         redated=len(redated),
-        score=round(got.score, 4),
+        score=round(
+            (WEIGHTS.face * got.parts["face"] + WEIGHTS.ages * got.parts["ages"] + WEIGHTS.alike * got.parts["alike"])
+            / (WEIGHTS.face + WEIGHTS.ages + WEIGHTS.alike),
+            4,
+        ),  # from the parts: the picked score leaves out the ages unit the parts use
         parts={k: round(v, 4) for k, v in got.parts.items()},
         weights=dataclasses.asdict(WEIGHTS),
         target=dataclasses.asdict(target),
