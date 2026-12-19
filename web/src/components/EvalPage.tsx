@@ -250,6 +250,7 @@ function Pipeline({ steps }: { steps: Step[] }) {
           <span className="type-caption text-muted-foreground">{`Step ${i + 1}: ${st.model} (${st.role})`}{typeof st.run_s === 'number' ? ` · ${st.run_s.toFixed(1)} s` : ''}</span>
           <p className="type-body-sm whitespace-pre-wrap"><span className="type-label">Sent: </span>{st.sent}</p>
           {st.answer !== undefined && <p className="type-body-sm whitespace-pre-wrap"><span className="type-label">Answered: </span>{st.answer}</p>}
+          {st.image && <img src={imagesApi.fileUrl(st.image)} alt={`Step ${i + 1}'s picture`} className="h-auto max-h-80 max-w-full rounded-control" />}
         </li>
       ))}
     </ol>
