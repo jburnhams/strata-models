@@ -32,10 +32,13 @@ def registry():
     """The shared fake registry plus a `faces` role on the fake runtime."""
     return Registry.from_dict(
         dict(
-            roles=dict(echo=dict(model="small"), faces=dict(model="fakeface")),
+            roles=dict(
+                echo=dict(model="small"), faces=dict(model="fakeface"), **{"image-embed": dict(model="fakeclip")}
+            ),
             models=dict(
                 small=dict(runtime="fake", roles=["echo"], vram_gb=2),
                 fakeface=dict(runtime="fake", roles=["faces"], vram_gb=1),
+                fakeclip=dict(runtime="fake", roles=["image-embed"], vram_gb=1),
             ),
         )
     )
@@ -48,6 +51,15 @@ def client(scheduler, monkeypatch):
     real = fake.run
 
     def run(handle, params):
+        if (
+            "paths" in params
+        ):  # image-embed: a picture turned r quarter turns carries the mark of turn (r + 3) % 4, so one turn brings it upright
+            return dict(
+                images=[
+                    [1.0 if i == (int(p.rsplit("_", 1)[1][0]) + 3) % 4 else 0.0 for i in range(512)]
+                    for p in params["paths"]
+                ]
+            )
         if "embedding" not in (params.get("fields") or []):
             return real(handle, params)
         if "nobody" in params["path"]:
@@ -867,3 +879,93 @@ def test_a_picture_lying_on_its_side_is_shown_upright_and_so_are_its_faces(clien
     assert client.put("/api/faces/images/9999/rotation", json=dict(turns=1)).status_code == 404
     assert client.put("/api/faces/9999/rotation", json=dict(turns=1)).status_code == 404
     assert client.put(f"/api/faces/images/{img['id']}/rotation", json=dict(turns=0, source="x")).status_code == 400
+
+
+def test_pictures_lying_on_their_side_are_found_by_looking_at_them_four_ways(client, scheduler, tmp_path, monkeypatch):
+    from stratamodels.faces import orientation
+
+    w = np.zeros((512, 4))
+    w[:4, :4] = 10 * np.eye(4)
+    toy = dict(model="fakeclip", mu=np.zeros(512), sd=np.ones(512), W=w, b=np.zeros(4))
+    monkeypatch.setattr(orientation, "head", lambda: toy)
+    img = index(client, scheduler, picture(tmp_path), "turn-me")
+    t = worker(scheduler)
+    dry = client.post("/api/faces/rotation/check", json=dict(image_ids=[img["id"]])).json()
+    t.join()
+    assert dry["dry_run"] and dry["looked_at"] == 1 and dry["turned"] == 1 and dry["items"][0]["turns"] == 1
+    assert client.get(f"/api/faces/images/{img['id']}").json()["rotation"] is None  # a dry run stores nothing
+    t = worker(scheduler)
+    done = client.post("/api/faces/rotation/check", json=dict(image_ids=[img["id"]], dry_run=False)).json()
+    t.join()
+    assert done["turned"] == 1
+    stored = client.get(f"/api/faces/images/{img['id']}").json()
+    assert (stored["rotation"], stored["rotation_source"]) == (1, "auto")
+    flat = client.get(f"/api/faces/images/{img['id']}/picture")
+    assert size_of(flat) == (100, 200)  # turned a quarter
+    client.put(f"/api/faces/images/{img['id']}/rotation", json=dict(turns=0))  # a person says it is fine
+    t = worker(scheduler)
+    client.post("/api/faces/rotation/check", json=dict(image_ids=[img["id"]], dry_run=False))
+    t.join()
+    assert client.get(f"/api/faces/images/{img['id']}").json()["rotation"] == 0  # and the automatic answer leaves it
+    assert client.post("/api/faces/rotation/check", json=dict(image_ids=[999])).status_code == 404
+    none = client.post(
+        "/api/faces/rotation/check", json=dict(limit=5)
+    ).json()  # the faces here have one landmark: no candidates
+    assert none["items"] == [] and none["looked_at"] == 0 and none["next"] is None
+
+
+def test_indexing_a_picture_whose_faces_all_lie_sideways_checks_it_after(client, scheduler, tmp_path, monkeypatch):
+    """The background check, run inline: it waits on a job, and here waiting steps the scheduler on the same thread (the in-memory test database is not for two threads at once)."""
+    import types
+
+    from stratamodels.faces import api, orientation
+
+    w = np.zeros((512, 4))
+    w[:4, :4] = 10 * np.eye(4)
+    monkeypatch.setattr(
+        orientation, "head", lambda: dict(model="fakeclip", mu=np.zeros(512), sd=np.ones(512), W=w, b=np.zeros(4))
+    )
+    monkeypatch.setenv("STRATA_FACES_AUTO_ROTATE", "1")
+    inner = fake.run
+
+    def run(handle, params):
+        if "embedding" in (params.get("fields") or []):
+            side = [
+                [100, 100],
+                [100, 140],
+                [80, 120],
+                [90, 150],
+                [90, 130],
+            ]  # the eye line runs downwards: lying a quarter turn clockwise
+            return dict(
+                width=200,
+                height=100,
+                faces=[dict(bbox=[10, 10, 60, 70], det_score=0.9, kps=side, pose=[0, 0, 0], embedding=person(1))],
+            )
+        return inner(handle, params)
+
+    monkeypatch.setattr(fake, "run", run)
+    real_wait = scheduler.wait
+
+    def wait(job_id, timeout=0.0):
+        while real_wait(job_id, 0)["status"] not in ("done", "failed", "cancelled"):
+            scheduler.step()
+        return real_wait(job_id, 0)
+
+    monkeypatch.setattr(scheduler, "wait", wait)
+
+    class Now:
+        def __init__(self, target, **kw):
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    monkeypatch.setattr(
+        api,
+        "threading",
+        types.SimpleNamespace(Thread=Now, Lock=threading.Lock, Timer=threading.Timer, get_ident=threading.get_ident),
+    )
+    r = client.post("/api/faces/images", json=dict(app="bright-horizons", ref="auto-turn", path=picture(tmp_path)))
+    assert r.status_code == 200
+    assert client.get(f"/api/faces/images/{r.json()['id']}").json()["rotation"] == 1

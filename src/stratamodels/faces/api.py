@@ -65,6 +65,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from stratamodels import settings
+from stratamodels.faces import orientation
 from stratamodels.faces.propose import HINT_RUN_MIN_PURITY, HINT_RUN_MIN_SEEDS
 from stratamodels.faces.store import IDENTIFY_MAX_DISTANCE, STATUSES, FaceStore, NotFound
 
@@ -347,6 +348,19 @@ class ImageDateItemIn(BaseModel):
     capture_type: str | None = None
 
 
+class RotationCheckIn(BaseModel):
+    image_ids: list[int] | None = (
+        None  # check these pictures (candidate or not); else page through the unchecked candidates
+    )
+    limit: int = 100  # candidates looked at in one call
+    after: int = 0  # the picture id to page on from (answered as `next`)
+    min_gain: float = orientation.MIN_GAIN  # how much more upright the best turn must look than the picture as it is
+    dry_run: bool = True
+    recheck: bool = False  # also look again at pictures an earlier automatic check found upright
+    priority: str = "low"
+    app: str = "strata-models"
+
+
 class RotationIn(BaseModel):
     turns: int | None  # quarter turns clockwise that make it upright (0-3); null on a face: follow its picture
     source: str = "human"
@@ -466,6 +480,94 @@ def mount(app, scheduler, store: FaceStore | None = None):
             _refresh_timers[pid] = t
             t.start()
 
+    def embed_pictures(paths, app_name, priority="low", timeout=INDEX_TIMEOUT_S, model=None):
+        """The image-embed role on some pictures, waited for: one vector each, in order. `model` pins the embedder (the orientation head is fit for one)."""
+        j = s.submit(
+            orientation.MODEL_ROLE,
+            dict(paths=list(paths)),
+            app_name,
+            priority if priority in ("high", "normal", "low") else "low",
+            model,
+        )
+        end = time.monotonic() + timeout
+        while j["status"] not in ("done", "failed", "cancelled") and time.monotonic() < end:
+            j = s.wait(j["id"], min(30.0, max(end - time.monotonic(), 0.0)))
+        if j["status"] != "done":
+            raise HTTPException(
+                504 if j["status"] not in ("failed", "cancelled") else 422,
+                j.get("error") or f"the image-embed job {j['id']} is {j['status']}",
+            )
+        return j["result"]["images"]
+
+    def check_rotation(items, app_name, priority="low", min_gain=orientation.MIN_GAIN, dry_run=True):
+        """Look at each picture turned 0-3 quarter turns and say which way is up: [{image_id, turns, gain, turned}]. `items`: {image_id, medium, turns?}. Unless
+        `dry_run`, a clear answer is stored as an automatic rotation (never over a person's) and an unclear one marks the picture checked, upright."""
+        import tempfile
+
+        from PIL import Image
+
+        out: list[dict[str, Any]] = []
+        with tempfile.TemporaryDirectory(prefix="rotation-") as tmp:
+            paths, keep = [], []
+            for it in items:
+                med = os.path.join(settings.data_dir(), it["medium"]) if it.get("medium") else None
+                if not med or not os.path.isfile(med):
+                    continue
+                with Image.open(med) as im:
+                    im = im.convert("RGB")
+                    im.thumbnail((448, 448))
+                    for r in range(4):
+                        p = os.path.join(tmp, f"{it['image_id']}_{r}.png")
+                        im.rotate(-90 * r, expand=True).save(p)
+                        paths.append(p)
+                keep.append(it)
+            vectors = embed_pictures(paths, app_name, priority, model=orientation.head()["model"]) if paths else []
+            for n, it in enumerate(keep):
+                turns, gain = orientation.decide(vectors[4 * n : 4 * n + 4])
+                sure = orientation.confident(turns, gain, min_gain)
+                row = dict(
+                    image_id=it["image_id"],
+                    turns=turns if sure else 0,
+                    gain=round(gain, 4),
+                    turned=sure,
+                    eye_line=it.get("turns"),
+                )
+                if not dry_run:
+                    fids = fs.set_rotation(it["image_id"], row["turns"], source="auto")
+                    _forget_turned(it["image_id"], fids)  # whatever was cut and kept under an earlier turn is cut again
+                out.append(row)
+        return out
+
+    def schedule_rotation_check(image_id: int | None) -> None:
+        """After a picture is indexed: when every face in it lies the same way off upright, look at the picture four ways in the background and, if it is clearly
+        on its side, store the turn (automatic, never over a person's). Never blocks or fails the index call."""
+        if (
+            image_id is None
+            or getattr(s, "registry", None) is None
+            or os.environ.get("STRATA_FACES_AUTO_ROTATE", "1") == "0"
+        ):
+            return
+
+        def _run() -> None:
+            try:
+                from stratamodels.faces.orientation import candidate_turns
+
+                img = fs.image(image_id)
+                if img["rotation"] is not None or not img["medium"]:
+                    return
+                turns = candidate_turns(img["faces"])
+                if turns:
+                    check_rotation(
+                        [dict(image_id=image_id, medium=img["medium"], turns=turns)],
+                        "strata-models",
+                        "low",
+                        dry_run=False,
+                    )
+            except Exception:
+                _log.exception("background rotation check failed for picture %s", image_id)
+
+        threading.Thread(target=_run, daemon=True, name=f"rotation-{image_id}").start()
+
     def detect(path, app_name, priority="normal", det_thresh=None, model=None, timeout=INDEX_TIMEOUT_S):
         """Run the faces role on one picture and wait for it: (result, model key, settings hash)."""
         params = dict(path=path, fields=FIELDS)
@@ -491,6 +593,32 @@ def mount(app, scheduler, store: FaceStore | None = None):
                     os.remove(cp)
                 except OSError:
                     pass
+
+    @app.post("/api/faces/rotation/check")
+    def post_rotation_check(b: RotationCheckIn):
+        """Find pictures lying on their side. With `image_ids`, look at those pictures; otherwise page (`after`, answered as `next`) through the unchecked pictures
+        whose faces all lie the same quarter turn off upright by their eye lines, and confirm each by looking at the picture four ways (CLIP embeddings and a
+        small head, `faces/orientation.py`). `dry_run` (the default) only reports; otherwise a clear answer is stored as an automatic rotation and an unclear
+        one marks the picture checked."""
+        if b.image_ids is not None:
+            items = []
+            for i in b.image_ids[:500]:
+                try:
+                    img = fs.image(i)
+                except NotFound as e:
+                    raise HTTPException(404, str(e)) from None
+                items.append(dict(image_id=i, medium=img["medium"]))
+            nxt = None
+        else:
+            items, nxt = fs.rotation_candidates(after=b.after, limit=max(1, min(b.limit, 500)), recheck=b.recheck)
+        rows = check_rotation(items, b.app, b.priority, b.min_gain, b.dry_run)
+        return dict(
+            dry_run=b.dry_run,
+            looked_at=len(rows),
+            turned=sum(1 for r in rows if r["turned"]),
+            next=nxt if nxt not in (None, b.after) else None,  # more pictures to read when the last read moved on
+            items=rows,
+        )
 
     @app.post("/api/faces/images")
     def post_image(b: IndexIn):
@@ -523,6 +651,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
                 )
                 if prev_fids:
                     _invalidate_face_crops({*prev_fids, *(int(f["id"]) for f in (res.get("faces") or ()))})
+                schedule_rotation_check(res.get("id"))
                 return res
             if not b.path or not os.path.isfile(b.path):
                 raise ValueError(f"no such picture: {b.path!r}")
@@ -552,6 +681,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
             )
             if prev_fids:
                 _invalidate_face_crops({*prev_fids, *(int(f["id"]) for f in (res.get("faces") or ()))})
+            schedule_rotation_check(res.get("id"))
             return res
         except ValueError as e:
             bad(e)

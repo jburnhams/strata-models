@@ -13,3 +13,4 @@ settings.load_profile("unit")
 def _no_background_suggest(monkeypatch):
     """Debounced background suggestion refreshes are real timer threads: off by default so they never touch another test's in-memory database."""
     monkeypatch.setenv("STRATA_FACES_AUTO_SUGGEST", "0")
+    monkeypatch.setenv("STRATA_FACES_AUTO_ROTATE", "0")
