@@ -65,6 +65,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from stratamodels import settings
+from stratamodels.faces import orientation
 from stratamodels.faces.propose import HINT_RUN_MIN_PURITY, HINT_RUN_MIN_SEEDS
 from stratamodels.faces.store import IDENTIFY_MAX_DISTANCE, STATUSES, FaceStore, NotFound
 
@@ -353,7 +354,7 @@ class RotationCheckIn(BaseModel):
     )
     limit: int = 100  # candidates looked at in one call
     after: int = 0  # the picture id to page on from (answered as `next`)
-    min_gain: float = 0.3  # how much more upright the best turn must look than the picture as it is
+    min_gain: float = orientation.MIN_GAIN  # how much more upright the best turn must look than the picture as it is
     dry_run: bool = True
     recheck: bool = False  # also look again at pictures an earlier automatic check found upright
     priority: str = "low"
@@ -479,14 +480,14 @@ def mount(app, scheduler, store: FaceStore | None = None):
             _refresh_timers[pid] = t
             t.start()
 
-    def embed_pictures(paths, app_name, priority="low", timeout=INDEX_TIMEOUT_S):
-        """The image-embed role on some pictures, waited for: one vector each, in order."""
+    def embed_pictures(paths, app_name, priority="low", timeout=INDEX_TIMEOUT_S, model=None):
+        """The image-embed role on some pictures, waited for: one vector each, in order. `model` pins the embedder (the orientation head is fit for one)."""
         j = s.submit(
-            "image-embed",
+            orientation.MODEL_ROLE,
             dict(paths=list(paths)),
             app_name,
             priority if priority in ("high", "normal", "low") else "low",
-            None,
+            model,
         )
         end = time.monotonic() + timeout
         while j["status"] not in ("done", "failed", "cancelled") and time.monotonic() < end:
@@ -498,14 +499,12 @@ def mount(app, scheduler, store: FaceStore | None = None):
             )
         return j["result"]["images"]
 
-    def check_rotation(items, app_name, priority="low", min_gain=0.3, dry_run=True):
+    def check_rotation(items, app_name, priority="low", min_gain=orientation.MIN_GAIN, dry_run=True):
         """Look at each picture turned 0-3 quarter turns and say which way is up: [{image_id, turns, gain, turned}]. `items`: {image_id, medium, turns?}. Unless
         `dry_run`, a clear answer is stored as an automatic rotation (never over a person's) and an unclear one marks the picture checked, upright."""
         import tempfile
 
         from PIL import Image
-
-        from stratamodels.faces import orientation
 
         out: list[dict[str, Any]] = []
         with tempfile.TemporaryDirectory(prefix="rotation-") as tmp:
@@ -522,7 +521,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
                         im.rotate(-90 * r, expand=True).save(p)
                         paths.append(p)
                 keep.append(it)
-            vectors = embed_pictures(paths, app_name, priority) if paths else []
+            vectors = embed_pictures(paths, app_name, priority, model=orientation.head()["model"]) if paths else []
             for n, it in enumerate(keep):
                 turns, gain = orientation.decide(vectors[4 * n : 4 * n + 4])
                 sure = orientation.confident(turns, gain, min_gain)
@@ -535,8 +534,7 @@ def mount(app, scheduler, store: FaceStore | None = None):
                 )
                 if not dry_run:
                     fids = fs.set_rotation(it["image_id"], row["turns"], source="auto")
-                    if sure:
-                        _forget_turned(it["image_id"], fids)
+                    _forget_turned(it["image_id"], fids)  # whatever was cut and kept under an earlier turn is cut again
                 out.append(row)
         return out
 

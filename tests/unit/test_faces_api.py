@@ -886,7 +886,7 @@ def test_pictures_lying_on_their_side_are_found_by_looking_at_them_four_ways(cli
 
     w = np.zeros((512, 4))
     w[:4, :4] = 10 * np.eye(4)
-    toy = dict(model="toy", mu=np.zeros(512), sd=np.ones(512), W=w, b=np.zeros(4))
+    toy = dict(model="fakeclip", mu=np.zeros(512), sd=np.ones(512), W=w, b=np.zeros(4))
     monkeypatch.setattr(orientation, "head", lambda: toy)
     img = index(client, scheduler, picture(tmp_path), "turn-me")
     t = worker(scheduler)
@@ -922,7 +922,7 @@ def test_indexing_a_picture_whose_faces_all_lie_sideways_checks_it_in_the_backgr
     w = np.zeros((512, 4))
     w[:4, :4] = 10 * np.eye(4)
     monkeypatch.setattr(
-        orientation, "head", lambda: dict(model="toy", mu=np.zeros(512), sd=np.ones(512), W=w, b=np.zeros(4))
+        orientation, "head", lambda: dict(model="fakeclip", mu=np.zeros(512), sd=np.ones(512), W=w, b=np.zeros(4))
     )
     monkeypatch.setenv("STRATA_FACES_AUTO_ROTATE", "1")
     inner = fake.run

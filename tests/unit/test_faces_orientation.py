@@ -92,4 +92,8 @@ def test_the_store_lists_unchecked_pictures_whose_faces_all_lie_on_their_side(cl
         fs.rotation_candidates(after=last)[0] == []
         and fs.rotation_candidates(after=0, limit=1)[0][0]["image_id"] == side["id"]
     )
-    assert upright["id"] != mixed["id"] != nocopy["id"]
+    assert {c["image_id"] for c in found} == {side["id"]} and {c["image_id"] for c in again} == {
+        side["id"],
+        done["id"],
+    }  # not the upright, mixed or copy-less pictures
+    assert {upright["id"], mixed["id"], nocopy["id"]}.isdisjoint({c["image_id"] for c in found})
