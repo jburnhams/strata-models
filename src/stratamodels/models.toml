@@ -3236,13 +3236,113 @@ options = { file = "evals/recorded/diagram-arms-agent-overview-in-brief.jsonl", 
 
 [models."diagram-arm-agent-gold-layout"]
 runtime = "recorded"
-name = "Diagram arm: The agent with a layout description written backwards from the agent's own finished drawings: the best a layout overview could give"
+name = "Diagram arm: The agent with a simple description of its own finished drawings (written backwards from them) placed in its brief as an overview: the description-in-the-brief variant; the one-go drawing of that description as a start is the `gold-*` arms"
 roles = ["svg-draw"]
 vram_gb = 0.0
 licence = "drawings recorded from strata-agent runs"
 source = "strata-agent diagram-export, experiments layout-start-2, layout-start-2-overview, layout-start-2-gold"
 used_by = []
 options = { file = "evals/recorded/diagram-arms-agent-gold-layout.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-parts-svgthinker"]
+runtime = "recorded"
+name = "Diagram arm: The agent started from each element drawn on its own by SVGThinker-7B in a planned box (a Haiku planner places and describes the elements)"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiment components-1"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-parts-svgthinker.jsonl", by = "prompt" }
+
+[models."diagram-arm-start-parts-svgthinker"]
+runtime = "recorded"
+name = "Diagram arm: The starting picture alone: each element drawn on its own by SVGThinker-7B in a planned box (a Haiku planner places and describes the elements)"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiment components-1"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-start-parts-svgthinker.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-parts-agent"]
+runtime = "recorded"
+name = "Diagram arm: The agent started from each element drawn on its own by a full agent run of its own (a Haiku planner places and describes the elements)"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiment components-2"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-parts-agent.jsonl", by = "prompt" }
+
+[models."diagram-arm-start-parts-agent"]
+runtime = "recorded"
+name = "Diagram arm: The starting picture alone: each element drawn on its own by a full agent run of its own (a Haiku planner places and describes the elements)"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiment components-2"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-start-parts-agent.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-parts-full"]
+runtime = "recorded"
+name = "Diagram arm: As parts-agent, but the element descriptions are written from the whole brief including the judge's specification: the answer-key upper bound"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiment components-2"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-parts-full.jsonl", by = "prompt" }
+
+[models."diagram-arm-start-parts-full"]
+runtime = "recorded"
+name = "Diagram arm: The starting picture alone: the elements drawn one by one by an agent run each, described from the whole brief including the judge's specification (the answer-key upper bound), assembled by the planner"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiment components-2"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-start-parts-full.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-gold-haiku"]
+runtime = "recorded"
+name = "Diagram arm: The agent started from a one-go Haiku drawing of a simple description of its own finished picture (main shapes, layout and colours; no labels): the best start a layout could give"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiment gold-start-1"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-gold-haiku.jsonl", by = "prompt" }
+
+[models."diagram-arm-start-gold-haiku"]
+runtime = "recorded"
+name = "Diagram arm: The starting picture alone: a one-go Haiku drawing of a simple description of its own finished picture (main shapes, layout and colours; no labels): the best start a layout could give"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiment gold-start-1"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-start-gold-haiku.jsonl", by = "prompt" }
+
+[models."diagram-arm-agent-from-gold-svgthinker"]
+runtime = "recorded"
+name = "Diagram arm: The agent started from SVGThinker-7B's one-go drawing of the same simple description of the finished picture"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiment gold-start-2"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-agent-from-gold-svgthinker.jsonl", by = "prompt" }
+
+[models."diagram-arm-start-gold-svgthinker"]
+runtime = "recorded"
+name = "Diagram arm: The starting picture alone: SVGThinker-7B's one-go drawing of the same simple description of the finished picture"
+roles = ["svg-draw"]
+vram_gb = 0.0
+licence = "drawings recorded from strata-agent runs"
+source = "strata-agent diagram-export, experiment gold-start-2"
+used_by = []
+options = { file = "evals/recorded/diagram-arms-start-gold-svgthinker.jsonl", by = "prompt" }
 
 [models."glm-5.3-flash-opencode-go-api"]
 runtime = "opencode-api"

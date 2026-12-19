@@ -2,6 +2,11 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-18 (`claude/blind-parts-gold`)
+
+**The parts and gold-start experiments are candidates of `diagram-arms-blind`**
+Five more arms of the agent, each with its starting picture as a candidate of its own: elements drawn one by one by SVGThinker (`parts-svgthinker`), by the agent (`parts-agent`) or from the full specification as an upper bound (`parts-full`), and the agent started from a simple description of the finished picture drawn once by Haiku (`gold-haiku`) or SVGThinker (`gold-svgthinker`). The planner and components steps show in the Outputs tab, and each is judged against the plain agent. The note of `agent-gold-layout` now says it is the description-in-the-brief variant, not the gold start.
+
 ## 2026-12-17 (`claude/blind-pairs`)
 
 **The Judge tab of `diagram-arms-blind` offers the real contrasts, not one pair for ever**
