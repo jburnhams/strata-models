@@ -99,7 +99,7 @@ def arm_records(export, arm, drawings, briefs, data, start=False):
             if isinstance(d.get("seconds"), int | float) and not start
             else None,  # unknown is not instant
             fidelity=None if start else d.get("fidelity"),
-            **({"pipeline": steps(d, export, arm, stem, dest)} if d.get("before") and not start else {}),
+            **({"pipeline": got} if not start and (got := steps(d, export, arm, stem, dest)) else {}),
             width=int(briefs[stem].get("width", 800)),
             height=int(briefs[stem].get("height", 600)),
         )
@@ -108,7 +108,7 @@ def arm_records(export, arm, drawings, briefs, data, start=False):
 
 def steps(d, export, arm, stem, dest):
     """The steps before the author's turn, then (when the arm kept it) the picture it started from, shown under the last step."""
-    out = [dict(s) for s in d["before"]]
+    out = [dict(s) for s in d.get("before") or []]
     start = os.path.join(export, arm, f"{stem}.start.png")
     if d.get("start") and os.path.isfile(start):
         kept = os.path.join(dest, f"{stem}.start.png")

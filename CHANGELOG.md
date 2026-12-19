@@ -14,7 +14,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 ## 2026-12-19 (`claude/step-pictures`)
 
 **A step of an eval output can show a picture**
-A pipeline step may carry an `image` (a path the images route serves), and the Outputs and Judge tabs show it under the step's text. The `diagram-arms-blind` loader adds the picture an arm started from as the last step of its pipeline, so a layout, parts or gold start can be seen with the text that made it.
+A pipeline step may carry an `image` (a path the images route serves), and the Outputs tab shows it under the step's text (the Judge tab hides pipelines by design, so a judge stays blind). The `diagram-arms-blind` loader adds the picture an arm started from as the last step of its pipeline, so a layout, parts or gold start can be seen with the text that made it.
 
 ## 2026-12-18 (`claude/blind-parts-gold`)
 
