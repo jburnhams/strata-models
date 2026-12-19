@@ -678,8 +678,8 @@ class FaceStore:
             )
 
     def set_rotation(self, image_id, turns, *, source="human"):
-        """Say how many quarter turns clockwise (0-3, on top of the EXIF turn) make a picture upright: its faces' own rotations are cleared, so every face
-        follows it. Answers the face ids whose crops changed. `source` is `human` or `auto`; an automatic one never replaces a human one."""
+        """Say how many quarter turns clockwise (0-3, on top of the EXIF turn) make a picture upright: a person's answer clears its faces' own rotations, so every face
+        follows it (an automatic one leaves them). Answers the face ids whose crops changed. `source` is `human` or `auto`; an automatic one never replaces a human one."""
         turns = int(turns)
         if turns not in (0, 1, 2, 3):
             raise ValueError("turns is 0, 1, 2 or 3 quarter turns clockwise")
@@ -689,12 +689,18 @@ class FaceStore:
             img = s.get(FaceImage, int(image_id))
             if img is None:
                 raise NotFound(f"no such picture: {image_id}")
-            if source == "auto" and img.rotation_source == "human":
-                return []
             faces = list(s.scalars(sa.select(Face).where(Face.image_id == img.id)))
-            img.rotation, img.rotation_source = turns, source
-            for f in faces:
-                f.rotation = None
+            # one conditional write: an automatic answer never replaces a person's, even when two requests overlap
+            stmt = sa.update(FaceImage).where(FaceImage.id == img.id).values(rotation=turns, rotation_source=source)
+            if source == "auto":
+                stmt = stmt.where(sa.or_(FaceImage.rotation_source.is_(None), FaceImage.rotation_source != "human"))
+            if s.execute(stmt).rowcount == 0:
+                return []
+            if (
+                source == "human"
+            ):  # a person's answer for the picture is for every face in it; an automatic one leaves their own turns alone
+                for f in faces:
+                    f.rotation = None
             s.commit()
             return [f.id for f in faces]
 

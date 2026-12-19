@@ -360,11 +360,12 @@ def upright(path: str, turns: int, out: str) -> str:
         from PIL import Image
 
         os.makedirs(os.path.dirname(out), exist_ok=True)
+        part = f"{out}.part.{os.getpid()}.{threading.get_ident()}.{time.monotonic_ns()}"  # one staging file a writer: two misses at once must not share it
         with Image.open(path) as im:
             im.transpose(
                 {1: Image.Transpose.ROTATE_270, 2: Image.Transpose.ROTATE_180, 3: Image.Transpose.ROTATE_90}[turns % 4]
-            ).save(out + ".part", "WEBP", quality=90)
-        os.replace(out + ".part", out)
+            ).save(part, "WEBP", quality=90)
+        os.replace(part, out)
     return out
 
 
@@ -590,7 +591,9 @@ def mount(app, scheduler, store: FaceStore | None = None):
             raise HTTPException(404, "no copy of this picture is kept")
         turns = int(img.get("rotation") or 0)
         p = upright(p, turns, os.path.join(faces_dir(), "upright", f"{image_id}_{turns}_{os.stat(p).st_mtime_ns}.webp"))
-        return FileResponse(p, media_type="image/webp", headers={"Cache-Control": "max-age=3600"})
+        return FileResponse(
+            p, media_type="image/webp", headers={"Cache-Control": "no-cache"}
+        )  # revalidated: a turn leaves the URL as it was for other callers
 
     def _forget_turned(image_id: int, face_ids) -> None:
         _invalidate_face_crops({int(f) for f in face_ids})
@@ -615,6 +618,8 @@ def mount(app, scheduler, store: FaceStore | None = None):
     @app.put("/api/faces/{face_id:int}/rotation")
     def put_face_rotation(face_id: int, b: RotationIn):
         """Turn one face upright without its picture (a person lying down in an upright picture); null follows the picture again."""
+        if b.source != "human":
+            raise HTTPException(400, "a face is turned by a person (source human) for now")
         try:
             fs.set_face_rotation(face_id, b.turns)
         except NotFound as e:
@@ -730,6 +735,8 @@ def mount(app, scheduler, store: FaceStore | None = None):
             os.replace(tmp, fast_path)
             return FileResponse(fast_path, media_type="image/webp", headers=_CROP_HEADERS)
         except OSError:
+            if info.get("turn"):  # never hand out the unturned crop with a long cache
+                raise HTTPException(503, "cannot turn this face upright just now") from None
             return FileResponse(out, media_type="image/webp", headers=_CROP_HEADERS)
 
     @app.get("/api/faces/crops/{face_id:int}_{px:int}.webp")

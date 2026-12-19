@@ -142,7 +142,7 @@ export const facesApi = {
   setTag: (tag: string, optIn: boolean, shareNamed?: boolean) =>
     call<unknown>('PUT', `/api/faces/tags/${encodeURIComponent(tag)}`, shareNamed === undefined ? { opt_in: optIn } : { opt_in: optIn, share_named: shareNamed }),
   cropUrl: (faceId: number, px = 192) => withBase(`/api/faces/crops/${faceId}_${px}.webp`),
-  pictureUrl: (imageId: number) => withBase(`/api/faces/images/${imageId}/picture`),
+  pictureUrl: (imageId: number, turns = 0) => withBase(`/api/faces/images/${imageId}/picture${turns ? `?r=${turns}` : ''}`), // the turn in the URL: a turned picture is another file for the browser's cache
   referencePacks: (id: number) => call<{ items: ReferencePack[] }>('GET', `/api/identities/${id}/reference-packs`).then(r => r.items),
   generateReferencePack: (id: number, body: { target_age: number; gender?: string | null; poses?: ReferencePose[]; seed?: number | null }) =>
     call<ReferencePack>('POST', `/api/identities/${id}/reference-packs`, body),

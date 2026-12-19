@@ -901,3 +901,14 @@ def test_faces_say_who_decided_them(fs):
         ids[1]: ("auto", "strata-stills"),
         ids[2]: ("import", "bright-horizons"),
     }
+
+
+def test_an_automatic_turn_never_replaces_a_persons_and_leaves_their_face_turns_alone(fs):
+    img = fs.save_image(app="a", ref="r", faces=[], model="m", settings_hash=None, width=10, height=10)
+    assert fs.set_rotation(img["id"], 1, source="auto") == [] and fs.image(img["id"])["rotation"] == 1  # no faces to report
+    fs.set_rotation(img["id"], 2, source="human")
+    assert fs.set_rotation(img["id"], 3, source="auto") == [] and fs.image(img["id"])["rotation"] == 2
+    with pytest.raises(ValueError):
+        fs.set_rotation(img["id"], 4)
+    with pytest.raises(ValueError):
+        fs.set_rotation(img["id"], 1, source="x")
