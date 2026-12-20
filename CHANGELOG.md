@@ -2,6 +2,13 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-20 (`dependabot/npm_and_yarn/web/minor-and-patch-3c52b34919`)
+
+**The web bumps hold jsdom at 31.2**
+Jonathan: do the Dependabot upgrades properly. jsdom 31.3.0 breaks four integration tests (Faces and Generate): Vitest 5.1 cannot read the bytes of its `Blob`/`File` ("Vitest cannot read the bytes of a jsdom Blob"), so every upload test fails.
+- `web/package.json`, `web/package-lock.json`: `jsdom` stays on `~31.2.0` while the rest of the group (lucide-react, react-router, strata-react 2.7, vite 8.4.4, msw, @types/react) moves. All 155 web tests and the typecheck pass. Move jsdom on once Vitest reads its blobs.
+- `src/stratamodels/server/static/`: the web app rebuilt (`npm run build`) so the served bundle carries strata-react 2.7 and the other bumps.
+
 ## 2026-12-19 (`claude/faces-rotation-detect`)
 - Faces: pictures lying on their side are found and turned. After a picture is indexed, when every landmarked face in it lies the same quarter turn off upright by its eye line, the picture is looked at four ways (turned 0-3 quarter turns) by `image-embed` (CLIP ViT-B/32) and a small head (`faces/orientation.py`, fitted on pictures turned by known amounts, shipped as `orientation.npz`); a clear answer is stored as an automatic rotation (never over a person's), an unclear one marks the picture checked. `POST /api/faces/rotation/check` runs the same over the unchecked candidates in pages (`dry_run` by default; `image_ids` to look at chosen pictures; `recheck`). `STRATA_FACES_AUTO_ROTATE=0` turns the check at index time off. Face-only turns (a person lying down in an upright picture) are not detected yet.
 
