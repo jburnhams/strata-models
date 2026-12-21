@@ -138,7 +138,7 @@ def validate_trial_result(value: object, item: dict) -> dict:
         raise pm.PictureMatchError("trial model/dimension provenance is required")
     if not dimensions or set(dimensions) - {"text", "image"}:
         raise pm.PictureMatchError("trial embedding dimensions must name only the used towers")
-    for mode, sizes in dimensions.items():
+    for sizes in dimensions.values():
         if (
             not isinstance(sizes, list)
             or len(sizes) != 1
