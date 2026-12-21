@@ -890,41 +890,6 @@ def result_vector(result: Any, text: bool = True) -> list[float]:
     return vector(values).tolist()
 
 
-def _first_job_evidence(job_id: Any, index: int, previous: list[dict[str, Any]]) -> int:
-    """Keep the first row of a repeated job id; calls without an id remain distinct."""
-    if job_id is None:
-        return index
-    return next((i for i, row in enumerate(previous) if row.get("job_id") == job_id), index)
-
-
-def serial_text_job(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise PictureMatchError("delegated text job provenance must be an object")
-    # Keep scheduling evidence, never the worker's live model/tokenizer/session handle.
-    allowed = {
-        "id",
-        "job_id",
-        "kind",
-        "app",
-        "priority",
-        "status",
-        "role",
-        "model",
-        "local",
-        "runtime",
-        "started_at",
-        "finished_at",
-        "load_s",
-        "run_s",
-    }
-    result = {k: v for k, v in value.items() if k in allowed}
-    try:
-        json.dumps(result, allow_nan=False)
-    except (TypeError, ValueError) as error:
-        raise PictureMatchError("text job provenance contains non-JSON data") from error
-    return result
-
-
 class _CorpusIndex:
     """Cache actual text/render vectors; never invent a vector for a missing reference."""
 
@@ -1223,7 +1188,6 @@ def dispatch(
     if not str(handle.get("key") or "") or (mode == "combined" and not text_model):
         raise PictureMatchError("explicitly named free local models are required")
     text_backend = None
-    text_jobs: list[dict[str, Any]] = []
     release: Callable[[], None] = lambda: None
     if runtime_tower == "image" and mode == "combined" and str(handle["key"]) != text_model:
         # A second model's text tower would need a child job while this job holds the GPU slot (a one-slot
@@ -1329,14 +1293,6 @@ def dispatch(
             "synthetic_scores": False,
             "model_selection": False,
         }
-        if text_jobs:
-            result["provenance"]["text_jobs"] = [
-                serial_text_job(job)
-                for i, job in enumerate(text_jobs)
-                # A local in-process cache may return the same historical telemetry again.
-                # Deduplicate evidence by job identity without changing the model payloads.
-                if i == _first_job_evidence(job.get("job_id"), i, text_jobs[:i])
-            ]
         result["tune_fit"] = {k: wire_float(v) if isinstance(v, float) else v for k, v in index.fitted.items()}
         try:
             json.dumps(result, allow_nan=False)

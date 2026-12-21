@@ -166,14 +166,6 @@ def test_materialize_raster_renders_once_and_is_content_addressed(tmp_path):
     assert pm.renderer_provenance()["local_only"] is True
 
 
-def test_serial_text_job_keeps_only_scheduling_evidence():
-    assert pm.serial_text_job({"id": 3, "model": "bge-m3", "handle": object()}) == {"id": 3, "model": "bge-m3"}
-    with pytest.raises(pm.PictureMatchError, match="must be an object"):
-        pm.serial_text_job("job")
-    with pytest.raises(pm.PictureMatchError, match="non-JSON"):
-        pm.serial_text_job({"run_s": float("nan")})
-
-
 @pytest.mark.parametrize(
     ("svg", "message"),
     [
@@ -301,3 +293,82 @@ def test_caller_jsonl_without_items_needs_the_seed_variants(tmp_path):
     rows = [r for r in _caller_rows() if r["record"] != "item"]
     with pytest.raises(pm.PictureMatchError, match="no items supplied"):
         pm.write_supplied_artifacts(_write_rows(tmp_path, rows), tmp_path / "out")
+
+
+def _known_item():
+    return {
+        "id": "q1",
+        "input": {"query": {"text_kind": "alias"}},
+        "reference": {"concept_id": "c1", "kind": "known", "split": "holdout"},
+        "tags": {"split": "holdout", "kind": "known_combined", "family": "c1"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("output", "message"),
+    [
+        (([{}], None, None), "must be"),
+        ({"scores": []}, "nonempty numeric"),
+        ({"scores": ["a", "b"]}, "nonempty numeric"),
+        ({"scores": [1.0, float("inf")], "target": 0, "threshold": 0.5}, "finite"),
+        ({"scores": [True, False], "target": 0, "threshold": 0.5}, "numbers, not strings"),
+        ({"scores": [0.1, 0.2], "reference_index": ["a"], "target": 0, "threshold": 0.5}, "one concept ID per score"),
+        ({"scores": [0.1, 0.2], "target": 5, "threshold": 0.5}, "within its score lattice"),
+        ({"scores": [0.1, 0.2], "target": None, "threshold": 0.5}, "disagrees with unknown-name"),
+        (
+            {"scores": [0.1, 0.2], "reference_index": ["a", "b"], "target": 1, "threshold": 0.5},
+            "does not match its labelled concept",
+        ),
+        ({"scores": [0.1, 0.2], "target": 0}, "frozen threshold"),
+    ],
+)
+def test_a_discriminant_result_is_validated_before_it_is_scored(output, message):
+    if isinstance(output, tuple):
+        output = output[0]
+    with pytest.raises(pm.PictureMatchError, match=message):
+        pm._outcome(_known_item(), output)
+
+
+def test_a_discriminant_cache_row_is_an_output_error_pair():
+    with pytest.raises(pm.PictureMatchError, match="output, error"):
+        pm._outcome(_known_item(), ({}, None, None))
+    row = pm._outcome(_known_item(), ({"scores": [0.9, 0.1], "target": 0, "threshold": 0.5}, None))
+    assert row["error"] is None and row["accepted"] is True and row["correct"] is True
+    failed = pm._outcome(_known_item(), ({}, "boom"))
+    assert failed["error"] == "boom"
+
+
+def _corpus():
+    return small_corpus()
+
+
+def _refresh(corpus):
+    for row in corpus["concepts"]:
+        row["source_sha256"] = pm.sha({k: v for k, v in row.items() if k != "source_sha256"})
+    return corpus
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (lambda c: c.__setitem__("concepts", c["concepts"][:2]), "at least four"),
+        (lambda c: c["concepts"][1].__setitem__("concept_id", c["concepts"][0]["concept_id"]), "unique|leaks"),
+        (lambda c: c["concepts"][0].__setitem__("split", "other"), "invalid split"),
+        (lambda c: c["concepts"][0].__setitem__("renders", []), "no SVG variants"),
+        (lambda c: c["concepts"][0]["renders"][0].__setitem__("sha256", "0" * 64), "hash mismatch"),
+        (lambda c: c["concepts"][0].__setitem__("description", "changed after hashing"), "source|hash|SHA"),
+        (lambda c: c["concepts"][1]["aliases"].append(c["concepts"][0]["aliases"][0]), "source hash mismatch"),
+    ],
+)
+def test_a_corpus_is_validated_before_it_is_used(mutate, message):
+    corpus = _corpus()
+    mutate(corpus)
+    with pytest.raises(pm.PictureMatchError, match=message):
+        pm.validate_corpus(corpus)
+
+
+def test_unknown_controls_are_needed_in_both_cohorts():
+    corpus = _corpus()
+    items = [i for i in pm.build_items(corpus) if not (i["tags"]["kind"] == "unknown" and i["tags"]["split"] == "tune")]
+    with pytest.raises(pm.PictureMatchError, match="unknown controls required"):
+        pm.validate_items(items, corpus)
