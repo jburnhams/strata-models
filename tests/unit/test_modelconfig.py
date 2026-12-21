@@ -50,7 +50,7 @@ def test_the_seed_takes_the_catalogue_tags_and_then_follows_them_until_an_edit()
     assert modelconfig.seed(store.engine, _catalogue(), reg) == 2  # both models get a row; loc's is untagged
     rows = modelconfig.rows(store.engine)
     assert rows["haiku"] == dict(
-        size="small", capabilities=["images", "tools"], priority=170, edited=False
+        size="small-fast", capabilities=["images", "tools"], priority=170, edited=False
     )  # the offer takes pictures too
     assert rows["loc"] == dict(size="", capabilities=[], priority=None, edited=False)
     assert modelconfig.seed(store.engine, _catalogue(), reg) == 0  # nothing changed: nothing written
@@ -109,7 +109,7 @@ def test_the_config_api_lists_and_edits_the_table(scheduler):
     listed = client.get("/api/model-config").json()
     assert "small" in listed["sizes"] and listed["capabilities"] == ["tools", "images", "audio"]
     haiku = next(m for m in listed["models"] if m["key"] == "haiku")
-    assert haiku["catalogue"]["size"] == "small" and haiku["edited"] is False
+    assert haiku["catalogue"]["size"] == "small-fast" and haiku["edited"] is False
     assert (
         client.put("/api/model-config/haiku", json=dict(size="large", capabilities=["tools"])).json()["edited"] is True
     )

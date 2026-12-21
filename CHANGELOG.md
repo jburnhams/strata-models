@@ -2,6 +2,13 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-21 (`claude/small-fast-group`)
+
+**A `small-fast` group, with Haiku in it**
+Jonathan: a slow small model (a review job on `small` waited 900 s for one model call) should not hold up jobs that need a quick answer, so there is a group for the quick ones, with Haiku the only member for now.
+- `small-fast` (and `free-small-fast`) is a group name like the other sizes; a model is tagged with one group, and a request for `small` also takes the models tagged `small-fast` (`routing.WITHIN`), so Haiku stays in `small` at its priority and nothing that names `small` loses it.
+- `claude-haiku-5-5` is tagged `small-fast` in `catalogue.toml` (the Model config table follows at the next seed unless the row was edited). Docs: `docs/routing.md`.
+
 ## 2026-12-20 (`dependabot/npm_and_yarn/web/minor-and-patch-3c52b34919`)
 
 **The web bumps hold jsdom at 31.2**

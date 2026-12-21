@@ -29,9 +29,14 @@ BUILTIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalogue.to
 GOALS = ("cheapest", "best")
 SIZES = (
     "small",
+    "small-fast",
     "medium",
     "large",
 )  # a model's power group (catalogue.toml `group`); groups.py takes a job's name for one
+# `small-fast` is the quick end of `small` (Jonathan, 2026-12-21: a slow small model, a review job hitting a 900 s wait, was the cause): a model
+# is tagged with one group, and a request for `small` also takes the models tagged `small-fast` (after their priority number, like any other
+# member), so naming the narrower group never takes a model out of the wider one.
+WITHIN = {"small": ("small-fast",)}
 FREE = "free"  # a job may ask for `free` (any size) or `free-small`, `free-medium`, `free-large`: the free hosted models, strongest tier first
 GROUPS = SIZES + (FREE,) + tuple(f"{FREE}-{s}" for s in SIZES)  # every name a job can give instead of a model
 
@@ -671,7 +676,7 @@ def group_members(
     picks = []
     for o in options(cat, reg, role, missing=missing, card_gb=card_gb, config=config):
         m = reg.models.get(o["key"])
-        if size is not None and o["group"] != size:
+        if size is not None and o["group"] != size and o["group"] not in WITHIN.get(size, ()):
             continue
         if free and not o.get("free"):
             continue

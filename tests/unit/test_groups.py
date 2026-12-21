@@ -80,11 +80,11 @@ def test_a_request_needs_pictures_for_picture_roles_audio_for_audio_and_tools_wh
 def test_every_tagged_offer_is_in_a_group_and_haiku_sonnet_opus_are_the_three_guides():
     c = routing.Catalogue.load()
     assert {c.offers[k].group for k in ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5")} == {
-        "small",
+        "small-fast",  # the quick end of small: a request for small still takes it (routing.WITHIN)
         "medium",
         "large",
     }
-    assert c.offers["claude-haiku-5-5"].group == "small" and c.offers["claude-opus-5-5"].group == "large"
+    assert c.offers["claude-haiku-5-5"].group == "small-fast" and c.offers["claude-opus-5-5"].group == "large"
     assert "tools" in c.offers["claude-sonnet-5-5"].capabilities
     untagged = sorted(k for k, o in c.offers.items() if not o.group)
     assert untagged == ["nim-nemotron-parse"]  # no tier in the catalogue: left out until someone tags it
@@ -174,8 +174,19 @@ def test_a_group_only_holds_models_that_take_what_the_request_needs():
     assert routing.group_members(cat, reg, "text", "medium") == []
 
 
+def test_small_fast_is_the_quick_end_of_small():
+    cat = _catalogue()
+    cat.offers["claude-b"] = dataclasses.replace(cat.offers["claude-b"], group="small-fast")
+    reg = _registry()
+    assert routing.group_members(cat, reg, "text", "small-fast") == ["b"]
+    assert "b" in routing.group_members(cat, reg, "text", "small")  # naming the wider group still takes it
+    assert "b" not in routing.group_members(cat, reg, "text", "large")
+    assert routing.split_group("free-small-fast") == (True, "small-fast")
+    assert "free-small-fast" in routing.GROUPS
+
+
 def test_an_unknown_group_is_refused():
-    with pytest.raises(ValueError, match="one of small, medium, large"):
+    with pytest.raises(ValueError, match="one of small, small-fast, medium, large"):
         routing.group_members(_catalogue(), _registry(), "text", "tiny")
 
 
@@ -389,7 +400,7 @@ def test_the_catalogue_names_the_group_of_every_registry_model_and_a_variant_tak
         )
     )
     groups_of = routing.model_groups(cat, reg)
-    assert groups_of == {"haiku": "small", "opus": "large"}
+    assert groups_of == {"haiku": "small-fast", "opus": "large"}
     assert groups_of.get("opus", "") == "large"  # the scheduler strips a variant key to its base before this lookup
 
 

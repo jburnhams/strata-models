@@ -196,7 +196,7 @@ class LeaseIn(BaseModel):
 
 
 class ModelConfigIn(BaseModel):
-    size: str = ""  # "", small, medium or large
+    size: str = ""  # "", small, small-fast, medium or large
     capabilities: list[str] = Field(default_factory=list)  # tools, images, audio
     priority: int | None = None  # place in the size group, lower first; null follows the catalogue
 
