@@ -1,0 +1,84 @@
+name = "picture-match"
+question = "Free local text/image/combined retrieval on a fixed synthetic Etch-concept seed; not a production-quality or remote-quality benchmark."
+role = "text-embed"
+dataset = "picture-match"
+metrics = ["tune_mrr", "tune_hit_at_1", "tune_hit_at_3", "tune_coverage", "tune_correct_accept", "tune_wrong_accept", "tune_false_accept", "tune_abstention", "holdout_mrr", "holdout_hit_at_1", "holdout_hit_at_3", "holdout_coverage", "holdout_correct_accept", "holdout_wrong_accept", "holdout_false_accept", "holdout_abstention", "latency_s", "cost_usd"]
+splits = ["tune", "holdout"]
+
+[decision]
+primary = "tune_mrr"
+degrade_accept = false
+text = "Pre-registered candidate-only fixes; threshold fitted once on tune. Holdout untouched, no Etch route/threshold selection. Tune-MRR minimum effect .02, candidate order tie; threshold maximises (correct-accept + 1 - unknown FAR)/2 subject to FAR<=.25 and known coverage>=.25; ties favour coverage, high threshold then lower margin. 0.3 is NOT a production value."
+
+[decision.preregistered]
+configuration_sha256 = "2f7bd1588970d5d6348abe1636a913a67280c09e58561fe9690ad5ed327045a3"
+minimum_effect = 0.02
+unknown_far_max_tune = 0.25
+known_coverage_min_tune = 0.25
+b16 = "No registered ViT-B/16 in models.toml; no substitute assumed"
+
+[[candidates]]
+name = "bge-match"
+model = "bge-m3"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "text", picture_match_text_weight = 0.5, picture_match_text_model = "bge-m3", picture_match_role = "" }
+
+[[candidates]]
+name = "b32-text"
+model = "clip-vit-b-32"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "text", picture_match_text_weight = 0.5, picture_match_text_model = "clip-vit-b-32", picture_match_role = "image-embed" }
+
+[[candidates]]
+name = "b32-image"
+model = "clip-vit-b-32"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "image", picture_match_text_weight = 0.5, picture_match_text_model = "clip-vit-b-32", picture_match_role = "image-embed" }
+
+[[candidates]]
+name = "b32-combined-25"
+model = "clip-vit-b-32"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "combined", picture_match_text_weight = 0.25, picture_match_text_model = "clip-vit-b-32", picture_match_role = "image-embed" }
+
+[[candidates]]
+name = "b32-combined-50"
+model = "clip-vit-b-32"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "combined", picture_match_text_weight = 0.5, picture_match_text_model = "clip-vit-b-32", picture_match_role = "image-embed" }
+
+[[candidates]]
+name = "b32-combined-75"
+model = "clip-vit-b-32"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "combined", picture_match_text_weight = 0.75, picture_match_text_model = "clip-vit-b-32", picture_match_role = "image-embed" }
+
+[[candidates]]
+name = "bigG-text"
+model = "clip-vit-bigg"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "text", picture_match_text_weight = 0.5, picture_match_text_model = "clip-vit-bigg", picture_match_role = "image-embed" }
+
+[[candidates]]
+name = "bigG-image"
+model = "clip-vit-bigg"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "image", picture_match_text_weight = 0.5, picture_match_text_model = "clip-vit-bigg", picture_match_role = "image-embed" }
+
+[[candidates]]
+name = "bigG-combined-25"
+model = "clip-vit-bigg"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "combined", picture_match_text_weight = 0.25, picture_match_text_model = "clip-vit-bigg", picture_match_role = "image-embed" }
+
+[[candidates]]
+name = "bigG-combined-50"
+model = "clip-vit-bigg"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "combined", picture_match_text_weight = 0.5, picture_match_text_model = "clip-vit-bigg", picture_match_role = "image-embed" }
+
+[[candidates]]
+name = "bigG-combined-75"
+model = "clip-vit-bigg"
+note = "Explicit local free model; no catalogue or paid calls"
+params = { picture_match_corpus = "picture-match/corpus-v1.json", picture_match_sha256 = "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e", picture_match_mode = "combined", picture_match_text_weight = 0.75, picture_match_text_model = "clip-vit-bigg", picture_match_role = "image-embed" }

@@ -21,6 +21,7 @@ import unicodedata
 import numpy as np
 
 from stratamodels.evals import decide_metrics as DM
+from stratamodels.evals import picture_match as PM
 from stratamodels.evals import stats as S
 from stratamodels.evals import vector as _vec
 
@@ -3201,6 +3202,9 @@ METRICS = {
         ),
     ]
 }
+
+# Concept-disjoint tune/holdout cohorts stay distinct; unknowns are not counted in MRR/hit@k.
+METRICS.update({m.name: m for m in PM.profile_metrics()})
 
 
 def summarise(metric, items, outputs, seed=None):

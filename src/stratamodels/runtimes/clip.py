@@ -39,6 +39,8 @@ def load(model, models_dir):
     size = size if isinstance(size, int) else size[0]
     norm = next(t for t in pre.transforms if t.__class__.__name__ == "Normalize")
     return dict(
+        key=model.key,
+        name=model.name,
         model=m,
         pre=pre,
         tok=open_clip.get_tokenizer(arch),
@@ -108,6 +110,25 @@ def _read_rgb(path):
 def run(handle, params):
     import torch
 
+    if "picture_match" in params:
+        from stratamodels.evals import picture_match
+
+        def embed_once(p, _tower="text"):
+            if "texts" in p:
+                with torch.no_grad():
+                    v = (
+                        torch.nn.functional.normalize(
+                            handle["model"].encode_text(handle["tok"](p["texts"]).to(handle["dev"])).float(), dim=-1
+                        )
+                        .cpu()
+                        .numpy()
+                    )
+                return dict(texts=v.tolist(), dim=int(v.shape[1]))
+            v = _encode_images(handle, [_read_rgb(p["path"])], params.get("picture_match", {}).get("resize", "crop"))
+            return dict(images=v.tolist(), dim=int(v.shape[1]))
+
+        result, reference = picture_match.dispatch(handle, params, embed_once, "image")
+        return dict(result, reference=reference)
     unknown = set(params) - {"paths", "array", "texts", "resize", "out"}
     if unknown:
         raise RunError(f"unknown params {sorted(unknown)}")

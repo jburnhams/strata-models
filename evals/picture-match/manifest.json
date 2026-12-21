@@ -1,0 +1,361 @@
+{
+  "configuration_sha256": "2f7bd1588970d5d6348abe1636a913a67280c09e58561fe9690ad5ed327045a3",
+  "corpus": {
+    "concepts": [
+      {
+        "aliases": [
+          "flying fox",
+          "chiropteran"
+        ],
+        "concept_id": "bat.animal",
+        "description": "A small winged mammal with outstretched webbed wings.",
+        "label": "bat",
+        "renders": [
+          {
+            "sha256": "be26e9645a1fd8296cbf6acd3a8d01a20813fecaed75cb1cedc95ef51a539148",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 24 68 Q 50 30 74 62 L 99 42 L 104 75 Q 128 96 152 75 L 157 42 L 182 62 Q 206 30 232 68 Q 207 67 195 116 L 169 93 Q 154 118 128 130 Q 102 118 87 93 L 61 116 Q 49 67 24 68 Z\"/><circle cx=\"115\" cy=\"75\" r=\"4\"/><circle cx=\"141\" cy=\"75\" r=\"4\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "b38944218e492b650cf267a6e08d3fa32a4f60cff4ef8da1a42004224c39d8be",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 24 68 Q 50 30 74 62 L 99 42 L 104 75 Q 128 96 152 75 L 157 42 L 182 62 Q 206 30 232 68 Q 207 67 195 116 L 169 93 Q 154 118 128 130 Q 102 118 87 93 L 61 116 Q 49 67 24 68 Z\"/><circle cx=\"115\" cy=\"75\" r=\"4\"/><circle cx=\"141\" cy=\"75\" r=\"4\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "6cb2a1a53f827eb78aea5bc57bd384effa6bc2fad7be9c89dc4588e5a045794c",
+        "split": "tune"
+      },
+      {
+        "aliases": [
+          "baseball bat",
+          "cricket bat"
+        ],
+        "concept_id": "bat.sport",
+        "description": "A rounded wooden club used to strike a ball in sport.",
+        "label": "bat",
+        "renders": [
+          {
+            "sha256": "dae8e8a5cf6aef609f5f95f073743e3246d6e89eedba18b05870d4c3d6374d24",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 48 201 L 67 214 L 187 94 Q 221 48 202 35 Q 183 22 146 66 Z\"/><path d=\"M 37 221 L 54 204\"/><circle cx=\"182\" cy=\"184\" r=\"24\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "189a7c8e363872bd4d25bf8a1797b77c86d464387ad01ecf32f982dd567b5351",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 48 201 L 67 214 L 187 94 Q 221 48 202 35 Q 183 22 146 66 Z\"/><path d=\"M 37 221 L 54 204\"/><circle cx=\"182\" cy=\"184\" r=\"24\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "604f33368218c168049b04eaaa0194cd031df5c1e28c85a46f41f4d33e762590",
+        "split": "holdout"
+      },
+      {
+        "aliases": [
+          "social club",
+          "club members"
+        ],
+        "concept_id": "club.society",
+        "description": "A group of people meeting as members of a social association.",
+        "label": "club",
+        "renders": [
+          {
+            "sha256": "47cdb3f6cc236390216f3a4648c22e8de7b6f96173238e686ae7441be76adda1",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"128\" cy=\"59\" r=\"24\"/><circle cx=\"54\" cy=\"96\" r=\"20\"/><circle cx=\"202\" cy=\"96\" r=\"20\"/><path d=\"M 89 153 Q 90 96 128 96 Q 166 96 167 153 L 167 190 L 89 190 Z M 19 168 Q 20 126 54 126 Q 84 126 86 162 L 82 190 L 19 190 Z M 170 162 Q 172 126 202 126 Q 236 126 237 168 L 237 190 L 174 190 Z M 83 209 L 173 209 M 83 226 L 173 226\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "2b0d127545e7cc694f88050c75c11aafefdc4a4cced3510acd8eee407d73100f",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"128\" cy=\"59\" r=\"24\"/><circle cx=\"54\" cy=\"96\" r=\"20\"/><circle cx=\"202\" cy=\"96\" r=\"20\"/><path d=\"M 89 153 Q 90 96 128 96 Q 166 96 167 153 L 167 190 L 89 190 Z M 19 168 Q 20 126 54 126 Q 84 126 86 162 L 82 190 L 19 190 Z M 170 162 Q 172 126 202 126 Q 236 126 237 168 L 237 190 L 174 190 Z M 83 209 L 173 209 M 83 226 L 173 226\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "f49087d514f1768a7743484636d9c16be48e1eaa8f9c73bf8fdb9f04b6ce0cce",
+        "split": "tune"
+      },
+      {
+        "aliases": [
+          "wooden club",
+          "cudgel"
+        ],
+        "concept_id": "club.weapon",
+        "description": "A heavy wooden striking weapon with a broad rounded end.",
+        "label": "club",
+        "renders": [
+          {
+            "sha256": "4b4960f657eddf29ed0da46aec601b04f41fa40ca91ff0cf0831bb961832ea28",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 46 224 Q 27 212 39 193 L 138 67 Q 135 19 166 20 Q 198 9 212 41 Q 236 58 211 86 Q 216 117 181 126 L 69 214 Q 58 232 46 224 Z M 138 67 Q 162 78 181 126 M 46 195 L 69 214 M 164 37 L 172 58 M 191 31 L 195 51 M 184 87 L 202 94\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "4eb181572001286a999ede8e97178bd73cfd2397a447f5e9847fe65da214ddc5",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 46 224 Q 27 212 39 193 L 138 67 Q 135 19 166 20 Q 198 9 212 41 Q 236 58 211 86 Q 216 117 181 126 L 69 214 Q 58 232 46 224 Z M 138 67 Q 162 78 181 126 M 46 195 L 69 214 M 164 37 L 172 58 M 191 31 L 195 51 M 184 87 L 202 94\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "addae147bfb4331148c2bea1819e49f02e92d7d61a46cfdfd071b02387d8e245",
+        "split": "holdout"
+      },
+      {
+        "aliases": [
+          "wading bird",
+          "long-necked bird"
+        ],
+        "concept_id": "crane.bird",
+        "description": "A tall wading bird with long legs and a long curved neck.",
+        "label": "crane",
+        "renders": [
+          {
+            "sha256": "d8125b2edaafba3e946c743855fd072cd5b6e1a34ab010afecab3fae0bd0d30e",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 54 181 Q 53 128 91 132 Q 136 144 123 92 Q 116 60 144 47 Q 159 40 167 58 L 195 64 L 165 74 Q 149 70 149 95 Q 169 150 117 174 Z\"/><path d=\"M 96 175 L 92 221 M 116 174 L 125 221 M 84 221 L 98 221 M 74 152 Q 108 116 118 156\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "f6ca8df8aa7a027033c8dd847da5c420e2f92b6e1af7ded312e1009cb6e28327",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 54 181 Q 53 128 91 132 Q 136 144 123 92 Q 116 60 144 47 Q 159 40 167 58 L 195 64 L 165 74 Q 149 70 149 95 Q 169 150 117 174 Z\"/><path d=\"M 96 175 L 92 221 M 116 174 L 125 221 M 84 221 L 98 221 M 74 152 Q 108 116 118 156\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "1bb98abf7ed196dd911a7d1d6564b2c5b8d59757b3ec1f3a6d718696375ea421",
+        "split": "holdout"
+      },
+      {
+        "aliases": [
+          "lifting crane",
+          "tower crane"
+        ],
+        "concept_id": "crane.machine",
+        "description": "A construction machine with a lattice boom, cables and a lifting hook.",
+        "label": "crane",
+        "renders": [
+          {
+            "sha256": "d34e2d4d49418921fc9c76dfb3b189434f6a86e0c288f942d9aa06fa8af27b27",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 75 221 L 75 65 M 75 5 L 36 90 M 75 91 L 165 47 M 75 118 L 137 54 M 75 148 L 108 62 M 56 221 L 94 221\"/><path d=\"M 53 166 L 96 166 L 96 220 L 53 220 Z M 191 40 L 191 163 Q 191 189 172 181 Q 164 173 177 165\"/><path d=\"M 45 182 L 17 182 L 17 206 L 45 206 Z\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "d8f24f3e932f710ea4c6ff44d13d67df4b12d6b5e9849b52a2224df4494a5389",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 75 221 L 75 65 M 75 5 L 36 90 M 75 91 L 165 47 M 75 118 L 137 54 M 75 148 L 108 62 M 56 221 L 94 221\"/><path d=\"M 53 166 L 96 166 L 96 220 L 53 220 Z M 191 40 L 191 163 Q 191 189 172 181 Q 164 173 177 165\"/><path d=\"M 45 182 L 17 182 L 17 206 L 45 206 Z\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "1672d5414528301d9d6d2cf45adc94e94821b065fa49630e8524500cece47cb7",
+        "split": "holdout"
+      },
+      {
+        "aliases": [
+          "iron nail",
+          "metal spike"
+        ],
+        "concept_id": "nail.metal",
+        "description": "A straight pointed metal fastener with a flat wide head.",
+        "label": "nail",
+        "renders": [
+          {
+            "sha256": "16ce89d70038f6e71d1aed59312e782b403305c4c686f500110e34b24ae00936",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 69 42 L 190 42 L 190 63 L 69 63 Z M 84 64 L 173 64 L 161 219 L 146 235 L 131 221 L 115 65 Z M 137 82 L 160 82 M 138 97 L 158 97 M 77 28 L 181 28\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "a33e7a6da0723f5bc6e3d44b9e9292947ce34f6909c9c526791df86bc12dd6b9",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 69 42 L 190 42 L 190 63 L 69 63 Z M 84 64 L 173 64 L 161 219 L 146 235 L 131 221 L 115 65 Z M 137 82 L 160 82 M 138 97 L 158 97 M 77 28 L 181 28\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "bcc3141aebfcfa13a264e8ffacce5e9f0e26bf4ba4a0fd6a8d852cbe47895ad2",
+        "split": "holdout"
+      },
+      {
+        "aliases": [
+          "sewing needle",
+          "thread and needle"
+        ],
+        "concept_id": "needle.sewing",
+        "description": "A slender sewing implement with a sharp point, an eye and thread.",
+        "label": "needle",
+        "renders": [
+          {
+            "sha256": "26b93f8071fc86dc7efeff289c6d8f6f42afc6c5b0a124ec4d71c304938dfea3",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 53 213 Q 19 207 31 185 L 186 29 Q 199 15 210 23 Q 221 35 208 48 L 71 204 Q 62 214 53 213 Z\"/><ellipse cx=\"196\" cy=\"39\" rx=\"5\" ry=\"12\" transform=\"rotate(42 196 39)\"/><path d=\"M 55 194 Q 30 146 70 108 M 94 84 L 82 57\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "43c5b36f142a59ad36c04f1574d5b4ebc3ea0d64da7f26480d742ec989d81d12",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 53 213 Q 19 207 31 185 L 186 29 Q 199 15 210 23 Q 221 35 208 48 L 71 204 Q 62 214 53 213 Z\"/><ellipse cx=\"196\" cy=\"39\" rx=\"5\" ry=\"12\" transform=\"rotate(42 196 39)\"/><path d=\"M 55 194 Q 30 146 70 108 M 94 84 L 82 57\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "3481273eb656eb4693ab737713c88472e4d52cabf263875019a8cd5abad84d30",
+        "split": "holdout"
+      },
+      {
+        "aliases": [
+          "body organ",
+          "lungs"
+        ],
+        "concept_id": "organ.body",
+        "description": "Paired lungs and airways, internal organs of the human body.",
+        "label": "organ",
+        "renders": [
+          {
+            "sha256": "abf7424fba46a408ab4d524d79c99ec0a0b9581f4c7fd8af3281c9c0a648f290",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 103 60 Q 58 37 40 77 Q 20 115 40 176 Q 51 214 86 188 L 99 153 L 98 101 L 91 92 L 91 69 Z M 125 60 Q 171 37 190 77 Q 210 115 190 176 Q 180 214 144 188 L 131 153 L 132 101 L 140 69 Z\"/><path d=\"M 114 23 L 114 116 L 88 141 M 114 116 L 140 141 M 98 26 L 130 26 M 104 44 L 125 44 M 47 93 Q 73 88 88 107 M 181 93 Q 156 88 141 107\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "9f78405a601399d2475e69031d369f5e737171840dcc3ac59c1fd397945cc0ac",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 103 60 Q 58 37 40 77 Q 20 115 40 176 Q 51 214 86 188 L 99 153 L 98 101 L 91 92 L 91 69 Z M 125 60 Q 171 37 190 77 Q 210 115 190 176 Q 180 214 144 188 L 131 153 L 132 101 L 140 69 Z\"/><path d=\"M 114 23 L 114 116 L 88 141 M 114 116 L 140 141 M 98 26 L 130 26 M 104 44 L 125 44 M 47 93 Q 73 88 88 107 M 181 93 Q 156 88 141 107\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "23601833d8391595a8effa8d6ab4216f96c39a2a86e9f2820b8f194a012360d8",
+        "split": "tune"
+      },
+      {
+        "aliases": [
+          "pipe organ",
+          "keyboard organ"
+        ],
+        "concept_id": "organ.instrument",
+        "description": "A musical instrument with rows of pipes and a keyboard.",
+        "label": "organ",
+        "renders": [
+          {
+            "sha256": "e7a17fb55899eeb746e5abcbf24169cd57c17d4111dfc18309541622658d30fc",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 40 213 L 216 213 L 216 226 L 40 226 Z M 53 109 L 207 109 L 207 191 L 53 191 Z M 65 112 L 65 65 L 81 65 L 81 112 M 89 112 L 89 44 L 105 44 L 105 112 M 113 112 L 113 27 L 129 27 L 129 112 M 137 112 L 137 44 L 165 44 L 165 112 M 181 112 L 181 82 L 195 82 L 195 112\"/><rect x=\"71\" y=\"164\" width=\"117\" height=\"17\"/><path d=\"M 86 164 L 86 181 M 101 164 L 101 181 M 116 164 L 116 181 M 131 164 L 131 181 M 146 164 L 146 181 M 161 164 L 161 181 M 176 164 L 176 181\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "36dfc2ed27d02f8e617dee7d522bb3c365731af44df82de089573ebd89179761",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 40 213 L 216 213 L 216 226 L 40 226 Z M 53 109 L 207 109 L 207 191 L 53 191 Z M 65 112 L 65 65 L 81 65 L 81 112 M 89 112 L 89 44 L 105 44 L 105 112 M 113 112 L 113 27 L 129 27 L 129 112 M 137 112 L 137 44 L 165 44 L 165 112 M 181 112 L 181 82 L 195 82 L 195 112\"/><rect x=\"71\" y=\"164\" width=\"117\" height=\"17\"/><path d=\"M 86 164 L 86 181 M 101 164 L 101 181 M 116 164 L 116 181 M 131 164 L 131 181 M 146 164 L 146 181 M 161 164 L 161 181 M 176 164 L 176 181\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "89855db2d21f4f40de4dcb2ad0039728426e93b4906f612b38cc9f8396da09a4",
+        "split": "tune"
+      },
+      {
+        "aliases": [
+          "palm of hand",
+          "open hand"
+        ],
+        "concept_id": "palm.hand",
+        "description": "The open inner surface of a human hand, showing five fingers.",
+        "label": "palm",
+        "renders": [
+          {
+            "sha256": "9e7a7db30b752a2dde3c0d9b07b6f86f9ceadc106dd858af57da1e3f1c71d84b",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 67 226 L 61 157 L 28 111 Q 21 98 30 92 Q 38 86 47 97 L 76 126 L 69 49 Q 68 29 82 29 Q 94 29 96 46 L 100 98 L 100 31 Q 100 16 113 16 Q 127 16 128 32 L 128 99 L 130 41 Q 131 24 144 27 Q 155 30 156 45 L 154 107 Q 165 50 177 55 Q 188 61 183 78 L 177 146 Q 172 181 151 205 L 153 226 Z\"/><path d=\"M 68 226 L 152 226 M 95 139 Q 123 154 153 137 M 92 168 Q 122 184 147 166\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "8240c44a969d3fbd87b1a47b40c7746ac29c35ada4f691cb5b1ab039fc376ee7",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 67 226 L 61 157 L 28 111 Q 21 98 30 92 Q 38 86 47 97 L 76 126 L 69 49 Q 68 29 82 29 Q 94 29 96 46 L 100 98 L 100 31 Q 100 16 113 16 Q 127 16 128 32 L 128 99 L 130 41 Q 131 24 144 27 Q 155 30 156 45 L 154 107 Q 165 50 177 55 Q 188 61 183 78 L 177 146 Q 172 181 151 205 L 153 226 Z\"/><path d=\"M 68 226 L 152 226 M 95 139 Q 123 154 153 137 M 92 168 Q 122 184 147 166\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "9a9b315a973e68110028d155af9f87a1d5625d5ecab6632bc9bcdd366918b8aa",
+        "split": "holdout"
+      },
+      {
+        "aliases": [
+          "palm tree",
+          "coconut palm"
+        ],
+        "concept_id": "palm.tree",
+        "description": "A tropical tree with a tall trunk and broad fan-like fronds.",
+        "label": "palm",
+        "renders": [
+          {
+            "sha256": "35e96162117de97a43f03f6d3f428e92e05ebb602b7b9fc3786492f2dd1f2ddd",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 113 229 Q 128 163 125 83 M 140 229 Q 128 162 125 83 M 125 83 Q 51 65 31 106 Q 80 81 125 83 M 125 83 Q 70 10 67 35 Q 102 49 125 83 M 125 83 Q 127 10 146 23 Q 150 48 125 83 M 125 83 Q 198 22 205 51 Q 177 68 125 83 M 125 83 Q 209 96 229 122 Q 170 105 125 83\"/><circle cx=\"116\" cy=\"87\" r=\"9\"/><circle cx=\"136\" cy=\"91\" r=\"9\"/></g></svg>",
+            "variant": "outline"
+          },
+          {
+            "sha256": "a003764fec6b7abe3e9d0a0ee35bbdfcc3196f5e863508518dc56ccba150a135",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(3 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 113 229 Q 128 163 125 83 M 140 229 Q 128 162 125 83 M 125 83 Q 51 65 31 106 Q 80 81 125 83 M 125 83 Q 70 10 67 35 Q 102 49 125 83 M 125 83 Q 127 10 146 23 Q 150 48 125 83 M 125 83 Q 198 22 205 51 Q 177 68 125 83 M 125 83 Q 209 96 229 122 Q 170 105 125 83\"/><circle cx=\"116\" cy=\"87\" r=\"9\"/><circle cx=\"136\" cy=\"91\" r=\"9\"/></g></svg>",
+            "variant": "bold"
+          }
+        ],
+        "source_sha256": "d1cd1cba05a0ec1f74a115dd612a881e4e05d3b7efe0ddfd426f6190e8197620",
+        "split": "holdout"
+      }
+    ],
+    "schema_version": 1,
+    "seed": 20261221,
+    "source": {
+      "etch_source_revision": "014c8c8d2c28a94a697edd2a694ef8e4d3341629",
+      "licence": "CC0-1.0 for authored text/drawings; independent Etch source material is not copied.",
+      "material": "Authored small synthetic SVG seed/adjudication set; not an Etch deployment export.",
+      "name": "etch-concepts-synthetic",
+      "source_note": "Concept-level benchmark seed. No Etch asset library or private deployment detail copied; draft 0.3 not adopted.",
+      "version": "v1"
+    },
+    "unknowns": [
+      {
+        "adjudication": {
+          "known_concept": null,
+          "reviewer": "authored control: no known concept matches"
+        },
+        "source_sha256": "5658a610ee6ad025e01a2326002ab62fd194110fd3405513a9704f1d80c13ce1",
+        "split": "tune",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 61 85 L 166 42 L 188 100 L 85 137 Z M 155 48 L 181 37 L 200 94 L 173 105 M 113 117 L 75 221 M 113 117 L 160 221 M 113 117 L 116 221 M 97 137 L 130 137\"/><circle cx=\"116\" cy=\"131\" r=\"13\"/></g></svg>",
+        "text": "A drawing of a telescope",
+        "unknown_id": "unknown.telescope"
+      },
+      {
+        "adjudication": {
+          "known_concept": null,
+          "reviewer": "authored control: no known concept matches"
+        },
+        "source_sha256": "633a01dd2f1d9e8024f0e7b66db1bddd7ce78cb1bce60af5a5e03adc33840ce6",
+        "split": "tune",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 21 115 Q 66 11 128 24 Q 209 29 235 115 Q 207 96 182 115 Q 155 96 128 115 Q 101 96 74 115 Q 47 96 21 115 Z M 128 25 L 128 204 Q 129 232 155 226 Q 175 219 163 202 M 128 16 L 128 25 M 74 115 Q 83 44 128 24 M 182 115 Q 174 44 128 24\"/></g></svg>",
+        "text": "A drawing of a umbrella",
+        "unknown_id": "unknown.umbrella"
+      },
+      {
+        "adjudication": {
+          "known_concept": null,
+          "reviewer": "authored control: no known concept matches"
+        },
+        "source_sha256": "0f08e560e507944eb0f7551da2d48a6ad6b1ebb3f404e55b0e0de0e3d1524d16",
+        "split": "holdout",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M 87 39 Q 96 19 117 39 L 145 61 L 160 49 Q 139 155 184 188 Q 232 171 208 127 L 173 142 Q 182 148 169 162 Q 142 199 110 172 Q 90 154 84 127 L 59 57 Z M 92 65 L 109 61 M 97 83 L 114 78 M 101 101 L 119 96 M 106 119 L 125 113 M 113 138 L 131 130\"/></g></svg>",
+        "text": "A drawing of a saxophone",
+        "unknown_id": "unknown.saxophone"
+      },
+      {
+        "adjudication": {
+          "known_concept": null,
+          "reviewer": "authored control: no known concept matches"
+        },
+        "source_sha256": "77b27d612123cb5eeca44d8d91f74e8cc3fff4cbb5d11ddf03cf6d8c2dbd4bed",
+        "split": "holdout",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 256 256\"><rect width=\"256\" height=\"256\" fill=\"white\"/><g transform=\"translate(0 0)\" fill=\"none\" stroke=\"black\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"63\" cy=\"167\" r=\"48\"/><circle cx=\"193\" cy=\"167\" r=\"48\"/><path d=\"M 63 167 L 112 105 L 137 167 Z M 63 167 L 137 167 L 175 96 L 193 167 M 96 102 L 127 102 M 167 91 L 188 91 M 174 97 L 164 78 M 137 167 L 155 137 M 103 106 L 93 85 L 76 85\"/></g></svg>",
+        "text": "A drawing of a bicycle",
+        "unknown_id": "unknown.bicycle"
+      }
+    ]
+  },
+  "corpus_sha256": "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e",
+  "counts_by_split": {
+    "holdout": 28,
+    "tune": 16
+  },
+  "dataset": "picture-match",
+  "dataset_sha256": "a7880cbcb7cb4a8b303e2a4300a5683106b1063f41195a972b3e5a2425180703",
+  "n_items": 44,
+  "n_known": 36,
+  "n_unknown": 8,
+  "preregistered": {
+    "etch_0_3": "explicitly not used",
+    "holdout": "untouched; no fit or model choice",
+    "minimum_known_coverage_tune": 0.25,
+    "threshold": "highest (correct-accept + 1-FAR)/2, then coverage, highest threshold, lower margin",
+    "unknown_far_max_tune": 0.25,
+    "weight": "fixed candidate-only text_weight; no data-derived fusion choice"
+  },
+  "schema_version": "picture-match-manifest-v1",
+  "seed": 20261221,
+  "source_sha256": "f11e7336fac5da39bc4bcecb15a78c0da429d658610dfc02e7933675e0248a9e",
+  "source_snapshot": "7b8fd2f6e53760b45ac4193a1d2f2c9d8b37c0cc923ef16621ed0edf7939f46e"
+}

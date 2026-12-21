@@ -24,6 +24,12 @@ def _registry():
     return registry.Registry.from_db(eng) if eng is not None else registry.Registry.load()
 
 
+def _client_submitter(role: str, params: dict[str, Any], app: str, priority: str, model: str):
+    import strata_models_client as sm  # pyright: ignore[reportMissingImports]
+
+    return sm.run_with_provenance(role, params, app, priority, model)
+
+
 def _as_job(key: str) -> bool:
     """Whether registry model `key` is only ever asked as a job on the service: one whose single jobs are batched (claude-api, gemini-api
     on the paid key), or a GPU model."""
@@ -34,10 +40,14 @@ def _as_job(key: str) -> bool:
 
 
 def caller(
-    key: str, models_dir: str, via: str | None = None, options: dict[str, Any] | None = None
+    key: str,
+    models_dir: str,
+    via: str | None = None,
+    options: dict[str, Any] | None = None,
+    role: str = "vision-language",
+    submitter=_client_submitter,
 ) -> tuple[Callable[[dict[str, Any]], Any], Callable[[], None]]:
-    """(run(params) -> answer, unload()) for registry model `key`; `options`: its load options changed (a variant, as an eval candidate's:
-    Qwen with a longer context), only through the service."""
+    """Run an explicitly named registry model; `role` defaults to the existing vision-language route."""
     via = via or os.environ.get("STRATAMODELS_DELEGATE_VIA") or None
     if via is None and _as_job(key):
         via = "service"  # a batch model goes to the batcher (half price, batches.py); a GPU model runs in the scheduler's budget: never called from here
@@ -65,9 +75,13 @@ def caller(
                 if schema is not None and "schema" not in q:
                     q["schema"] = schema
             if options:
-                (jid,) = sm.submit_many("vision-language", [q], "evals", "low", key, dict(options))
+                (jid,) = sm.submit_many(role, [q], "evals", "low", key, dict(options))
                 return sm.wait(jid)
-            return sm.run("vision-language", q, "evals", "low", key)
+            if role != "text-embed":
+                return sm.run(role, q, "evals", "low", key)
+            # Preserve real scheduling evidence, never a worker's live model handle.
+            result, provenance = submitter(role, q, "evals", "low", key)
+            return dict(result or {}, picture_match_text_job=provenance)
 
         return via_service, lambda: None
     if via:

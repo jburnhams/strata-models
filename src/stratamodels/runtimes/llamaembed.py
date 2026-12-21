@@ -152,6 +152,20 @@ def corpus_docs(handle, path, pick):
 
 
 def run(handle, params, probe=gpu.query, post=None):
+    if "picture_match" in params:
+        from stratamodels.evals import picture_match
+
+        def embed_once(p, _tower="text"):
+            v, tok, cut = embed(handle, p["texts"])
+            return dict(
+                vectors=[[round(float(x), 6) for x in row] for row in v.tolist()],
+                dim=v.shape[1],
+                tokens_in=tok,
+                cut=cut,
+            )
+
+        result, reference = picture_match.dispatch(handle, params, embed_once, "text")
+        return dict(result, reference=reference)
     unknown = set(params) - PARAMS
     if unknown:
         raise RunError(f"unknown params for a text-embedding model: {sorted(unknown)}")
