@@ -236,7 +236,12 @@ def _caller_rows():
             "label": label,
             "description": f"An illustration of {label}",
             "aliases": [label],
-            "renders": [{"render_id": "one", "svg": f'<svg width="9"><circle cx="{sum(map(ord, cid)) % 97}" cy="1" r="9"/></svg>'}],
+            "renders": [
+                {
+                    "render_id": "one",
+                    "svg": f'<svg width="9"><circle cx="{sum(map(ord, cid)) % 97}" cy="1" r="9"/></svg>',
+                }
+            ],
             "split": split,
         }
 
