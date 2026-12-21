@@ -1287,8 +1287,6 @@ def dispatch(
             # costs about a minute of rendering and embedding per candidate to rebuild. Vectors depend only on the model.
             ready = _KEPT.get((str(handle.get("key")), idx_key))
             if ready is not None:
-                ready.embed = embed  # the new handle's model, not the unloaded one's
-                ready.text_embed = text_backend
                 _KEPT.move_to_end((str(handle.get("key")), idx_key))
                 cache[idx_key] = ready
         if ready is None:
@@ -1304,6 +1302,8 @@ def dispatch(
             _KEPT[(str(handle.get("key")), idx_key)] = ready
             while len(_KEPT) > KEEP_INDEXES:
                 _KEPT.popitem(last=False)
+        ready.embed = embed  # this job's model, whichever cache the index came from
+        ready.text_embed = text_backend
         index = ready
         if index.fitted is None:
             if not cfg.get("tune"):

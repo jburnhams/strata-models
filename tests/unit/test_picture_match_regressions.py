@@ -519,5 +519,9 @@ def test_an_index_survives_its_handle_and_uses_the_new_handles_model(monkeypatch
     third = {"key": "clip-vit-b-32"}
     pm.dispatch(third, {"picture_match": other}, embedder("second"), "image")
     assert calls["first"] == before[0] and calls["second"] == before[1] + 1
+    # and the next job on that same handle, with another new query, still has a model to embed it
+    again = dict(prepared["picture_match"], query={"text": "another", "svg": item["input"]["query"]["svg"] + "  "})
+    pm.dispatch(third, {"picture_match": again}, embedder("second"), "image")
+    assert calls["second"] == before[1] + 2
     assert second["_picture_match_index_cache"] and len(pm._KEPT) == 1
     pm._KEPT.clear()
