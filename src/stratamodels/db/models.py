@@ -273,7 +273,7 @@ class ModelRole(Base):
 
 
 class ModelConfig(Base):
-    """A model's size group (small, medium, large, or "" for none), its priority within it (lower is tried first; NULL: the catalogue's)
+    """A model's groups (any of small, small-fast, medium, large, comma-separated, or "" for none), its priority within it (lower is tried first; NULL: the catalogue's)
     and the capabilities it takes (tools, images, audio): what routing's model
     groups read (stratamodels.modelconfig). Seeded from catalogue.toml; a row edited on the Model config page is kept (`edited`)."""
 
@@ -282,7 +282,7 @@ class ModelConfig(Base):
         sa.ForeignKey("models.key", ondelete="CASCADE", onupdate="CASCADE"), primary_key=True
     )
     updated_at: Mapped[float]
-    size: Mapped[str] = mapped_column(sa.String(16), default="")
+    size: Mapped[str] = mapped_column(sa.String(64), default="")  # the groups, comma-separated (routing.groups_of)
     capabilities: Mapped[list] = mapped_column(sa.JSON, default_factory=list)
     edited: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
     priority: Mapped[int | None] = mapped_column(default=None)

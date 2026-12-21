@@ -50,7 +50,7 @@ def test_the_seed_takes_the_catalogue_tags_and_then_follows_them_until_an_edit()
     assert modelconfig.seed(store.engine, _catalogue(), reg) == 2  # both models get a row; loc's is untagged
     rows = modelconfig.rows(store.engine)
     assert rows["haiku"] == dict(
-        size="small-fast", capabilities=["images", "tools"], priority=170, edited=False
+        size="small,small-fast", capabilities=["images", "tools"], priority=170, edited=False
     )  # the offer takes pictures too
     assert rows["loc"] == dict(size="", capabilities=[], priority=None, edited=False)
     assert modelconfig.seed(store.engine, _catalogue(), reg) == 0  # nothing changed: nothing written
@@ -72,7 +72,7 @@ def test_an_edited_row_is_kept_over_the_catalogue():
 
 def test_a_size_or_capability_the_table_does_not_take_is_refused():
     store = _db()
-    with pytest.raises(modelconfig.ConfigError, match="size is one of"):
+    with pytest.raises(modelconfig.ConfigError, match="a group is one of"):
         modelconfig.save(store.engine, "haiku", "tiny", [])
     with pytest.raises(modelconfig.ConfigError, match="capabilities are"):
         modelconfig.save(store.engine, "haiku", "small", ["telepathy"])
@@ -98,6 +98,16 @@ def test_routing_reads_the_table_over_the_catalogue():
     assert modelconfig.size_of(store.engine, "haiku~abc12345") == "large"  # a variant reads its base's row
 
 
+def test_a_row_takes_several_groups_in_a_list_or_a_tag_and_refuses_an_unknown_one():
+    store = _db()
+    saved = modelconfig.save(store.engine, "haiku", ["small", "small-fast"], [])
+    assert saved["size"] == "small,small-fast" and modelconfig.size_of(store.engine, "haiku") == "small,small-fast"
+    assert modelconfig.save(store.engine, "haiku", "small-fast , large", [])["size"] == "small-fast,large"
+    assert modelconfig.save(store.engine, "haiku", "", [])["size"] == ""
+    with pytest.raises(modelconfig.ConfigError, match="'tiny'"):
+        modelconfig.save(store.engine, "haiku", "small,tiny", [])
+
+
 def test_the_config_api_lists_and_edits_the_table(scheduler):
     from stratamodels.server.app import create_app
 
@@ -109,7 +119,7 @@ def test_the_config_api_lists_and_edits_the_table(scheduler):
     listed = client.get("/api/model-config").json()
     assert "small" in listed["sizes"] and listed["capabilities"] == ["tools", "images", "audio"]
     haiku = next(m for m in listed["models"] if m["key"] == "haiku")
-    assert haiku["catalogue"]["size"] == "small-fast" and haiku["edited"] is False
+    assert haiku["catalogue"]["size"] == "small,small-fast" and haiku["edited"] is False
     assert (
         client.put("/api/model-config/haiku", json=dict(size="large", capabilities=["tools"])).json()["edited"] is True
     )

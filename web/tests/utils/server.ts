@@ -96,10 +96,10 @@ export const evalFixtures = {
 const defaultSettings: Settings = { data_dir: '/srv/sm', models_dir: '/home/j/models', vram_reserve_gb: 1, gpu_jobs: 2, cpu_jobs: 4, whole_card_gb: 10, idle_unload_min: 30, faces_min_score: 0.7, faces_min_px: 40 }
 
 export const modelConfigFixture = () => ({
-  sizes: ['', 'small', 'medium', 'large'],
+  sizes: ['small', 'small-fast', 'medium', 'large'],
   capabilities: ['tools', 'images', 'audio'],
   models: [
-    { key: 'haiku', name: 'haiku', runtime: 'claude-api', served: true, vram_gb: 0, roles: ['text'], size: 'small', capabilities: ['images', 'tools'], priority: 10 as number | null, edited: false, catalogue: { size: 'small', capabilities: ['images', 'tools'], priority: 10 as number | null } },
+    { key: 'haiku', name: 'haiku', runtime: 'claude-api', served: true, vram_gb: 0, roles: ['text'], size: 'small,small-fast', capabilities: ['images', 'tools'], priority: 10 as number | null, edited: false, catalogue: { size: 'small,small-fast', capabilities: ['images', 'tools'], priority: 10 as number | null } },
     { key: 'qwen', name: 'qwen', runtime: 'llama', served: false, vram_gb: 7.5, roles: ['text'], size: '', capabilities: [], priority: null as number | null, edited: false, catalogue: { size: '', capabilities: [], priority: null as number | null } },
   ],
 })

@@ -7,23 +7,28 @@ describe('Model config', () => {
   it('shows each model with its group and what it takes, and saves a change', async () => {
     const { user } = setup(<App />, { route: '/model-config' })
     const haiku = (await screen.findByText('haiku')).closest('section')!
-    expect(within(haiku).getByRole('combobox', { name: 'Size group of haiku' })).toHaveValue('small')
+    expect(within(haiku).getByRole('checkbox', { name: 'Small (Haiku class)' })).toBeChecked()
+    expect(within(haiku).getByRole('checkbox', { name: 'Small-fast (the quick end of small)' })).toBeChecked() // in two groups at once
+    expect(within(haiku).getByRole('checkbox', { name: 'Large (Opus class)' })).not.toBeChecked()
+    expect(screen.getByText(/1 small, 1 small-fast, 0 medium, 0 large/)).toBeInTheDocument()
     expect(within(haiku).getByRole('checkbox', { name: 'Tools' })).toBeChecked()
     expect(within(haiku).getByRole('button', { name: 'Save' })).toBeDisabled()
 
-    await user.selectOptions(within(haiku).getByRole('combobox', { name: 'Size group of haiku' }), 'large')
+    await user.click(within(haiku).getByRole('checkbox', { name: 'Small-fast (the quick end of small)' }))
+    await user.click(within(haiku).getByRole('checkbox', { name: 'Large (Opus class)' }))
     await user.click(within(haiku).getByRole('checkbox', { name: 'Pictures' }))
     const priority = within(haiku).getByRole('spinbutton', { name: 'Priority of haiku' })
     expect(priority).toHaveValue(10)
     await user.clear(priority)
     await user.type(priority, '5')
     await user.click(within(haiku).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(mock.modelConfig.models[0]).toMatchObject({ size: 'large', capabilities: ['tools'], priority: 5, edited: true }))
+    await waitFor(() => expect(mock.modelConfig.models[0]).toMatchObject({ size: 'small,large', capabilities: ['tools'], priority: 5, edited: true }))
     // After the save the page re-reads the table and the row is drawn again with what the server kept: clean, with the new values
     await waitFor(() => {
       const row = screen.getByText('haiku').closest('section')!
       expect(within(row).queryByText('Not saved')).toBeNull()
-      expect(within(row).getByRole('combobox', { name: 'Size group of haiku' })).toHaveValue('large')
+      expect(within(row).getByRole('checkbox', { name: 'Large (Opus class)' })).toBeChecked()
+      expect(within(row).getByRole('checkbox', { name: 'Small-fast (the quick end of small)' })).not.toBeChecked()
     })
   })
 })
