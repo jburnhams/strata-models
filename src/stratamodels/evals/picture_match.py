@@ -9,6 +9,7 @@ production decision.
 
 from __future__ import annotations
 
+import collections
 import functools
 import hashlib
 import json
@@ -16,6 +17,7 @@ import math
 import os
 import re
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Sequence
 from importlib.metadata import version
@@ -1209,6 +1211,11 @@ def evaluate(
     }
 
 
+_INDEX_LOCK = threading.RLock()
+KEEP_INDEXES = 16  # candidates whose index is kept after their handle goes (a vector is a few KB; the corpus is shared)
+_KEPT: collections.OrderedDict[tuple[str, tuple], Any] = collections.OrderedDict()
+
+
 def dispatch(
     handle: dict[str, Any], params: dict[str, Any], embed: Callable[[Any, str], Any], runtime_tower: str | None = None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -1269,10 +1276,19 @@ def dispatch(
         float(cfg.get("max_unknown_far", 0.25)),
         float(cfg.get("min_coverage", 0.25)),
     )
+    ready = None
+    _INDEX_LOCK.acquire()  # the kept indexes are shared by every job thread, and a kept index is bound to one job's model
     try:
         # A hashed handle is a snapshot, not an empty index: keep the already-fitted
         # thresholds when a later job supplies the same corpus and tuning constraints.
         ready = cache.get(idx_key)
+        if ready is None:
+            # The index outlives the handle: an eval runs in rungs, the model is unloaded between them, and a real corpus
+            # costs about a minute of rendering and embedding per candidate to rebuild. Vectors depend only on the model.
+            ready = _KEPT.get((str(handle.get("key")), idx_key))
+            if ready is not None:
+                _KEPT.move_to_end((str(handle.get("key")), idx_key))
+                cache[idx_key] = ready
         if ready is None:
             ready = _CorpusIndex(
                 corpus,
@@ -1283,6 +1299,11 @@ def dispatch(
                 text_index=cfg.get("text_index", "description"),
             )
             cache[idx_key] = ready
+            _KEPT[(str(handle.get("key")), idx_key)] = ready
+            while len(_KEPT) > KEEP_INDEXES:
+                _KEPT.popitem(last=False)
+        ready.embed = embed  # this job's model, whichever cache the index came from
+        ready.text_embed = text_backend
         index = ready
         if index.fitted is None:
             if not cfg.get("tune"):
@@ -1361,6 +1382,12 @@ def dispatch(
             raise PictureMatchError(f"eval result must be JSON serializable: {error}") from error
         return result, dict(ref)
     finally:
+        if ready is not None:
+            # A kept index must not hold the model: its embed function closes over the handle, and the model is unloaded
+            # between rungs to free the card.
+            ready.embed = None
+            ready.text_embed = None
+        _INDEX_LOCK.release()
         release()
 
 

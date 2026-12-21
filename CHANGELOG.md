@@ -2,6 +2,12 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-21 (`claude/picture-match-index-cache`)
+
+**picture-match keeps a candidate's index when its model is unloaded between rungs**
+Jonathan, on the first corpus-v2 run: why so slow? Profiled: a candidate's first job builds the index (about 1,350 renders and texts embedded, then the threshold fitted on 350 tune rows): 38 s of Python without any model, 45 to 70 s with CLIP. The index lived on the model handle, and an eval runs in rungs (8, 16, 32 ... items) with the model unloaded between them, so every rung paid it again for each of the 11 candidates.
+- `dispatch` keeps up to 16 indexes in a module-level cache keyed by the model and the pinned configuration; a reloaded handle takes the kept index and gives it its own model for the queries. The index lets go of the model when the job ends (its embed function closes over the handle, so holding it would keep an unloaded model in memory), and one lock covers using a kept index. `tests/unit/test_picture_match_regressions.py`.
+
 ## 2026-12-21 (`claude/picture-match-real-corpus`)
 
 **picture-match runs on Etch's real pictures: corpus v2, 325 concepts, 80 held-out unknowns, 1,135 items**
