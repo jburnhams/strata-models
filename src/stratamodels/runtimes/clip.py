@@ -39,7 +39,7 @@ def load(model, models_dir):
     size = size if isinstance(size, int) else size[0]
     norm = next(t for t in pre.transforms if t.__class__.__name__ == "Normalize")
     return dict(
-        key=model.key,
+        key=getattr(model, "key", model.name),
         name=model.name,
         model=m,
         pre=pre,

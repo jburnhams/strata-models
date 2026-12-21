@@ -391,15 +391,19 @@ def trial(args: argparse.Namespace) -> int:
                             )
                 evidence["jobs"] = practice
         measurement = args.work / "measurement.json"
-        measurement.write_text(json.dumps(evidence, indent=2, sort_keys=True, default=str, allow_nan=False) + "\n")
-        if stop is not None:
-            stop.set()
-        delegate.caller = original_caller
-        settings.bind(None)
-        if old_url is None:
-            os.environ.pop("STRATA_DB_URL", None)
-        else:
-            os.environ["STRATA_DB_URL"] = old_url
+        try:
+            # Unavailable estimates (e.g. a Wilson interval over no unknown rows) are null, not NaN.
+            safe = json.loads(json.dumps(evidence, sort_keys=True, default=str), parse_constant=lambda _c: None)
+            measurement.write_text(json.dumps(safe, indent=2, sort_keys=True, allow_nan=False) + "\n")
+        finally:
+            if stop is not None:
+                stop.set()
+            delegate.caller = original_caller
+            settings.bind(None)
+            if old_url is None:
+                os.environ.pop("STRATA_DB_URL", None)
+            else:
+                os.environ["STRATA_DB_URL"] = old_url
     print(
         json.dumps(
             {
@@ -441,7 +445,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "trial":
         return trial(args)
-    build(args.out, args.jsonl)
+    if args.command == "build":
+        build(args.out, args.jsonl)
     if args.check or args.command == "check":
         check(args.out, args.jsonl)
     manifest = pm.read_manifest(args.out / "manifest.json")

@@ -8,6 +8,7 @@ splits = ["tune", "holdout"]
 [decision]
 primary = "tune_mrr"
 degrade_accept = false
+min_effect = 0.02
 text = "Pre-registered candidate-only fixes; threshold fitted once on tune. Holdout untouched, no Etch route/threshold selection. Tune-MRR minimum effect .02, candidate order tie; threshold maximises (correct-accept + 1 - unknown FAR)/2 subject to FAR<=.25 and known coverage>=.25; ties favour coverage, high threshold then lower margin. 0.3 is NOT a production value."
 
 [decision.preregistered]

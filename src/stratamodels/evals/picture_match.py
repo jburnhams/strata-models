@@ -477,7 +477,7 @@ def read_manifest(path: str | os.PathLike[str]) -> dict[str, Any]:
     if m.get("schema_version") != MANIFEST_SCHEMA:
         raise PictureMatchError("unsupported manifest")
     validate_corpus(m["corpus"])
-    m["corpus"] = json.loads((folder / f"corpus-{m['corpus']['source']['version']}.json").read_text())
+    m["corpus"] = json.loads((folder / f"corpus-{m['corpus']['source']['version']}.json").read_text(encoding="utf-8"))
     validate_corpus(m["corpus"])
     if sha(m["corpus"]) != m.get("source_sha256"):
         raise PictureMatchError("manifest corpus source SHA mismatch")
@@ -735,7 +735,7 @@ def write_supplied_artifacts(source: str | os.PathLike[str], out: str | os.PathL
     manifest["configuration_sha256"] = sha({k: v for k, v in manifest.items() if k != "configuration_sha256"})
     folder = Path(out)
     previous_path = folder / "manifest.json"
-    previous = json.loads(previous_path.read_text()) if previous_path.is_file() else {}
+    previous = json.loads(previous_path.read_text(encoding="utf-8")) if previous_path.is_file() else {}
     if previous_path.is_file() and previous.get("source_jsonl_sha256") != manifest["source_jsonl_sha256"]:
         raise PictureMatchError("caller source SHA256 mismatch")
     validate_items(items, corpus)
@@ -752,7 +752,7 @@ def write_supplied_artifacts(source: str | os.PathLike[str], out: str | os.PathL
     if items:
         verify = [
             validate_item(json.loads(line))
-            for line in (folder / "picture-match.jsonl").read_text().splitlines()
+            for line in (folder / "picture-match.jsonl").read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
         validate_items(verify, read_manifest(folder / "manifest.json")["corpus"])
@@ -764,7 +764,7 @@ def _configure(item: dict[str, Any], source: str, extra: dict[str, Any]) -> dict
     if not isinstance(name, str) or not name:
         raise PictureMatchError("candidate must name picture_match_corpus")
     path = corpus_path(name, source)
-    corpus = json.loads(path.read_text())
+    corpus = json.loads(path.read_text(encoding="utf-8"))
     validate_corpus(corpus)
     source_sha = extra.get("picture_match_sha256") or extra.get("corpus_sha256")
     manifest_path = path.parent / "manifest.json"
@@ -774,7 +774,7 @@ def _configure(item: dict[str, Any], source: str, extra: dict[str, Any]) -> dict
             raise PictureMatchError("manifest and source corpus SHA mismatch")
         rows = [
             json.loads(line)
-            for line in (path.parent / f"{source_manifest['dataset']}.jsonl").read_text().splitlines()
+            for line in (path.parent / f"{source_manifest['dataset']}.jsonl").read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
         validate_items(rows, corpus)
@@ -1207,7 +1207,7 @@ def dispatch(
     ):
         raise PictureMatchError("invalid or unpinned eval corpus/query")
     if runtime_tower not in ("image", "text") or (runtime_tower == "text") != (
-        mode == "text" and handle.get("key") == "bge-m3"
+        mode == "text" and str(handle.get("key", "")).split("~", 1)[0] == "bge-m3"
     ):
         raise PictureMatchError(
             "unexpected embedding runtime: the selected model must implement its declared text/image/combined tower"
@@ -1553,7 +1553,7 @@ def discriminant_report(
                 left, right = zip(*[(r[metric], b[metric]) for r, b in pairs]) if pairs else ((), ())
                 powered = [(r, b) for r, b in pairs if r[metric] is not None and b[metric] is not None]
                 sample = [left[pairs.index(pair)] for pair in powered], [right[pairs.index(pair)] for pair in powered]
-                diff = Stats.paired_diff(*sample)
+                diff = Stats.paired_diff(sample[1], sample[0])  # baseline first: candidate minus baseline
                 # A report is JSON, not a numpy debug dump: absent estimates are null.
                 metrics[metric] = {
                     k: None

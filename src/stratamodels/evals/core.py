@@ -643,6 +643,9 @@ def parse_spec(d, source=""):
             )
             for c in d["candidates"]
         ]
+        for c in cands:
+            if c.params.get("picture_match_mode") and c.stages:
+                raise ValueError(f"candidate {c.name}: picture-match candidates cannot have stages")
         names = {c.name for c in cands}
         for c in cands:
             mode = c.params.get("picture_match_mode")
