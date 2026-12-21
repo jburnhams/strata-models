@@ -46,6 +46,8 @@ def groups_of(tag):
 def tag_of(groups):
     """The tag (the comma-separated form) of groups given as a string, list or tuple; the groups keep their order, repeats dropped."""
     return ",".join(groups_of(groups))
+
+
 FREE = "free"  # a job may ask for `free` (any size) or `free-small`, `free-medium`, `free-large`: the free hosted models, strongest tier first
 GROUPS = SIZES + (FREE,) + tuple(f"{FREE}-{s}" for s in SIZES)  # every name a job can give instead of a model
 
@@ -102,7 +104,9 @@ class Offer:
     quota: dict | None = None  # {bucket, per_call, window?}
     evals: tuple = ()
     note: str = ""
-    group: str = ""  # the groups it is in (small, small-fast, medium, large), a comma-separated tag, by hand (catalogue.toml)
+    group: str = (
+        ""  # the groups it is in (small, small-fast, medium, large), a comma-separated tag, by hand (catalogue.toml)
+    )
     capabilities: tuple = ()  # what the model takes beyond text: tools (images and audio come from the flags above)
     priority: int | None = None  # its place in its size group: lower is tried first
     free: bool = False  # a hosted model that costs nothing per call (free tier or no-charge plan model): the `free` groups pick from these
@@ -690,7 +694,13 @@ def group_members(
             continue
         if free and not o.get("free"):
             continue
-        if not any(g in SIZES for g in in_groups) or not o["registered"] or not o["callable"] or m is None or not m.served:
+        if (
+            not any(g in SIZES for g in in_groups)
+            or not o["registered"]
+            or not o["callable"]
+            or m is None
+            or not m.served
+        ):
             continue
         if not need <= set(o["capabilities"]):
             continue

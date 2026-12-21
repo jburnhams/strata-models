@@ -196,7 +196,9 @@ class LeaseIn(BaseModel):
 
 
 class ModelConfigIn(BaseModel):
-    size: str | list[str] = ""  # the groups, comma-separated: any of small, small-fast, medium, large ("" for none); a list is taken too
+    size: str | list[str] = (
+        ""  # the groups, comma-separated: any of small, small-fast, medium, large ("" for none); a list is taken too
+    )
     capabilities: list[str] = Field(default_factory=list)  # tools, images, audio
     priority: int | None = None  # place in the size group, lower first; null follows the catalogue
 

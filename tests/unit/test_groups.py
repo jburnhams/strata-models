@@ -192,9 +192,17 @@ def test_tags_read_and_write_lists_and_comma_separated_text():
     assert routing.groups_of(["large", "large"]) == ("large",)
     assert routing.groups_of("") == () and routing.groups_of(None) == ()
     assert routing.tag_of(("small", "small-fast")) == "small,small-fast"
-    assert routing.Catalogue.from_dict(
-        dict(backends={"b": dict(kind="api")}, offers={"o": dict(backend="b", model="m", roles=["text"], group=["small", "small-fast"])})
-    ).offers["o"].group == "small,small-fast"
+    assert (
+        routing.Catalogue.from_dict(
+            dict(
+                backends={"b": dict(kind="api")},
+                offers={"o": dict(backend="b", model="m", roles=["text"], group=["small", "small-fast"])},
+            )
+        )
+        .offers["o"]
+        .group
+        == "small,small-fast"
+    )
 
 
 def test_a_free_model_in_two_groups_is_in_both_free_groups():
