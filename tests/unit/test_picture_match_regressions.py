@@ -511,5 +511,13 @@ def test_an_index_survives_its_handle_and_uses_the_new_handles_model(monkeypatch
     pm.dispatch(second, prepared, embedder("second"), "image")
     assert calls["first"] == built  # nothing went through the old handle's model
     assert calls["second"] <= 2  # at most this item's own query, embedded by the new model
+    kept = next(iter(pm._KEPT.values()))
+    assert kept.embed is None and kept.text_embed is None  # a kept index never holds a model alive
+    # a query that is not yet in the index goes through the new handle's model, not the old one's
+    other = dict(prepared["picture_match"], query={"text": "a new query", "svg": item["input"]["query"]["svg"] + " "})
+    before = (calls["first"], calls["second"])
+    third = {"key": "clip-vit-b-32"}
+    pm.dispatch(third, {"picture_match": other}, embedder("second"), "image")
+    assert calls["first"] == before[0] and calls["second"] == before[1] + 1
     assert second["_picture_match_index_cache"] and len(pm._KEPT) == 1
     pm._KEPT.clear()

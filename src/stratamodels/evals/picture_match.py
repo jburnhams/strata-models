@@ -17,6 +17,7 @@ import math
 import os
 import re
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Sequence
 from importlib.metadata import version
@@ -1210,6 +1211,7 @@ def evaluate(
     }
 
 
+_INDEX_LOCK = threading.RLock()
 KEEP_INDEXES = 16  # candidates whose index is kept after their handle goes (a vector is a few KB; the corpus is shared)
 _KEPT: collections.OrderedDict[tuple[str, tuple], Any] = collections.OrderedDict()
 
@@ -1274,6 +1276,8 @@ def dispatch(
         float(cfg.get("max_unknown_far", 0.25)),
         float(cfg.get("min_coverage", 0.25)),
     )
+    ready = None
+    _INDEX_LOCK.acquire()  # the kept indexes are shared by every job thread, and a kept index is bound to one job's model
     try:
         # A hashed handle is a snapshot, not an empty index: keep the already-fitted
         # thresholds when a later job supplies the same corpus and tuning constraints.
@@ -1378,6 +1382,12 @@ def dispatch(
             raise PictureMatchError(f"eval result must be JSON serializable: {error}") from error
         return result, dict(ref)
     finally:
+        if ready is not None:
+            # A kept index must not hold the model: its embed function closes over the handle, and the model is unloaded
+            # between rungs to free the card.
+            ready.embed = None
+            ready.text_embed = None
+        _INDEX_LOCK.release()
         release()
 
 
