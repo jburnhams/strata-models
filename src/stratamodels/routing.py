@@ -29,9 +29,25 @@ BUILTIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalogue.to
 GOALS = ("cheapest", "best")
 SIZES = (
     "small",
+    "small-fast",
     "medium",
     "large",
 )  # a model's power group (catalogue.toml `group`); groups.py takes a job's name for one
+# A model can be in several groups (Jonathan, 2026-12-21): its tag, `group` in catalogue.toml and `size` in the Model config table, is a
+# comma-separated list (`small,small-fast`), a list in the TOML. `small-fast` is the quick end of `small`: Haiku is in both.
+
+
+def groups_of(tag):
+    """The groups a tag names, in order: `small,small-fast` -> ("small", "small-fast"); "" -> (). A list or tuple (the TOML form) is read too."""
+    parts = tag if isinstance(tag, (list, tuple)) else str(tag or "").split(",")
+    return tuple(dict.fromkeys(p.strip() for p in parts if p.strip()))
+
+
+def tag_of(groups):
+    """The tag (the comma-separated form) of groups given as a string, list or tuple; the groups keep their order, repeats dropped."""
+    return ",".join(groups_of(groups))
+
+
 FREE = "free"  # a job may ask for `free` (any size) or `free-small`, `free-medium`, `free-large`: the free hosted models, strongest tier first
 GROUPS = SIZES + (FREE,) + tuple(f"{FREE}-{s}" for s in SIZES)  # every name a job can give instead of a model
 
@@ -88,7 +104,9 @@ class Offer:
     quota: dict | None = None  # {bucket, per_call, window?}
     evals: tuple = ()
     note: str = ""
-    group: str = ""  # small | medium | large: the model's power, tagged by hand (catalogue.toml)
+    group: str = (
+        ""  # the groups it is in (small, small-fast, medium, large), a comma-separated tag, by hand (catalogue.toml)
+    )
     capabilities: tuple = ()  # what the model takes beyond text: tools (images and audio come from the flags above)
     priority: int | None = None  # its place in its size group: lower is tried first
     free: bool = False  # a hosted model that costs nothing per call (free tier or no-charge plan model): the `free` groups pick from these
@@ -176,7 +194,7 @@ class Catalogue:
                     quota=dict(o["quota"]) if o.get("quota") is not None else None,
                     evals=tuple(o.get("evals") or ()),
                     note=str(o.get("note", "")),
-                    group=str(o.get("group", "")),
+                    group=tag_of(o.get("group", "")),
                     capabilities=tuple(str(c) for c in o.get("capabilities") or ()),
                     priority=None if o.get("priority") is None else int(o["priority"]),
                     free=bool(o.get("free", False)),
@@ -532,8 +550,8 @@ def options(cat, reg, role, stats=None, found=None, missing=None, card_gb=None, 
 
 
 def _group(offer, cat, key):
-    """A model's size group: its offer's tag, or its local entry's."""
-    return offer.group if offer else str((cat.local.get(key) or {}).get("group", ""))
+    """A model's groups (a tag): its offer's, or its local entry's."""
+    return offer.group if offer else tag_of((cat.local.get(key) or {}).get("group", ""))
 
 
 def _priority(offer, cat, key):
@@ -572,7 +590,7 @@ def model_tags(cat, reg):
         loc = cat.local.get(m.key) or {}
         if m.runtime == "recorded" and m.key not in out and loc.get("group"):
             out[m.key] = {
-                "size": str(loc["group"]),
+                "size": tag_of(loc["group"]),
                 "capabilities": sorted(loc.get("capabilities") or []),
                 "priority": loc.get("priority"),
             }
@@ -671,11 +689,18 @@ def group_members(
     picks = []
     for o in options(cat, reg, role, missing=missing, card_gb=card_gb, config=config):
         m = reg.models.get(o["key"])
-        if size is not None and o["group"] != size:
+        in_groups = groups_of(o["group"])
+        if size is not None and size not in in_groups:
             continue
         if free and not o.get("free"):
             continue
-        if o["group"] not in SIZES or not o["registered"] or not o["callable"] or m is None or not m.served:
+        if (
+            not any(g in SIZES for g in in_groups)
+            or not o["registered"]
+            or not o["callable"]
+            or m is None
+            or not m.served
+        ):
             continue
         if not need <= set(o["capabilities"]):
             continue

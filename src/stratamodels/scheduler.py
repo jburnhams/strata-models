@@ -311,9 +311,9 @@ class Scheduler:
         group = self.group_of(key)
         if not group:  # Jonathan, 2026-12-07: an untagged model is refused, so a new one cannot slip past the large gate (catalogue.toml)
             raise QueueError(
-                f"{key} has no size group: tag it small, medium or large in catalogue.toml before it takes a request"
+                f"{key} has no size group: tag it small, small-fast, medium or large in catalogue.toml before it takes a request"
             )
-        if group != "large":
+        if "large" not in routing.groups_of(group):  # a model also in `large` is gated like a large one
             return
         if not isinstance(reason, str) or not reason.strip():
             raise QueueError(f'{key} is a large model: send allowLarge="<the reason>" with the request to use it')

@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-21 (`claude/small-fast-group`)
+
+**A `small-fast` group with Haiku in it, and a model can be in several groups**
+Jonathan: a slow small model (a review job on `small` waited 900 s for one model call) should not hold up jobs that need a quick answer, and "limiting to only allow a model in one group" is the wrong rule.
+- A model's group tag is now a list: `group = ["small", "small-fast"]` in `catalogue.toml`, a comma-separated text (`small,small-fast`) in `model_config.size` (migration `9f3c5d7e1a80` widens the column to 64) and in the Model config API (which also takes a list). `routing.groups_of` / `tag_of` read and write it; a group holds every model that names it, in any position, and so do the free groups (`free-small-fast`). A model also in `large` is gated by `allowLarge`.
+- New group `small-fast`: `claude-haiku-5-5` is in it and in `small` (priority 170 in both). The Model config page has a checkbox for each group instead of a select, labels `small-fast`, and counts each group (a model in two counts in both). The bundle is rebuilt.
+- `GET /api/model-config` `sizes` no longer lists `""` (no group is no checkbox ticked). Docs: `docs/routing.md`.
+
 ## 2026-12-20 (`dependabot/npm_and_yarn/web/minor-and-patch-3c52b34919`)
 
 **The web bumps hold jsdom at 31.2**

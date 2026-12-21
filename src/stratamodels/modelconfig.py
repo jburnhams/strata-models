@@ -13,7 +13,7 @@ from stratamodels.db import session
 from stratamodels.db.models import ModelConfig, ModelRow
 
 CAPABILITIES = ("tools", "images", "audio")
-SIZES = ("",) + routing.SIZES  # "" is a model in no group
+SIZES = routing.SIZES  # a model has any of these (several at once: routing.groups_of), or none
 MAX_PRIORITY = 9999
 
 
@@ -77,7 +77,7 @@ def rows(engine):
 
 
 def size_of(engine, key):
-    """The size group a model's row names, or "" when it has none or no row."""
+    """The groups a model's row names (a comma-separated tag), or "" when it has none or no row."""
     with session(engine) as s:
         row = s.get(ModelConfig, key.split("~")[0])  # a variant (key~hash) is its base model
         return row.size if row is not None else ""
@@ -86,8 +86,10 @@ def size_of(engine, key):
 def save(engine, key, size, capabilities, priority=None, clock=time.time):
     """Set a model's size, capabilities and priority in the group (edited: a later seed leaves them alone; a priority of None follows the
     catalogue's). Raises ConfigError for a value the table does not take, and LookupError for a model the registry does not have."""
-    if size not in SIZES:
-        raise ConfigError(f"size is one of {', '.join(repr(x) for x in SIZES)}, not {size!r}")
+    size = routing.tag_of(size)  # a list of groups or the comma-separated tag; the groups keep their order
+    bad_sizes = [g for g in routing.groups_of(size) if g not in routing.SIZES]
+    if bad_sizes:
+        raise ConfigError(f"a group is one of {', '.join(repr(x) for x in routing.SIZES)}, not {bad_sizes[0]!r}")
     bad = sorted(set(capabilities) - set(CAPABILITIES))
     if bad:
         raise ConfigError(f"capabilities are {', '.join(CAPABILITIES)}, not {', '.join(bad)}")

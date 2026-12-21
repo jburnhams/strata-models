@@ -25,7 +25,7 @@
 #   tokens {in, out}; the registry's options.price wins), quota (share of a bucket per call, measured), evals (registry keys whose eval
 #   results stand for this model: the recorded outputs), images/audio (takes them as input), note.
 #
-# `group` is the size (small, medium, large); `priority` the model's place in it, lower tried first (the Model config page overrides it).
+# `group` is the size (small, small-fast, medium, large; a list puts a model in several groups: ["small", "small-fast"]); `priority` the model's place in it, lower tried first (the Model config page overrides it).
 # Numbers are spaced by 10 so one can go between; a model with none comes after the numbered ones, cheapest first.
 #
 # Tiers: 5 frontier, 4 strong, 3 good, 2 the best that fits this GPU, 1 small. A first guess from the vendor's positioning; an eval verdict
@@ -605,7 +605,7 @@ model = "claude-haiku-5-5"
 family = "claude-haiku-5-5"
 roles = ["text", "vision-language", "judge-text", "judge-vision", "ocr"]
 tier = 3
-group = "small"
+group = ["small", "small-fast"]              # in small-fast (the only member for now, Jonathan 2026-12-21) and in small, at this priority
 priority = 170
 capabilities = ["tools"]
 images = true

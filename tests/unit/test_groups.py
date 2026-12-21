@@ -80,15 +80,15 @@ def test_a_request_needs_pictures_for_picture_roles_audio_for_audio_and_tools_wh
 def test_every_tagged_offer_is_in_a_group_and_haiku_sonnet_opus_are_the_three_guides():
     c = routing.Catalogue.load()
     assert {c.offers[k].group for k in ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5")} == {
-        "small",
+        "small,small-fast",  # Haiku is in the quick end of small as well as small itself
         "medium",
         "large",
     }
-    assert c.offers["claude-haiku-5-5"].group == "small" and c.offers["claude-opus-5-5"].group == "large"
+    assert c.offers["claude-haiku-5-5"].group == "small,small-fast" and c.offers["claude-opus-5-5"].group == "large"
     assert "tools" in c.offers["claude-sonnet-5-5"].capabilities
     untagged = sorted(k for k, o in c.offers.items() if not o.group)
     assert untagged == ["nim-nemotron-parse"]  # no tier in the catalogue: left out until someone tags it
-    assert all(o.group in routing.SIZES for o in c.offers.values() if o.group)
+    assert all(g in routing.SIZES for o in c.offers.values() for g in routing.groups_of(o.group))
 
 
 # ---- which models a group holds -------------------------------------------------------------------------------------------------------------
@@ -174,8 +174,47 @@ def test_a_group_only_holds_models_that_take_what_the_request_needs():
     assert routing.group_members(cat, reg, "text", "medium") == []
 
 
+def test_a_model_can_be_in_several_groups():
+    cat = _catalogue()
+    cat.offers["claude-b"] = dataclasses.replace(cat.offers["claude-b"], group=routing.tag_of(["small", "small-fast"]))
+    reg = _registry()
+    assert cat.offers["claude-b"].group == "small,small-fast"
+    assert routing.group_members(cat, reg, "text", "small-fast") == ["b"]
+    assert "b" in routing.group_members(cat, reg, "text", "small")  # in both, at its priority
+    assert "b" not in routing.group_members(cat, reg, "text", "large")
+    assert routing.group_members(cat, reg, "text", "free-small-fast") == []  # b is not a free model
+    assert routing.split_group("free-small-fast") == (True, "small-fast")
+    assert "free-small-fast" in routing.GROUPS
+
+
+def test_tags_read_and_write_lists_and_comma_separated_text():
+    assert routing.groups_of("small, small-fast") == ("small", "small-fast")
+    assert routing.groups_of(["large", "large"]) == ("large",)
+    assert routing.groups_of("") == () and routing.groups_of(None) == ()
+    assert routing.tag_of(("small", "small-fast")) == "small,small-fast"
+    assert (
+        routing.Catalogue.from_dict(
+            dict(
+                backends={"b": dict(kind="api")},
+                offers={"o": dict(backend="b", model="m", roles=["text"], group=["small", "small-fast"])},
+            )
+        )
+        .offers["o"]
+        .group
+        == "small,small-fast"
+    )
+
+
+def test_a_free_model_in_two_groups_is_in_both_free_groups():
+    cat = _catalogue()
+    cat.offers["claude-b"] = dataclasses.replace(cat.offers["claude-b"], group="small,small-fast", free=True)
+    reg = _registry()
+    assert "b" in routing.group_members(cat, reg, "text", "free-small")
+    assert "b" in routing.group_members(cat, reg, "text", "free-small-fast")
+
+
 def test_an_unknown_group_is_refused():
-    with pytest.raises(ValueError, match="one of small, medium, large"):
+    with pytest.raises(ValueError, match="one of small, small-fast, medium, large"):
         routing.group_members(_catalogue(), _registry(), "text", "tiny")
 
 
@@ -389,7 +428,7 @@ def test_the_catalogue_names_the_group_of_every_registry_model_and_a_variant_tak
         )
     )
     groups_of = routing.model_groups(cat, reg)
-    assert groups_of == {"haiku": "small", "opus": "large"}
+    assert groups_of == {"haiku": "small,small-fast", "opus": "large"}
     assert groups_of.get("opus", "") == "large"  # the scheduler strips a variant key to its base before this lookup
 
 
