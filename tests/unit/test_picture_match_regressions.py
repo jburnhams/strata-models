@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import types
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -12,6 +13,8 @@ from test_picture_match import config, fake_backend, fake_materialize, small_cor
 
 from stratamodels.evals import picture_match as pm
 from stratamodels.runtimes import clip, llamaembed
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_caller_jsonl_default_cohorts_and_replay_guards(tmp_path):
@@ -143,3 +146,153 @@ def test_clip_picture_match_text_and_image_adapters(monkeypatch):
     expected, reference = pm.dispatch(dict(handle), {"picture_match": original}, fake_backend(corpus), "image")
     assert actual == dict(expected, reference=reference)
     assert actual["correct_accept"] and actual["reference"]["split"] == "holdout"
+
+
+def test_write_spec_names_every_candidate_and_the_minimum_effect(tmp_path):
+    manifest = pm.read_manifest(ROOT / "evals/picture-match/manifest.json")
+    target = tmp_path / "picture-match.toml"
+    pm.write_spec(manifest, target)
+    text = target.read_text()
+    assert text.count("[[candidates]]") >= 5 and 'dataset = "picture-match"' in text
+    assert "tune_mrr" in text and "holdout_hit_at_3" in text and "latency_s" in text
+
+
+def test_materialize_raster_renders_once_and_is_content_addressed(tmp_path):
+    pm.materialize_raster.cache_clear()
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#000"/></svg>'
+    first = Path(pm.materialize_raster(svg, str(tmp_path / "r")))
+    assert first.is_file() and first.read_bytes().startswith(b"\x89PNG")
+    assert Path(pm.materialize_raster(svg, str(tmp_path / "r"))) == first
+    assert pm.renderer_provenance()["local_only"] is True
+
+
+def test_serial_text_job_keeps_only_scheduling_evidence():
+    assert pm.serial_text_job({"id": 3, "model": "bge-m3", "handle": object()}) == {"id": 3, "model": "bge-m3"}
+    with pytest.raises(pm.PictureMatchError, match="must be an object"):
+        pm.serial_text_job("job")
+    with pytest.raises(pm.PictureMatchError, match="non-JSON"):
+        pm.serial_text_job({"run_s": float("nan")})
+
+
+@pytest.mark.parametrize(
+    ("svg", "message"),
+    [
+        (None, "bounded inline SVG"),
+        ("<svg><!-- c --></svg>", "declarations, comments"),
+        ("<svg><rect></svg>", "invalid inline SVG"),
+        ("<svg><text>x</text></svg>", "only shape elements"),
+        ('<svg><rect onclick="x()"/></svg>', "scripts and external"),
+        ('<svg><rect href="http://x"/></svg>', "scripts and external"),
+    ],
+)
+def test_checked_svg_rejects_unsafe_drawings(svg, message):
+    with pytest.raises(pm.PictureMatchError, match=message):
+        pm.checked_svg(svg)
+
+
+def test_corpus_and_drawing_inputs_are_validated():
+    with pytest.raises(pm.PictureMatchError, match="unknown synthetic drawing"):
+        pm.safe_svg("not-a-shape")
+    with pytest.raises(pm.PictureMatchError, match="label and description"):
+        pm.make_corpus([{"concept_id": f"c{i}", "label": "", "description": ""} for i in range(4)])
+    with pytest.raises(pm.PictureMatchError, match="at least four"):
+        pm.split_concepts(["a", "b"], 1)
+
+
+def test_manifest_reader_rejects_tampering(tmp_path):
+    corpus = small_corpus()
+    pm.write_supplied_artifacts  # noqa: B018 - the public builder is covered elsewhere; this exercises the reader
+    out = tmp_path / "out"
+    out.mkdir()
+    for name in ("manifest.json", "corpus-v1.json", "picture-match.jsonl"):
+        (out / name).write_bytes((ROOT / "evals/picture-match" / name).read_bytes())
+    assert pm.read_manifest(out / "manifest.json")["dataset"] == "picture-match"
+    with pytest.raises(pm.PictureMatchError, match="must name manifest.json"):
+        pm.read_manifest(out / "corpus-v1.json")
+    manifest = json.loads((out / "manifest.json").read_text())
+    manifest["schema_version"] = "other"
+    (out / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(pm.PictureMatchError, match="unsupported manifest"):
+        pm.read_manifest(out / "manifest.json")
+    assert corpus  # the small corpus builder stays usable beside the pinned one
+
+
+def test_prepare_params_validates_mode_weight_and_split():
+    corpus = small_corpus()
+    item = next(i for i in pm.build_items(corpus) if i["tags"]["split"] == "holdout" and i["tags"]["kind"] != "unknown")
+    base = {"picture_match_corpus": None, "picture_match_text_weight": 0.5}
+    with pytest.raises(Exception, match="mode is text, image, or combined|corpus|SHA"):
+        pm.prepare_params(item, {**base, "picture_match_mode": "bogus"}, pm.sha(corpus))
+    with pytest.raises(pm.PictureMatchError, match="config|mode is text, image or combined"):
+        pm.config_for(corpus, "bogus", pm.sha(corpus), {}, [])
+    assert pm.config_for(corpus, "text", pm.sha(corpus), {}, [])["protocol"] == "picture-match-v1"
+
+
+def _caller_rows():
+    def concept(cid, split, label):
+        return {
+            "record": "concept",
+            "concept_id": cid,
+            "label": label,
+            "description": f"An illustration of {label}",
+            "aliases": [label],
+            "renders": [{"render_id": "one", "svg": f'<svg width="9"><circle cx="{sum(map(ord, cid)) % 97}" cy="1" r="9"/></svg>'}],
+            "split": split,
+        }
+
+    return [
+        dict(pm.SOURCE, record="corpus", seed=23),
+        concept("tune.one", "tune", "one"),
+        concept("tune.two", "tune", "two"),
+        concept("held.one", "holdout", "three"),
+        concept("held.two", "holdout", "four"),
+        {
+            "record": "unknown",
+            "unknown_id": "u1",
+            "renders": [{"render_id": "one", "svg": "<svg><path d='M 0 0'/></svg>"}],
+            "adjudication": {"reviewer": "control"},
+            "tags": {"split": "holdout"},
+        },
+        {
+            "record": "item",
+            "item_id": "q1",
+            "concept_id": "tune.one",
+            "query": {"text": "t", "svg": "<svg><path d='M 1 1'/></svg>", "image_kind": "outline"},
+            "tags": {"split": "tune"},
+        },
+    ]
+
+
+def _write_rows(tmp_path, rows):
+    source = tmp_path / "s.jsonl"
+    source.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return source
+
+
+def _item(rows):
+    return rows[-1]
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (lambda r: r.insert(1, {"record": "bogus"}), "JSONL needs one corpus header"),
+        (lambda r: r.__setitem__(0, {"record": "concept"}), "JSONL needs one corpus header|versioned corpus header"),
+        (lambda r: r[1].update(label=""), "a caller concept requires"),
+        (lambda r: _item(r).update(query={"text": "", "svg": ""}), "requires both text and inline SVG"),
+        (lambda r: _item(r).update(concept_id="nope"), "not a pinned concept"),
+        (lambda r: _item(r).update(concept_id=None, unknown_id="missing"), "adjudicated unrepresented id"),
+        (lambda r: r.append(dict(_item(r))), "duplicate query id"),
+    ],
+)
+def test_caller_jsonl_rejects_malformed_rows(tmp_path, mutate, message):
+    rows = _caller_rows()
+    mutate(rows)
+    with pytest.raises(pm.PictureMatchError, match=message):
+        pm.write_supplied_artifacts(_write_rows(tmp_path, rows), tmp_path / "out")
+
+
+def test_caller_jsonl_without_items_needs_the_seed_variants(tmp_path):
+    rows = [r for r in _caller_rows() if r["record"] != "item"]
+    with pytest.raises(pm.PictureMatchError, match="no items supplied"):
+        pm.write_supplied_artifacts(_write_rows(tmp_path, rows), tmp_path / "out")
