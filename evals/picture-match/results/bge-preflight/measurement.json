@@ -33,10 +33,10 @@
             "value": 0.0
           },
           "holdout_false_accept": {
-            "high": NaN,
-            "low": NaN,
+            "high": null,
+            "low": null,
             "n": 0,
-            "value": NaN
+            "value": null
           },
           "holdout_hit_at_1": {
             "high": 1.0,
@@ -89,10 +89,10 @@
             "value": 0.6666666666666666
           },
           "tune_false_accept": {
-            "high": NaN,
-            "low": NaN,
+            "high": null,
+            "low": null,
             "n": 0,
-            "value": NaN
+            "value": null
           },
           "tune_hit_at_1": {
             "high": 0.9385080552796037,

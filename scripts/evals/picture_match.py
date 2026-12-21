@@ -203,7 +203,6 @@ def trial(args: argparse.Namespace) -> int:
         raise pm.PictureMatchError("--resume requires an existing isolated trial database")
     import time
 
-    import stratamodels.runtimes.delegate as delegate
     from stratamodels import registry, settings
     from stratamodels.evals import core
     from stratamodels.scheduler import Scheduler
@@ -215,7 +214,7 @@ def trial(args: argparse.Namespace) -> int:
     url = f"sqlite:///{(args.work / 'trial.sqlite').resolve()}"
     old_url = os.environ.get("STRATA_DB_URL")
     os.environ["STRATA_DB_URL"] = url
-    original_caller, stop, store, scheduler = delegate.caller, None, None, None
+    stop, store, scheduler = None, None, None
     evidence = {
         "protocol": "picture-match-local-trial-v2",
         "models": args.model,
@@ -262,39 +261,6 @@ def trial(args: argparse.Namespace) -> int:
         }
         evidence["candidates"] = [c.name for c in selected]
 
-        def local_caller(key, _models_dir, via=None, options=None, role="text-embed", submitter=None):
-            if (
-                key not in args.model
-                or via not in (None, "service")
-                or options
-                or submitter is not None
-                or role not in reg.models[key].roles
-            ):
-                raise pm.PictureMatchError("local delegated text must name a trial model/role and remain local")
-
-            # Delegation stays on this scheduler's queue: private _ensure would bypass
-            # its VRAM reservation and busy bookkeeping when another tower is requested.
-            def call(payload):
-                job = scheduler.submit(role, payload, "evals", "low", key)
-                while True:
-                    row = scheduler.wait(job["id"], 60)
-                    if row["status"] not in ("queued", "running"):
-                        break
-                if row["status"] != "done":
-                    raise pm.PictureMatchError(f"local delegated text job {job['id']} failed: {row.get('error')}")
-                response = row.get("result")
-                if not isinstance(response, dict):
-                    raise pm.PictureMatchError(f"local delegated text job {job['id']} returned no object")
-                return dict(
-                    response,
-                    picture_match_text_job={
-                        k: row.get(k) for k in ("id", "role", "model", "status", "run_s", "load_s")
-                    },
-                )
-
-            return call, lambda: None
-
-        delegate.caller = local_caller
         stop = scheduler.start()
         with offline_weights():
             started = time.perf_counter()
@@ -398,7 +364,6 @@ def trial(args: argparse.Namespace) -> int:
         finally:
             if stop is not None:
                 stop.set()
-            delegate.caller = original_caller
             settings.bind(None)
             if old_url is None:
                 os.environ.pop("STRATA_DB_URL", None)

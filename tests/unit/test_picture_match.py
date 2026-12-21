@@ -416,51 +416,6 @@ def test_runtime_hooks_keep_embedding_contract_and_preserve_reference(monkeypatc
     assert callable(calls[-1][2])
 
 
-def test_delegated_text_model_is_explicit_and_provenance_returned(monkeypatch):
-    import strata_models_client as client
-
-    presented = []
-    monkeypatch.setattr(
-        client,
-        "run_with_provenance",
-        lambda role, params, app, priority, model: (
-            presented.append((role, params, app, priority, model))
-            or ({"vectors": [[1.0, 0.0]]}, {"model": model, "job_id": 123})
-        ),
-    )
-    monkeypatch.setenv("STRATAMODELS_DATABASE_URL", "")
-    from stratamodels.runtimes import delegate
-
-    fn, release = delegate.caller("bge-m3", "", via="service", role="text-embed")
-    result = fn({"texts": ["test"]})
-    release()
-    assert presented == [("text-embed", {"texts": ["test"]}, "evals", "low", "bge-m3")]
-    assert result["picture_match_text_job"] == {"model": "bge-m3", "job_id": 123}
-
-
-def test_optional_delegated_combined_and_release(monkeypatch):
-    corpus = small_corpus()
-    monkeypatch.setattr(pm, "materialize_raster", fake_materialize)
-    released = []
-    seen = []
-
-    def caller(model, folder, via, role):
-        seen.append((model, folder, via, role))
-        return lambda p: {
-            "vectors": [[1.0, 0.0, 0.0, 0.0]],
-            "picture_match_text_job": {"model": model, "job_id": 42},
-        }, lambda: released.append(model)
-
-    from stratamodels.runtimes import delegate
-
-    monkeypatch.setattr(delegate, "caller", caller)
-    cfg = dict(config(corpus, mode="combined"), text_model="bge-m3")
-    result, _ = pm.dispatch({"key": "clip-vit-b-32"}, {"picture_match": cfg}, fake_backend(corpus), "image")
-    assert seen[0] == ("bge-m3", "", "service", "text-embed")
-    assert result["provenance"]["text_jobs"] == [{"model": "bge-m3", "job_id": 42}]
-    assert released == ["bge-m3"]
-
-
 def test_script_builds_and_checks_artifacts(tmp_path):
     import importlib.util
 

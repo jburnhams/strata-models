@@ -729,7 +729,12 @@ def write_supplied_artifacts(source: str | os.PathLike[str], out: str | os.PathL
                 raise PictureMatchError("duplicate query id")
             seen.add(item["id"])
             items.append(item)
-    items = items or build_dataset(corpus)
+    try:
+        items = items or build_dataset(corpus)
+    except KeyError as missing:
+        raise PictureMatchError(
+            f"no items supplied and the corpus renders lack {missing}: default items need the seed corpus's outline and bold variants"
+        ) from missing
     raw, manifest = build_manifest(corpus, items)
     manifest["source_jsonl_sha256"] = sha(Path(source).read_bytes())
     manifest["configuration_sha256"] = sha({k: v for k, v in manifest.items() if k != "configuration_sha256"})
@@ -1221,23 +1226,11 @@ def dispatch(
     text_jobs: list[dict[str, Any]] = []
     release: Callable[[], None] = lambda: None
     if runtime_tower == "image" and mode == "combined" and str(handle["key"]) != text_model:
-        from stratamodels.runtimes import delegate
-
-        fn, release = delegate.caller(
-            text_model,
-            "",
-            via="service",
-            role="text-embed",
-            **({"submitter": handle["text_submitter"]} if "text_submitter" in handle else {}),
+        # A second model's text tower would need a child job while this job holds the GPU slot (a one-slot
+        # deadlock) and could route caller text beyond this worker; combined uses the image model's own tower.
+        raise PictureMatchError(
+            "combined mode uses the selected image model's own text tower; cross-model text is not supported"
         )
-
-        def text_backend_raw(texts: list[str]) -> Any:
-            answer = fn({"texts": texts})
-            if isinstance(answer, dict) and isinstance(answer.get("picture_match_text_job"), dict):
-                text_jobs.append(answer["picture_match_text_job"])
-            return answer
-
-        text_backend = text_backend_raw
     # The fitted state is a function of the complete pinned configuration, not arrival
     # order. Include tune data and constraints so another config cannot reuse its threshold.
     cache = handle.setdefault("_picture_match_index_cache", {})

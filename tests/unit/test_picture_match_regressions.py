@@ -11,7 +11,7 @@ import pytest
 from test_picture_match import config, fake_backend, fake_materialize, small_corpus
 
 from stratamodels.evals import picture_match as pm
-from stratamodels.runtimes import clip, delegate, llamaembed
+from stratamodels.runtimes import clip, llamaembed
 
 
 def test_caller_jsonl_default_cohorts_and_replay_guards(tmp_path):
@@ -86,18 +86,13 @@ def test_llama_picture_match_uses_two_argument_embed(monkeypatch):
 
     def boundary(_handle, texts):
         calls.append(list(texts))
-        result = fake_backend(corpus)({"texts": texts[0]}, "text")
+        result = fake_backend(corpus)({"texts": list(texts)}, "text")
         return np.asarray(result["texts"]), len(texts), 0
 
     monkeypatch.setattr(llamaembed, "embed", boundary)
-
-    def prepared(payload, _tower="text"):
-        vectors, tokens, cut = llamaembed.embed({}, payload["texts"])
-        return {"vectors": vectors.tolist(), "tokens": tokens, "cut": cut}
-
-    result, reference = pm.dispatch({"key": "bge-m3"}, {"picture_match": config(corpus)}, prepared, "text")
-    assert result["rank"] == reference["answer"] + 1 and reference["split"] == "holdout"
-    assert calls and all(isinstance(texts, list) for texts in calls)
+    answer = llamaembed.run({"key": "bge-m3"}, {"picture_match": config(corpus)})
+    assert answer["rank"] == 1 and answer["reference"]["split"] == "holdout"
+    assert calls and all(isinstance(texts, list) and len(texts) > 0 for texts in calls)
 
 
 def test_clip_picture_match_text_and_image_adapters(monkeypatch):
@@ -148,19 +143,3 @@ def test_clip_picture_match_text_and_image_adapters(monkeypatch):
     expected, reference = pm.dispatch(dict(handle), {"picture_match": original}, fake_backend(corpus), "image")
     assert actual == dict(expected, reference=reference)
     assert actual["correct_accept"] and actual["reference"]["split"] == "holdout"
-
-
-def test_delegate_text_binding_forwards_explicit_model(monkeypatch):
-    monkeypatch.setattr(delegate, "_as_job", lambda _key: True)
-    client = types.ModuleType("strata_models_client")
-    client.run_with_provenance = lambda role, payload, app, priority, model=None: (
-        {"vectors": [[1.0]]},
-        {"role": role, "model": model, "payload": payload},
-    )
-    client.run = lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("non-embed run must not be used"))
-    monkeypatch.setitem(__import__("sys").modules, "strata_models_client", client)
-    fn, release = delegate.caller("bge-m3", "unused", role="text-embed")
-    result = fn({"texts": ["query"]})
-    assert result["picture_match_text_job"]["model"] == "bge-m3"
-    assert result["picture_match_text_job"]["role"] == "text-embed"
-    release()
