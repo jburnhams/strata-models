@@ -9,6 +9,7 @@ production decision.
 
 from __future__ import annotations
 
+import collections
 import functools
 import hashlib
 import json
@@ -1209,6 +1210,10 @@ def evaluate(
     }
 
 
+KEEP_INDEXES = 16  # candidates whose index is kept after their handle goes (a vector is a few KB; the corpus is shared)
+_KEPT: collections.OrderedDict[tuple[str, tuple], Any] = collections.OrderedDict()
+
+
 def dispatch(
     handle: dict[str, Any], params: dict[str, Any], embed: Callable[[Any, str], Any], runtime_tower: str | None = None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -1274,6 +1279,15 @@ def dispatch(
         # thresholds when a later job supplies the same corpus and tuning constraints.
         ready = cache.get(idx_key)
         if ready is None:
+            # The index outlives the handle: an eval runs in rungs, the model is unloaded between them, and a real corpus
+            # costs about a minute of rendering and embedding per candidate to rebuild. Vectors depend only on the model.
+            ready = _KEPT.get((str(handle.get("key")), idx_key))
+            if ready is not None:
+                ready.embed = embed  # the new handle's model, not the unloaded one's
+                ready.text_embed = text_backend
+                _KEPT.move_to_end((str(handle.get("key")), idx_key))
+                cache[idx_key] = ready
+        if ready is None:
             ready = _CorpusIndex(
                 corpus,
                 mode,
@@ -1283,6 +1297,9 @@ def dispatch(
                 text_index=cfg.get("text_index", "description"),
             )
             cache[idx_key] = ready
+            _KEPT[(str(handle.get("key")), idx_key)] = ready
+            while len(_KEPT) > KEEP_INDEXES:
+                _KEPT.popitem(last=False)
         index = ready
         if index.fitted is None:
             if not cfg.get("tune"):

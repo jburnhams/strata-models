@@ -483,3 +483,33 @@ def test_the_manifest_reader_rejects_a_changed_corpus_dataset_or_snapshot(tmp_pa
     write(source_snapshot="0" * 64)
     with pytest.raises(pm.PictureMatchError, match="snapshot does not match"):
         pm.read_manifest(out / "manifest.json")
+
+
+def test_an_index_survives_its_handle_and_uses_the_new_handles_model(monkeypatch):
+    """An eval's rungs reload the model between them: the index (a minute of work on a real corpus) must not be rebuilt."""
+    pm._KEPT.clear()
+    spec = core.load_spec("picture-match")
+    candidate = next(c for c in spec.candidates if c.name == "b32-image")
+    item = json.loads((ROOT / "evals/picture-match/picture-match.jsonl").read_text().splitlines()[0])
+    prepared = pm.prepare_params(item, candidate.params, str(ROOT / "evals/picture-match"))
+    calls = {"first": 0, "second": 0}
+
+    def embedder(name):
+        def embed(payload, tower="text"):
+            calls[name] += 1
+            seed = abs(hash(payload.get("path") or payload["texts"][0])) % 2**32
+            return {"vectors": [list(np.random.default_rng(seed).normal(size=8))], "dim": 8}
+
+        return embed
+
+    monkeypatch.setattr(pm, "materialize_raster", lambda svg, root: f"{root}/{pm.sha(svg)}.svg")
+    first = {"key": "clip-vit-b-32"}
+    pm.dispatch(first, prepared, embedder("first"), "image")
+    built = calls["first"]
+    assert built > 10 and len(pm._KEPT) == 1
+    second = {"key": "clip-vit-b-32"}  # the model was unloaded and loaded again: a new handle, empty cache
+    pm.dispatch(second, prepared, embedder("second"), "image")
+    assert calls["first"] == built  # nothing went through the old handle's model
+    assert calls["second"] <= 2  # at most this item's own query, embedded by the new model
+    assert second["_picture_match_index_cache"] and len(pm._KEPT) == 1
+    pm._KEPT.clear()
