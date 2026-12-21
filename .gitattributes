@@ -1,0 +1,2 @@
+evals/picture-match/*.jsonl -text
+evals/picture-match/*.json -text
