@@ -8,7 +8,7 @@ for known concepts (two other names and a one-line description) comes from the `
 and is saved in the JSONL: nothing else calls a model here and the result is deterministic from the saved file.
 
     python scripts/evals/picture_match_corpus.py --etch-json etch.json --taxonomy concepts.csv \
-        --models-url http://127.0.0.1:8366 --out /tmp/picture-match-v2.jsonl [--known 320] [--unknown 100]
+        --models-url http://127.0.0.1:8366 --out /tmp/picture-match-v2.jsonl [--known 340] [--unknown 80]  (the committed v2)
 
 `etch.json` is {"items": [...GET /api/pictures rows...], "svg": {picture id: svg}} read from a running Etch; the taxonomy is
 taxonomies' domains/pictures/concepts.csv."""
@@ -69,9 +69,19 @@ def ask(url: str, names: list[str]) -> dict[str, dict[str, object]]:
     )
     body = json.dumps({"model": "free", "messages": [{"role": "user", "content": prompt}], "max_tokens": 6000}).encode()
     req = urllib.request.Request(url + "/v1/chat/completions", body, {"content-type": "application/json"})
-    text = json.load(urllib.request.urlopen(req, timeout=600))["choices"][0]["message"]["content"]
-    m = re.search(r"\{.*\}", text, re.S)
-    return json.loads(m.group(0)) if m else {}
+    last: Exception | None = None
+    for _ in range(3):
+        try:
+            text = json.load(urllib.request.urlopen(req, timeout=600))["choices"][0]["message"]["content"]
+            m = re.search(r"\{.*\}", text, re.S)
+            if m:
+                return json.loads(m.group(0))
+            last = ValueError("no JSON in the answer")
+        except (OSError, ValueError, KeyError) as e:
+            last = e
+    raise SystemExit(
+        f"the model failed three times on {names[0]!r}..{names[-1]!r}: {last}; rerun to resume from the cache"
+    )
 
 
 def main() -> None:
@@ -80,8 +90,8 @@ def main() -> None:
     ap.add_argument("--taxonomy", required=True)
     ap.add_argument("--models-url", default="http://127.0.0.1:8366")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--known", type=int, default=320)
-    ap.add_argument("--unknown", type=int, default=100)
+    ap.add_argument("--known", type=int, default=340)
+    ap.add_argument("--unknown", type=int, default=80)
     ap.add_argument("--cache", help="JSON file the generated wording is read from (and saved to)")
     a = ap.parse_args()
 
@@ -132,12 +142,14 @@ def main() -> None:
         }
     ]
     items: list[dict[str, object]] = []
+    dropped: list[str] = []
     for c in known:
-        w = wording.get(c["name"]) or {}
+        w = wording.get(c["name"]) or wording.get(c["name"].lower()) or {}
         others = [str(x).strip().lower() for x in (w.get("other_names") or []) if str(x).strip()]
         others = [x for x in dict.fromkeys(others) if x not in all_names and x != c["name"].lower() and x not in used]
         desc = str(w.get("description") or "").strip()
         if len(others) < 2 or not desc:
+            dropped.append(c["name"])
             continue  # no usable wording: the concept stays out of the corpus
         used.update(others[:2])
         cid = f"etch.{c['id']}"
@@ -153,10 +165,15 @@ def main() -> None:
                 "renders": [{"variant": "outline", "svg": c["svg"]}, {"variant": "bold", "svg": mirrored(c["svg"])}],
             }
         )
-        base = {"concept_id": cid, "tags": {"split": split, "family": cid}}
-        for n, (kind, text, variant) in enumerate(
-            [("alias", others[0], "outline"), ("description", desc, "bold"), ("alias2", others[1], "outline")]
+        hard = f"visually-similar:{c['group']}"
+        for n, (kind, text, variant, tag_kind) in enumerate(
+            [
+                ("alias", others[0], "outline", "known_combined"),
+                ("description", desc, "bold", "known_combined"),
+                ("alias2", others[1], "outline", "known_image"),
+            ]
         ):
+            base = {"concept_id": cid, "tags": {"split": split, "family": cid, "kind": tag_kind, "hard_negative": hard}}
             svg = c["svg"] if variant == "outline" else mirrored(c["svg"])
             items.append(
                 {
@@ -195,6 +212,8 @@ def main() -> None:
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         for r in [*rows, *items]:
             f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
+    if dropped:
+        print(f"left out for lack of usable wording ({len(dropped)}): {', '.join(dropped)}", file=sys.stderr)
     kn = sum(1 for r in rows if r["record"] == "concept")
     print(f"{kn} known concepts, {len(unknown)} unknowns, {len(items)} items", file=sys.stderr)
 

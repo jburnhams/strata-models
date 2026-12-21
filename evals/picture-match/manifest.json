@@ -1,5 +1,5 @@
 {
-  "configuration_sha256": "894071793a231dd6fa56c822455022c240fb27a109f7f5b6895885b47dab3130",
+  "configuration_sha256": "12759ec32d7211e6e79e02c96d4b4d80db79d9da831f621a448506e3662524bc",
   "corpus": {
     "concepts": [
       {
@@ -8377,7 +8377,7 @@
     "tune": 350
   },
   "dataset": "picture-match",
-  "dataset_sha256": "8402a5730b272dd003de2924f22712453e796492286709e7ec2dbf2fc2c30e88",
+  "dataset_sha256": "f02dfaf0c451fc7930ff8358f614801fc9a4227f117ba1a20f1f934521bf704d",
   "n_items": 1135,
   "n_known": 975,
   "n_unknown": 160,
@@ -8391,7 +8391,7 @@
   },
   "schema_version": "picture-match-manifest-v1",
   "seed": 20261222,
-  "source_jsonl_sha256": "6b2ff24e8f07c018670ea4080808d2baa3ee073caea5deb417353375d276a331",
+  "source_jsonl_sha256": "c9ed6af8c7e6cb7612db7a91afdfaf3d14850a23ff527b83f025e6d3a8f783b6",
   "source_sha256": "8bd0bd0ce85cc925b9c15dd738221f320f0d72283b93f4fd43ccb895d7ff06bd",
-  "source_snapshot": "d8cd6e1df7818a87e2ed5f70684048187a4f890a62ef854f11510b3c3bf4eb02"
+  "source_snapshot": "a90896573c944f1cacbeec1a4bacde1d3aa76055b9e7993384d8e22b64ee0d10"
 }

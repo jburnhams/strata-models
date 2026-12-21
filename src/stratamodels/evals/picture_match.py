@@ -532,6 +532,7 @@ def write_spec(manifest: dict[str, Any], path: str | os.PathLike[str]) -> None:
         "[decision]",
         'primary = "tune_mrr"',
         "degrade_accept = false",
+        "min_effect = 0.02",
         'text = "Pre-registered candidate-only fixes; threshold fitted once on tune. Holdout untouched, no Etch route/threshold selection. Tune-MRR minimum effect .02, candidate order tie; threshold maximises (correct-accept + 1 - unknown FAR)/2 subject to FAR<=.25 and known coverage>=.25; ties favour coverage, high threshold then lower margin. 0.3 is NOT a production value."',
         "",
         "[decision.preregistered]",
@@ -776,7 +777,7 @@ def write_supplied_artifacts(source: str | os.PathLike[str], out: str | os.PathL
 
 
 @functools.lru_cache(maxsize=4)
-def _pinned(path_text: str, _mtime: int, _size: int, source_sha: Any, want_tune: bool):
+def _pinned(path_text: str, _mtime: int, _size: int, source_sha: Any, want_tune: bool, _neighbours: tuple = ()):
     """The corpus (and its tune rows from the neighbouring manifest) of a candidate, read and checked once. A real corpus is
     megabytes and every item of every candidate asks for it again: without this a run re-parses and re-validates it per item."""
     path = Path(path_text)
@@ -812,10 +813,22 @@ def _pinned(path_text: str, _mtime: int, _size: int, source_sha: Any, want_tune:
     return corpus, tune
 
 
+def _neighbour_stamps(path: Path) -> tuple:
+    """Size and time of the manifest and dataset beside a corpus, so a regenerated dataset is not served from the cache."""
+    stamps = []
+    for name in ("manifest.json", "picture-match.jsonl"):
+        try:
+            st = (path.parent / name).stat()
+            stamps.append((name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            stamps.append((name, 0, 0))
+    return tuple(stamps)
+
+
 def _resolve(ref: dict[str, Any]):
     path = Path(str(ref["path"]))
     stat = path.stat()
-    return _pinned(str(path), stat.st_mtime_ns, stat.st_size, ref["sha256"], True)
+    return _pinned(str(path), stat.st_mtime_ns, stat.st_size, ref["sha256"], True, _neighbour_stamps(path))
 
 
 def _configure(item: dict[str, Any], source: str, extra: dict[str, Any]) -> dict[str, Any]:
@@ -826,7 +839,9 @@ def _configure(item: dict[str, Any], source: str, extra: dict[str, Any]) -> dict
     source_sha = extra.get("picture_match_sha256") or extra.get("corpus_sha256")
     stat = path.stat()
     explicit_tune = "picture_match_tune" in extra
-    corpus, tune_rows = _pinned(str(path), stat.st_mtime_ns, stat.st_size, source_sha, not explicit_tune)
+    corpus, tune_rows = _pinned(
+        str(path), stat.st_mtime_ns, stat.st_size, source_sha, not explicit_tune, _neighbour_stamps(path)
+    )
     if tune_rows is not None:
         extra = dict(extra, picture_match_tune=tune_rows)
     mode = extra.get("picture_match_mode") or extra.get("mode")
