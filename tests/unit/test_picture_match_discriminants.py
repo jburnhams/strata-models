@@ -74,12 +74,15 @@ def test_artifact_bundle_is_deterministic_and_pinned(tmp_path, capsys):
     trial = __import__("runpy").run_path(
         str(ROOT / "scripts/evals/picture_match.py"), run_name="picture_match_controls"
     )
-    assert trial["main"](["check"]) == 0
+    other = tmp_path / "lint"
+    assert (
+        trial["main"](["build", "--out", str(other)]) == 0
+    )  # the synthetic seed: the repo's own artifacts are the v2 corpus
+    capsys.readouterr()
+    assert trial["main"](["check", "--out", str(other)]) == 0
     summary = json.loads(capsys.readouterr().out)
     assert summary["counts_by_split"] == {"holdout": 28, "tune": 16}
-    other = tmp_path / "lint"
-    assert trial["main"](["build", "--out", str(other)]) == 0
-    assert (other / "corpus-v1.json").read_bytes() == (ROOT / "evals/picture-match/corpus-v1.json").read_bytes()
+    assert (other / "corpus-v1.json").read_bytes() == (pm.canonical(pm.make_corpus()) + "\n").encode()
     manifest = pm.read_manifest(other / "manifest.json")
     assert manifest["n_items"] == 44
     before = (other / "picture-match.jsonl").read_bytes()
@@ -187,8 +190,9 @@ def test_protocol_config_and_all_candidate_registry_bindings():
         assert cfg["mode"] in pm.MODES
         assert cfg["text_model"] in {"bge-m3", "clip-vit-b-32", "clip-vit-bigg"}
         assert cfg["corpus_source_sha256"] == manifest["source_sha256"]
-        assert all(row["split"] == "tune" for row in cfg["tune"])
-        assert cfg["tune"]
+        assert all(row["split"] == "tune" for row in pm._resolve(cfg["corpus_ref"])[1])
+        assert "tune" not in cfg and "corpus" not in cfg  # the job carries a reference, not megabytes
+        assert pm._resolve(cfg["corpus_ref"])[1]
     with pytest.raises(pm.PictureMatchError, match="prepared"):
         pm.dispatch({}, {}, lambda *_: {"vectors": [[1]]}, "image")
     with pytest.raises(pm.PictureMatchError, match="corpus"):

@@ -195,7 +195,7 @@ def test_caller_jsonl_source_artifacts_and_split_metadata(tmp_path):
         str(spec),
     )
     assert params["picture_match"]["reference"]["split"] == item["tags"]["split"]
-    assert params["picture_match"]["tune"]
+    assert pm._resolve(params["picture_match"]["corpus_ref"])[1]
     with pytest.raises(pm.PictureMatchError, match="corpus SHA mismatch"):
         pm.prepare_params(
             item,

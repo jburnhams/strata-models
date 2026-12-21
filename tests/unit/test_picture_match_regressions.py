@@ -197,11 +197,11 @@ def test_manifest_reader_rejects_tampering(tmp_path):
     pm.write_supplied_artifacts  # noqa: B018 - the public builder is covered elsewhere; this exercises the reader
     out = tmp_path / "out"
     out.mkdir()
-    for name in ("manifest.json", "corpus-v1.json", "picture-match.jsonl"):
+    for name in ("manifest.json", "corpus-v2.json", "picture-match.jsonl"):
         (out / name).write_bytes((ROOT / "evals/picture-match" / name).read_bytes())
     assert pm.read_manifest(out / "manifest.json")["dataset"] == "picture-match"
     with pytest.raises(pm.PictureMatchError, match="must name manifest.json"):
-        pm.read_manifest(out / "corpus-v1.json")
+        pm.read_manifest(out / "corpus-v2.json")
     manifest = json.loads((out / "manifest.json").read_text())
     manifest["schema_version"] = "other"
     (out / "manifest.json").write_text(json.dumps(manifest))
@@ -464,7 +464,7 @@ def test_the_private_prepare_wrapper_merges_extra_params():
 def test_the_manifest_reader_rejects_a_changed_corpus_dataset_or_snapshot(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
-    for name in ("manifest.json", "corpus-v1.json", "picture-match.jsonl"):
+    for name in ("manifest.json", "corpus-v2.json", "picture-match.jsonl"):
         (out / name).write_bytes((ROOT / "evals/picture-match" / name).read_bytes())
     manifest = json.loads((out / "manifest.json").read_text())
 
