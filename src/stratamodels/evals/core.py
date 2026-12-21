@@ -972,13 +972,13 @@ def forget(spec, engine, candidate=None, stages=False):
 
 
 class SchedulerExecutor:
-    """Runs eval jobs in this process's scheduler (the service, and tests)."""
+    """Runs eval jobs in this process's scheduler (the service, and tests), at low priority: every app's jobs go ahead of them."""
 
     def __init__(self, scheduler, app="evals"):
         self.s, self.app = scheduler, app
 
     def submit(self, role, params, model, options):
-        return self.s.submit(role, params, self.app, "batch", model, options or None)["id"]
+        return self.s.submit(role, params, self.app, "low", model, options or None)["id"]
 
     def wait(self, job_id):
         while True:
@@ -988,13 +988,13 @@ class SchedulerExecutor:
 
 
 class ClientExecutor:
-    """Runs eval jobs through a running service (the CLI): they queue behind, and are run by, the one GPU worker like any app's."""
+    """Runs eval jobs through a running service (the CLI): they queue behind, and are run by, the one GPU worker like any app's, at low priority (behind them)."""
 
     def __init__(self, client, app="evals"):
         self.sm, self.app = client, app
 
     def submit(self, role, params, model, options):
-        return self.sm.submit(role, params, self.app, "batch", model, options or None)["id"]
+        return self.sm.submit(role, params, self.app, "low", model, options or None)["id"]
 
     def wait(self, job_id):
         return self.sm.wait_job(job_id)

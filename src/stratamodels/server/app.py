@@ -14,7 +14,7 @@ API (JSON), for apps (through the client in client/) and for the web app:
   PUT/DELETE /api/preferences/{app}/{role}   {model?, params?, note?} the model and default params an app's jobs for a role get
   GET  /api/files?path=|job=             which jobs read or wrote a file, or the files a job touched (paths only)
   POST /api/models/{key}/load|unload     ask the worker to load or free a model
-  POST /api/jobs                         {role, params, app, priority?, model?} queue a model job
+  POST /api/jobs                         {role, params, app, priority?, model?} queue a model job (priority: interactive | batch | low)
   POST /api/run/{role}                   {params, app, priority?, model?, timeout?} queue it and wait for the result (504 with the job if it takes longer)
   GET  /api/jobs?status=&role=&app=&kind=&before=&limit=   history, newest first, cursor `before` = the last id shown
   GET  /api/jobs/{id}?wait=              one job with its result; waits up to `wait` seconds for it to finish

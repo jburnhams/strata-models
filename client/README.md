@@ -12,7 +12,9 @@ import strata_models_client as sm
 if sm.available():  # the service is running
     faces = sm.faces("/path/a.jpg", app="bright-horizons")["faces"]
     text = sm.transcribe("/path/talk.wav", app="strata-360", language="en")
-    page = sm.ocr("/path/page.png", app="strata-scan", pdf="/path/page.pdf")  # lines, words, boxes; and a searchable PDF page
+    page = sm.ocr(
+        "/path/page.png", app="strata-scan", pdf="/path/page.pdf"
+    )  # lines, words, boxes; and a searchable PDF page
 
 with sm.gpu_lease(
     "strata-stills", vram_gb=4, note="arena build"

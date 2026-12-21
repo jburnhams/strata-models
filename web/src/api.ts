@@ -8,7 +8,7 @@ export interface Budget { total_mb: number; used_mb: number; own_mb: number; oth
 export interface Resident { model: string; runtime: string; roles: string[]; vram_mb: number; load_s: number; loaded_at: number; last_used: number; jobs: number; busy?: boolean }
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'expired'
 export interface Job {
-  id: number; kind: 'run' | 'lease'; app: string; priority: 'interactive' | 'batch'; status: JobStatus; submitted_at: number
+  id: number; kind: 'run' | 'lease'; app: string; priority: 'interactive' | 'batch' | 'low'; status: JobStatus; submitted_at: number
   role: string | null; model: string | null; note: string | null; params: Record<string, unknown> | null; result?: unknown; error: string | null
   vram_gb: number | null; ttl_s: number | null; started_at: number | null; finished_at: number | null; heartbeat_at: number | null; load_s: number | null; run_s: number | null; wait_s?: number
 }

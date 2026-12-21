@@ -13,7 +13,8 @@ in the GPU lane passes it (so a big job is not starved by a stream of small ones
 shows, as one job at a time always did. A load is measured from the card only when no other GPU job was busy meanwhile; otherwise the
 estimate stands.
 
-Order: interactive before batch; within a priority, a job for a model that is already loaded (and idle) goes first (batches of one kind run
+Order: interactive, then batch (an app's default), then low (evals: background work that any app's job goes ahead of; it waits as long as
+other work is queued, and a running low job is never stopped for one that arrives after it); within a priority, a job for a model that is already loaded (and idle) goes first (batches of one kind run
 together instead of reloading weights), but never ahead of a lease, and not when the oldest job has waited longer than `max_skip_s`, which
 then goes next whatever it needs.
 
@@ -41,7 +42,7 @@ import time
 from stratamodels import gpu, runtimes
 from stratamodels.store import FINISHED
 
-PRIORITY = {"interactive": 0, "batch": 1}
+PRIORITY = {"interactive": 0, "batch": 1, "low": 2}  # low: background work (evals) that any app's job goes ahead of
 OPTIONS = "__options__"  # a job's params key holding the load options of a model variant (never passed to the runtime)
 MB = 1024.0
 
@@ -116,7 +117,7 @@ class Scheduler:
     # ---- requests (any thread) -------------------------------------------------------------------------------------------------------
     def _priority(self, p):
         if p not in PRIORITY:
-            raise QueueError(f"priority must be interactive or batch, not {p!r}")
+            raise QueueError(f"priority must be one of {', '.join(PRIORITY)}, not {p!r}")
         return p
 
     def _notify(self):

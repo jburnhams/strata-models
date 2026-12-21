@@ -223,7 +223,7 @@ def test_executors_pass_through(scheduler):
     assert (
         ex.submit("r", {}, "m", {}) == 7
         and ex.wait(7)["status"] == "done"
-        and calls == [("r", "evals", "batch", "m", None)]
+        and calls == [("r", "evals", "low", "m", None)]
     )
     j = C.SchedulerExecutor(scheduler).submit("echo", dict(x=1), "small", None)
     scheduler.step()
@@ -489,3 +489,8 @@ def test_the_video_spec_runs_swinir_on_the_face_close_up_only():
     s = C.parse_spec(tomllib.load(open(os.path.join(C.REPO_SPECS, "video-enhance-vhs.toml"), "rb")))
     assert s.candidate("swinir-real-x4").items == ["07-face-zoom-closeup"]
     assert s.candidate("lanczos").items is None
+
+
+def test_eval_jobs_queue_at_low_priority(scheduler):
+    j = scheduler.store.get(C.SchedulerExecutor(scheduler).submit("echo", {}, None, None))
+    assert (j["app"], j["priority"]) == ("evals", "low")

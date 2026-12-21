@@ -8,7 +8,7 @@ import { describeJob, finding, gb, processName, seconds, vramParts } from '../lo
 const queueColumns: Column<Job>[] = [
   { key: 'id', header: 'Job', numeric: true, cell: j => `#${j.id}` },
   { key: 'what', header: 'What', cell: j => describeJob(j) },
-  { key: 'priority', header: 'Priority', cell: j => <Status tone={j.priority === 'interactive' ? 'info' : 'neutral'}>{j.priority === 'interactive' ? 'Interactive' : 'Batch'}</Status> },
+  { key: 'priority', header: 'Priority', cell: j => <Status tone={j.priority === 'interactive' ? 'info' : 'neutral'}>{{ interactive: 'Interactive', batch: 'Batch', low: 'Low' }[j.priority] ?? j.priority}</Status> },
   { key: 'waiting', header: 'Waiting', numeric: true, cell: j => seconds(Date.now() / 1000 - j.submitted_at) },
 ]
 

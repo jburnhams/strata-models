@@ -48,6 +48,25 @@ def test_interactive_goes_first_then_jobs_for_the_loaded_model(scheduler, clock)
     assert scheduler.step()["id"] == b2["id"]
 
 
+def test_low_priority_waits_behind_every_other_job_even_for_the_loaded_model(scheduler, clock):
+    scheduler.submit("echo", {}, "a")
+    scheduler.step()  # `small` is loaded
+    low = scheduler.submit("echo", {}, "evals", priority="low")
+    clock.t += 500  # waiting longer than max_skip_s only counts against jobs of its own priority
+    b = scheduler.submit("other", {}, "app")
+    i = scheduler.submit("other", {}, "web", priority="interactive")
+    assert [scheduler.step()["id"] for _ in range(3)] == [i["id"], b["id"], low["id"]]
+    assert low["priority"] == "low"
+
+
+def test_low_priority_waits_in_the_cpu_lane_too(scheduler):
+    _cloud(scheduler)
+    scheduler.cpu_jobs = 1
+    low = scheduler.submit("echo", {}, "evals", model="cloud", priority="low")
+    b = scheduler.submit("echo", {}, "app", model="cloud")
+    assert scheduler._pick_cpu(scheduler.store.queued())["id"] == b["id"] != low["id"]
+
+
 def test_a_job_that_waited_too_long_is_not_skipped_for_the_loaded_model(scheduler, clock):
     scheduler.submit("echo", {}, "a")
     scheduler.step()

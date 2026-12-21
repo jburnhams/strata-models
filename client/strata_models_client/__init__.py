@@ -65,7 +65,8 @@ def available(timeout=2.0):
 
 
 def submit(role, params, app, priority="batch", model=None, options=None):
-    """Queue a job and return its row at once (poll with `wait`). `options` changes the model's load options (a variant loaded apart: evals)."""
+    """Queue a job and return its row at once (poll with `wait`). `priority`: interactive (someone is waiting), batch (the default) or low
+    (background work such as evals, which every other job goes ahead of). `options` changes the model's load options (a variant loaded apart: evals)."""
     return _call(
         "POST",
         "/api/jobs",
