@@ -190,8 +190,9 @@ def test_protocol_config_and_all_candidate_registry_bindings():
         assert cfg["mode"] in pm.MODES
         assert cfg["text_model"] in {"bge-m3", "clip-vit-b-32", "clip-vit-bigg"}
         assert cfg["corpus_source_sha256"] == manifest["source_sha256"]
-        assert all(row["split"] == "tune" for row in cfg["tune"])
-        assert cfg["tune"]
+        assert all(row["split"] == "tune" for row in pm._resolve(cfg["corpus_ref"])[1])
+        assert "tune" not in cfg and "corpus" not in cfg  # the job carries a reference, not megabytes
+        assert pm._resolve(cfg["corpus_ref"])[1]
     with pytest.raises(pm.PictureMatchError, match="prepared"):
         pm.dispatch({}, {}, lambda *_: {"vectors": [[1]]}, "image")
     with pytest.raises(pm.PictureMatchError, match="corpus"):

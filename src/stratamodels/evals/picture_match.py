@@ -408,11 +408,17 @@ def validate_items(items: list[dict[str, Any]], corpus: dict[str, Any]) -> None:
         {r["tags"]["split"] for r in items if r["tags"]["kind"] == "unknown"} >= {"tune", "holdout"} for _ in [0]
     ):
         raise PictureMatchError("unknown controls required in both cohorts")
+    held_out = {
+        (key, i["input"]["query"].get(key))
+        for i in items
+        if i["tags"]["split"] == "holdout"
+        for key in ("text", "svg")
+        if i["input"]["query"].get(key) is not None
+    }
     for query in (r["input"]["query"] for r in items if r["tags"]["split"] == "tune"):
-        for held in (i["input"]["query"] for i in items if i["tags"]["split"] == "holdout"):
-            for key in ("text", "svg"):
-                if query.get(key) is not None and query.get(key) == held.get(key):
-                    raise PictureMatchError(f"tune query {key} used in holdout")
+        for key in ("text", "svg"):
+            if query.get(key) is not None and (key, query.get(key)) in held_out:
+                raise PictureMatchError(f"tune query {key} used in holdout")
 
 
 def build_manifest(corpus: dict[str, Any], dataset: list[dict[str, Any]]) -> tuple[bytes, dict[str, Any]]:
@@ -769,41 +775,60 @@ def write_supplied_artifacts(source: str | os.PathLike[str], out: str | os.PathL
     return result
 
 
+@functools.lru_cache(maxsize=4)
+def _pinned(path_text: str, _mtime: int, _size: int, source_sha: Any, want_tune: bool):
+    """The corpus (and its tune rows from the neighbouring manifest) of a candidate, read and checked once. A real corpus is
+    megabytes and every item of every candidate asks for it again: without this a run re-parses and re-validates it per item."""
+    path = Path(path_text)
+    corpus = json.loads(path.read_text(encoding="utf-8"))
+    validate_corpus(corpus)
+    manifest_path = path.parent / "manifest.json"
+    if not (want_tune and manifest_path.is_file()):
+        if source_sha != sha(corpus):
+            raise PictureMatchError("candidate/source SHA mismatch")
+        return corpus, None
+    source_manifest = read_manifest(manifest_path)
+    if source_manifest["source_sha256"] != source_sha:
+        raise PictureMatchError("manifest and source corpus SHA mismatch")
+    if source_sha != sha(corpus):
+        raise PictureMatchError("candidate/source SHA mismatch")
+    rows = [
+        json.loads(line)
+        for line in (path.parent / f"{source_manifest['dataset']}.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    validate_items(rows, corpus)
+    tune = [
+        {
+            "query": row["input"]["query"],
+            "target": row["reference"]["answer"],
+            "split": row["tags"]["split"],
+            "kind": "unknown" if row["reference"]["answer"] is None else "known",
+            "adjudication": row["reference"].get("adjudication"),
+        }
+        for row in rows
+        if row["tags"]["split"] == "tune"
+    ]
+    return corpus, tune
+
+
+def _resolve(ref: dict[str, Any]):
+    path = Path(str(ref["path"]))
+    stat = path.stat()
+    return _pinned(str(path), stat.st_mtime_ns, stat.st_size, ref["sha256"], True)
+
+
 def _configure(item: dict[str, Any], source: str, extra: dict[str, Any]) -> dict[str, Any]:
     name = extra.get("picture_match_corpus") or extra.get("corpus")
     if not isinstance(name, str) or not name:
         raise PictureMatchError("candidate must name picture_match_corpus")
     path = corpus_path(name, source)
-    corpus = json.loads(path.read_text(encoding="utf-8"))
-    validate_corpus(corpus)
     source_sha = extra.get("picture_match_sha256") or extra.get("corpus_sha256")
-    manifest_path = path.parent / "manifest.json"
-    if "picture_match_tune" not in extra and manifest_path.is_file():
-        source_manifest = read_manifest(manifest_path)
-        if source_manifest["source_sha256"] != source_sha:
-            raise PictureMatchError("manifest and source corpus SHA mismatch")
-        rows = [
-            json.loads(line)
-            for line in (path.parent / f"{source_manifest['dataset']}.jsonl").read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        ]
-        validate_items(rows, corpus)
-        extra = dict(
-            extra,
-            picture_match_tune=[
-                {
-                    "query": row["input"]["query"],
-                    "target": row["reference"]["answer"],
-                    "split": row["tags"]["split"],
-                    "kind": row["tags"].get("kind", "known"),
-                    "adjudication": row["reference"].get("adjudication"),
-                }
-                for row in rows
-                if row["tags"]["split"] == "tune"
-            ],
-        )
-    if source_sha != sha(corpus):
-        raise PictureMatchError("candidate/source SHA mismatch")
+    stat = path.stat()
+    explicit_tune = "picture_match_tune" in extra
+    corpus, tune_rows = _pinned(str(path), stat.st_mtime_ns, stat.st_size, source_sha, not explicit_tune)
+    if tune_rows is not None:
+        extra = dict(extra, picture_match_tune=tune_rows)
     mode = extra.get("picture_match_mode") or extra.get("mode")
     if mode not in MODES:
         raise PictureMatchError("mode is text, image, or combined")
@@ -820,13 +845,17 @@ def _configure(item: dict[str, Any], source: str, extra: dict[str, Any]) -> dict
         if row["split"] != "tune":
             raise PictureMatchError("non-tune tune payload")
         tune.append(dict(row, kind="unknown" if row.get("target") is None else "known"))
+    del corpus  # checked above; the job carries a reference to it
+    tune_part = {"tune": tune} if explicit_tune or not tune_rows else {}
     return {
         "protocol": "picture-match-v1",
         "mode": mode,
-        "corpus": corpus,
+        # The corpus and the tune rows are megabytes for a real corpus: a job carries where they are and their hash, and
+        # the worker reads them once (`_resolve`). Keeping them in every job's params wrote gigabytes into the queue.
+        "corpus_ref": {"path": str(path), "sha256": source_sha},
         "corpus_source_sha256": source_sha,
         "text_weight": weight,
-        "tune": tune,
+        **tune_part,
         "reference": reference,
         "query": dict(item["input"]["query"]),
         "text_model": extra.get("picture_match_text_model") or "bge-m3",
@@ -1173,9 +1202,21 @@ def dispatch(
     if not isinstance(cfg, dict) or cfg.get("protocol") != "picture-match-v1":
         raise PictureMatchError("prepared picture_match-v1 protocol required")
     corpus, mode, query, ref = cfg.get("corpus"), cfg.get("mode"), cfg.get("query"), cfg.get("reference")
-    validate_corpus(corpus)
+    corpus_ref = cfg.get("corpus_ref")
+    if corpus_ref is not None:
+        corpus, pinned_tune = _resolve(corpus_ref)  # read, validated and hashed once per process
+        corpus_hash = str(corpus_ref["sha256"])
+        tune_key = f"pinned:{corpus_hash}"
+        if "tune" not in cfg and pinned_tune is not None:
+            cfg = dict(cfg, tune=pinned_tune)
+        else:
+            tune_key = sha(cfg.get("tune"))
+    else:
+        validate_corpus(corpus)
+        corpus_hash = sha(corpus)
+        tune_key = sha(cfg.get("tune"))
     if (
-        sha(corpus) != cfg.get("corpus_source_sha256")
+        corpus_hash != cfg.get("corpus_source_sha256")
         or mode not in MODES
         or not isinstance(query, dict)
         or not isinstance(ref, dict)
@@ -1204,12 +1245,12 @@ def dispatch(
     # order. Include tune data and constraints so another config cannot reuse its threshold.
     cache = handle.setdefault("_picture_match_index_cache", {})
     idx_key = (
-        sha(corpus),
+        corpus_hash,
         mode,
         float(cfg.get("text_weight", 0.5)),
         text_model,
         cfg.get("text_index", "description"),
-        sha(cfg.get("tune")),
+        tune_key,
         float(cfg.get("max_unknown_far", 0.25)),
         float(cfg.get("min_coverage", 0.25)),
     )

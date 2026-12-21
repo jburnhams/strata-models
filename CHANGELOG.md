@@ -8,7 +8,8 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 Jonathan: the first live run could not decide (the synthetic seed had 12 known tune items); build the larger corpus and rerun.
 - `scripts/evals/picture_match_corpus.py` builds the caller JSONL: Etch's approved Noto pictures (small, shape-only ones) as the pool, each with a second render (the same picture mirrored and a little smaller), two other names and a one-line description written once by the `free` group, and 80 other Etch concepts held out of the pool as the adjudicated unknowns (none shares a word with a known name). Split by hash, 35 % tune: 350 tune items. `evals/picture-match/` holds `corpus-v2.json`, the dataset and the manifest; the synthetic seed (v1) stays the unit tests' fixture (`make_corpus`).
 - The spec's question names the corpus. Wording is model-written and not human-checked (an other name can fit a second concept; a description can contain the name), which costs every candidate alike.
-- Tests: the bundle test builds the seed in a temp folder; the rest read v2.
+- A job no longer carries the corpus: `prepare_params` puts `corpus_ref` (path and hash) in a job, and the worker reads, checks and keeps the corpus and its tune rows once per process (`_resolve`, cached). With a real corpus every one of the 12,000 jobs would have carried 3 MB; the check also no longer compares every tune query with every holdout query (a set lookup).
+- Tests: the bundle test builds the seed in a temp folder; the rest read v2; the scheduler workflow test runs a spread of 46 items.
 
 ## 2026-12-21 (`claude/small-fast-group`)
 
