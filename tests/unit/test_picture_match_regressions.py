@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from test_picture_match import config, fake_backend, fake_materialize, small_corpus
 
+from stratamodels.evals import core
 from stratamodels.evals import picture_match as pm
 from stratamodels.runtimes import clip, llamaembed
 
@@ -372,3 +373,113 @@ def test_unknown_controls_are_needed_in_both_cohorts():
     items = [i for i in pm.build_items(corpus) if not (i["tags"]["kind"] == "unknown" and i["tags"]["split"] == "tune")]
     with pytest.raises(pm.PictureMatchError, match="unknown controls required"):
         pm.validate_items(items, corpus)
+
+
+def test_threshold_numbers_accept_infinities_and_refuse_nan():
+    assert pm.threshold_number("+inf") == float("inf")
+    assert pm.threshold_number("-inf") == float("-inf")
+    assert pm.threshold_number("0.25") == 0.25
+    with pytest.raises(pm.PictureMatchError, match="NaN"):
+        pm.threshold_number("nan")
+
+
+def _scored_output(scores, threshold=0.5, **extra):
+    return {
+        "scores": scores,
+        "threshold": threshold,
+        "reference": {"split": "holdout", "kind": "known", "answer": 0},
+    } | extra
+
+
+@pytest.mark.parametrize(
+    ("metric", "scores", "expected"),
+    [
+        ("correct_accept", [0.9, 0.1], 1.0),
+        ("correct_accept", [0.1, 0.9], 0.0),
+        ("wrong_accept", [0.1, 0.9], 1.0),
+        ("wrong_accept", [0.9, 0.1], 0.0),
+        ("mrr", [0.1, 0.9], 0.5),
+        ("hit_at_1", [0.9, 0.1], 1.0),
+        ("hit_at_3", [0.1, 0.2, 0.9], 1.0),
+        ("coverage", [0.9, 0.1], 1.0),
+        ("abstention", [0.1, 0.2], 1.0),
+    ],
+)
+def test_the_profile_metrics_score_one_output(metric, scores, expected):
+    profile = pm._profile("holdout", metric)
+    assert profile({"reference": {}, "tags": {"split": "holdout"}}, _scored_output(scores)) == expected
+
+
+def test_the_profile_refuses_an_unknown_metric_and_skips_other_splits_and_errors():
+    item = {"reference": {}, "tags": {"split": "holdout"}}
+    with pytest.raises(pm.PictureMatchError, match="unknown picture-match metric"):
+        pm._profile("holdout", "bogus")(item, _scored_output([0.9, 0.1]))
+    assert pm._profile("tune", "mrr")(item, _scored_output([0.9, 0.1])) is None
+    assert pm._profile("holdout", "mrr")(item, None, error="boom") is None
+    assert pm._profile("holdout", "mrr")(item, {"reference": {"split": "holdout"}, "scores": [1.0]}) is None
+    unknown = _scored_output([0.9, 0.1]) | {"reference": {"split": "holdout", "kind": "unknown", "answer": None}}
+    assert pm._profile("holdout", "false_accept")(item, unknown) == 1.0
+    assert pm._profile("holdout", "coverage")(item, unknown) is None
+    assert pm._profile("holdout", "mrr")(item, unknown) is None
+    known = _scored_output([0.9, 0.1])
+    assert pm._profile("holdout", "false_accept")(item, known) is None
+    tuned = {"operating_point": {"threshold": 0.95}, "scores": [0.9, 0.1], "reference": {"split": "tune", "answer": 0}}
+    assert pm._profile("tune", "coverage")({"tags": {"split": "tune"}}, tuned) == 0.0
+
+
+def _pinned_prepare(**change):
+    spec = core.load_spec("picture-match")
+    params = dict(next(c for c in spec.candidates if c.name == "bge-match").params) | change
+    item = json.loads((ROOT / "evals/picture-match/picture-match.jsonl").read_text().splitlines()[0])
+    return item, params
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"picture_match_mode": "bogus"}, "mode is text, image, or combined"),
+        ({"picture_match_text_weight": 1.5}, "fusion weight"),
+        ({"picture_match_tune": [{"split": "holdout"}]}, "non-tune tune payload"),
+    ],
+)
+def test_the_pinned_candidate_config_is_validated(change, message):
+    item, params = _pinned_prepare(**change)
+    with pytest.raises(pm.PictureMatchError, match=message):
+        pm.prepare_params(item, params, str(ROOT / "evals/picture-match"))
+
+
+def test_an_item_with_no_split_is_refused():
+    item, params = _pinned_prepare()
+    item["tags"] = {key: value for key, value in item["tags"].items() if key != "split"}
+    with pytest.raises(pm.PictureMatchError, match="split"):
+        pm.prepare_params(item, params, str(ROOT / "evals/picture-match"))
+
+
+def test_the_private_prepare_wrapper_merges_extra_params():
+    item, params = _pinned_prepare()
+    merged = pm._prepare_params(item, params, str(ROOT / "evals/picture-match"), {"picture_match_text_weight": 0.25})
+    assert merged["picture_match"]["text_weight"] == 0.25
+
+
+def test_the_manifest_reader_rejects_a_changed_corpus_dataset_or_snapshot(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    for name in ("manifest.json", "corpus-v1.json", "picture-match.jsonl"):
+        (out / name).write_bytes((ROOT / "evals/picture-match" / name).read_bytes())
+    manifest = json.loads((out / "manifest.json").read_text())
+
+    def write(**change):
+        changed = dict(manifest) | change
+        changed.pop("configuration_sha256", None)
+        changed["configuration_sha256"] = pm.sha({k: v for k, v in changed.items() if k != "configuration_sha256"})
+        (out / "manifest.json").write_text(json.dumps(changed))
+
+    write(source_sha256="0" * 64)
+    with pytest.raises(pm.PictureMatchError, match="corpus source SHA mismatch"):
+        pm.read_manifest(out / "manifest.json")
+    write(dataset="other")
+    with pytest.raises(pm.PictureMatchError, match="invalid pinned dataset"):
+        pm.read_manifest(out / "manifest.json")
+    write(source_snapshot="0" * 64)
+    with pytest.raises(pm.PictureMatchError, match="snapshot does not match"):
+        pm.read_manifest(out / "manifest.json")
