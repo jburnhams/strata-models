@@ -512,7 +512,12 @@ def write_spec(manifest: dict[str, Any], path: str | os.PathLike[str]) -> None:
     ] + ["latency_s", "cost_usd"]
     lines = [
         'name = "picture-match"',
-        'question = "Free local text/image/combined retrieval on a fixed synthetic Etch-concept seed; not a production-quality or remote-quality benchmark."',
+        "question = "
+        + json.dumps(
+            "Free local text/image/combined retrieval on the fixed corpus "
+            f"{manifest['corpus']['source'].get('name', '')} {manifest['corpus']['source'].get('version', '')}; "
+            "not a production-quality or remote-quality benchmark."
+        ),
         'role = "text-embed"',
         'dataset = "picture-match"',
         "metrics = " + json.dumps(metrics),

@@ -74,12 +74,15 @@ def test_artifact_bundle_is_deterministic_and_pinned(tmp_path, capsys):
     trial = __import__("runpy").run_path(
         str(ROOT / "scripts/evals/picture_match.py"), run_name="picture_match_controls"
     )
-    assert trial["main"](["check"]) == 0
+    other = tmp_path / "lint"
+    assert (
+        trial["main"](["build", "--out", str(other)]) == 0
+    )  # the synthetic seed: the repo's own artifacts are the v2 corpus
+    capsys.readouterr()
+    assert trial["main"](["check", "--out", str(other)]) == 0
     summary = json.loads(capsys.readouterr().out)
     assert summary["counts_by_split"] == {"holdout": 28, "tune": 16}
-    other = tmp_path / "lint"
-    assert trial["main"](["build", "--out", str(other)]) == 0
-    assert (other / "corpus-v1.json").read_bytes() == (ROOT / "evals/picture-match/corpus-v1.json").read_bytes()
+    assert (other / "corpus-v1.json").read_bytes() == (pm.canonical(pm.make_corpus()) + "\n").encode()
     manifest = pm.read_manifest(other / "manifest.json")
     assert manifest["n_items"] == 44
     before = (other / "picture-match.jsonl").read_bytes()
