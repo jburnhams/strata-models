@@ -376,7 +376,7 @@ def record_outputs(spec, engine, candidate_name, records, dataset=None, return_a
                         key=k,
                         dataset=ds.name,
                         item_id=vals["item_id"],
-                        role=spec.role,
+                        role=candidate_role(spec, cand),
                         model=cand.model,
                         created_at=now,
                         output=vals["output"],
@@ -466,7 +466,7 @@ class Candidate:
     without: list = dataclasses.field(
         default_factory=list
     )  # `without = ["ocr"]`: item input fields this candidate's job is not given (a cloud reader refuses a Tesseract reading it has no use for)
-    judge: bool = True  # `judge = false`: culled from blind judging (shown in no new pair, people's or a model judge's) once the judgments so
+    judge: bool = True  # `judge = false`: culled from blind judging once judgments put it behind
     # far put it clearly behind; its metrics, outputs and the judgments already made still count
 
     def to_json(self):
@@ -643,8 +643,22 @@ def parse_spec(d, source=""):
             )
             for c in d["candidates"]
         ]
+        for c in cands:
+            if c.params.get("picture_match_mode") and c.stages:
+                raise ValueError(f"candidate {c.name}: picture-match candidates cannot have stages")
         names = {c.name for c in cands}
         for c in cands:
+            mode = c.params.get("picture_match_mode")
+            role = str(c.params.get("picture_match_role") or "")
+            if mode and (
+                (mode in {"image", "combined"} and role != "image-embed")
+                or (mode == "text" and role not in {"", "text-embed", "image-embed"})
+            ):
+                raise ValueError(
+                    f"candidate {c.name}: text mode uses its selected embedding model's text tower; image/combined uses image-embed"
+                )
+            if mode not in {None, "text", "image", "combined"}:
+                raise ValueError(f"candidate {c.name}: picture_match_mode is text, image or combined")
             bad = [n for n in c.sources if n not in names or n == c.name]
             if bad:
                 raise ValueError(f"candidate {c.name}: from names no other candidate: {bad}")
@@ -848,11 +862,20 @@ def expand_params(params: dict) -> dict:
     return {k: expand(v) for k, v in params.items()}
 
 
+def candidate_role(spec, cand):
+    """The eval route; in existing persisted params, not a new EvalCandidate column."""
+    return getattr(cand, "params", {}).get("picture_match_role") or spec.role
+
+
 def job_params(spec, cand, item, inp=None):
     """The candidate's job: its params and the item's input (or what its stages made of it), less the fields named in `without`."""
     got = {**expand_params(cand.params), **(item["input"] if inp is None else inp)}
-    drop = getattr(cand, "without", None) or ()  # a stand-in candidate (scripts/evals/record_cloud.py's) has none
-    return {k: v for k, v in got.items() if k not in drop}
+    got.pop("picture_match_role", None)  # routing metadata, never an embedding runtime parameter
+    if cand.params.get("picture_match_mode") and inp is None:
+        from stratamodels.evals import picture_match
+
+        return picture_match.prepare_params(item, cand.params, spec.source)
+    return {k: v for k, v in got.items() if k not in (getattr(cand, "without", None) or ())}
 
 
 def result_key(spec, cand, item):
@@ -861,7 +884,7 @@ def result_key(spec, cand, item):
     params = {
         k: v for k, v in job_params(spec, cand, item).items() if k != "batch"
     }  # sent as a batch or at once: the same output
-    d = dict(role=spec.role, model=cand.model, options=cand.options, params=params, item=item["id"])
+    d = dict(role=candidate_role(spec, cand), model=cand.model, options=cand.options, params=params, item=item["id"])
     if cand.stages:
         d["stages"] = cand.stages
         if (
@@ -1129,7 +1152,7 @@ def run(spec, engine, executor, dataset=None, candidates=None, limit=None, log=p
                     key=k,
                     dataset=ds.name,
                     item_id=it["id"],
-                    role=spec.role,
+                    role=candidate_role(spec, c),
                     model=c.model,
                     created_at=time.time(),
                     output=None,
@@ -1144,7 +1167,7 @@ def run(spec, engine, executor, dataset=None, candidates=None, limit=None, log=p
     def go(todo):
         nonlocal failed, recovered
         done_n = 0
-        for chunk in _chunks(executor, todo, batch, lambda t: (spec.role, t[0].model)):
+        for chunk in _chunks(executor, todo, batch, lambda t: (candidate_role(spec, t[0]), t[0].model)):
             sent = [
                 (
                     with_sources(
@@ -1165,15 +1188,18 @@ def run(spec, engine, executor, dataset=None, candidates=None, limit=None, log=p
             ids = [
                 recover
                 and (
-                    done_job(engine, spec.role, c.model, params, c.options)
-                    or pending_job(engine, spec.role, c.model, params, c.options)
+                    done_job(engine, candidate_role(spec, c), c.model, params, c.options)
+                    or pending_job(engine, candidate_role(spec, c), c.model, params, c.options)
                 )
                 for params, c, it, k in sent
             ]  # recover: a finished job's output is taken; a queued or running one (left by a run a restart cut short) is waited on, not queued again
             new = [n for n, j in enumerate(ids) if not j]
             for n, jid in zip(
                 new,
-                _send(executor, [(spec.role, sent[n][0], sent[n][1].model, sent[n][1].options) for n in new]),
+                _send(
+                    executor,
+                    [(candidate_role(spec, sent[n][1]), sent[n][0], sent[n][1].model, sent[n][1].options) for n in new],
+                ),
                 strict=True,
             ):
                 ids[n] = jid  # the rest queued together: on a Claude model one batch
@@ -1462,7 +1488,7 @@ def _result_row(spec, ds, c, it, k, j, staged):
         key=k,
         dataset=ds.name,
         item_id=it["id"],
-        role=spec.role,
+        role=candidate_role(spec, c),
         model=c.model,
         created_at=time.time(),
         output=out,

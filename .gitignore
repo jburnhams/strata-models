@@ -17,3 +17,5 @@ web/coverage/
 data/
 out/
 *.egg-info/
+evals/picture-match/results/*/trial.sqlite*
+evals/picture-match/results/
