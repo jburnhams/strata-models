@@ -62,11 +62,16 @@ def split_preference(model, registered=()):
 AVOID = "-"  # before the keys of a preference: these last, not first (no registered model's key starts with it)
 
 
+def avoided(preference):
+    """Whether a preference names the models to try last (`-a,b`) rather than the one to try first."""
+    return bool(preference) and preference.startswith(AVOID)
+
+
 def order(keys, preference):
     """`keys` (a group's models in the order they are tried) as a request's preference asks: its key moved to the front, or with `-` its
-    comma-separated keys moved to the end, in the order the request names them. Only a preference: a key the group no longer has (or one
+    comma-separated keys moved to the end, in the order the request names them (a repeated name keeps its first place). Only a preference: a key the group no longer has (or one
     that cannot take this job) changes nothing, and a group with no other model still runs on the avoided one."""
-    if preference and preference.startswith(AVOID):
+    if avoided(preference):
         named = [k.strip() for k in preference[len(AVOID) :].split(",")]
         last = [k for k in dict.fromkeys(named) if k in keys]
         return [k for k in keys if k not in last] + last
