@@ -60,6 +60,8 @@ def main() -> None:
     trainer = given.pen.resolve() / "tools" / "train_recognisers.py"
     if not trainer.is_file():
         args.error(f"no {trainer}")
+    if given.captured and not given.captured.is_dir():
+        args.error(f"no folder {given.captured}")
 
     given.data.mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(CATEGORIES, timeout=60) as response:
