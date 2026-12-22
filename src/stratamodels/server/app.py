@@ -534,7 +534,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             known = s.registry.models.get(b.model)
             _group, preferred = groups.split_preference(b.model, s.registry.models)
             if preferred is not None:
-                # "free:<model>": the group, with that model tried first if the group still has it (docs/routing.md, Model groups)
+                # "free:<model>": the group, with that model tried first if the group still has it; "free:-<model>": tried last (docs/routing.md, Model groups)
                 chosen_model = b.model
             elif known is None and b.model in routing.GROUPS:
                 # A size group (small, medium, large): the job runs on the group's first chat model that takes the request (tools

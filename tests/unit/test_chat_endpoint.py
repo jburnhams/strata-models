@@ -346,6 +346,11 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path, monkeypat
         )
         assert pref.status_code == 400
         assert "not set up" in pref.json()["detail"]
+        unlike = client.post(  # and so does a group with a model to avoid
+            "/v1/chat/completions", json={"model": "small:-fake-chat", "messages": [{"role": "user", "content": "hi"}]}
+        )
+        assert unlike.status_code == 400
+        assert "not set up" in unlike.json()["detail"]
     finally:
         t.join(timeout=5)
 

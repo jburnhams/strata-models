@@ -616,6 +616,20 @@ def test_a_large_group_with_no_reason_tries_a_free_model_before_refusing(large):
         large.submit("text", {}, "app", model="large")
 
 
+def test_avoiding_a_free_model_does_not_leave_only_one_that_needs_a_reason(large):
+    """`large:-a` with no reason: b would be next but it needs one, so the avoided free model runs it rather than a refusal."""
+    large.groups = lambda role, group, need: ["a", "b"] if group == "large" else []
+    large.group_of, large.free_of = (lambda key: "large"), (lambda key: key == "a")
+    j = large.submit("text", {}, "app", model="large:-a")
+    assert j["model"] == "a" and j["params"][GROUP]["next"] == ["b"]
+    ids = large.submit_many("text", [{"allowLarge": "one"}, {}], "app", model="large:-a")
+    assert [large.store.get(i)["model"] for i in ids] == ["a", "a"]
+    assert large.submit("text", {"allowLarge": "a second read"}, "app", model="large:-a")["model"] == "b"
+    large.free_of = lambda key: False  # nothing allowed without a reason: refused, as before
+    with pytest.raises(QueueError, match="allowLarge"):
+        large.submit("text", {}, "app", model="large:-a")
+
+
 def test_a_free_model_is_exempt_from_allow_large_and_a_named_large_model_still_refuses(large):
     large.free_of = lambda key: key == "c"
     assert large.submit("text", {}, "app", model="c")["model"] == "c"
@@ -709,6 +723,19 @@ def test_moving_a_group_job_from_the_light_queue_scan_keeps_its_whole_params(wai
     assert picked["model"] == "b"
     p = s.store.get(j["id"])["params"]
     assert p["prompt"] == "p" * 3000 and p["max_tokens"] == 7 and p["images"] == ["/x.png"] and GROUP in p
+
+
+def test_a_group_job_that_moves_keeps_the_model_it_avoids_last(waiting_group):
+    s = waiting_group
+    j = s.submit("text", {}, "app", model="small:-a")
+    (many,) = s.submit_many("text", [{}], "app", model="small:-a")
+    s.waiters["b"] = 1
+    s._pick_cpu(s.store.queued())
+    row = s.store.get(j["id"])
+    assert row["model"] == "c" and row["params"][GROUP]["next"] == ["b", "a"]  # b, just left, still comes before a
+    assert s.store.get(many)["params"][GROUP]["avoid"] == "-a"
+    moved = s._next_in_group(row, RuntimeError("HTTP 503: overloaded"))
+    assert moved["model"] == "b" and moved["params"][GROUP]["avoid"] == "-a"
 
 
 def test_each_free_slot_takes_one_job_not_the_whole_backlog(waiting_group):
@@ -897,9 +924,9 @@ def test_a_group_name_followed_by_a_model_is_that_group_preferring_it():
 
 
 def test_a_preferred_model_goes_first_only_if_the_group_has_it():
-    assert groups.prefer(["a", "b", "c"], "c") == ["c", "a", "b"]
-    assert groups.prefer(["a", "b", "c"], "z") == ["a", "b", "c"]
-    assert groups.prefer(["a", "b", "c"], None) == ["a", "b", "c"]
+    assert groups.order(["a", "b", "c"], "c") == ["c", "a", "b"]
+    assert groups.order(["a", "b", "c"], "z") == ["a", "b", "c"]
+    assert groups.order(["a", "b", "c"], None) == ["a", "b", "c"]
 
 
 def test_a_job_preferring_a_model_runs_there_first_and_falls_back_in_the_groups_order(grouped):
@@ -909,6 +936,34 @@ def test_a_job_preferring_a_model_runs_there_first_and_falls_back_in_the_groups_
     grouped.failing["c"] = "HTTP 503: overloaded"
     done = grouped.step()  # c is out of capacity: the group's own order takes over
     assert done["status"] == "queued" and done["model"] == "a"
+
+
+def test_a_minus_names_the_models_a_group_tries_last():
+    assert groups.split_preference("small:-a") == ("small", "-a")
+    assert groups.split_preference("small:-a,b") == ("small", "-a,b")
+    assert groups.split_preference("small:-") == ("small:-", None)  # names nothing: left for the registry to refuse
+    assert groups.order(["a", "b", "c"], "-a") == ["b", "c", "a"]
+    assert groups.order(["a", "b", "c"], "-b, a,b") == ["c", "b", "a"]  # a repeated name keeps its first place
+    assert groups.order(["a", "b", "c"], "-z") == ["a", "b", "c"]
+    assert groups.order(["a"], "-a") == ["a"]  # a preference only: nothing else to run on
+
+
+def test_a_job_avoiding_a_model_runs_on_another_and_keeps_the_avoided_one_as_the_last_resort(grouped):
+    j = grouped.submit("text", {}, "app", model="small:-a")
+    assert j["model"] == "b" and j["params"][GROUP] == {
+        "next": ["c", "a"],
+        "tried": [],
+        "group": "small",
+        "avoid": "-a",
+    }
+    grouped.failing.update(b="HTTP 503: overloaded", c="HTTP 503: overloaded")
+    done = [grouped.step() for _ in range(3)][-1]
+    assert done["status"] == "done" and done["model"] == "a"
+
+
+def test_a_bulk_call_avoiding_a_model_puts_it_last_in_every_order(grouped):
+    ids = grouped.submit_many("text", [{}, {}, {}], "app", model="small:-a")
+    assert [grouped.store.get(i)["params"][GROUP]["next"][-1] for i in ids] == ["a", "a", "a"]
 
 
 def test_a_bulk_call_preferring_a_model_puts_it_first_in_every_order(grouped):

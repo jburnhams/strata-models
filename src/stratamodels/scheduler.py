@@ -62,7 +62,7 @@ def rank(p):
 
 OPTIONS = "__options__"  # a job's params key holding the load options of a model variant (never passed to the runtime)
 ALLOW_LARGE = "allowLarge"  # a job's param naming why a large-class model may take it (Jonathan, 2026-12-07): stored with the job, never passed to the runtime
-GROUP = "__group__"  # a job asked for a size group: {"next": the models left to try, in order, "tried": what failed}; never passed to the runtime
+GROUP = "__group__"  # a job asked for a size group: {"next": the models left to try, in order, "tried": what failed, "avoid": which stay last}; never passed to the runtime
 AFTER = "__after__"  # a job's params key: the step job (a prompt upsampler) whose answer becomes this job's prompt; it waits for that job
 MB = 1024.0
 MAX_BULK = 100_000  # jobs in one submit_many (the Claude batch API takes 100 000 requests in a batch)
@@ -185,11 +185,11 @@ class Scheduler:
         params.pop(GROUP, None)  # the service's own fallback state: a client cannot set it
         model, prefer = groups.split_preference(model, self.registry.models)
         model = self._free_instead(role, model, [params.get(ALLOW_LARGE)], params)
-        m, left = self._resolve(role, model, app, params, options, prefer)
+        m, left = self._resolve(role, model, app, params, options, prefer, [params.get(ALLOW_LARGE)])
         grouped = self._grouped(model, m)
         self._allow_large(m.key, params.get(ALLOW_LARGE))  # kept with the job, as sent, for later validation
         if left:
-            params[GROUP] = {"next": left, "tried": [], "group": model}
+            params[GROUP] = self._group_state(model, left, prefer)
         if options:
             m = self.registry.variant(
                 m.key, options
@@ -236,7 +236,8 @@ class Scheduler:
         }
         model, prefer = groups.split_preference(model, self.registry.models)
         model = self._free_instead(role, model, [p.get(ALLOW_LARGE) for p in items], need)
-        m, left = self._resolve(role, model, app, need, options, prefer)
+        reasons = [p.get(ALLOW_LARGE) for p in items]
+        m, left = self._resolve(role, model, app, need, options, prefer, reasons)
         grouped = self._grouped(model, m)
         for p in items:  # a large model takes every job in the call only with that job's own reason
             self._allow_large(m.key, p.get(ALLOW_LARGE))
@@ -261,7 +262,7 @@ class Scheduler:
                 for _ in range(min(len(items), len(left) + 1) - 1):
                     keys = self.groups(role, model, groups.needs(role, need))
                     if keys:
-                        orders.append(groups.prefer(keys, prefer))
+                        orders.append(self._ordered(keys, prefer, reasons))
             rows = []
             for i, p in enumerate(
                 items
@@ -274,7 +275,7 @@ class Scheduler:
                     self._allow_large(
                         key, p.get(ALLOW_LARGE)
                     )  # a large model takes a job only with that job's own reason
-                    params[GROUP] = {"next": order[1:], "tried": [], "group": model}
+                    params[GROUP] = self._group_state(model, order[1:], prefer)
                 rows.append(dict(kind="run", role=role, model=key, app=app, priority=priority, params=params))
             ids = self.store.add_many(rows)
             self._notify()
@@ -318,7 +319,29 @@ class Scheduler:
         if not isinstance(reason, str) or not reason.strip():
             raise QueueError(f'{key} is a large model: send allowLarge="<the reason>" with the request to use it')
 
-    def _resolve(self, role, model, app, params, options=None, prefer=None):
+    def _ordered(self, keys, prefer, reasons):
+        """A group's models with the one the caller wants first, or the ones it wants last. Avoiding a model must not turn a job that would run
+        into a refusal: without an allowLarge reason for every job (`reasons`), the models that need one go behind those that do not, so an
+        avoided free model still comes before a large one nobody gave a reason for."""
+        keys = groups.order(keys, prefer)
+        if groups.avoided(prefer) and not all(isinstance(r, str) and r.strip() for r in reasons):
+            keys.sort(key=self._needs_reason)  # stable: each part keeps its order
+        return keys
+
+    def _needs_reason(self, key):
+        """Whether `_allow_large` refuses model `key` to a request that gives no reason."""
+        try:
+            self._allow_large(key, None)
+        except QueueError:
+            return True
+        return False
+
+    @staticmethod
+    def _group_state(group, left, prefer):
+        """What a group's job keeps beside its model: the models to try next, and the ones it avoids, so moving in the queue keeps them last."""
+        return {"next": left, "tried": [], "group": group, **({"avoid": prefer} if groups.avoided(prefer) else {})}
+
+    def _resolve(self, role, model, app, params, options=None, prefer=None, reasons=()):
         """The model a job runs on, and the models left to try after it. A size group (small, medium, large) is the group's cheapest model
         that takes what the job needs (routing.group_members); the rest of the group follows it, for a job whose model runs out of capacity.
         Any other name is the registry's, as before, with nothing to fall back to."""
@@ -336,7 +359,7 @@ class Scheduler:
             raise QueueError(
                 f"no {model} model can serve {role!r}" + (f" with {', '.join(sorted(need))}" if need else "")
             )
-        keys = groups.prefer(keys, prefer)  # a model the caller already used, if the group still has it
+        keys = self._ordered(keys, prefer, reasons)
         return self.registry.resolve(role, keys[0], app), keys[1:]
 
     def _upsample_step(self, m, params, app, priority):
@@ -794,8 +817,8 @@ class Scheduler:
     def _rebalance(self, q, spare):
         """The group queue: a job asked for a size group (not for a model) waits for the first model of the group that has room, not for the one
         it was first given. A queued job whose model is full (its `parallel` calls under way, or its rate window used up) moves to the first of
-        the group's other models that is neither, keeping the failure fallbacks (the model it leaves goes to the end of them). Returns the
-        updated row, or None when it stays."""
+        the group's other models that is neither, keeping the failure fallbacks (the model it leaves goes to the end of them, before any
+        the job avoids). Returns the updated row, or None when it stays."""
         grp = (q.get("params") or {}).get(GROUP)
         if not grp or not grp.get("next") or q["kind"] != "run":
             return None
@@ -805,14 +828,14 @@ class Scheduler:
                 continue
             if self.waiters[key] + spare[key] >= self._cap_of(key) or self._rate_full(key):
                 continue
-            left = [k for j, k in enumerate(grp["next"]) if j != i] + [q["model"]]
             full = self.store.get(
                 q["id"], result=False
             )  # the dispatcher's rows hold only the scheduling keys: move the whole params
             if full is None or full["status"] != "queued":
                 return None
             params = dict(full["params"] or {})
-            params[GROUP] = {**grp, "next": left}
+            left = [k for j, k in enumerate(grp["next"]) if j != i] + [q["model"]]
+            params[GROUP] = {**grp, "next": self._ordered(left, grp.get("avoid"), [params.get(ALLOW_LARGE)])}
             moved = self.store.update(q["id"], model=key, params=params)
             if moved is None:
                 return None
@@ -1230,7 +1253,7 @@ class Scheduler:
         nxt, left = grp["next"][0], grp["next"][1:]
         tried = [*earlier, {"model": j["model"], "error": str(error)[:300], "fault": groups.fault(error)}]
         params = {k: v for k, v in (j["params"] or {}).items() if k not in (GROUP, batches.BATCH)}
-        params[GROUP] = {"next": left, "tried": tried, "group": grp.get("group")}
+        params[GROUP] = {**grp, "next": left, "tried": tried}
         why = "has no capacity" if tried[-1]["fault"] == "capacity" else "refused it"
         self.events.append(dict(at=self.clock(), job=j["id"], text=f"{j['model']} {why}: {nxt} next"))
         self._notify()
