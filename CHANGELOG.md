@@ -2,6 +2,11 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-22 (drawing guesser retraining)
+
+**strata-pen's drawing guesser can be retrained from here, under a GPU lease**
+- `scripts/drawing_guesser_train.py`: fetches Quick, Draw!, takes a 4 GB lease and runs strata-pen's own trainer, with our captured drawings if given. The model stays strata-pen's: it runs in the browser, not as a role here.
+
 ## 2026-12-22 (`clip-vit-bigg` VRAM)
 
 **`clip-vit-bigg` declares the memory it uses, so the scheduler makes room for it**
