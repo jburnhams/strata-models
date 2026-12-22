@@ -6,7 +6,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 **`clip-vit-bigg` declares the memory it uses, so the scheduler makes room for it**
 Found by Etch's picture check: an `image-embed` job of 32 pictures on `clip-vit-bigg` ran out of CUDA memory (9.1 GB resident, 8.9 GB allocated by PyTorch) beside the loaded whisper worker (2.2 GB). The registry said 6.0 GB, so the scheduler saw room and kept whisper loaded.
-- `src/stratamodels/models.toml`: `vram_gb` 6.0 to 9.0 for `clip-vit-bigg`; the scheduler now unloads what it can before the job runs.
+- `src/stratamodels/models.toml`: `vram_gb` 6.0 to 9.5 for `clip-vit-bigg`; the scheduler now unloads what it can before the job runs.
 
 ## 2026-12-21 (`claude/picture-match-index-cache`)
 
