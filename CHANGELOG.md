@@ -2,6 +2,13 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-22 (`claude/project-thread-aftx63`)
+
+**A request can ask a group for a model other than the ones it names**
+Jonathan: an extended review's second pass should use a different model from the first when the group has one. A group request could only name a model to try first.
+- `src/stratamodels/groups.py`: `small:-a,b` is the `small` group with `a` and `b` tried last. `prefer` is now `order` and reads both forms. It is a preference: a group with nothing else to run on still uses the avoided model.
+- `src/stratamodels/scheduler.py`: single and bulk jobs order the group with it. `docs/routing.md`: "Models to avoid". `tests/unit/test_groups.py`, `tests/unit/test_chat_endpoint.py`: the parsing, the order, the last resort, bulk calls and the chat endpoint.
+
 ## 2026-12-22 (`clip-vit-bigg` VRAM)
 
 **`clip-vit-bigg` declares the memory it uses, so the scheduler makes room for it**

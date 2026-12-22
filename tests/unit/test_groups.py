@@ -897,9 +897,9 @@ def test_a_group_name_followed_by_a_model_is_that_group_preferring_it():
 
 
 def test_a_preferred_model_goes_first_only_if_the_group_has_it():
-    assert groups.prefer(["a", "b", "c"], "c") == ["c", "a", "b"]
-    assert groups.prefer(["a", "b", "c"], "z") == ["a", "b", "c"]
-    assert groups.prefer(["a", "b", "c"], None) == ["a", "b", "c"]
+    assert groups.order(["a", "b", "c"], "c") == ["c", "a", "b"]
+    assert groups.order(["a", "b", "c"], "z") == ["a", "b", "c"]
+    assert groups.order(["a", "b", "c"], None) == ["a", "b", "c"]
 
 
 def test_a_job_preferring_a_model_runs_there_first_and_falls_back_in_the_groups_order(grouped):
@@ -909,6 +909,29 @@ def test_a_job_preferring_a_model_runs_there_first_and_falls_back_in_the_groups_
     grouped.failing["c"] = "HTTP 503: overloaded"
     done = grouped.step()  # c is out of capacity: the group's own order takes over
     assert done["status"] == "queued" and done["model"] == "a"
+
+
+def test_a_minus_names_the_models_a_group_tries_last():
+    assert groups.split_preference("small:-a") == ("small", "-a")
+    assert groups.split_preference("small:-a,b") == ("small", "-a,b")
+    assert groups.split_preference("small:-") == ("small:-", None)  # names nothing: left for the registry to refuse
+    assert groups.order(["a", "b", "c"], "-a") == ["b", "c", "a"]
+    assert groups.order(["a", "b", "c"], "-b, a,b") == ["c", "b", "a"]  # the last named is the last tried
+    assert groups.order(["a", "b", "c"], "-z") == ["a", "b", "c"]
+    assert groups.order(["a"], "-a") == ["a"]  # a preference only: nothing else to run on
+
+
+def test_a_job_avoiding_a_model_runs_on_another_and_keeps_the_avoided_one_as_the_last_resort(grouped):
+    j = grouped.submit("text", {}, "app", model="small:-a")
+    assert j["model"] == "b" and j["params"][GROUP] == {"next": ["c", "a"], "tried": [], "group": "small"}
+    grouped.failing.update(b="HTTP 503: overloaded", c="HTTP 503: overloaded")
+    done = [grouped.step() for _ in range(3)][-1]
+    assert done["status"] == "done" and done["model"] == "a"
+
+
+def test_a_bulk_call_avoiding_a_model_puts_it_last_in_every_order(grouped):
+    ids = grouped.submit_many("text", [{}, {}, {}], "app", model="small:-a")
+    assert [grouped.store.get(i)["params"][GROUP]["next"][-1] for i in ids] == ["a", "a", "a"]
 
 
 def test_a_bulk_call_preferring_a_model_puts_it_first_in_every_order(grouped):

@@ -261,7 +261,7 @@ class Scheduler:
                 for _ in range(min(len(items), len(left) + 1) - 1):
                     keys = self.groups(role, model, groups.needs(role, need))
                     if keys:
-                        orders.append(groups.prefer(keys, prefer))
+                        orders.append(groups.order(keys, prefer))
             rows = []
             for i, p in enumerate(
                 items
@@ -336,7 +336,7 @@ class Scheduler:
             raise QueueError(
                 f"no {model} model can serve {role!r}" + (f" with {', '.join(sorted(need))}" if need else "")
             )
-        keys = groups.prefer(keys, prefer)  # a model the caller already used, if the group still has it
+        keys = groups.order(keys, prefer)  # the model the caller wants first, or the ones it wants last
         return self.registry.resolve(role, keys[0], app), keys[1:]
 
     def _upsample_step(self, m, params, app, priority):

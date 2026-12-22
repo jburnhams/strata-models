@@ -47,22 +47,31 @@ UNAVAILABLE = re.compile(
 
 
 def split_preference(model, registered=()):
-    """(group, preferred model key) of a request's model: `"free:muse-ember-1.1-api"` is the `free` group with that model tried first if it is
-    still in the group. The shared client sends only a model name, so the preference rides in it. Anything else (a group, a registered
+    """(group, preference) of a request's model. `"free:muse-ember-1.1-api"` is the `free` group with that model tried first if it is still in
+    the group; `"small:-a,b"` is the `small` group with `a` and `b` tried last (a caller that wants another model than the ones it has used).
+    The shared client sends only a model name, so the preference rides in it, and `order` reads it. Anything else (a group, a registered
     model, a name with a colon that is not a group followed by a key) comes back as it is, with no preference."""
     if not isinstance(model, str) or ":" not in model or model in registered:
         return model, None
     group, _, key = model.partition(":")
-    if group in routing.GROUPS and key:
+    if group in routing.GROUPS and key.strip(f"{AVOID}, "):
         return group, key
     return model, None
 
 
-def prefer(keys, key):
-    """`keys` (a group's models in the order they are tried) with `key` moved to the front when it is one of them: a model the group no
-    longer has (or one that cannot take this job) is simply not preferred."""
-    if key in keys:
-        return [key] + [k for k in keys if k != key]
+AVOID = "-"  # before the keys of a preference: these last, not first (no registered model's key starts with it)
+
+
+def order(keys, preference):
+    """`keys` (a group's models in the order they are tried) as a request's preference asks: its key moved to the front, or with `-` its
+    comma-separated keys moved to the end, in the order the request names them. Only a preference: a key the group no longer has (or one
+    that cannot take this job) changes nothing, and a group with no other model still runs on the avoided one."""
+    if preference and preference.startswith(AVOID):
+        named = [k.strip() for k in preference[len(AVOID) :].split(",")]
+        last = [k for k in dict.fromkeys(named) if k in keys]
+        return [k for k in keys if k not in last] + last
+    if preference in keys:
+        return [preference] + [k for k in keys if k != preference]
     return list(keys)
 
 
