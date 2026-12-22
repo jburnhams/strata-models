@@ -9,6 +9,11 @@ Jonathan: an extended review's second pass should use a different model from the
 - `src/stratamodels/groups.py`: `small:-a,b` is the `small` group with `a` and `b` tried last. `prefer` is now `order` and reads both forms. It is a preference: a group with nothing else to run on still uses the avoided model.
 - `src/stratamodels/scheduler.py`: single and bulk jobs order the group with it. `docs/routing.md`: "Models to avoid". `tests/unit/test_groups.py`, `tests/unit/test_chat_endpoint.py`: the parsing, the order, the last resort, bulk calls and the chat endpoint.
 
+## 2026-12-22 (drawing guesser retraining)
+
+**strata-pen's drawing guesser can be retrained from here, under a GPU lease**
+- `scripts/drawing_guesser_train.py`: fetches Quick, Draw!, takes a 4 GB lease and runs strata-pen's own trainer, with our captured drawings if given. The model stays strata-pen's: it runs in the browser, not as a role here.
+
 ## 2026-12-22 (`clip-vit-bigg` VRAM)
 
 **`clip-vit-bigg` declares the memory it uses, so the scheduler makes room for it**
