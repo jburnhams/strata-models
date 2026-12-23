@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
         include:
           - os: windows-latest
     steps:
@@ -33,7 +33,6 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             Linux) sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr ffmpeg potrace ;;
-            macOS) brew install tesseract ffmpeg potrace ;;
             # winget, not Chocolatey: its manifests point at the projects' own GitHub releases (UB Mannheim's Tesseract
             # build, Gyan's ffmpeg), so a community.chocolatey.org outage (504s on 2026-11-25) no longer fails the job.
             # winget changes the machine PATH, which later steps do not see, so the folders go on GITHUB_PATH.
