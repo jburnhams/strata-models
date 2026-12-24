@@ -7,7 +7,7 @@ name = "strata-models"
 version = "0.1.0"
 description = "One owner for the GPU on this machine: runs models (faces, transcription, image embedding, image generation) for the other apps"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.32",
@@ -85,7 +85,9 @@ fail_under = 95
 
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py313"
+# the workers also run in model venvs on older Pythons (scripts/setup_worker_venv.sh: down to 3.10)
+per-file-target-version = { "src/stratamodels/workers/**" = "py310", "client/**" = "py310" }
 extend-exclude = ["migrations"]
 
 [tool.ruff.lint]
@@ -113,7 +115,7 @@ ignore = [
 [tool.pyright]
 include = ["src"]
 extraPaths = ["client"]   # the standard-library client package is installed editable; pyright does not follow its path entry
-pythonVersion = "3.11"
+pythonVersion = "3.13"
 typeCheckingMode = "basic"
 # Ratchet: files listed here are checked strictly; the rest in basic mode. Add a file when it is fully annotated; never remove one.
 strict = ["src/stratamodels/__init__.py", "src/stratamodels/runtimes/tesseract.py", "src/stratamodels/runtimes/scenes.py", "src/stratamodels/runtimes/facetracks.py", "src/stratamodels/runtimes/pageclean.py", "src/stratamodels/runtimes/pagebuild.py", "src/stratamodels/evals/engraving_metrics.py", "src/stratamodels/evals/engraving_specialists.py"]   # settings.py left the list when main's database-backed rewrite replaced the typed library version (2026-11-09): type it, then add it back
