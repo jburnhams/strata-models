@@ -4,6 +4,9 @@
 version: 2
 updates:
   - package-ecosystem: "github-actions"
+    cooldown: # 48 hours for third-party releases; ours are exempt. Security updates skip this.
+      default-days: 2
+      exclude: ["jburnhams/*"]
     directory: "/"
     schedule:
       interval: "daily"
@@ -12,6 +15,9 @@ updates:
       minor-and-patch:
         update-types: ["minor", "patch"]
   - package-ecosystem: "npm"
+    cooldown: # 48 hours for third-party releases; ours are exempt. Security updates skip this.
+      default-days: 2
+      exclude: ["strata-react", "@omarchy/db"]
     directories:
       - "/web"
     schedule:
@@ -21,6 +27,9 @@ updates:
       minor-and-patch:
         update-types: ["minor", "patch"]
   - package-ecosystem: "pip"
+    cooldown: # 48 hours for third-party releases; ours are exempt. Security updates skip this.
+      default-days: 2
+      exclude: ["strata-python", "strata-models-client", "omarchy-db", "etch"]
     directories:
       - "/client"
     schedule:
@@ -30,6 +39,9 @@ updates:
       minor-and-patch:
         update-types: ["minor", "patch"]
   - package-ecosystem: "uv"
+    cooldown: # 48 hours for third-party releases; ours are exempt. Security updates skip this.
+      default-days: 2
+      exclude: ["strata-python", "strata-models-client", "omarchy-db", "etch"]
     directories:
       - "/"
     schedule:

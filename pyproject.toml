@@ -147,3 +147,9 @@ missing-union-attribute = "ignore"
 not-iterable = "ignore"
 incompatible-method-override = "ignore"
 possibly-missing-submodule = "ignore"
+
+[tool.uv]
+# Third-party releases must be 48 hours old before we take them (a hijacked release is usually pulled within that).
+# Our own packages are exempt. Override one only with the owner's permission: add it here with a comment saying why.
+exclude-newer = "48 hours"
+exclude-newer-package = { strata-python = false, strata-models-client = false }
