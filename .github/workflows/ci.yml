@@ -1,0 +1,93 @@
+# The one job a PR waits for. Jobs queue for a runner far longer than they run, so everything a merge needs is in this
+# single Linux job, with parallel steps where the work is independent. Add checks as steps here, not as new jobs.
+# Other platforms run apart, in extended.yml, which nothing waits for.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_PASSWORD: postgres  # throwaway CI container gitleaks:allow
+        ports:
+        - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+    - uses: actions/checkout@v7
+    - uses: astral-sh/setup-uv@v7
+      with:
+        python-version: '3.13'
+        enable-cache: true
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 26.x
+        cache: npm
+        cache-dependency-path: web/package-lock.json
+    - name: Install Tesseract, ffmpeg and potrace (the ocr, shot-boundaries and vectorise runtimes run the real commands in the tests)
+      shell: bash
+      run: |
+        case "$RUNNER_OS" in
+          Linux) sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr ffmpeg potrace ;;
+          # winget, not Chocolatey: its manifests point at the projects' own GitHub releases (UB Mannheim's Tesseract
+          # build, Gyan's ffmpeg), so a community.chocolatey.org outage (504s on 2026-11-25) no longer fails the job.
+          # winget changes the machine PATH, which later steps do not see, so the folders go on GITHUB_PATH.
+          Windows)
+            for pkg in UB-Mannheim.TesseractOCR Gyan.FFmpeg; do
+              winget install --id "$pkg" --exact --silent --disable-interactivity --accept-source-agreements --accept-package-agreements || exit 1
+            done
+            # Gyan's build is a portable zip: winget unpacks it under WinGet\Packages and links it only where symlinks
+            # are allowed, so put the folder that holds ffmpeg.exe itself on the PATH.
+            ff=$(dirname "$(find "$(cygpath "$LOCALAPPDATA")/Microsoft/WinGet/Packages" -name ffmpeg.exe | head -1)")
+            "/c/Program Files/Tesseract-OCR/tesseract.exe" --version && "$ff/ffmpeg.exe" -version | head -1 || exit 1
+            echo "C:\Program Files\Tesseract-OCR" >> "$GITHUB_PATH"
+            cygpath -w "$ff" >> "$GITHUB_PATH"
+            # potrace has no winget package: its author's own Windows build (a zip of potrace.exe), from SourceForge's mirrors
+            curl -fsSL --retry 4 -o "$RUNNER_TEMP/potrace.zip" "https://potrace.sourceforge.net/download/1.16/potrace-1.16.win64.zip" || exit 1
+            uv run --no-project python -m zipfile -e "$RUNNER_TEMP/potrace.zip" "$RUNNER_TEMP" && "$RUNNER_TEMP/potrace-1.16.win64/potrace.exe" --version | head -1 || exit 1
+            cygpath -w "$RUNNER_TEMP/potrace-1.16.win64" >> "$GITHUB_PATH" ;;
+        esac
+    - parallel:
+      - name: Python dependencies
+        run: uv sync --locked
+      - name: web dependencies
+        working-directory: web
+        run: npm ci
+    - parallel:
+      - name: Python checks and tests
+        run: |-
+          uv run --no-sync strata-check --fast
+          uv run --no-sync pytest tests/unit -n auto --cov --cov-report=term --cov-report=xml
+          (
+            export STRATA_DB_TEST_ADMIN_URL=postgresql://postgres:postgres@localhost:5432/postgres  # throwaway CI container gitleaks:allow
+            export STRATA_TEST_PG=1
+            uv run --no-sync strata-db check
+            uv run --no-sync pytest tests/unit/test_database.py tests/unit/test_store.py -o addopts=
+            uv run --no-sync pytest tests/unit/test_database.py tests/unit/test_store.py -o addopts= --pg
+          )
+          uv run --no-sync pytest tests/integration -n auto --durations=10
+      - name: web checks and tests
+        working-directory: web
+        run: |-
+          npm run typecheck
+          npm run test:coverage:gate -- --coverage.reporter=text --coverage.reporter=json-summary
+    - name: web build
+      working-directory: web
+      run: npm run build
+    - name: Upload coverage
+      uses: actions/upload-artifact@v7
+      with:
+        name: python-coverage
+        path: coverage.xml

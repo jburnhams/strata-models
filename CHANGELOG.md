@@ -2,6 +2,18 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-24: one CI job per PR
+
+- `.github/workflows/ci.yml`: one Linux job with parallel steps replaces the separate jobs a PR waited for.
+- `.github/workflows/extended.yml`: other platforms and older Pythons, which nothing waits for.
+
+## 2026-12-24
+
+**strata-pen's new guesser trainer**
+Asked: improve the drawing guessers, and keep them retrainable from here.
+
+- `scripts/drawing_guesser_train.py` runs strata-pen's `tools/train_guesser.py` (both models) under a low-priority 6 GB lease; it needs strata-pen's matching change (jburnhams/strata-pen#11).
+
 ## 2026-12-24 (dependency age)
 
 **Third-party releases wait 48 hours before we take them** (branch `claude/project-thread-h713dv`)
