@@ -1,5 +1,5 @@
 """The shot-boundaries runtime running the real ffmpeg on video it generates: four shots (a test pattern, black, a fractal, colour bars) with
-cuts at 2, 3 and 5 s. ffmpeg is installed in CI for this (apt, brew and choco in integration.yml)."""
+cuts at 2, 3 and 5 s. ffmpeg is installed in CI for this (apt, brew and choco in ci.yml)."""
 
 import subprocess
 

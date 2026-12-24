@@ -1,5 +1,5 @@
 """The vectorise runtime with the real potrace command (installed in CI for this: apt, brew, and the project's own Windows build in
-integration.yml): a drawn plate traced and drawn back, the stacked tones, ink under washes, and llm-clean's limit."""
+ci.yml): a drawn plate traced and drawn back, the stacked tones, ink under washes, and llm-clean's limit."""
 
 import numpy as np
 import pytest
@@ -30,7 +30,7 @@ class M:
 
 @pytest.fixture
 def need_potrace():
-    assert vectorise.binary(), "potrace must be installed for the integration tests (see integration.yml)"
+    assert vectorise.binary(), "potrace must be installed for the integration tests (see ci.yml)"
 
 
 def test_potrace_traces_the_plate_and_it_scores_well(tmp_path, need_potrace):
