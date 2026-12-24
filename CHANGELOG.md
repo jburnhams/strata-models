@@ -2,6 +2,11 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-24: one CI job per PR
+
+- `.github/workflows/ci.yml`: one Linux job with parallel steps replaces the separate jobs a PR waited for.
+- `.github/workflows/extended.yml`: other platforms and older Pythons, which nothing waits for.
+
 ## 2026-12-24 (dependency age)
 
 **Third-party releases wait 48 hours before we take them** (branch `claude/project-thread-h713dv`)

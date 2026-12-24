@@ -1,5 +1,5 @@
 """The Tesseract runtime (role `ocr`) running the real command: a page drawn with Pillow is read back, and its failures. Tesseract is
-installed in CI for this (apt, brew and choco in integration.yml)."""
+installed in CI for this (apt, brew and choco in ci.yml)."""
 
 import os
 
