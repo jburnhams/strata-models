@@ -87,7 +87,7 @@ fail_under = 95
 line-length = 120
 target-version = "py313"
 # the workers also run in model venvs on older Pythons (scripts/setup_worker_venv.sh: down to 3.10)
-per-file-target-version = { "src/stratamodels/workers/**" = "py310" }
+per-file-target-version = { "src/stratamodels/workers/**" = "py310", "client/**" = "py310" }
 extend-exclude = ["migrations"]
 
 [tool.ruff.lint]
