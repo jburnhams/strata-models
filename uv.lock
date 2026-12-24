@@ -8,6 +8,14 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 
+[options]
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
+exclude-newer-span = "PT48H"
+
+[options.exclude-newer-package]
+strata-models-client = false
+strata-python = false
+
 [[package]]
 name = "alembic"
 version = "1.20.1"
