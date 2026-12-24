@@ -1,6 +1,6 @@
 """The music-recognise runtime on a real track: ffmpeg decodes a WAV made here (45 s of noise, a 30 s chord, 20 s of noise... cut to fit),
 the planner finds the chord and the AudD backend is asked over real HTTP at a local server that answers by ear: a match only for the chord,
-the way a recogniser that knows one song would. ffmpeg is installed in CI for this (apt, brew and choco in integration.yml)."""
+the way a recogniser that knows one song would. ffmpeg is installed in CI for this (apt, brew and choco in ci.yml)."""
 
 import io
 import json

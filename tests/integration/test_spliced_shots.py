@@ -1,5 +1,5 @@
 """scripts/evals/spliced_shots.py with the real ffmpeg: two generated camera files spliced into videos whose cuts are known, then found
-again by the shot-boundaries runtime. ffmpeg is installed in CI for this (integration.yml)."""
+again by the shot-boundaries runtime. ffmpeg is installed in CI for this (ci.yml)."""
 
 import importlib.util
 import json
