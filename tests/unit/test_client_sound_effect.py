@@ -4,7 +4,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "client"))
-import strata_models_client as sm  # noqa: E402
+import strata_models_client as sm
 
 
 def test_sound_effect_submits_the_prompt_to_the_role(monkeypatch):
