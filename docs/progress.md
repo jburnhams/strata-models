@@ -19,7 +19,7 @@ For the sounds of threedee's models (first the Quake 2 monsters). Two engines be
 - **MOSS-SoundEffect v2.0 as published does not fit 12 GB**: its loader leaves the DiT in float32 and puts the Qwen text encoder on the card with it. The worker loads in host memory, casts the DiT to bfloat16 (not its complex rotary frequencies: `.to(dtype)` drops their imaginary part) and keeps the encoder off the card except to read the prompt. 8.4 GB torch peak; about 100 s a sound, whatever its length, since it always denoises 30 s.
 - **Stable Audio 3 Small SFX**: 2.6 GB, 2 to 7 s a sound. Gated: the Hugging Face account has to accept the licence.
 
-The role's default is MOSS only because its licence is the freer one; a listening test comes first, then an eval.
+Listening test (10 sounds, 3 takes each): by ear MOSS is slightly better overall, each engine is better on some sounds, and Stable Audio is about 100x faster once loaded, so it is the role's default. Ask for `moss-soundeffect-v2` by name where Stable Audio gets a sound wrong. No eval yet.
 
 ## 2026-12-09: camera-motion — built, not yet measured on a real tape
 
