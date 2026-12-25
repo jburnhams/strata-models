@@ -561,7 +561,7 @@ used_by = ["strata-360"]
 runtime = "venv-worker"                      # workers/sound_effect.py in venv `sfx-moss` (scripts/setup_worker_venv.sh sfx-moss)
 name = "OpenMOSS-Team/MOSS-SoundEffect-v2.0"
 roles = ["sound-effect"]
-vram_gb = 9.0                                # 8.4 GB torch peak on an RTX 3060 with the text encoder in host memory (2026-12-25); about 100 s a sound
+vram_gb = 9.0                                # 8.4 GB torch peak on an RTX 3060 with the text encoder in host memory (2026-12-25); about 60 s a sound once loaded
 licence = "Apache-2.0"
 source = "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0"
 used_by = []
@@ -571,7 +571,7 @@ options = { worker = "sound_effect", venv = "sfx-moss", engine = "moss" }
 runtime = "venv-worker"                      # workers/sound_effect.py in venv `sfx-stable-audio`; gated: the Hugging Face account must have accepted the licence
 name = "stabilityai/stable-audio-3-small-sfx"
 roles = ["sound-effect"]
-vram_gb = 3.0                                # 2.6 GB torch peak (2026-12-25); 2 to 7 s a sound
+vram_gb = 3.0                                # 2.6 GB torch peak (2026-12-25); about 0.6 s a sound once loaded
 licence = "Stability AI Community License (free under US$1M revenue a year; includes Gemma-licensed T5Gemma)"
 source = "https://huggingface.co/stabilityai/stable-audio-3-small-sfx"
 used_by = []

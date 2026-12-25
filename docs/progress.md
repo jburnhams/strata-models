@@ -16,8 +16,8 @@ Added `presets/photo-context-v1.md` + `photo-context-v1.schema.json` for period-
 
 For the sounds of threedee's models (first the Quake 2 monsters). Two engines behind one worker, one venv each (`sfx-moss`, `sfx-stable-audio`), both installed from their authors' repositories at a fixed commit. On the RTX 3060:
 
-- **MOSS-SoundEffect v2.0 as published does not fit 12 GB**: its loader leaves the DiT in float32 and puts the Qwen text encoder on the card with it. The worker loads in host memory, casts the DiT to bfloat16 (not its complex rotary frequencies: `.to(dtype)` drops their imaginary part) and keeps the encoder off the card except to read the prompt. 8.4 GB torch peak; about 100 s a sound, whatever its length, since it always denoises 30 s.
-- **Stable Audio 3 Small SFX**: 2.6 GB, 2 to 7 s a sound. Gated: the Hugging Face account has to accept the licence.
+- **MOSS-SoundEffect v2.0 as published does not fit 12 GB**: its loader leaves the DiT in float32 and puts the Qwen text encoder on the card with it. The worker loads in host memory, casts the DiT to bfloat16 (not its complex rotary frequencies: `.to(dtype)` drops their imaginary part) and keeps the encoder off the card except to read the prompt. 8.4 GB torch peak; about 60 s a sound once loaded (median of 30 takes through the service; the first about 115 s), whatever its length, since it always denoises 30 s.
+- **Stable Audio 3 Small SFX**: 2.6 GB, about 0.6 s a sound once loaded (median of 30 takes through the service; the first 3.5 s). Gated: the Hugging Face account has to accept the licence.
 
 Listening test (10 sounds, 3 takes each): by ear MOSS is slightly better overall, each engine is better on some sounds, and Stable Audio is about 100x faster once loaded, so it is the role's default. Ask for `moss-soundeffect-v2` by name where Stable Audio gets a sound wrong. No eval yet.
 
