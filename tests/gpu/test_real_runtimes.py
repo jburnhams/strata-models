@@ -1058,3 +1058,27 @@ def test_boolean_grain_on_the_card_matches_numpy_statistics():
         assert b.shape == a.shape
         assert abs(float(b.mean()) - float(a.mean())) < 0.01
         assert abs(float(b.std()) / float(a.std()) - 1) < 0.1
+
+
+@pytest.mark.parametrize(
+    ("key", "venv"), [("moss-soundeffect-v2", "sfx-moss"), ("stable-audio-3-small-sfx", "sfx-stable-audio")]
+)
+@pytest.mark.timeout(1200)  # MOSS takes over a minute a sound on an RTX 3060, after loading 12 GB of weights
+def test_sound_effect_real_runtime(key, venv, tmp_path, monkeypatch):
+    """A real second of sound from each engine of the `sound-effect` role: it has the length asked and is not silent."""
+    if not os.path.isdir(os.path.join(MODELS, "venvs", venv)):
+        pytest.skip(f"needs the {venv} worker venv (scripts/setup_worker_venv.sh {venv})")
+    token = os.path.expanduser(
+        f"~{os.environ.get('USER', '')}/.cache/huggingface/token"
+    )  # the suite's HOME is a temporary one; Stable Audio is gated
+    if os.path.isfile(token):
+        monkeypatch.setenv("HF_TOKEN_PATH", token)
+    out, again = measure(
+        Registry.load().resolve("sound-effect", key),
+        dict(prompt="One single hard sharp knock on a piece of wood.", seconds=2, seed=1, out_dir=str(tmp_path)),
+    )
+    assert os.path.isfile(out["path"]) and os.path.isfile(again["path"])
+    assert abs(out["seconds"] - 2) < 0.2 and out["rms_db"] > -70
+    print(
+        f"{key}: peak {out['peak']}, rms {out['rms_db']} dB, {out['generate_s']} s then {again['generate_s']} s, torch peak {out['vram_peak_gb']} GB"
+    )

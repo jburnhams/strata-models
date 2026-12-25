@@ -215,6 +215,14 @@ def separate_speech(path, app, priority="normal", model=None, **params):
     return run("separate-speech", params, app, priority=priority, model=model)
 
 
+def sound_effect(prompt, app, priority="normal", model=None, **params):
+    """A sound effect made from words (role `sound-effect`): params seconds (0.5-30, default 3), seed (default 0), steps, cfg_scale.
+    Returns {path, seconds, sample_rate, seed, steps, cfg_scale, peak, rms_db, vram_peak_gb, generate_s}; the sound is a mono 32-bit float WAV
+    written under the service's <data>/generated/<date>/."""
+    params["prompt"] = prompt
+    return run("sound-effect", params, app, priority=priority, model=model)
+
+
 def face_tracks(path, app, priority="normal", model=None, **params):
     """Faces in a video followed from frame to frame (role `face-tracks`): params clip ([start, end] seconds), cuts (seconds, from `shots`),
     fps, tracker (iou | iou-emb | byte), stills, still_gap_s, images, out_dir, max_side. Returns {tracks: [{id, shot, start, end, faces,

@@ -12,6 +12,15 @@ Added `presets/photo-context-v1.md` + `photo-context-v1.schema.json` for period-
   - DIS-aligned frequency-separated blending (`strata_python.tone.frequency_blend_detail`, `mid_alpha=0.35`, `grain_keep=0.90`) keeps **91–94% of authentic film grain** and drops colour drift to **0.02–0.10 Lab units**.
   - `flux3-klein` beats `qwen-image-2.1-turbo` on speed (**66–68 s vs 191–242 s**), VRAM (**9.3 GB vs 10.3 GB**), and mid-frequency sharpness (`sharp_ratio` 0.994 / 1.046 vs 0.908 / 1.002), making `flux3-klein` the recommended opt-in detail-blend model.
 
+## 2026-12-25: sound effects (role `sound-effect`)
+
+For the sounds of threedee's models (first the Quake 2 monsters). Two engines behind one worker, one venv each (`sfx-moss`, `sfx-stable-audio`), both installed from their authors' repositories at a fixed commit. On the RTX 3060:
+
+- **MOSS-SoundEffect v2.0 as published does not fit 12 GB**: its loader leaves the DiT in float32 and puts the Qwen text encoder on the card with it. The worker loads in host memory, casts the DiT to bfloat16 (not its complex rotary frequencies: `.to(dtype)` drops their imaginary part) and keeps the encoder off the card except to read the prompt. 8.4 GB torch peak; about 100 s a sound, whatever its length, since it always denoises 30 s.
+- **Stable Audio 3 Small SFX**: 2.6 GB, 2 to 7 s a sound. Gated: the Hugging Face account has to accept the licence.
+
+The role's default is MOSS only because its licence is the freer one; a listening test comes first, then an eval.
+
 ## 2026-12-09: camera-motion — built, not yet measured on a real tape
 
 Jonathan (2026-12-09): the rostrum `camera` effect (strata-python 0.7.1) can replay a measured handheld clip's motion on a still, so the tape's own shake is measured here. Role `camera-motion` (runtimes/cameramotion.py, model `camera-motion-lk`, CPU, vram 0; Jonathan asked whether OpenCV needs a GPU for this: it does not): a video file (start, seconds, rate) in, a track out (`rate`, `dx`, `dy` as fractions of the frame, `zoom` as cumulative change of size, `roll` in degrees clockwise) that is exactly the shape of `MotionTrack`. Shi-Tomasi corners followed by pyramidal Lucas-Kanade, a RANSAC similarity fit per step (a person walking through the frame is an outlier only while the background supplies most of the features; RANSAC does not know what a person is), steps composed (not summed: a pan then a zoom puts the shift where the zoom carries it) into the move from the first frame, a lost step counted as no motion (`lost`). `highpass` (default 1 s) removes the slow pan or push so mostly the shake is kept (the moving average is truncated at the two ends, so a steady pan leaves a small residue there); clipped to MotionTrack's limits (`clipped` says so). Measured on synthetic clips only (a textured picture moved by known shifts, zooms and turns, written as a real video: recovered to within 0.01 of the frame, 0.02 zoom, 0.6 degree); NOT yet on the real tapes (rolling shutter, motion blur, dark frames). Next: strata-reels stores the track as a tape result and offers it as the camera's motion source.
