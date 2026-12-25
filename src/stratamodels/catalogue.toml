@@ -386,6 +386,8 @@ note = "Free models share a 100,000 token team cap; the NVIDIA ones are trial en
 "nemotron-3-diarization" = { group = "small" }
 "tiger-dnr" = { group = "small" }
 "bandit-v2-multi" = { group = "small" }
+"moss-soundeffect-v2" = { group = "small" }
+"stable-audio-3-small-sfx" = { group = "small" }
 "bandit-v2-eng" = { group = "small" }
 "demucs-dfn3" = { group = "small" }
 "mossformer2-sep" = { group = "small" }

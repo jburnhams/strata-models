@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Make the venv a venv-worker model runs in: <models>/venvs/NAME (models dir: STRATAMODELS_MODELS, default ~/models). Needs uv (and git, curl).
-#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|asr-cohere|dfn|clearvoice|resemble|audio|audio-quality|music-beat-this|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs|recognise
+#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|asr-cohere|dfn|clearvoice|resemble|audio|audio-quality|music-beat-this|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs|recognise|sfx-moss|sfx-stable-audio
 # Each pins what its model needs; they are kept apart from the service's venv on purpose (Chatterbox wants torch 2.6, for one).
 set -euo pipefail
-name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, asr-cohere, dfn, clearvoice, resemble, audio, audio-quality, music-beat-this, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit, separate-demucs or recognise}
+name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, asr-cohere, dfn, clearvoice, resemble, audio, audio-quality, music-beat-this, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit, separate-demucs, recognise, sfx-moss or sfx-stable-audio}
 models=${STRATAMODELS_MODELS:-$HOME/models}; venv=$models/venvs/$name
 TORCH_INDEX=https://download.pytorch.org/whl/cu128   # CUDA 12.8 wheels: they bring their own CUDA libraries, any recent driver runs them
 py=3.12
@@ -59,6 +59,10 @@ case $name in
   separate-tiger) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* huggingface-hub safetensors librosa torch-complex numpy scipy soundfile" ;;
   separate-bandit) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* pyyaml librosa einops asteroid-filterbanks tqdm numpy scipy soundfile" ;;
   separate-demucs) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchaudio==2.8.* demucs numpy scipy soundfile deepfilterlib==0.5.6 loguru appdirs packaging requests" ;;
+  # workers/sound_effect.py (role sound-effect), one venv per engine: MOSS pins torch 2.9 and transformers 4.57, Stable Audio 3 torch 2.7.1 and
+  # transformers 5. Both are installed from their authors' repositories at a fixed commit, third-party releases at least 48 hours old.
+  sfx-moss) pkgs="" ;;
+  sfx-stable-audio) pkgs="" ;;
   *) echo "no recipe for $name" >&2; exit 2 ;;
 esac
 mkdir -p "$models/venvs"; uv venv -q -p $py "$venv"
@@ -235,6 +239,14 @@ PY
     d=$models/bandit-v2; mkdir -p "$d"
     fetch https://zenodo.org/api/records/12701995/files/checkpoint-multi.ckpt/content "$d/checkpoint-multi.ckpt"
     fetch https://zenodo.org/api/records/12701995/files/checkpoint-eng.ckpt/content "$d/checkpoint-eng.ckpt"
+    ;;
+  sfx-moss)
+    src=$models/src/moss-tts; checkout https://github.com/OpenMOSS/MOSS-TTS "$src" 6d24d68d3cb785c9ce8b627e18e1ae83c162c7f0
+    VIRTUAL_ENV=$venv uv pip install --exclude-newer "48 hours" --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cu128 -e "$src/moss_soundeffect_v2[torch-cu128]"
+    ;;
+  sfx-stable-audio)
+    src=$models/src/stable-audio-3; checkout https://github.com/Stability-AI/stable-audio-3 "$src" 4007b6f2987bcb760626c2b4ae3e3541753984e9
+    VIRTUAL_ENV=$venv uv pip install --exclude-newer "48 hours" --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cu126 "torch==2.7.1" "torchaudio==2.7.1" -e "$src"
     ;;
   *) VIRTUAL_ENV=$venv uv pip install $pkgs ;;
 esac
