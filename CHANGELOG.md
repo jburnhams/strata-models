@@ -2,6 +2,13 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-25 (errors stay where they happen)
+
+**strata-react 3.11.2 (branch `claude/project-thread-738ib8`)**
+Jonathan: apps should not die on one error.
+
+- `web/package.json`, `package-lock.json`: strata-react 3.11.2; `AppShell` and `DataView` contain a render error to their own part and show a notice with details.
+
 ## 2026-12-24: Python 3.13 or later
 
 - `requires-python`, `uv.lock` and the lint and type-check targets now say 3.13, the version CI and the deployments already run. The workers, which also run in model venvs on older Pythons, are still linted for 3.10, and `client/` still allows 3.10.
