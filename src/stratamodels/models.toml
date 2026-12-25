@@ -204,7 +204,7 @@ model = "tiger-speech"                       # 2026-12-02: TIGER-speech won eval
 
 [roles.sound-effect]
 description = "A short sound effect made from words (params prompt, seconds, seed): mono WAV, for the sounds of 3D assets (threedee, Quake 2)"
-model = "moss-soundeffect-v2"                # not yet chosen by an eval: the Apache-2.0 one until a listening test says otherwise; stable-audio-3-small-sfx is the rival
+model = "stable-audio-3-small-sfx"           # 2026-12-25 listening test, by ear, no eval: MOSS slightly better overall, each better on some sounds, Stable Audio about 100x faster; moss-soundeffect-v2 by name
 
 [roles.music-recognise]
 description = "Which song is playing in a track: music found first (the windows that cover the most music), each asked of a recognition service in that order, until the budget is spent (strata-reels, the music stem of a tape)"
@@ -561,7 +561,7 @@ used_by = ["strata-360"]
 runtime = "venv-worker"                      # workers/sound_effect.py in venv `sfx-moss` (scripts/setup_worker_venv.sh sfx-moss)
 name = "OpenMOSS-Team/MOSS-SoundEffect-v2.0"
 roles = ["sound-effect"]
-vram_gb = 9.0                                # 8.4 GB torch peak on an RTX 3060 with the text encoder in host memory (2026-12-25); about 100 s a sound
+vram_gb = 9.0                                # 8.4 GB torch peak on an RTX 3060 with the text encoder in host memory (2026-12-25); about 60 s a sound once loaded
 licence = "Apache-2.0"
 source = "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0"
 used_by = []
@@ -571,7 +571,7 @@ options = { worker = "sound_effect", venv = "sfx-moss", engine = "moss" }
 runtime = "venv-worker"                      # workers/sound_effect.py in venv `sfx-stable-audio`; gated: the Hugging Face account must have accepted the licence
 name = "stabilityai/stable-audio-3-small-sfx"
 roles = ["sound-effect"]
-vram_gb = 3.0                                # 2.6 GB torch peak (2026-12-25); 2 to 7 s a sound
+vram_gb = 3.0                                # 2.6 GB torch peak (2026-12-25); about 0.6 s a sound once loaded
 licence = "Stability AI Community License (free under US$1M revenue a year; includes Gemma-licensed T5Gemma)"
 source = "https://huggingface.co/stabilityai/stable-audio-3-small-sfx"
 used_by = []
