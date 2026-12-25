@@ -672,13 +672,13 @@ class Scheduler:
             if k not in wanted:
                 self._unload(k, f"idle for {self.idle_unload_s / 60:g} min")
 
-    def _make_room(self, need_mb, keep=None, why="lease wants the whole GPU"):
+    def _make_room(self, need_mb, keep=None, why=None):
         """Unload idle models, least recently used first, until `need_mb` fits (None: every idle GPU model). Without a GPU there is no budget
         to keep. Models running a job are never unloaded."""
         if need_mb is None:
             for k, r in self._idle():
                 if k != keep and (self._on_gpu(r.model) or r.vram_mb > 0):
-                    self._unload(k, why)
+                    self._unload(k, why or "lease wants the whole GPU")
             return
         state = self._state()
         if not state:
@@ -690,7 +690,7 @@ class Scheduler:
             if k == keep:
                 continue
             free += r.frees_mb
-            self._unload(k, f"room for {need_mb / MB:.1f} GB")
+            self._unload(k, why or f"room for {need_mb / MB:.1f} GB")
 
     def _need_mb(self, model):
         """MB a job for `model` will take beyond what the card shows now: the whole estimate to load it, or its growth if it is loaded."""

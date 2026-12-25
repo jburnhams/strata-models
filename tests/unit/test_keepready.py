@@ -82,6 +82,7 @@ def test_it_takes_another_models_place_only_after_a_quiet_spell(keeping, clock):
     clock.t += scheduling.QUIET_S
     keeping.step()
     assert list(keeping.resident) == ["small"]
+    assert any("small is wanted more often" in e["text"] for e in keeping.events)
 
 
 def test_nothing_is_loaded_beside_a_lease_or_after_being_unloaded_by_hand(keeping):
