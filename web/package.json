@@ -20,7 +20,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router": "^8.5.5",
-    "strata-react": "^3.2.1"
+    "strata-react": "^3.11.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
