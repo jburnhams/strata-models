@@ -15,6 +15,10 @@ in the GPU lane passes it (so a big job is not starved by a stream of small ones
 shows, as one job at a time always did. A load is measured from the card only when no other GPU job was busy meanwhile; otherwise the
 estimate stands.
 
+Kept ready: with `keep_ready_gb`, the models most worth having (keepready.py) are loaded back while no GPU job is queued: into free room at
+once, and in place of other idle models after the card has been quiet for `QUIET_S`. They are the last to be evicted for room and are not
+unloaded for being idle.
+
 Order: interactive before batch; within a priority, a job for a model that is already loaded (and idle) goes first (batches of one kind run
 together instead of reloading weights), but never ahead of a lease, and not when the oldest job has waited longer than `max_skip_s`, which
 then goes next whatever it needs.
@@ -40,7 +44,7 @@ import collections
 import threading
 import time
 
-from stratamodels import batches, gpu, groups, memory, routing, runtimes, spend
+from stratamodels import batches, gpu, groups, keepready, memory, routing, runtimes, spend
 from stratamodels.runtimes import cloud
 from stratamodels.store import FINISHED
 
@@ -72,6 +76,10 @@ WAIT_PER_MODEL = (
 )
 WAIT_JOBS = 128  # waiting jobs (Scheduler._waits) running at once: each holds a thread and little else; a 100-picture eval goes in one batch
 BATCH_TICK_S = 5.0  # how often the batcher looks (it polls each open batch every Batcher.poll_s)
+
+QUIET_S = 60.0  # no GPU job running or queued for this long: kept-ready models may take the place of others
+RERANK_S = 600.0
+RETRY_LOAD_S = 3600.0  # a model that would not load is not tried again, unasked, for this long
 
 
 class QueueError(ValueError):
@@ -124,6 +132,7 @@ class Scheduler:
         wait_jobs=WAIT_JOBS,
         whole_card_gb=10.0,
         idle_unload_min=0.0,
+        keep_ready_gb=0.0,
         groups=None,
         group_of=None,
         free_of=None,
@@ -138,6 +147,11 @@ class Scheduler:
         self.whole_card_mb = whole_card_gb * MB
         self.idle_unload_s = idle_unload_min * 60.0  # 0: a model stays loaded until the room is needed
         self.trim = memory.trim
+        self.keep_ready_gb = keep_ready_gb  # 0: nothing is loaded before it is asked for
+        self.kept = []  # keys kept ready now, best first
+        self._ranked_at = None
+        self._quiet_since = None
+        self._not_again = {}  # model key -> when it may be preloaded again (inf: unloaded by hand, until a job asks for it)
         self.alone = set()  # keys of the models running or loading with the whole card to themselves
         self.resident = collections.OrderedDict()  # model key -> Resident, least recently used first
         self.cv = threading.Condition()
@@ -540,6 +554,7 @@ class Scheduler:
             gpu=state,
             budget=budget,
             resident=res,
+            keep_ready=list(self.kept),
             current=running[0] if running else None,
             running=running,
             slots=dict(gpu=self.gpu_jobs, cpu=self.cpu_jobs, wait=self.wait_jobs),
@@ -651,31 +666,31 @@ class Scheduler:
         if not self.idle_unload_s:
             return
         since = self.clock() - self.idle_unload_s
-        old = [(k, r) for k, r in self._idle() if max(r.last_used, r.loaded_at) < since]
+        old = [(k, r) for k, r in self._idle() if max(r.last_used, r.loaded_at) < since and k not in self.kept]
         wanted = {q["model"] for q in self.store.queued(light=True)} if old else set()
         for k, _ in old:
             if k not in wanted:
                 self._unload(k, f"idle for {self.idle_unload_s / 60:g} min")
 
-    def _make_room(self, need_mb, keep=None, why="lease wants the whole GPU"):
+    def _make_room(self, need_mb, keep=None, why=None):
         """Unload idle models, least recently used first, until `need_mb` fits (None: every idle GPU model). Without a GPU there is no budget
         to keep. Models running a job are never unloaded."""
         if need_mb is None:
             for k, r in self._idle():
                 if k != keep and (self._on_gpu(r.model) or r.vram_mb > 0):
-                    self._unload(k, why)
+                    self._unload(k, why or "lease wants the whole GPU")
             return
         state = self._state()
         if not state:
             return
         free = self.free_mb(state)
-        for k, r in self._idle():
+        for k, r in sorted(self._idle(), key=lambda kr: kr[0] in self.kept):  # the kept-ready last; least recent first
             if free >= need_mb:
                 break
             if k == keep:
                 continue
             free += r.frees_mb
-            self._unload(k, f"room for {need_mb / MB:.1f} GB")
+            self._unload(k, why or f"room for {need_mb / MB:.1f} GB")
 
     def _need_mb(self, model):
         """MB a job for `model` will take beyond what the card shows now: the whole estimate to load it, or its growth if it is loaded."""
@@ -876,6 +891,7 @@ class Scheduler:
                 if in_use:
                     later.append((action, key))
                 else:
+                    self._not_again[key] = float("inf")
                     self._unload(key, "asked from the Models page")
                 continue
             if in_use or ticket is not None:
@@ -1082,6 +1098,8 @@ class Scheduler:
         """Mark `model` busy for job `j` (None: a load asked from the Models page) and return the ticket its thread runs."""
         with self.cv:
             key = model.key if model is not None else j["model"]
+            if j is not None:
+                self._not_again.pop(key, None)
             if lane == "wait":
                 self.waiters[key] += 1
                 self.busy.setdefault(key, j["id"] if j else "load")
@@ -1147,6 +1165,56 @@ class Scheduler:
             if model is None or not model.served:
                 return dict(job=claimed, model=None, key=None, lane=lane)
             return self._take(claimed, model, lane)
+        if exclusive or self.control:
+            return None
+        return self._keep_ready(gpu_q)
+
+    # ---- kept ready -------------------------------------------------------------------------------------------------------------------
+    def _keepable(self, key):
+        m = self.registry.models.get(key)
+        return m if m is not None and m.served and self._on_gpu(m) and not self._whole_model(m) else None
+
+    def _rerank(self, state):
+        now = self.clock()
+        if self._ranked_at is not None and now - self._ranked_at < RERANK_S:
+            return
+        self._ranked_at = now
+        budget = min(self.keep_ready_gb, (state["total_mb"] - self.reserve_mb) / MB)
+        ranked = keepready.rank(self.store.used(now - keepready.WINDOW_S), now, self._keepable)
+        self.kept = keepready.pack(ranked, lambda k: self.registry.models[k].vram_gb, budget)
+
+    def _keep_ready(self, gpu_queued):
+        """A ticket loading the best kept-ready model that is not loaded, when nothing on the GPU is queued and no lease is held."""
+        state = self._state() if self.keep_ready_gb > 0 else None
+        if not state:
+            self.kept = []
+            return None
+        busy = self._gpu_busy()
+        if gpu_queued or busy or self.held:
+            self._quiet_since = None
+        elif self._quiet_since is None:
+            self._quiet_since = self.clock()
+        with self.cv:
+            loading = bool(self.loading)
+        if gpu_queued or self.held or loading:
+            return None
+        self._rerank(state)
+        quiet = self._quiet_since is not None and self.clock() - self._quiet_since >= QUIET_S
+        for key in self.kept:
+            model = self._keepable(key)
+            with self.cv:
+                have = key in self.resident or key in self.busy
+            if model is None or have or self._not_again.get(key, 0.0) > self.clock():
+                continue
+            need = model.vram_gb * MB
+            free = self.free_mb(state)
+            if free < need:
+                others = [r for k, r in self._idle() if k not in self.kept]
+                if not quiet or free + sum(r.frees_mb for r in others) < need:
+                    continue
+                self._make_room(need, why=f"{key} is wanted more often")
+            self._event(f"keeping {key} ready")
+            return self._take(None, model, "gpu")
         return None
 
     def execute(self, t):
@@ -1156,6 +1224,7 @@ class Scheduler:
                 try:
                     self._ensure(t["model"])
                 except Exception as e:
+                    self._not_again[t["key"]] = self.clock() + RETRY_LOAD_S
                     self._event(f"could not load {t['key']}: {e}")
                 return None
             return self._run(t["job"], t["model"])

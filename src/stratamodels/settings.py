@@ -9,6 +9,7 @@ folder can be moved with STRATAMODELS_HOME). The first bind copies that file's v
   cpu_jobs        jobs for zero-VRAM models (recorded outputs, CPU models, cloud CLIs) that may run at once, beside the GPU's. Default: 4.
   whole_card_gb   a model or lease that needs more than this runs with the whole card to itself, the reserve ignored (to try models too big
                   to budget for, at their own risk). Default: 10.0.
+  keep_ready_gb   GPU memory that may hold the models most often wanted, loaded while nothing is queued (keepready.py); 0: none
   idle_unload_min minutes after its last job that a loaded model is unloaded, whatever it runs on, giving back its GPU memory and RAM (the next
                   job loads it again, 3 to 10 s for most). Default: 30. 0 keeps models until the room is needed.
   faces_min_score the face store's bar on the detector's score: faces under it are kept but never searched, grouped, suggested or proposed.
@@ -23,7 +24,7 @@ folder can be moved with STRATAMODELS_HOME). The first bind copies that file's v
                   first; a call past them needs cloudflare_budget_usd (spend.py). 0: no free allowance counted.
 
 Environment variables override the file: STRATAMODELS_DATA, STRATAMODELS_MODELS, STRATAMODELS_VRAM_RESERVE_GB, STRATAMODELS_GPU_JOBS,
-STRATAMODELS_CPU_JOBS, STRATAMODELS_WHOLE_CARD_GB, STRATAMODELS_IDLE_UNLOAD_MIN, STRATAMODELS_FACES_MIN_SCORE, STRATAMODELS_FACES_MIN_PX. The database is chosen by strata_python.db:
+STRATAMODELS_CPU_JOBS, STRATAMODELS_WHOLE_CARD_GB, STRATAMODELS_IDLE_UNLOAD_MIN, STRATAMODELS_KEEP_READY_GB, STRATAMODELS_FACES_MIN_SCORE, STRATAMODELS_FACES_MIN_PX. The database is chosen by strata_python.db:
 STRATA_DB_URL, else STRATAMODELS_DATABASE_URL, else schema `stratamodels` of the shared database named in STRATA_DB_DATABASE over the local
 socket (a real Postgres only with STRATA_DB_LIVE=1, set in the service unit)."""
 
@@ -39,6 +40,7 @@ DEFAULTS = dict(
     cpu_jobs="4",
     whole_card_gb="10.0",
     idle_unload_min="30",
+    keep_ready_gb="8",
     faces_min_score="0.7",
     faces_min_px="40",
     claude_budget_usd="0",
@@ -65,6 +67,7 @@ ENV = dict(
     cpu_jobs="STRATAMODELS_CPU_JOBS",
     whole_card_gb="STRATAMODELS_WHOLE_CARD_GB",
     idle_unload_min="STRATAMODELS_IDLE_UNLOAD_MIN",
+    keep_ready_gb="STRATAMODELS_KEEP_READY_GB",
     faces_min_score="STRATAMODELS_FACES_MIN_SCORE",
     faces_min_px="STRATAMODELS_FACES_MIN_PX",
     claude_budget_usd="STRATAMODELS_CLAUDE_BUDGET_USD",
@@ -185,7 +188,7 @@ def save(changes):
     for k, v in changes.items():
         if k not in KNOWN:
             raise KeyError(f"unknown setting {k!r}")
-        if k in ("vram_reserve_gb", "whole_card_gb") and v is not None:
+        if k in ("vram_reserve_gb", "whole_card_gb", "keep_ready_gb") and v is not None:
             _gb(k, v)  # refuse a bad number before it is written
         if k == "idle_unload_min" and v is not None:
             _minutes(k, v)
@@ -297,6 +300,11 @@ def idle_unload_min():
         return _minutes("idle_unload_min", _raw("idle_unload_min"))
     except ValueError:
         return float(DEFAULTS["idle_unload_min"])
+
+
+def keep_ready_gb():
+    """GB of the card that may hold the models kept ready (0: none)."""
+    return _gb_setting("keep_ready_gb")
 
 
 def _score(key, v):
@@ -415,6 +423,7 @@ def all_settings():
         cpu_jobs=jobs("cpu_jobs"),
         whole_card_gb=whole_card_gb(),
         idle_unload_min=idle_unload_min(),
+        keep_ready_gb=keep_ready_gb(),
         faces_min_score=faces_min_score(),
         faces_min_px=faces_min_px(),
         **{k: v for p in BUDGETED for k, v in zip((f"{p}_budget_usd", f"{p}_rollover"), budget(p))},
