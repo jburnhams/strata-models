@@ -416,6 +416,18 @@ class Store:
             ]
 
     @locked
+    def used(self, since):
+        """(model, hour number since the epoch, whether any job then was high priority) for the model jobs submitted since `since`."""
+        hour = sa.cast(sa.func.floor(Job.submitted_at / 3600.0), sa.Integer)
+        q = (
+            sa.select(Job.model, hour, sa.func.max(sa.case((Job.priority.in_(("high", "interactive")), 1), else_=0)))
+            .where(Job.kind == "run", Job.submitted_at >= since, Job.model.is_not(None))
+            .group_by(Job.model, hour)
+        )
+        with Session(self.engine) as s:
+            return [(m, int(h), bool(w)) for m, h, w in s.execute(q)]
+
+    @locked
     def add_api_call(self, **kw):
         """One row of the cloud API ledger (spend.record); returns it as a dict."""
         with Session(self.engine) as s:

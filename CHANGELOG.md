@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-25 (popular models are kept ready)
+
+- The scheduler keeps the models most often wanted loaded (`keepready.py`): ranked by the hours they were asked for in the
+  last week (three times as much for high priority), halving every two days, per GB of card. They load into free room
+  when no GPU job is queued, take the place of other idle models after a quiet minute, are evicted last and do not
+  unload for being idle. New setting `keep_ready_gb` (8; 0 turns it off); `/api/status` lists them as `keep_ready`.
+- It does not help while a whole-card job runs: nothing shares the card then.
+
 ## 2026-12-25 (errors stay where they happen)
 
 **strata-react 3.11.2 (branch `claude/project-thread-738ib8`)**

@@ -242,6 +242,7 @@ class SettingsIn(BaseModel):
     cpu_jobs: int | None = None
     whole_card_gb: float | None = None
     idle_unload_min: float | None = None
+    keep_ready_gb: float | None = None
     faces_min_score: float | None = None
     faces_min_px: float | None = None
     claude_budget_usd: float | None = None
@@ -907,6 +908,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             "cpu_jobs",
             "whole_card_gb",
             "idle_unload_min",
+            "keep_ready_gb",
             "faces_min_score",
             "faces_min_px",
             "claude_budget_usd",
@@ -938,6 +940,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             s._notify()
         if "idle_unload_min" in changes:
             s.idle_unload_s = settings.idle_unload_min() * 60.0
+            s._notify()
+        if "keep_ready_gb" in changes:
+            s.keep_ready_gb, s._ranked_at = settings.keep_ready_gb(), None
             s._notify()
         if "models_dir" in changes:
             s.models_dir = settings.models_dir()
@@ -1049,6 +1054,7 @@ def build(demo=False, sample_every_s=5.0):
         cpu_jobs=settings.jobs("cpu_jobs"),
         whole_card_gb=settings.whole_card_gb(),
         idle_unload_min=settings.idle_unload_min(),
+        keep_ready_gb=settings.keep_ready_gb(),
         group_of=lambda key: modelconfig.size_of(store.engine, key),
         free_of=lambda key: (
             (m := sch.registry.models.get(key.split("~")[0])) is not None and routing.model_free(catalogue, m)
