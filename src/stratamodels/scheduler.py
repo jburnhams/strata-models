@@ -15,6 +15,9 @@ in the GPU lane passes it (so a big job is not starved by a stream of small ones
 shows, as one job at a time always did. A load is measured from the card only when no other GPU job was busy meanwhile; otherwise the
 estimate stands.
 
+CPU fallback: while the whole card is taken, a high priority job for a small embedding model (someone is waiting on a search) runs on a CPU
+copy of it in the CPU lane. The weights are the same, so the job's row and its vectors are the model's own.
+
 Kept ready: with `keep_ready_gb`, the models most worth having (keepready.py) are loaded back while no GPU job is queued: into free room at
 once, and in place of other idle models after the card has been quiet for `QUIET_S`. They are the last to be evicted for room and are not
 unloaded for being idle.
@@ -41,6 +44,7 @@ Deciding happens on one dispatcher thread (`step` decides one thing and, called 
 loading, running and unloading a model happen on its job's thread, and the API threads queue requests and wait on a condition variable."""
 
 import collections
+import dataclasses
 import threading
 import time
 
@@ -77,6 +81,7 @@ WAIT_PER_MODEL = (
 WAIT_JOBS = 128  # waiting jobs (Scheduler._waits) running at once: each holds a thread and little else; a 100-picture eval goes in one batch
 BATCH_TICK_S = 5.0  # how often the batcher looks (it polls each open batch every Batcher.poll_s)
 
+CPU_FALLBACK_GB = 1.5  # embedding models up to this size may run on the CPU while the card is taken
 QUIET_S = 60.0  # no GPU job running or queued for this long: kept-ready models may take the place of others
 RERANK_S = 600.0
 RETRY_LOAD_S = 3600.0  # a model that would not load is not tried again, unasked, for this long
@@ -1135,6 +1140,10 @@ class Scheduler:
         gpu_q, cpu_q = [], []
         for q in queued:
             (gpu_q if self._lane(q) == "gpu" else cpu_q).append(q)
+        if exclusive:
+            t = self._fall_back(gpu_q)
+            if t is not None:
+                return t
         g = self._pick_gpu(gpu_q, exclusive)
         c = self._pick_cpu(cpu_q)
         order = sorted(
@@ -1168,6 +1177,36 @@ class Scheduler:
         if exclusive or self.control:
             return None
         return self._keep_ready(gpu_q)
+
+    # ---- CPU fallback ------------------------------------------------------------------------------------------------------------------
+    def _cpu_copy(self, model):
+        if model is None or not model.served or model.runtime != "llama-embed" or model.vram_gb > CPU_FALLBACK_GB:
+            return None
+        return dataclasses.replace(model, key=f"{model.key}~cpu", vram_gb=0.0, options={**model.options, "cpu": True})
+
+    def _fall_back(self, gpu_queued):
+        """A ticket running the first high priority job that can on a CPU copy of its model, or None."""
+        if self._lane_jobs("cpu") >= self.cpu_jobs:
+            return None
+        for j in gpu_queued:
+            if j["kind"] != "run" or rank(j["priority"]) != rank("high"):
+                continue
+            model = self._model_of(j)
+            copy = self._cpu_copy(model)
+            if copy is None or copy.key in self.busy:
+                continue
+            claimed = self.store.claim(
+                j["id"],
+                status="running",
+                started_at=self.clock(),
+                options=dict(model.options),
+                settings_hash=model.settings_hash,  # apps key caches on it: the vectors are the model's, wherever it ran
+            )
+            if claimed is None:
+                continue
+            self._event(f"job {j['id']} ({j['role']}) runs {model.key} on the CPU: the GPU is taken")
+            return self._take(claimed, copy, "cpu")
+        return None
 
     # ---- kept ready -------------------------------------------------------------------------------------------------------------------
     def _keepable(self, key):

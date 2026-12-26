@@ -2,6 +2,11 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-26 (searches do not wait for the whole card)
+
+- While a whole-card job or an exclusive lease holds the GPU, a high priority job for an embedding model of 1.5 GB or less
+  runs on a CPU copy of it (`llama-server --device none`). Same weights, recorded as the same model.
+
 ## 2026-12-25 (popular models are kept ready)
 
 - The scheduler keeps the models most often wanted loaded (`keepready.py`): ranked by the hours they were asked for in the

@@ -5,6 +5,7 @@ options (models.toml), besides llama.py's `model`, `ctx` and `args`:
   pooling       mean | cls | last | none: how the model pools tokens (llama-server reads it from the GGUF when not given)
   query_prefix  put before every query (Qwen3-Embedding: "Instruct: <task>\nQuery: ", nomic: "search_query: ", e5: "query: ")
   doc_prefix    put before every document / text ("search_document: ", "passage: ")
+  cpu           load on the CPU alone, touching no GPU (set by the scheduler's fallback while the whole card is taken, not in models.toml)
   dim           keep only the first N dimensions of each vector (Matryoshka models), then renormalise
 
 params (one of):
@@ -37,6 +38,8 @@ CACHE_MAX = 20_000  # vectors kept per loaded model
 def load(model, models_dir, **kw):
     o = dict(model.options)
     args = list(o.get("args") or []) + ["--embedding"]
+    if o.get("cpu"):
+        args += ["--device", "none", "-ngl", "0"]
     if o.get("pooling"):
         args += ["--pooling", o["pooling"]]
     ctx = int(o.get("ctx", 2048))
