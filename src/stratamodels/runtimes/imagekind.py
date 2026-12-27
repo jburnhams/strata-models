@@ -131,12 +131,12 @@ def run(handle: dict[str, Any], params: Mapping[str, Any]) -> dict[str, Any]:
 
 # ---- rules --------------------------------------------------------------------------------------------------------------------------------
 def _read(path: str, side: int = 1024) -> np.ndarray:
-    from PIL import Image, ImageOps
+    from PIL import Image
+    from strata_python import images
 
-    with Image.open(path) as im:
-        im = ImageOps.exif_transpose(im).convert("RGB")
-        im.thumbnail((side, side), Image.Resampling.LANCZOS)
-        return np.asarray(im)
+    im = images.open_upright(path).convert("RGB")
+    im.thumbnail((side, side), Image.Resampling.LANCZOS)
+    return np.asarray(im)
 
 
 def features(rgb: np.ndarray) -> dict[str, float]:

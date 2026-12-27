@@ -88,8 +88,10 @@ def encode(path):
     import io
 
     from PIL import Image
+    from strata_python import images
 
-    with Image.open(path) as im:
+    # upright and in sRGB: the copy carries neither the orientation tag nor, as a JPEG, the colour profile
+    with images.open_upright(path) as im:
         im = im.convert("L" if im.mode in ("1", "L", "LA", "I", "I;16") else "RGB")
         if max(im.size) > LONG_EDGE:
             k = LONG_EDGE / max(im.size)

@@ -2,6 +2,13 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-27 (wide-colour photos are read in sRGB)
+
+- Photos tagged Display P3 or Adobe RGB reach the models with their colours converted: strata-python 1.7.4's reader in the
+  CLIP, sensitive-picture, picture-kind and face readers and in the copy sent to a cloud model (which is now also upright).
+  Stored embeddings are not recomputed. Worker venvs need `scripts/setup_worker_venv.sh` again (face-age, face-generate,
+  face-restore-ref).
+
 ## 2026-12-26 (searches do not wait for the whole card)
 
 - While a whole-card job or an exclusive lease holds the GPU, a high priority job for an embedding model of 1.5 GB or less
