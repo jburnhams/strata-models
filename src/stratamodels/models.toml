@@ -996,6 +996,10 @@ model = "colour-set-match-classic"         # 2026-12-09: measured on 49 VHS shot
 description = "How a clip's picture moved, frame by frame: shift, zoom and roll of the whole picture, to replay a handheld clip's shake on a still (strata-reels camera effect)"
 model = "camera-motion-lk"                 # 2026-12-09: no model; Lucas-Kanade features + a similarity fit on the CPU (docs/progress.md)
 
+[roles.photo-level]
+description = "How level a photograph is: the camera's roll from the direction of gravity, its uncertainty and the turn that levels it (strata-stills' crop picking)"
+model = "geocalib-pinhole"                   # 2026-12-26: on 91 pictures levelled by hand, when sure: median error 0.75 degrees against 1.12 for no turn (strata-stills' study)
+
 [roles.font-match]
 description = "Which typeface a scanned block is printed in, and its size, width, spacing and weight, line by line, with each word's style (page rebuilds)"
 model = "fontfit"                            # render-and-fit over the open period faces of runtimes/fonts.toml, with Claude Sonnet's shortlist first (eval font-match, 2026-11-15: class right on 75 % of real blocks against 22 % for every face, 8 s a block; Jonathan chose it 2026-11-23)
@@ -1039,6 +1043,16 @@ licence = "Apache-2.0 (OpenCV)"
 source = "https://docs.opencv.org/ (calcOpticalFlowPyrLK, estimateAffinePartial2D)"
 used_by = ["strata-reels"]
 options = { size = 320 }
+
+[models.geocalib-pinhole]
+runtime = "venv-worker"
+name = "GeoCalib (pinhole)"
+roles = ["photo-level"]
+vram_gb = 1.5                                # an estimate, not yet measured on the card
+licence = "code Apache-2.0; weights CC-BY-4.0 (attribution: GeoCalib, Veicht, Sarlin, Lindenberger and Pollefeys, ECCV 2024, ETH Zurich)"
+source = "https://github.com/cvg/GeoCalib"
+used_by = ["strata-stills"]
+options = { worker = "level", venv = "geocalib" }
 
 [models.fontfit]
 runtime = "fontfit"

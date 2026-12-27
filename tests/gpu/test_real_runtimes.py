@@ -1082,3 +1082,12 @@ def test_sound_effect_real_runtime(key, venv, tmp_path, monkeypatch):
     print(
         f"{key}: peak {out['peak']}, rms {out['rms_db']} dB, {out['generate_s']} s then {again['generate_s']} s, torch peak {out['vram_peak_gb']} GB"
     )
+
+
+@pytest.mark.skipif(
+    not IMAGE or not os.path.isfile(os.path.join(MODELS, "geocalib", "pinhole.tar")),
+    reason="needs STRATAMODELS_TEST_IMAGE and the geocalib venv and weights (scripts/setup_worker_venv.sh geocalib)",
+)
+def test_photo_level_on_the_gpu():
+    out, again = measure(Registry.load().resolve("photo-level"), {"path": IMAGE})
+    assert abs(out["turn"]) < 45 and out["roll_uncertainty"] >= 0 and abs(out["turn"] - again["turn"]) < 0.1
