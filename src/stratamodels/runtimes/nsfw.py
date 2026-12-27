@@ -61,16 +61,16 @@ def load(model, models_dir):
 
 def _prepare(h, path):
     """One picture as a float32 (3, S, S) array for the model, or raises."""
-    from PIL import Image, ImageOps
+    from PIL import Image
+    from strata_python import images
 
     if not isinstance(path, str) or not os.path.isfile(path):
         raise RunError(f"no such image: {path!r}")
-    with Image.open(path) as im:
-        im.draft("RGB", (h["size"] * 2, h["size"] * 2))  # JPEG: decode at a reduced size
-        im = ImageOps.exif_transpose(im).convert("RGB")
-        if h["transform"] is not None:
-            return h["transform"](im).numpy()
-        im = im.resize((h["size"], h["size"]), Image.Resampling.BICUBIC)
+    # upright, in sRGB; the draft decodes a JPEG at a reduced size
+    im = images.open_upright(path, draft=(h["size"] * 2, h["size"] * 2)).convert("RGB")
+    if h["transform"] is not None:
+        return h["transform"](im).numpy()
+    im = im.resize((h["size"], h["size"]), Image.Resampling.BICUBIC)
     a = np.asarray(im, np.float32) / 255.0
     return ((a - h["mean"]) / h["std"]).transpose(2, 0, 1)
 
