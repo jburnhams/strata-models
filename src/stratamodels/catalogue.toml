@@ -287,6 +287,8 @@ note = "Free models share a 100,000 token team cap; the NVIDIA ones are trial en
 "colour-set-match-classic" = { group = "small", note = "CPU arithmetic" }
 # camera-motion
 "camera-motion-lk" = { group = "small", note = "CPU, OpenCV" }
+# photo-level
+"geocalib-pinhole" = { group = "small", note = "local GPU, small" }
 # music-recognise
 "audd" = { group = "small", note = "paid per-call lookup, cents" }
 "shazamio" = { group = "small" }

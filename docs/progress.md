@@ -12,6 +12,10 @@ Added `presets/photo-context-v1.md` + `photo-context-v1.schema.json` for period-
   - DIS-aligned frequency-separated blending (`strata_python.tone.frequency_blend_detail`, `mid_alpha=0.35`, `grain_keep=0.90`) keeps **91–94% of authentic film grain** and drops colour drift to **0.02–0.10 Lab units**.
   - `flux3-klein` beats `qwen-image-2.1-turbo` on speed (**66–68 s vs 191–242 s**), VRAM (**9.3 GB vs 10.3 GB**), and mid-frequency sharpness (`sharp_ratio` 0.994 / 1.046 vs 0.908 / 1.002), making `flux3-klein` the recommended opt-in detail-blend model.
 
+## 2026-12-27: `photo-level` role (GeoCalib)
+
+How level a photograph is, for strata-stills' crop picking: `workers/level.py` in its own venv (`scripts/setup_worker_venv.sh geocalib`; cvg/GeoCalib at a fixed commit, torch 2.8, about 6.7 GB on disk). Code Apache-2.0; weights CC-BY-4.0 (attribution in models.toml), 111 MB, checksum pinned. Why this model: on 91 pictures levelled by hand, taking only answers with under 1.5 degrees of uncertainty, the median error was 0.75 degrees against 1.12 for no turn (strata-stills' study, CPU). The straight-line estimators tried did not beat no turn. VRAM is an estimate (1.5 GB): not yet run on the card.
+
 ## 2026-12-25: sound effects (role `sound-effect`)
 
 For the sounds of threedee's models (first the Quake 2 monsters). Two engines behind one worker, one venv each (`sfx-moss`, `sfx-stable-audio`), both installed from their authors' repositories at a fixed commit. On the RTX 3060:

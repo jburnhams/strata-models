@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Make the venv a venv-worker model runs in: <models>/venvs/NAME (models dir: STRATAMODELS_MODELS, default ~/models). Needs uv (and git, curl).
-#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|asr-cohere|dfn|clearvoice|resemble|audio|audio-quality|music-beat-this|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs|recognise|sfx-moss|sfx-stable-audio
+#   scripts/setup_worker_venv.sh kokoro|chatterbox|qwen3-tts|whisper|asr-cohere|dfn|clearvoice|resemble|audio|audio-quality|music-beat-this|speaker|video|seedvr2|flashvsr-plus|keep|vapoursynth|ocr|shots|diarize-pyannote|diarize-diarizen|diarize-nemo|separate-tiger|separate-bandit|separate-demucs|recognise|sfx-moss|sfx-stable-audio|geocalib
 # Each pins what its model needs; they are kept apart from the service's venv on purpose (Chatterbox wants torch 2.6, for one).
 set -euo pipefail
-name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, asr-cohere, dfn, clearvoice, resemble, audio, audio-quality, music-beat-this, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit, separate-demucs, recognise, sfx-moss or sfx-stable-audio}
+name=${1:?give the venv name: kokoro, chatterbox, qwen3-tts, whisper, asr-cohere, dfn, clearvoice, resemble, audio, audio-quality, music-beat-this, speaker, video, seedvr2, flashvsr-plus, keep, vapoursynth, ocr, shots, diarize-pyannote, diarize-diarizen, diarize-nemo, separate-tiger, separate-bandit, separate-demucs, recognise, sfx-moss, sfx-stable-audio or geocalib}
 models=${STRATAMODELS_MODELS:-$HOME/models}; venv=$models/venvs/$name
 TORCH_INDEX=https://download.pytorch.org/whl/cu128   # CUDA 12.8 wheels: they bring their own CUDA libraries, any recent driver runs them
 py=3.12
@@ -63,6 +63,8 @@ case $name in
   # transformers 5. Both are installed from their authors' repositories at a fixed commit, third-party releases at least 48 hours old.
   sfx-moss) pkgs="" ;;
   sfx-stable-audio) pkgs="" ;;
+  # workers/level.py (GeoCalib, role photo-level); GeoCalib itself is installed from its authors' repository at a fixed commit (below)
+  geocalib) pkgs="--index-strategy unsafe-best-match --extra-index-url $TORCH_INDEX torch==2.8.* torchvision==0.23.* numpy pillow opencv-python-headless kornia matplotlib" ;;
   *) echo "no recipe for $name" >&2; exit 2 ;;
 esac
 mkdir -p "$models/venvs"; uv venv -q -p $py "$venv"
@@ -191,6 +193,11 @@ PY
     d=$models/face-restore; mkdir -p "$d"
     fetch https://github.com/ChiWeiHsiao/ref-ldm/releases/download/1.0.0/refldm.ckpt "$d/refldm.ckpt"
     fetch https://github.com/ChiWeiHsiao/ref-ldm/releases/download/1.0.0/vqgan.ckpt "$d/vqgan.ckpt"
+    ;;
+  geocalib)
+    VIRTUAL_ENV=$venv uv pip install $pkgs
+    VIRTUAL_ENV=$venv uv pip install --no-deps "git+https://github.com/cvg/GeoCalib@1dedb29f94fc11b896c5f572005978aeebccd67f"
+    fetch_sha https://github.com/cvg/GeoCalib/releases/download/v1.0/geocalib-pinhole.tar "$models/geocalib/pinhole.tar" 86d6aeacd8bbd974c59ce39f61854e00d36911c732ad89be471476fd708722ac
     ;;
   face-age)
     VIRTUAL_ENV=$venv uv pip install $pkgs
