@@ -2,6 +2,12 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-27 (face worker venvs build again)
+
+- `scripts/setup_worker_venv.sh` builds `face-age`, `face-generate` and `face-restore-ref` with Python 3.13: the
+  strata-python 1.7.4 they pin needs it, so since the change below a fresh setup of those three failed. The script does not
+  build over an existing venv: move the old one aside first, then run it.
+
 ## 2026-12-27 (wide-colour photos are read in sRGB)
 
 - Photos tagged Display P3 or Adobe RGB reach the models with their colours converted: strata-python 1.7.4's reader in the
