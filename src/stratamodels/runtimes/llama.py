@@ -284,7 +284,7 @@ def _chat_request(params):
             raise RunError("give a system or a system_preset, not both")
         system = preset(params["system_preset"])[0].strip()
     body = dict(
-        messages=([{"role": "system", "content": str(system)}] if system else []) + list(msgs),
+        messages=([{"role": "system", "content": str(system)}] if system else []) + cloud.split_reasoning(msgs)[0],
         max_tokens=int(params.get("max_tokens") or 2048),
         temperature=float(params.get("temperature", 0.2)),
         seed=int(params.get("seed", 0)),

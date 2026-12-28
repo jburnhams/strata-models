@@ -13,7 +13,7 @@ unload = openaicompat.unload
 
 
 def load(model, models_dir):
-    return openaicompat.load(model, models_dir, PROVIDER, BASE, LABEL)
+    return openaicompat.load(model, models_dir, PROVIDER, BASE, LABEL, replay=True)
 
 
 def run(handle, params, post=None, sleep=time.sleep):

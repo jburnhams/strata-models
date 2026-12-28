@@ -26,7 +26,7 @@ def waits(options):
     return True
 
 
-def load(model, models_dir, provider, base, label):
+def load(model, models_dir, provider, base, label, replay=False):
     o = model.options
     if not o.get("model"):
         raise RunError(f"model {model.key} names no {label} model id (options.model)")
@@ -40,6 +40,7 @@ def load(model, models_dir, provider, base, label):
         key=model.key,
         provider=provider,
         label=label,
+        replay=replay,  # the vendor takes the model's thinking back (cloud.with_reasoning)
         model=o["model"],
         tries=int(o.get("tries") or TRIES),
         limits=cloud.limits_of(o),
@@ -53,7 +54,11 @@ def load(model, models_dir, provider, base, label):
 def _chat_body(handle, job):
     """A multi-turn chat: the messages are already OpenAI-style (the API's own), so they go through with the system prompt first; tools
     are OpenAI function tools, passed on as they are (NIM's endpoint speaks that dialect, unlike Claude's)."""
-    msgs = ([{"role": "system", "content": job["system"]}] if job["system"] else []) + list(job["messages"])
+    msgs = ([{"role": "system", "content": job["system"]}] if job["system"] else []) + (
+        cloud.with_reasoning(job, handle["provider"], handle["model"])
+        if handle.get("replay")
+        else list(job["messages"])
+    )
     b = dict(model=handle["model"], messages=msgs, max_tokens=job["max_tokens"], **handle["extra"])
     if job.get("tools"):
         b["tools"] = [t if t.get("type") == "function" else {"type": "function", "function": t} for t in job["tools"]]
@@ -171,6 +176,8 @@ def _call(handle, job, b, log, post, sleep):
         chat = dict(
             tool_calls=tool_calls, stop_reason=ch.get("finish_reason"), resolved_model=r.get("model") or handle["model"]
         )
+        if handle.get("replay") and not cut:
+            chat.update(cloud.reasoning_state(handle["provider"], handle["model"], cloud.openai_reasoning(msg)))
     return dict(
         dict(text=text) if tool_calls else cloud.answer(job, text, ch.get("finish_reason")),
         **chat,

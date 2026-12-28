@@ -91,13 +91,59 @@ def _anthropic_content(content):
     return blocks
 
 
-def _anthropic_messages(messages, system):
-    """Translate OpenAI-style messages (including system, vision blocks, tool_calls, and tool results) to Anthropic format."""
+THINKING = {
+    "thinking": ("thinking", "signature"),
+    "redacted_thinking": ("data",),
+}  # what each block holds besides its type
+
+
+def _reasoning(content):
+    """An answer's blocks in their order, to be sent back with the next turn (`cloud.REASONING`): the thinking whole, the text, and each tool
+    call by its place among the calls (the message carries it). None when it holds no thinking, or a block this does not know: Claude refuses
+    a turn whose blocks are not the ones it gave, and one without any thinking is always valid."""
+    out, calls = [], 0
+    for b in content:
+        kind = getattr(b, "type", None)
+        if kind in THINKING:
+            out.append({"type": kind, **{k: getattr(b, k, None) for k in THINKING[kind]}})
+            if not out[-1]["signature" if kind == "thinking" else "data"]:
+                return None  # a block whose signature never arrived
+        elif kind == "text":
+            out.append({"type": "text", "text": b.text})
+        elif kind == "tool_use":
+            out.append({"type": "tool_use", "call": calls})
+            calls += 1
+        else:
+            return None
+    return out if any(b["type"] in THINKING for b in out) else None
+
+
+def _replayed(blocks, data):
+    """An assistant turn's `blocks` (its text, then its calls) with the thinking `_reasoning` kept, in the order Claude gave them. A turn that is
+    no longer what Claude said (its text or its calls edited since) goes without: its thinking belongs to the other one."""
+    if not isinstance(data, list):
+        return blocks
+    texts = [b["text"] for b in data if b.get("type") == "text"]
+    calls = [b for b in blocks if b["type"] == "tool_use"]
+    if any(b["type"] not in ("text", "tool_use") for b in blocks):
+        return blocks
+    if "".join(b["text"] for b in blocks if b["type"] == "text") != "".join(texts):
+        return blocks
+    if [b["call"] for b in data if b.get("type") == "tool_use"] != list(range(len(calls))):
+        return blocks
+    return [
+        calls[b["call"]] if b["type"] == "tool_use" else dict(b) for b in data if b.get("type") != "text" or b["text"]
+    ]
+
+
+def _anthropic_messages(messages, system, job=None):
+    """Translate OpenAI-style messages (including system, vision blocks, tool_calls, and tool results) to Anthropic format. With the `job`
+    they came in, an assistant turn gets its thinking back, from whichever Claude model (the API leaves out what the model cannot read)."""
     import json
 
     sys_parts = [system] if system else []
     out = []
-    for m in messages:
+    for i, m in enumerate(messages):
         role = m.get("role")
         if role == "system":
             if m.get("content"):
@@ -134,6 +180,8 @@ def _anthropic_messages(messages, system):
                         "input": parsed,
                     }
                 )
+            if data := cloud.carried(job or {}, i, PROVIDER):
+                blocks = _replayed(blocks, data)
             out.append({"role": "assistant", "content": blocks or [{"type": "text", "text": ""}]})
             continue
         blocks = _anthropic_content(m.get("content"))
@@ -170,7 +218,9 @@ def _mark_rolling_cache(msgs):
     if len(msgs) < 2:
         return
     blocks = msgs[-1].get("content")
-    if isinstance(blocks, list) and blocks:
+    if (
+        isinstance(blocks, list) and blocks and blocks[-1]["type"] not in THINKING
+    ):  # a thinking block takes no breakpoint
         blocks[-1]["cache_control"] = {"type": "ephemeral"}
 
 
@@ -191,7 +241,7 @@ def _anthropic_tool_choice(tc):
 def _request(handle, job):
     """(request, output_config, log) of one job's call: what messages.create, count_tokens and a batch's entry share."""
     if job.get("messages"):
-        msgs, merged_sys = _anthropic_messages(job["messages"], job["system"])
+        msgs, merged_sys = _anthropic_messages(job["messages"], job["system"], job)
         _mark_rolling_cache(msgs)
         req = dict(model=handle["model"], messages=msgs)
         if merged_sys:
@@ -279,6 +329,7 @@ def _finish(handle, job, log, r, ticket, seconds, batch=None):
     if is_chat:
         out.update(
             tool_calls=tool_calls,
+            **({} if cut else cloud.reasoning_state(PROVIDER, handle["model"], _reasoning(r.content))),
             stop_reason=r.stop_reason,
             resolved_model=resolved,
             cache_read=u["cache_read"],

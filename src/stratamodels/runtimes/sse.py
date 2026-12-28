@@ -182,10 +182,29 @@ def _whole_arguments(call):
         return False
 
 
+def _add_details(details, new):
+    """Put a chunk's `reasoning_details` (OpenRouter) with those before it: the pieces of one text or summary joined, anything else its own item."""
+    for d in new if isinstance(new, list) else ():
+        if not isinstance(d, dict):
+            continue
+        last = details[-1] if details else {}
+        part = {"reasoning.text": "text", "reasoning.summary": "summary"}.get(str(d.get("type")))
+        if part and (last.get("type"), last.get("index")) == (d.get("type"), d.get("index")):
+            joined = (last.get(part) or "") + (d.get(part) or "")
+            last.update({k: v for k, v in d.items() if v is not None}, **{part: joined})
+        else:
+            details.append(dict(d))
+
+
 def openai_chat(url, body, headers, idle_s=IDLE_S, total_s=TOTAL_S):
     """An OpenAI-style chat completion, streamed and put back together."""
     text, calls, usage, model, finish, cut = [], {}, None, None, None, None
     served = None
+    thinking: dict[str, list[str]] = {
+        "reasoning_content": [],
+        "reasoning": [],
+    }  # what the next turn sends back (cloud.openai_reasoning)
+    details: list[dict] = []
     try:
         for kind, ev in events(
             url, dict(body, stream=True, stream_options={"include_usage": True}), headers, idle_s, total_s
@@ -203,6 +222,10 @@ def openai_chat(url, body, headers, idle_s=IDLE_S, total_s=TOTAL_S):
                 delta = choice.get("delta") or {}
                 if delta.get("content"):
                     text.append(delta["content"])
+                for field, pieces in thinking.items():
+                    if isinstance(delta.get(field), str):
+                        pieces.append(delta[field])
+                _add_details(details, delta.get("reasoning_details"))
                 for tc in delta.get("tool_calls") or []:
                     call = calls.setdefault(
                         tc.get("index", len(calls)),
@@ -225,6 +248,11 @@ def openai_chat(url, body, headers, idle_s=IDLE_S, total_s=TOTAL_S):
     message = {"role": "assistant", "content": "".join(text)}
     if out:
         message["tool_calls"] = out
+    if not cut:  # half a thought is not the model's: a vendor cannot read a shortened one back
+        message.update(
+            {f: "".join(p) for f, p in thinking.items() if any(p)},
+            **({"reasoning_details": details} if details else {}),
+        )
     reply = {"choices": [{"message": message, "finish_reason": CUT_FINISH if cut else finish}], "model": model}
     if usage:
         reply["usage"] = usage

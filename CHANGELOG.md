@@ -2,6 +2,20 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-28 (a model's thinking can be sent back)
+
+Jonathan: send the model's thinking back between turns, and check every provider for it. The audit is the table in `docs/reasoning.md`.
+
+- The chat endpoint returns the thinking behind an answer as `reasoning_state` on the assistant message (streamed too) and gives it back to the vendor
+  when a client sends the message with it. Nothing changes for a client that does not. Claude, SubQ, OpenCode, OpenRouter and Groq had it dropped
+  on every turn; Gemini on text answers.
+- Fixed for every client: when Gemini makes several calls at once it signs only the first, and the others were sent back with
+  `skip_thought_signature_validator`, which Google says makes the model worse. They now go back as they came.
+- Not covered: Meta (needs its Responses API), Cloudflare, NIM and AnyAPI (they do not document taking it back).
+- `runtimes/cloud.py` (`split_reasoning`, `carried`, `with_reasoning`), `claude.py`, `gemini.py`, `sse.py` (keeps the reasoning of a streamed answer),
+  `opencodeapi.py`, `openrouter.py`, `subq.py`, `openaicompat.py`, `groq.py`, `llama.py`, `server/app.py`; **new** `docs/reasoning.md`,
+  `tests/unit/test_reasoning_state.py`. No live call was made.
+
 ## 2026-12-27 (face worker venvs build again)
 
 - `scripts/setup_worker_venv.sh` builds `face-age`, `face-generate` and `face-restore-ref` with Python 3.13: the

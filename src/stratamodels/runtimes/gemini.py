@@ -222,7 +222,7 @@ def body(job):
     if job.get("image_config"):
         gc["imageConfig"] = dict(job["image_config"])
     if job.get("messages"):
-        contents, merged_sys = _contents(job["messages"], job["system"])
+        contents, merged_sys = _contents(job["messages"], job["system"], job)
     else:
         contents = [{"role": "user", "parts": _parts(job)}]
         merged_sys = job["system"]
@@ -294,15 +294,24 @@ def _message_parts(content):
 SKIP_SIGNATURE = "skip_thought_signature_validator"
 
 
-def _contents(messages, system):
-    """OpenAI-style messages as Gemini contents. A tool result is a functionResponse under the name of the function it answers (Gemini
+def text_signature(cand):
+    """The thought signature on a part of the answer that is not a function call (the last one, often with empty text). Google recommends
+    sending it back and does not refuse a history without it; a call's own is kept with the call (`tool_calls`)."""
+    parts = (cand.get("content") or {}).get("parts") or []
+    return next(
+        (p["thoughtSignature"] for p in reversed(parts) if "functionCall" not in p and p.get("thoughtSignature")), None
+    )
+
+
+def _contents(messages, system, job=None):
+    """OpenAI-style messages as Gemini contents, with the `job` they came in for the signatures of its text answers. A tool result is a functionResponse under the name of the function it answers (Gemini
     matches by name, the OpenAI form gives only the call's id), and a tool call keeps the thought signature Gemini 3 asks back."""
     sys_parts = [system] if system else []
     names = {}  # tool call id -> function name, from the assistant turns before the result
     order: dict[str, int] = {}  # tool call id -> its place in the last assistant turn's calls
     round_pos: list[int] = []  # the place of each result in the open round of results
     out = []
-    for m in messages:
+    for i, m in enumerate(messages):
         role = m.get("role")
         if role == "system":
             if m.get("content"):
@@ -326,14 +335,20 @@ def _contents(messages, system):
             continue
         if role == "assistant":
             parts = _message_parts(m.get("content"))
-            order = {str(tc.get("id") or ""): i for i, tc in enumerate(m.get("tool_calls") or [])}
-            for tc in m.get("tool_calls") or []:
+            if signature := cloud.carried(job or {}, i, "gemini"):
+                if not parts or "text" not in parts[-1]:
+                    parts.append({"text": ""})
+                parts[-1]["thoughtSignature"] = signature
+            order = {str(tc.get("id") or ""): n for n, tc in enumerate(m.get("tool_calls") or [])}
+            for n, tc in enumerate(m.get("tool_calls") or []):
                 fn = tc.get("function") or {}
                 raw = fn.get("arguments", "{}")
                 args = json.loads(raw) if isinstance(raw, str) else dict(raw or {})
                 names[str(tc.get("id") or "")] = str(fn.get("name") or "")
                 part = {"functionCall": {"name": str(fn.get("name") or ""), "args": args}}
-                part["thoughtSignature"] = tc.get("thought_signature") or SKIP_SIGNATURE
+                # Gemini signs only the first of the calls it makes at once and checks only that one: the others go back as they came
+                if signature := tc.get("thought_signature") or (SKIP_SIGNATURE if n == 0 else None):
+                    part["thoughtSignature"] = signature
                 parts.append(part)
             out.append({"role": "model", "parts": parts or [{"text": ""}]})
             continue
@@ -563,7 +578,7 @@ def create_cache(
         if cfg is not None:
             req["toolConfig"] = {"functionCallingConfig": cfg}
     if messages:
-        contents, merged_sys = _contents(messages, system)
+        contents, merged_sys = _contents(cloud.split_reasoning(messages)[0], system)
         req["contents"] = contents
         if merged_sys:
             req["systemInstruction"] = {"parts": [{"text": merged_sys}]}
@@ -830,6 +845,7 @@ def _call(handle, job, b, log, post, generate, sleep):
                 finish=chat_finish,
                 cache_read=u["cache_read"],
                 tool_calls=calls,
+                **({} if cut else cloud.reasoning_state("gemini", handle["model"], text_signature(cand))),
                 stop_reason=chat_finish,
                 resolved_model=r.get("modelVersion") or handle["model"],
                 usage=dict(tokens_in=u["tokens_in"], tokens_out=u["tokens_out"], cache_read=u["cache_read"]),
@@ -903,6 +919,7 @@ def _finish(handle, job, log, r, ticket, seconds, provider, batch=None):
             finish=chat_finish,
             cache_read=u["cache_read"],
             tool_calls=calls,
+            **cloud.reasoning_state("gemini", handle["model"], text_signature(cand)),
             stop_reason=chat_finish,
             resolved_model=r.get("modelVersion") or handle["model"],
             usage=dict(tokens_in=u["tokens_in"], tokens_out=u["tokens_out"], cache_read=u["cache_read"]),

@@ -120,7 +120,7 @@ def ceiling(handle, now=None):
 def body(handle, job, now=None):
     """The chat completion request. A chat job's messages are OpenAI-style already; any other job is one user turn."""
     if job.get("messages"):
-        turns = list(job["messages"])
+        turns = cloud.with_reasoning(job, PROVIDER, handle["model"])
     else:
         if job.get("tools"):
             raise RunError("tools need a chat (messages) job: a prompt job has nowhere to return a tool call")
@@ -330,6 +330,7 @@ def _call(handle, job, b, log, ticket, post, sleep, now):
     if job.get("messages"):  # what the Claude and Gemini runtimes return, so the chat endpoint reads all alike
         out.update(
             tool_calls=tool_calls,
+            **({} if cut else cloud.reasoning_state(PROVIDER, handle["model"], cloud.openai_reasoning(msg))),
             stop_reason=finish,
             resolved_model=resolved,
             cache_read=u["cache_read"],
