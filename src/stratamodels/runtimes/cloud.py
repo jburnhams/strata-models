@@ -196,6 +196,57 @@ def unique_tool_ids(messages):
     return out if changed else messages
 
 
+# ---- a model's thinking, returned with its answer and taken back ------------------------------------------------------------------------------
+# A thinking model works better through a tool loop when it gets back what it thought before each call, and every vendor has its own form for it:
+# signed blocks (Claude), a signature on a part (Gemini), a `reasoning` field (OpenAI-style). An answer carries it as one opaque field on the
+# assistant message, REASONING = {provider, model, data}. A client that sends the message back with the field gets it replayed; one that leaves it
+# out gets what it always got. docs/reasoning.md says which vendor takes what.
+REASONING = "reasoning_state"
+
+# The OpenAI-style fields, the one to send first: OpenRouter's structured form holds signatures the plain text does not, and takes either, not both.
+REASONING_FIELDS = ("reasoning_details", "reasoning_content", "reasoning")
+
+
+def split_reasoning(messages):
+    """(the messages without the REASONING field, each message's own or None). Every runtime builds its request from the first, so a vendor
+    never sees a field it does not know, and one that takes its thinking back asks for it (`carried`)."""
+    states = [m.get(REASONING) if m.get("role") == "assistant" else None for m in messages]
+    if any(REASONING in m for m in messages):
+        messages = [{k: v for k, v in m.items() if k != REASONING} for m in messages]
+    return messages, [s if isinstance(s, dict) else None for s in states]
+
+
+def carried(job, i, provider, model=None):
+    """The thinking data message `i` came with, if `provider` made it (and `model`, where only the same model can read it), else None."""
+    states = job.get("reasoning") or ()
+    s = states[i] if i < len(states) else None
+    if s is None or s.get("provider") != provider or (model is not None and s.get("model") != model):
+        return None
+    return s.get("data") or None
+
+
+def reasoning_state(provider, model, data):
+    """The result's keys for the thinking behind an answer: none when there is none to keep."""
+    return {REASONING: dict(provider=provider, model=model, data=data)} if data else {}
+
+
+def openai_reasoning(msg):
+    """The thinking of an OpenAI-style reply message: {field: value} of the first field that has any, unchanged; None without one."""
+    return next(({f: msg[f]} for f in REASONING_FIELDS if msg.get(f)), None)
+
+
+def with_reasoning(job, provider, model):
+    """A chat job's messages with each assistant turn's own thinking back in the field its vendor gave it in. Only for the model that made it:
+    another vendor's text or encrypted string means nothing to this one."""
+    out = []
+    for i, m in enumerate(job["messages"]):
+        data = carried(job, i, provider, model)
+        if isinstance(data, dict):
+            m = {**m, **{f: v for f, v in data.items() if f in REASONING_FIELDS}}
+        out.append(m)
+    return out
+
+
 def parse(params):
     """{text, system, images: [(path, mime, base64)], schema, max_tokens, effort} from a job's params."""
     from stratamodels.runtimes import llama
@@ -205,10 +256,11 @@ def parse(params):
         raise RunError(f"unknown params {sorted(unknown)}")
     schema = params.get("schema")
     messages = params.get("messages")
+    reasoning = None
     if messages is not None:
         if not isinstance(messages, list) or not messages or not all(isinstance(m, dict) for m in messages):
             raise RunError("messages must be a non-empty list of message dicts")
-        messages = unique_tool_ids(messages)
+        messages, reasoning = split_reasoning(unique_tool_ids(messages))
         text = None
     elif params.get("preset"):
         if params.get("prompt"):
@@ -260,6 +312,7 @@ def parse(params):
         max_tokens=max_tokens,
         effort=effort,
         messages=messages,
+        reasoning=reasoning,
         tools=params.get("tools") or None,
         tool_choice=params.get("tool_choice"),
     )

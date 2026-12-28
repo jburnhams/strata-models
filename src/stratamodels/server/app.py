@@ -74,6 +74,7 @@ from stratamodels import (
     spend,
 )
 from stratamodels.registry import Registry, RegistryError
+from stratamodels.runtimes.cloud import REASONING
 from stratamodels.scheduler import GROUP, QueueError, Scheduler
 from stratamodels.store import FINISHED, summary_row
 
@@ -155,6 +156,8 @@ def _chat_events(body: dict, include_usage: bool):
     delta: dict = {"role": "assistant", "content": msg.get("content") or ""}
     if msg.get("tool_calls"):
         delta["tool_calls"] = [{"index": i, **tc} for i, tc in enumerate(msg["tool_calls"])]
+    if msg.get(REASONING):
+        delta[REASONING] = msg[REASONING]
     yield chunk(delta, None)
     yield chunk({}, choice["finish_reason"])
     if include_usage:
@@ -577,6 +580,10 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                 msg = {"role": "assistant", "content": res.get("text") or ""}
                 if tool_calls:
                     msg["tool_calls"] = tool_calls
+                if res.get(
+                    REASONING
+                ):  # the thinking behind the answer, for the client to send back as it is (docs/reasoning.md)
+                    msg[REASONING] = res[REASONING]
                 finish = chat_finish_reason(res.get("finish"), bool(tool_calls))
                 return 200, {
                     "id": f"chatcmpl-{j['id']}",

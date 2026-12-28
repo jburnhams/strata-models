@@ -84,4 +84,4 @@ pytest tests/gpu -s                  # the real runtimes on the GPU (STRATAMODEL
 cd web && npm run test:coverage:gate
 ```
 
-Docs: [docs/overview.md](docs/overview.md) (design), [docs/routing.md](docs/routing.md) (cloud or local), [docs/progress.md](docs/progress.md) (findings), [AGENTS.md](AGENTS.md) (conventions).
+Docs: [docs/overview.md](docs/overview.md) (design), [docs/routing.md](docs/routing.md) (cloud or local), [docs/reasoning.md](docs/reasoning.md) (a model's thinking between turns), [docs/progress.md](docs/progress.md) (findings), [AGENTS.md](AGENTS.md) (conventions).
