@@ -2,6 +2,10 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-12-29: browser faults are logged
+
+- Takes strata-react 3.24.4 and starts its client log in the web app's `main.tsx`, so errors and slow or failed requests reach the site's collector.
+
 ## 2026-12-28 (a model's thinking can be sent back)
 
 Jonathan: send the model's thinking back between turns, and check every provider for it. The audit is the table in `docs/reasoning.md`.
