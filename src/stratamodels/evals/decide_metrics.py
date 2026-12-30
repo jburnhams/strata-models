@@ -198,7 +198,7 @@ def flat_fields(output):
 # ---- a yes/no check (eval part-motion): the question `ok` against the decision a person's review made (reference.ok) ----------------------
 
 
-_SAID_P = re.compile(r'"p"\s*:\s*([01](?:\.\d+)?)')
+_SAID_P = re.compile(r'"p"\s*:\s*(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)')
 
 
 def ok_p(output, error):
@@ -207,24 +207,29 @@ def ok_p(output, error):
         return None
     said = _SAID_P.search(str(output.get("text") or ""))  # a vision-language model asked for {"p": ...} instead
     if said:
-        return min(float(said.group(1)), 1.0)
+        p = float(said.group(1))
+        return p if 0.0 <= p <= 1.0 else None
     r = (output.get("results") or {}).get("ok")
     if isinstance(r, dict) and r.get("status") == "ok":
         return (r.get("distribution") or {}).get("true")
     return None
 
 
+def _ok_label(item):
+    return (item.get("reference") or {}).get("ok")
+
+
 def ok_right(item, output, error):
     p = ok_p(output, error)
-    return p is not None and (p > 0.5) == item["reference"]["ok"]
+    return p is not None and _ok_label(item) is not None and (p > 0.5) == _ok_label(item)
 
 
 def ok_false_accept(item, output, error):
     """Passed something the review rejected: the error an automatic approval must not make."""
     p = ok_p(output, error)
-    return p is not None and p > 0.5 and not item["reference"]["ok"]
+    return p is not None and p > 0.5 and _ok_label(item) is False
 
 
 def ok_brier(item, output, error):
     p = ok_p(output, error)
-    return None if p is None else (p - float(item["reference"]["ok"])) ** 2
+    return None if p is None or _ok_label(item) is None else (p - float(_ok_label(item))) ** 2

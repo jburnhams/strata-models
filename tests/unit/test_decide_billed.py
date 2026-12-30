@@ -436,3 +436,20 @@ def test_llama_decide_turns_transport_failures_into_run_errors(monkeypatch):
         llamadecide.native_run(dict(key="m"), dict(state="x", questions=Q, images=["a.png"]), post=lambda *a: {})
     with pytest.raises(RunError, match="unknown params"):
         llamadecide.native_run(dict(key="m"), dict(state="x", questions=Q, prompt="y"), post=lambda *a: {})
+
+
+def test_the_yes_no_metrics_read_text_and_decide_answers():
+    from stratamodels.evals import decide_metrics as DM
+
+    bad = {"reference": {"ok": False}}
+    said = {"text": 'Sure. {"p": 0.9, "why": "intact"}'}
+    decided = {"results": {"ok": {"status": "ok", "distribution": {"true": 0.3, "false": 0.7}}}}
+    assert DM.ok_p(said, None) == 0.9
+    assert DM.ok_false_accept(bad, said, None) and not DM.ok_right(bad, said, None)
+    assert DM.ok_right(bad, decided, None) and not DM.ok_false_accept(bad, decided, None)
+    assert DM.ok_brier(bad, decided, None) == 0.3**2
+    assert DM.ok_p(said, "timed out") is None
+    for text in ('{"p": 10}', '{"p": -1}', "no answer"):
+        assert DM.ok_p({"text": text}, None) is None
+    assert DM.ok_p({"text": '{"p": 1e-05}'}, None) == 1e-05
+    assert not DM.ok_right({}, said, None) and DM.ok_brier({}, said, None) is None
