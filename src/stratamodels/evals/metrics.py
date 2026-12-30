@@ -2909,6 +2909,9 @@ METRICS = {
             DM.line_brier,
         ),
         Metric("dline_ece", "dataset", "lower", "Calibration error of the line-art yes/no", "", None, DM.line_ece),
+        Metric("ok_right", "binary", "higher", "The yes/no is the review's decision", "%", DM.ok_right),
+        Metric("ok_false_accept", "binary", "lower", "Said yes to what the review rejected", "%", DM.ok_false_accept),
+        Metric("ok_brier", "mean", "lower", "Brier score of the probability of yes", "", DM.ok_brier),
         Metric(
             "orient_right",
             "binary",

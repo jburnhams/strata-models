@@ -193,3 +193,38 @@ def flat_fields(output):
     if "children" in out and isinstance(out["children"], bool):
         out["children"] = int(out["children"])
     return out
+
+
+# ---- a yes/no check (eval part-motion): the question `ok` against the decision a person's review made (reference.ok) ----------------------
+
+
+_SAID_P = re.compile(r'"p"\s*:\s*([01](?:\.\d+)?)')
+
+
+def ok_p(output, error):
+    """The probability of yes the answer to `ok` gave, or None."""
+    if error or not isinstance(output, dict):
+        return None
+    said = _SAID_P.search(str(output.get("text") or ""))  # a vision-language model asked for {"p": ...} instead
+    if said:
+        return min(float(said.group(1)), 1.0)
+    r = (output.get("results") or {}).get("ok")
+    if isinstance(r, dict) and r.get("status") == "ok":
+        return (r.get("distribution") or {}).get("true")
+    return None
+
+
+def ok_right(item, output, error):
+    p = ok_p(output, error)
+    return p is not None and (p > 0.5) == item["reference"]["ok"]
+
+
+def ok_false_accept(item, output, error):
+    """Passed something the review rejected: the error an automatic approval must not make."""
+    p = ok_p(output, error)
+    return p is not None and p > 0.5 and not item["reference"]["ok"]
+
+
+def ok_brier(item, output, error):
+    p = ok_p(output, error)
+    return None if p is None else (p - float(item["reference"]["ok"])) ** 2
