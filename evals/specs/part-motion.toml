@@ -1,0 +1,36 @@
+name = "part-motion"
+question = "Can a model say whether a drawing's tagged moving parts animate cleanly, well enough for Etch to approve them without a person?"
+role = "decide"
+dataset = "part-motion"          # strata-etch tools/motion_dataset.py: rest and two posed frames; the label is the review's approval or rejection
+metrics = ["ok_right", "ok_false_accept", "ok_brier", "latency_s", "cost_usd", "failed"]
+judge = false
+
+[decision]
+primary = "ok_right"
+baseline = "qwen3.5-9b"
+min_effect = 0.05
+guards = { failed = 1.0 }
+# Read ok_false_accept beside it, and the scores' spread: Etch approves only above a threshold, so what matters is how many
+# rejected sets score above it.
+
+[[candidates]]
+name = "qwen3.5-9b"
+model = "qwen3.5-9b-decide"
+without = ["prompt"]
+note = "local"
+
+[[candidates]]
+name = "gemma-4-12b"
+model = "gemma-4-12b-decide"
+without = ["prompt"]
+note = "local"
+
+[[candidates]]
+name = "gemini-decision-1"
+model = "gemini-decision-1-api"
+without = ["prompt"]
+
+[[candidates]]
+name = "snap"
+model = "subq-snap-1.3-api"
+without = ["prompt"]

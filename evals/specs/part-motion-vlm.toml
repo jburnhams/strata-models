@@ -1,0 +1,32 @@
+name = "part-motion-vlm"
+question = "Can a model say whether a drawing's tagged moving parts animate cleanly, well enough for Etch to approve them without a person?"
+role = "vision-language"
+dataset = "part-motion"          # strata-etch tools/motion_dataset.py: rest and two posed frames; the label is the review's approval or rejection
+metrics = ["ok_right", "ok_false_accept", "ok_brier", "latency_s", "cost_usd", "failed"]
+judge = false
+
+[decision]
+primary = "ok_right"
+baseline = "qwen"
+min_effect = 0.05
+guards = { failed = 1.0 }
+# Read ok_false_accept beside it, and the scores' spread: Etch approves only above a threshold, so what matters is how many
+# rejected sets score above it.
+
+[[candidates]]
+name = "qwen"
+model = "qwen3.5-9b-vl"
+without = ["state", "questions"]
+params = { max_tokens = 1500 }
+
+[[candidates]]
+name = "haiku"
+model = "claude-haiku-5-5-api"
+without = ["state", "questions"]
+params = { max_tokens = 1500 }
+
+[[candidates]]
+name = "sonnet"
+model = "claude-sonnet-5-5-api"
+without = ["state", "questions"]
+params = { max_tokens = 1500 }
