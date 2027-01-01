@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2027-01-01: the list price of usage served elsewhere
+
+Asked (strata-agent, agent-design `spec/keel/run-spec.md` §3f): a turn served by an agent on its own plan records what it would have cost.
+
+- `server/app.py`: **new** `POST /api/list-cost` (a model and one token count per model request; `null` when the model has no price).
+- `spend.py`: **new** `PRICES_NOT_SERVED`, the list prices of models an agent serves on its plan and the gateway does not (Gemini Helium, GPT-6 Luna, GPT-6.2 Sol, GPT-6.3 Astra); prices only, never served.
+- **New** `tests/unit/test_list_cost.py`.
+
 ## 2026-12-29: browser faults are logged
 
 - Takes strata-react 3.24.6 and starts its client log in the web app's `main.tsx`, so errors and slow or failed requests reach the site's collector.
