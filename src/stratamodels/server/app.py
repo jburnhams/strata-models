@@ -525,7 +525,9 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
         whose turns were served elsewhere (an agent on its own plan) and that records a calculated cost beside the zero one, so the price
         table stays here. None: no price."""
         m = s.registry.models.get(b.model)
-        price = ((m.options or {}).get("price") if m is not None else None) or spend.PRICES_NOT_SERVED.get(b.model)
+        options = (m.options or {}) if m is not None else {}
+        # A plan-covered model keeps its list price apart (`list_price`), beside a zero or absent charged one.
+        price = options.get("list_price") or options.get("price") or spend.PRICES_NOT_SERVED.get(b.model)
         usd = None if not price else sum(spend.list_cost(price, **r.model_dump()) for r in b.requests)
         return dict(model=b.model, list_cost_usd=usd)
 
