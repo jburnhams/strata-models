@@ -257,8 +257,12 @@ class Scheduler:
     def _submit_keyed(self, role, items, app, priority, model, options, keys):
         """A caller that may stop before it records the ids names each submission; asked again under the same name, it gets the job it has
         (whatever became of it), and nothing is queued or checked again for that one."""
-        if len(keys) != len(items) or len(set(keys)) != len(keys) or not all(0 < len(k) <= 200 for k in keys):
-            raise QueueError("keys is one distinct name of 1 to 200 characters for each item")
+        if (
+            len(keys) != len(items)
+            or len(set(keys)) != len(keys)
+            or not all(0 < len(k) <= 200 and "\x00" not in k for k in keys)
+        ):
+            raise QueueError("keys is one distinct name of 1 to 200 characters, without NUL, for each item")
         with self._keyed:  # two calls with one key at once must not both queue it
             have = self.store.submitted(app, keys)
             new = [i for i, k in enumerate(keys) if k not in have]
