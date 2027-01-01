@@ -16,7 +16,7 @@ API (JSON), for apps (through the client in client/) and for the web app:
   POST /api/models/{key}/load|unload     ask the worker to load or free a model
   POST /api/jobs                         {role, params, app, model?, options?} (model: a name, or small|medium|large, see docs/routing.md) queue one high priority job (someone is waiting on it): the only
                                          call a Claude/Gemini text model answers at once (image-generation models always batch; see batches.py)
-  POST /api/jobs/bulk                    {role, items: [params, ...], app, priority?, model?, options?} queue work, one job per item: {ids}. On a
+  POST /api/jobs/bulk                    {role, items: [params, ...], app, priority?, model?, options?, keys?} queue work, one job per item: {ids}. On a
                                          batchable model every job goes through its batch API (half price, usually minutes), except one job at high
                                          priority on non-image models (batches.py; `batch` is accepted and not read)
   POST /api/run/{role}                   {params, app, model?, timeout?} queue one high priority job and wait for the result (504 with the job if it takes longer; batched image jobs may exceed 300s and require polling)
@@ -100,6 +100,9 @@ class BulkIn(BaseModel):
     model: str | None = None
     options: dict | None = None
     batch: bool | None = None
+    keys: list[str] | None = (
+        None  # one name per item: submitting the same app and name again returns the job already queued
+    )
 
 
 class RunIn(BaseModel):
@@ -504,7 +507,7 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
     @app.post("/api/jobs/bulk", status_code=201)
     def post_jobs_bulk(b: BulkIn):
-        return dict(ids=s.submit_many(b.role, b.items, b.app, b.priority, b.model, b.options, b.batch))
+        return dict(ids=s.submit_many(b.role, b.items, b.app, b.priority, b.model, b.options, b.batch, b.keys))
 
     @app.post("/api/run/{role}")
     async def post_run(role: str, b: RunIn):

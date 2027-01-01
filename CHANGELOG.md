@@ -2,6 +2,16 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2027-01-01: a submission can be named, so asking twice queues once
+
+For strata-agent plan item 1.7 (agent-design `spec/keel/triggers-and-runs.md` §10b): a caller that stops between the
+service accepting a job and recording its id must find the same job again.
+
+- `POST /api/jobs/bulk` takes `keys`, one name per item (1 to 200 characters, distinct). The same app and name again returns
+  the job already queued, whatever became of it, and nothing is queued or checked again for it.
+- `db/models.py`, `migrations/`: **new** `jobs.submit_key`, unique per app.
+- `scheduler.py`, `store.py`, `server/app.py`: the lookup; `tests/unit/test_server.py`.
+
 ## 2027-01-01: the list price of usage served elsewhere
 
 Asked (strata-agent, agent-design `spec/keel/run-spec.md` §3f): a turn served by an agent on its own plan records what it would have cost.

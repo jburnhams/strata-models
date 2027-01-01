@@ -1,7 +1,9 @@
 """The HTTP API (stratamodels.server.app) over the fake scheduler: jobs, waiting, leases, the registry, status, usage, settings."""
 
+import contextlib
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 import uvicorn
@@ -65,6 +67,39 @@ def test_many_jobs_in_one_call(client, scheduler):
     assert [(j["params"], j["priority"]) for j in scheduler.store.queued()] == [(dict(x=1), "low"), (dict(x=2), "low")]
     assert client.post("/api/jobs/bulk", json=dict(role="nope", items=[{}])).status_code in (400, 404, 422)
     assert len(scheduler.store.queued()) == 2  # nothing queued for a refused call
+
+
+def test_a_submission_named_twice_is_one_job(client, scheduler):
+    def send(items, keys, app="bh"):
+        body = dict(role="echo", items=items, app=app, priority="low", keys=keys)
+        return client.post("/api/jobs/bulk", json=body)
+
+    first = send([dict(x=1)], ["run 1 turn 0"]).json()["ids"]
+    assert send([dict(x=1)], ["run 1 turn 0"]).json()["ids"] == first
+    assert send([dict(x=2), dict(x=1)], ["run 2 turn 0", "run 1 turn 0"]).json()["ids"][1] == first[0]
+    assert len(scheduler.store.queued()) == 2
+    assert send([dict(x=1)], ["run 1 turn 0"], app="other").json()["ids"] != first  # a name is the app's own
+    scheduler.store.update(first[0], status="failed")
+    assert send([dict(x=1)], ["run 1 turn 0"]).json()["ids"] == first  # whatever became of it
+    for bad in (["a", "a"], ["a"], ["a", ""], ["a", "k" * 201], ["a", "b\x00"]):
+        assert send([dict(x=1), dict(x=2)], bad).status_code == 400
+    assert len(scheduler.store.queued()) == 2
+
+
+def test_a_name_asked_for_twice_at_once_queues_one_job(scheduler, monkeypatch):
+    """The second call arrives while the first is between its lookup and its insert."""
+    real, both = scheduler.store.submitted, threading.Barrier(2)
+
+    def slow(app, keys):
+        found = real(app, keys)
+        with contextlib.suppress(threading.BrokenBarrierError):  # with the lock, only one call is ever here
+            both.wait(timeout=0.5)
+        return found
+
+    monkeypatch.setattr(scheduler.store, "submitted", slow)
+    with ThreadPoolExecutor(2) as pool:
+        ids = list(pool.map(lambda _: scheduler.submit_many("echo", [dict(x=1)], "bh", keys=["k"]), range(2)))
+    assert ids[0] == ids[1] and len(scheduler.store.queued()) == 1
 
 
 def test_submit_poll_and_list_jobs(client, scheduler):

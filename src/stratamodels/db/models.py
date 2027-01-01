@@ -32,6 +32,7 @@ class Job(Base):
     status queued; history is everything else, kept so the web app can show who used the GPU, for what and how long."""
 
     __tablename__ = "jobs"
+    __table_args__ = (sa.Index("ix_jobs_app_submit_key", "app", "submit_key", unique=True),)
     id: Mapped[int] = mapped_column(primary_key=True, init=False)
     kind: Mapped[str] = mapped_column(sa.String(16), index=True)  # run | lease
     app: Mapped[str] = mapped_column(sa.String(64), index=True)  # who asked: bright-horizons, strata-360, ...
@@ -64,6 +65,9 @@ class Job(Base):
         default=None
     )  # time spent loading the model for this job (0 when it was resident)
     run_s: Mapped[float | None] = mapped_column(default=None)
+    submit_key: Mapped[str | None] = mapped_column(
+        sa.String(200), default=None
+    )  # the caller's own name for the submission: the same app and key again is this job, not a new one
 
 
 class EvalResult(Base):
