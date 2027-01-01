@@ -189,6 +189,14 @@ class ChatCompletionIn(BaseModel):
     stream_options: dict | None = None  # `{"include_usage": true}` adds the usage chunk
 
 
+class ListCostIn(BaseModel):
+    model: str
+    tokens_in: int = Field(default=0, ge=0)  # uncached input
+    tokens_out: int = Field(default=0, ge=0)
+    cache_read: int = Field(default=0, ge=0)
+    cache_write: int = Field(default=0, ge=0)
+
+
 class LeaseIn(BaseModel):
     app: str
     vram_gb: float | None = None
@@ -505,6 +513,19 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
             status_code=504,
             content=dict(detail=f"job {j['id']} is still {j['status']}; poll GET /api/jobs/{j['id']}", job=j),
         )
+
+    @app.post("/api/list-cost")
+    def post_list_cost(b: ListCostIn):
+        """What one request's usage would cost at a registry model's list price. For a caller whose turns were served elsewhere (an agent
+        on its own plan) and that records a calculated cost beside the zero one, so the price table stays here. None: no price."""
+        m = s.registry.models.get(b.model)
+        price = (m.options or {}).get("price") if m is not None else None
+        usd = (
+            None
+            if not price
+            else spend.list_cost(price, b.tokens_in, b.tokens_out, cache_read=b.cache_read, cache_write=b.cache_write)
+        )
+        return dict(model=b.model, list_cost_usd=usd)
 
     @app.post("/v1/chat/completions")
     async def post_chat_completions(b: ChatCompletionIn, request: Request):
