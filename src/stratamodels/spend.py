@@ -161,9 +161,33 @@ def list_cost(price, tokens_in=0, tokens_out=0, cache_read=0, cache_write=0, now
 # the same name takes over, since the registry is looked up first.
 PRICES_NOT_SERVED: dict[str, dict] = {
     "gemini-helium": {"input": 1.50, "output": 7.50, "cache_read": 0.075, "cache_write": 1.875},
-    "gpt-6-luna": {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.125, "over": 272000, "input_over": 0.20, "output_over": 0.75},
-    "gpt-6.2-sol": {"input": 2.0, "output": 10.0, "cache_read": 0.10, "cache_write": 2.50, "over": 272000, "input_over": 4.0, "output_over": 15.0},
-    "gpt-6.3-astra": {"input": 8.0, "output": 40.0, "cache_read": 0.40, "cache_write": 10.0, "over": 272000, "input_over": 16.0, "output_over": 60.0},
+    "gpt-6-luna": {
+        "input": 0.10,
+        "output": 0.50,
+        "cache_read": 0.01,
+        "cache_write": 0.125,
+        "over": 272000,
+        "input_over": 0.20,
+        "output_over": 0.75,
+    },
+    "gpt-6.2-sol": {
+        "input": 2.0,
+        "output": 10.0,
+        "cache_read": 0.10,
+        "cache_write": 2.50,
+        "over": 272000,
+        "input_over": 4.0,
+        "output_over": 15.0,
+    },
+    "gpt-6.3-astra": {
+        "input": 8.0,
+        "output": 40.0,
+        "cache_read": 0.40,
+        "cache_write": 10.0,
+        "over": 272000,
+        "input_over": 16.0,
+        "output_over": 60.0,
+    },
 }
 
 
