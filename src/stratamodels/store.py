@@ -195,6 +195,13 @@ class Store:
             return [j.id for j in jobs]
 
     @locked
+    def submitted(self, app, keys):
+        """{submit_key: job id} for those of `app`'s keys that already have a job."""
+        with Session(self.engine) as s:
+            found = s.execute(sa.select(Job.submit_key, Job.id).where(Job.app == app, Job.submit_key.in_(keys))).all()
+            return {str(k): i for k, i in found}
+
+    @locked
     def update(self, job_id, **kw):
         """Change a job; `result=` stores its output (in results, with the paths it wrote in files)."""
         has, result = "result" in kw, kw.pop("result", None)

@@ -67,6 +67,23 @@ def test_many_jobs_in_one_call(client, scheduler):
     assert len(scheduler.store.queued()) == 2  # nothing queued for a refused call
 
 
+def test_a_submission_named_twice_is_one_job(client, scheduler):
+    def send(items, keys, app="bh"):
+        body = dict(role="echo", items=items, app=app, priority="low", keys=keys)
+        return client.post("/api/jobs/bulk", json=body)
+
+    first = send([dict(x=1)], ["run 1 turn 0"]).json()["ids"]
+    assert send([dict(x=1)], ["run 1 turn 0"]).json()["ids"] == first
+    assert send([dict(x=2), dict(x=1)], ["run 2 turn 0", "run 1 turn 0"]).json()["ids"][1] == first[0]
+    assert len(scheduler.store.queued()) == 2
+    assert send([dict(x=1)], ["run 1 turn 0"], app="other").json()["ids"] != first  # a name is the app's own
+    scheduler.store.update(first[0], status="failed")
+    assert send([dict(x=1)], ["run 1 turn 0"]).json()["ids"] == first  # whatever became of it
+    for bad in (["a", "a"], ["a"], ["a", ""], ["a", "k" * 201]):
+        assert send([dict(x=1), dict(x=2)], bad).status_code == 400
+    assert len(scheduler.store.queued()) == 2
+
+
 def test_submit_poll_and_list_jobs(client, scheduler):
     j = client.post("/api/jobs", json=dict(role="echo", params=dict(x=1), app="bh")).json()
     assert j["status"] == "queued" and client.get(f"/api/jobs/{j['id']}").json()["status"] == "queued"

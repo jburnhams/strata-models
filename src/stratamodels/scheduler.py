@@ -160,6 +160,7 @@ class Scheduler:
         self.alone = set()  # keys of the models running or loading with the whole card to themselves
         self.resident = collections.OrderedDict()  # model key -> Resident, least recently used first
         self.cv = threading.Condition()
+        self._keyed = threading.Lock()
         self.control = collections.deque()
         self.events = collections.deque(maxlen=200)
         self._waiting = None
@@ -190,7 +191,7 @@ class Scheduler:
             self._dirty = True
             self.cv.notify_all()
 
-    def submit(self, role, params, app, priority="normal", model=None, options=None, _batch=None):
+    def submit(self, role, params, app, priority="normal", model=None, options=None, _batch=None, _key=None):
         """Queue a model job; returns its row. `options` changes the model's load options (a variant, see Registry.variant). Raises RegistryError
         for an unknown role or a model that does not serve it. On a model with a batch API it is marked for the batcher unless it is high
         priority (image-generation models are always batched; see batches.py; `batch` in its params is not read). `_batch`: submit_many's decision for the lot it belongs to."""
@@ -227,12 +228,18 @@ class Scheduler:
         if step is not None:
             params[AFTER] = step["id"]
         j = self.store.add(
-            kind="run", role=role, model=m.key, app=app, priority=self._priority(priority), params=params
+            kind="run",
+            role=role,
+            model=m.key,
+            app=app,
+            priority=self._priority(priority),
+            params=params,
+            submit_key=_key,
         )
         self._notify()
         return j
 
-    def submit_many(self, role, items, app, priority="normal", model=None, options=None, batch=None):
+    def submit_many(self, role, items, app, priority="normal", model=None, options=None, batch=None, keys=None):
         """Queue one job per params dict in `items` (all on the same role, model and priority); returns their ids, in order. The role and model
         are checked before any is queued, so a refused call queues nothing. On a model with a batch API every job is marked (`batch = true`)
         and sent at the batcher's next step, unless the call is one job at high priority (image-generation models are always batched; see batches.py). `batch`, the call's old flag, and an
@@ -243,6 +250,26 @@ class Scheduler:
             raise QueueError(f"at most {MAX_BULK} jobs in one call")
         priority = self._priority(priority)
         app = str(app or "unknown")[:64]
+        if keys is not None:
+            return self._submit_keyed(role, items, app, priority, model, options, keys)
+        return self._queue_many(role, items, app, priority, model, options, [None] * len(items))
+
+    def _submit_keyed(self, role, items, app, priority, model, options, keys):
+        """A caller that may stop before it records the ids names each submission; asked again under the same name, it gets the job it has
+        (whatever became of it), and nothing is queued or checked again for that one."""
+        if len(keys) != len(items) or len(set(keys)) != len(keys) or not all(0 < len(k) <= 200 for k in keys):
+            raise QueueError("keys is one distinct name of 1 to 200 characters for each item")
+        with self._keyed:  # two calls with one key at once must not both queue it
+            have = self.store.submitted(app, keys)
+            new = [i for i, k in enumerate(keys) if k not in have]
+            if new:
+                ids = self._queue_many(
+                    role, [items[i] for i in new], app, priority, model, options, [keys[i] for i in new]
+                )
+                have.update(zip([keys[i] for i in new], ids, strict=True))
+            return [have[k] for k in keys]
+
+    def _queue_many(self, role, items, app, priority, model, options, names):
         pref = self.registry.preference(app, role)
         base = {k: v for k, v in ((pref.params or {}) if pref else {}).items() if k not in (batches.BATCH, GROUP)}
         items = [{k: v for k, v in p.items() if k not in (batches.BATCH, GROUP)} for p in items]
@@ -269,7 +296,10 @@ class Scheduler:
             asking = (
                 f"{model}:{prefer}" if prefer else model
             )  # each submit resolves the group again: it must hear the preference
-            ids = [self.submit(role, p, app, priority, asking, options, _batch=mark)["id"] for p in items]
+            ids = [
+                self.submit(role, p, app, priority, asking, options, _batch=mark, _key=k)["id"]
+                for p, k in zip(items, names, strict=True)
+            ]
         else:  # one transaction for the lot: tens of thousands of rows in seconds
             if options:
                 m = self.registry.variant(m.key, options)
@@ -295,7 +325,11 @@ class Scheduler:
                         key, p.get(ALLOW_LARGE)
                     )  # a large model takes a job only with that job's own reason
                     params[GROUP] = self._group_state(model, order[1:], prefer)
-                rows.append(dict(kind="run", role=role, model=key, app=app, priority=priority, params=params))
+                rows.append(
+                    dict(
+                        kind="run", role=role, model=key, app=app, priority=priority, params=params, submit_key=names[i]
+                    )
+                )
             ids = self.store.add_many(rows)
             self._notify()
         return ids
