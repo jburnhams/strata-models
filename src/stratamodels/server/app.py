@@ -189,12 +189,17 @@ class ChatCompletionIn(BaseModel):
     stream_options: dict | None = None  # `{"include_usage": true}` adds the usage chunk
 
 
-class ListCostIn(BaseModel):
-    model: str
+class ListCostRequest(BaseModel):
     tokens_in: int = Field(default=0, ge=0)  # uncached input
     tokens_out: int = Field(default=0, ge=0)
     cache_read: int = Field(default=0, ge=0)
     cache_write: int = Field(default=0, ge=0)
+
+
+class ListCostIn(BaseModel):
+    model: str
+    # One entry per model request, not their sum: a long-context rate applies to the request that crosses it.
+    requests: list[ListCostRequest] = Field(min_length=1)
 
 
 class LeaseIn(BaseModel):
@@ -516,15 +521,12 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
 
     @app.post("/api/list-cost")
     def post_list_cost(b: ListCostIn):
-        """What one request's usage would cost at a registry model's list price. For a caller whose turns were served elsewhere (an agent
-        on its own plan) and that records a calculated cost beside the zero one, so the price table stays here. None: no price."""
+        """What these requests would cost at a model's list price: a registry model's, else one of `spend.PRICES_NOT_SERVED`. For a caller
+        whose turns were served elsewhere (an agent on its own plan) and that records a calculated cost beside the zero one, so the price
+        table stays here. None: no price."""
         m = s.registry.models.get(b.model)
-        price = (m.options or {}).get("price") if m is not None else None
-        usd = (
-            None
-            if not price
-            else spend.list_cost(price, b.tokens_in, b.tokens_out, cache_read=b.cache_read, cache_write=b.cache_write)
-        )
+        price = ((m.options or {}).get("price") if m is not None else None) or spend.PRICES_NOT_SERVED.get(b.model)
+        usd = None if not price else sum(spend.list_cost(price, **r.model_dump()) for r in b.requests)
         return dict(model=b.model, list_cost_usd=usd)
 
     @app.post("/v1/chat/completions")

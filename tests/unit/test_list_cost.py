@@ -21,7 +21,14 @@ def test_usage_is_priced_at_the_models_list_price(scheduler):
     client = TestClient(create_app(scheduler))
     usage = dict(tokens_in=1_000_000, tokens_out=100_000, cache_read=2_000_000)
 
-    priced = client.post("/api/list-cost", json=dict(model="paid", **usage)).json()
-    assert priced["list_cost_usd"] == pytest.approx(2.0 + 1.0 + 0.2)  # the price outside the promotion
+    def ask(model, *requests):
+        return client.post("/api/list-cost", json=dict(model=model, requests=requests)).json()["list_cost_usd"]
+
+    assert ask("paid", usage) == pytest.approx(2.0 + 1.0 + 0.2)  # the price outside the promotion
+    assert ask("paid", usage, usage) == pytest.approx(2 * 3.2)
+    # A model the service does not serve; the long-context rate applies to the request that crosses it, not to a turn's sum.
+    short = dict(tokens_in=200_000)
+    assert ask("gpt-6.2-sol", short, short) == pytest.approx(0.8)
+    assert ask("gpt-6.2-sol", dict(tokens_in=400_000)) == pytest.approx(1.6)
     for unpriced in ("plan", "unknown"):
-        assert client.post("/api/list-cost", json=dict(model=unpriced)).json()["list_cost_usd"] is None
+        assert ask(unpriced, usage) is None

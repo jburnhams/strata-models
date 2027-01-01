@@ -6,7 +6,8 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 Asked (strata-agent, agent-design `spec/keel/run-spec.md` §3f): a turn served by an agent on its own plan records what it would have cost.
 
-- `server/app.py`: **new** `POST /api/list-cost` (a registry model and token counts; `null` when the model has no price).
+- `server/app.py`: **new** `POST /api/list-cost` (a model and one token count per model request; `null` when the model has no price).
+- `spend.py`: **new** `PRICES_NOT_SERVED`, the list prices of models an agent serves on its plan and the gateway does not (Gemini Helium, GPT-6 Luna, GPT-6.2 Sol, GPT-6.3 Astra); prices only, never served.
 - **New** `tests/unit/test_list_cost.py`.
 
 ## 2026-12-29: browser faults are logged
