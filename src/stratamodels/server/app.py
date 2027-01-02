@@ -624,6 +624,8 @@ def create_app(scheduler: Scheduler, history: gpu.History | None = None):
                         "tried": ((j.get("params") or {}).get(GROUP) or {}).get("tried") or [],
                         # where a routing provider (OpenRouter) sent the call: the vendor that really answered
                         **({"served_by": res["served_by"]} if res.get("served_by") else {}),
+                        # seconds the model took, without the queue or a load
+                        **({"run_s": res["run_s"]} if res.get("run_s") is not None else {}),
                     },
                     "choices": [{"index": 0, "finish_reason": finish, "message": msg}],
                     "usage": {

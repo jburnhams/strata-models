@@ -1366,13 +1366,17 @@ class Scheduler:
             finally:
                 r.last_used = self.clock()
                 r.jobs += 1
+            run_s = round(time.perf_counter() - t0, 3)
+            # A chat answer carries the model's own time, without the wait for the queue or a load, so a caller can compare speed.
+            if j["role"] == "chat" and isinstance(result, dict):
+                result = {**result, "run_s": run_s}
             return self.store.update(
                 j["id"],
                 status="done",
                 result=result,
                 finished_at=self.clock(),
                 load_s=round(load_s, 3),
-                run_s=round(time.perf_counter() - t0, 3),
+                run_s=run_s,
             )
         except Exception as e:
             moved = self._next_in_group(j, e)
