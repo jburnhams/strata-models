@@ -157,7 +157,7 @@ def list_cost(price, tokens_in=0, tokens_out=0, cache_read=0, cache_write=0, now
 
 
 # List prices of models an agent serves on its own plan and this service does not (`POST /api/list-cost`): prices only, never served or matched
-# to a role. Standard tier, read 2027-01-01 from ai.google.dev / cloud.google.com and developers.openai.com. A model added to the registry under
+# to a role. Standard tier, read 2027-01-01 from ai.google.dev / cloud.google.com and developers.openai.com (gpt-6.1-terra: 2027-01-02, price trackers). A model added to the registry under
 # the same name takes over, since the registry is looked up first.
 PRICES_NOT_SERVED: dict[str, dict] = {
     "gemini-helium": {"input": 1.50, "output": 7.50, "cache_read": 0.075, "cache_write": 1.875},
@@ -169,6 +169,15 @@ PRICES_NOT_SERVED: dict[str, dict] = {
         "over": 272000,
         "input_over": 0.20,
         "output_over": 0.75,
+    },
+    "gpt-6.1-terra": {
+        "input": 1.0,
+        "output": 5.0,
+        "cache_read": 0.05,
+        "cache_write": 1.25,
+        "over": 272000,
+        "input_over": 2.0,
+        "output_over": 7.5,
     },
     "gpt-6.2-sol": {
         "input": 2.0,

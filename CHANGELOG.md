@@ -2,6 +2,12 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2027-01-02: a list price for GPT-6.1 Terra
+
+strata-agent's review draw now weighs cost, and GPT-6.1 Terra serves reviews on its own plan.
+
+- `spend.py`: `PRICES_NOT_SERVED` gains `gpt-6.1-terra` ($1 in, $0.05 cached, $5 out a million; OpenAI standard rates as listed by price trackers, read 2027-01-02).
+
 ## 2027-01-01: a submission can be named, so asking twice queues once
 
 For strata-agent plan item 1.7 (agent-design `spec/keel/triggers-and-runs.md` §10b): a caller that stops between the
