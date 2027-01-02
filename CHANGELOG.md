@@ -2,6 +2,11 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2027-01-02: the Token Pass models placed by what they were measured to do
+
+- `catalogue.toml`: DeepSeek V4.1 Flash and Ergo 1.0 move to `medium` (tier 4); GLM 5.3 Flash also joins `small-fast`.
+- `models.toml`: the seven declare `json-schema` (checked), so `judge-lesson` can use them.
+
 ## 2027-01-02: Vercel AI Gateway, on a Token Pass
 
 The owner has a Vercel Token Pass ($5 a month for up to $100 of open-weight models at list price, a fifth of it per 5 hours).

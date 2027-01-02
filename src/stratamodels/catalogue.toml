@@ -1354,12 +1354,12 @@ backend = "vercel-api"
 model = "deepseek/deepseek-v4.1-flash"
 family = "deepseek-v4.1-flash"
 roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
-tier = 3
-group = "small"
-priority = 253
+tier = 4
+group = "medium"
+priority = 35
 capabilities = ["tools"]
 images = true
-note = "the cheapest on the pass: a tenth of list price"
+note = "The cheapest on the pass (a tenth of list price). Medium, as the same model on OpenCode is (Artificial Analysis v5.1: 38, secondary source, 2027-01-02). Text and pictures, tools, schema checked 2027-01-02; 2 to 11 s for 100 words, one call in 13 hung for 120 s."
 
 [offers."vercel-glm-5.3-flash"]
 backend = "vercel-api"
@@ -1367,11 +1367,11 @@ model = "zai/glm-5.3-flash"
 family = "glm-5.3-flash"
 roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
 tier = 3
-group = "small"
+group = ["small", "small-fast"]
 priority = 256
 capabilities = ["tools"]
 images = true
-note = "a fifth of list price"
+note = "A fifth of list price, about 1 s for 100 words, so also small-fast behind Haiku. Text and pictures, tools, schema checked 2027-01-02."
 
 [offers."vercel-glm-5.3"]
 backend = "vercel-api"
@@ -1425,8 +1425,8 @@ backend = "vercel-api"
 model = "amazon/ergo-1.0"
 family = "ergo-1.0"
 roles = ["chat", "text", "summarise", "write", "judge-text"]
-tier = 3
-group = "small"
-priority = 400
+tier = 4
+group = "medium"
+priority = 157
 capabilities = ["tools"]
-note = "a fifth of list price, dear for its size: last"
+note = "Text only; a fifth of list price and thinks at length (about 900 tokens for 100 words), so late. Artificial Analysis 38 (secondary source, 2027-01-02). Tools and schema checked 2027-01-02."
