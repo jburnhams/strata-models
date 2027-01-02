@@ -174,6 +174,16 @@ allowance = "none"
 leaves = true
 note = "Only explicitly named free models are registered, never the random openrouter/free router. Calls ask for endpoints whose policy says they do not store or train on the prompt (provider.data_collection = deny; not zero retention); a model whose only endpoint is refused by that gets a 404 \"Filter by Data Policy\" and is taken out. The ledger names the model that answered."
 
+[backends.vercel-api]
+kind = "api"
+name = "Vercel Token Pass (AI Gateway, $5 a month)"
+order = 2                                    # prepaid and lost at the month's end: after the free ones, before codex and the paid keys
+use = "freely"
+allowance = "spend:vercel"                   # read from Vercel itself (vercelplan.py)
+min_left = 0.0                               # nothing to keep back: unused allowance is lost, and a call it cannot cover is refused
+leaves = true
+note = "Zero data retention and no training on what is sent. Calls are pinned to the pass, so they never spend paid gateway credits."
+
 [backends.groq-api]
 kind = "api"
 name = "Groq API key, free tier (api.groq.com)"
@@ -1337,3 +1347,86 @@ price = { in = 0.0, out = 0.0 }
 capabilities = ["tools"]
 quota = { bucket = "opencode", per_call = 0.0, window = "5h" }
 note = "GLM 5.3 on the Go plan through the API (2.8 s probe 2026-12-16), set high priority and Sonnet tier by Jonathan; unmeasured by an eval. 10 % plan reserve."
+
+# ---- Vercel Token Pass (2027-01-02): prepaid and lost at the month's end; zero data retention, no training ---------------------------------------
+[offers."vercel-deepseek-v4.1-flash"]
+backend = "vercel-api"
+model = "deepseek/deepseek-v4.1-flash"
+family = "deepseek-v4.1-flash"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 3
+group = "small"
+priority = 253
+capabilities = ["tools"]
+images = true
+note = "the cheapest on the pass: a tenth of list price"
+
+[offers."vercel-glm-5.3-flash"]
+backend = "vercel-api"
+model = "zai/glm-5.3-flash"
+family = "glm-5.3-flash"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 3
+group = "small"
+priority = 256
+capabilities = ["tools"]
+images = true
+note = "a fifth of list price"
+
+[offers."vercel-glm-5.3"]
+backend = "vercel-api"
+model = "zai/glm-5.3"
+family = "glm-5.3"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 4
+group = "medium"
+priority = 2
+capabilities = ["tools"]
+note = "a twentieth of list price, the best value on the pass; tier and priority as the OpenCode GLM 5.3 (Jonathan, 2026-12-16), unmeasured"
+
+[offers."vercel-glm-5.4"]
+backend = "vercel-api"
+model = "zai/glm-5.4"
+family = "glm-5.4"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 5
+group = "medium"
+priority = 135
+capabilities = ["tools"]
+images = true
+note = "a fifteenth of list price"
+
+[offers."vercel-kimi-k3"]
+backend = "vercel-api"
+model = "moonshotai/kimi-k3"
+family = "kimi-k3"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 4
+group = "medium"
+priority = 145
+capabilities = ["tools"]
+images = true
+note = "a fifth of list price"
+
+[offers."vercel-kimi-k3.1-pro"]
+backend = "vercel-api"
+model = "moonshotai/kimi-k3.1-pro"
+family = "kimi-k3.1-pro"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+tier = 5
+group = "medium"
+priority = 155
+capabilities = ["tools"]
+images = true
+note = "a fifth of list price"
+
+[offers."vercel-ergo-1.0"]
+backend = "vercel-api"
+model = "amazon/ergo-1.0"
+family = "ergo-1.0"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+tier = 3
+group = "small"
+priority = 400
+capabilities = ["tools"]
+note = "a fifth of list price, dear for its size: last"

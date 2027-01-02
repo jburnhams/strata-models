@@ -50,6 +50,27 @@ describe('Cloud APIs', () => {
     expect(screen.getByRole('meter', { name: 'Cloudflare Workers AI' })).toBeInTheDocument()
   })
 
+  it('shows the Token Pass with its 5-hour window, sets no budget for it, and says when Vercel cannot be read', async () => {
+    const s = spendFixtures.spend()
+    const pass = { ...s.providers[0], provider: 'vercel' as const, label: 'Vercel Token Pass', budget: 5, spent: 1, left: 0.6, rollover: null, used_share: 0.2, warn: null, plan: { window_limit: 1, window_used: 0.4, window_resets_at: 1800000000, checked_at: 1799999000 } }
+    mock.spend = { ...s, providers: [s.providers[0], pass], keys: { claude: true, vercel: true } }
+    const first = setup(<App />, { route: '/cloud' })
+    expect(await screen.findByRole('meter', { name: 'Vercel Token Pass' })).toBeInTheDocument()
+    expect(screen.getByRole('meter', { name: 'Vercel Token Pass: 5-hour window' })).toBeInTheDocument()
+    expect(screen.getByText(/\$4\.00 left until/)).toBeInTheDocument()
+    expect(screen.getByText(/Resets at/)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Vercel Token Pass' })).not.toBeInTheDocument()
+    first.unmount()
+    mock.spend = { ...s, providers: [{ ...pass, next_rollover: null, plan: { ...pass.plan, window_resets_at: null } }], keys: { vercel: true } }
+    const second = setup(<App />, { route: '/cloud' })
+    expect(await screen.findByText('No window is running')).toBeInTheDocument()
+    expect(screen.getByText(/\$4\.00 left this month/)).toBeInTheDocument()
+    second.unmount()
+    mock.spend = { ...s, providers: [{ ...pass, budget: null, plan: null }], keys: { vercel: true } }
+    setup(<App />, { route: '/cloud' })
+    expect(await screen.findByText('Vercel did not say what is left')).toBeInTheDocument()
+  })
+
   it('splits out what went through the batch API, in the budget, the breakdown, a chart and the log', async () => {
     const s = spendFixtures.spend()
     mock.spend = { ...s, providers: [{ ...s.providers[0], batch_spent: 12.5, batch_calls: 900, batch_saved: 12.5 }] }

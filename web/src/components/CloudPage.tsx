@@ -15,6 +15,27 @@ const THRESHOLDS = [{ at: 0.5, tone: 'warning' as const, label: 'Half spent' }, 
 function Budget({ p, hasKey }: { p: ProviderState; hasKey: boolean }) {
   const until = p.next_rollover ? `until ${format.date(p.next_rollover * 1000)}` : 'one budget, no rollover'
   const noKey = !hasKey && <p className="type-caption text-muted-foreground">No key on this machine yet.</p>
+  if (p.plan !== undefined) {
+    const w = p.plan
+    return (
+      <div className="grid gap-2 rounded-control border p-4">
+        {p.budget && w ? (
+          <>
+            <Meter label={p.label} value={p.spent} max={p.budget} thresholds={THRESHOLDS} valueText={`${usd(p.spent)} of ${usd(p.budget)} used`} detail={`${usd(p.budget - p.spent)} left ${p.next_rollover ? `until ${format.date(p.next_rollover * 1000)}` : 'this month'} · ${format.count(p.calls, 'call')} from here`} />
+            {w.window_limit !== null && (
+              <Meter label={`${p.label}: 5-hour window`} value={w.window_used} max={w.window_limit} thresholds={THRESHOLDS} valueText={`${usd(w.window_used)} of ${usd(w.window_limit)} used`} detail={w.window_resets_at ? `Resets at ${format.clock(w.window_resets_at * 1000)}` : 'No window is running'} />
+            )}
+          </>
+        ) : (
+          <>
+            <p className="type-body font-medium">{p.label}</p>
+            {hasKey && <Status tone="warning">Vercel did not say what is left</Status>}
+          </>
+        )}
+        {noKey}
+      </div>
+    )
+  }
   if (!p.budgeted) {
     return (
       <div className="grid gap-1 rounded-control border p-4">
@@ -49,7 +70,7 @@ function Budget({ p, hasKey }: { p: ProviderState; hasKey: boolean }) {
 
 function BudgetForm({ ps }: { ps: ProviderState[] }) {
   const qc = useQueryClient()
-  const paid = ps.filter(p => p.budgeted)
+  const paid = ps.filter(p => p.budgeted && p.plan === undefined) // a pass sets its own allowance
   const [vals, setVals] = useState(() => Object.fromEntries(paid.map(p => [p.provider, { budget: String(p.budget ?? 0), rollover: p.rollover ?? '' }])))
   const save = useAsyncAction(async () => {
     const b: Record<string, number | string> = {} // BudgetChange, keyed by provider

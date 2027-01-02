@@ -15,6 +15,7 @@ machine can read is refused, not used. Nothing here prints a key; `redact` takes
   GROQ_API_KEY        groq-api (Groq free tier)
   ANYAPI_API_KEY      anyapi-api (AnyAPI free models)
   OPENROUTER_API_KEY  openrouter-api (openrouter.ai: many vendors' models behind one key)
+  AI_GATEWAY_API_KEY  vercel-api (Vercel AI Gateway: the models of a Token Pass)
   OPENCODE_API_KEY    opencode-api (OpenCode Go/Zen, opencode.ai)
   AUDD_API_TOKEN      music-recognise, backend audd (AudD's api_token)"""
 
@@ -35,6 +36,7 @@ NAMES = {
     "opencode": "OPENCODE_API_KEY",
     "groq": "GROQ_API_KEY",
     "anyapi": "ANYAPI_API_KEY",
+    "vercel": "AI_GATEWAY_API_KEY",
     "audd": "AUDD_API_TOKEN",
 }
 

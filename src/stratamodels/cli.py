@@ -537,7 +537,7 @@ def main(argv=None):
     c = sub.add_parser(
         "free-models", help="the free hosted models each provider lists now, against those registered (new / gone)"
     )
-    c.add_argument("provider", nargs="*", help="openrouter, opencode, nvidia-nim, gemini-free (default: all)")
+    c.add_argument("provider", nargs="*", help="openrouter, opencode, nvidia-nim, gemini-free, vercel (default: all)")
     c.add_argument("--probe", action="store_true", help="send one tiny call to each new Gemini model on the free key")
     c.set_defaults(fn=cmd_free_models)
     c = sub.add_parser(

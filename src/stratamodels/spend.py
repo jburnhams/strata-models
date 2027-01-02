@@ -11,10 +11,12 @@ Providers (one per key, see keys.py):
   cloudflare    Cloudflare Workers AI: a free allowance of Neurons each UTC day (`cloudflare_free_neurons`, 10,000 = $0.11 at $0.011 per 1,000),
                 used first, then a paid budget `cloudflare_budget_usd` (`cloudflare_rollover`); a call that fits neither is refused
   openrouter    OpenRouter (paid, credits): budget `openrouter_budget_usd`, rollover `openrouter_rollover`; the ledger also names the vendor that served each call
+  vercel        Vercel Token Pass: a monthly allowance with a 5-hour window, both read from Vercel itself (vercelplan.py), so no budget is set
+                here and what other tools on the team spend counts too; a call the pass cannot cover is refused
   opencode      OpenCode Go/Zen API: a flat plan, no budget (its windows are read through the CLI), calls and tokens still counted
   nim           NVIDIA NIM (build.nvidia.com): free, rate-limited, no budget
   groq, anyapi  free tiers (Groq: 8,000 tokens a minute a model; AnyAPI: a 100,000 token team cap), no budget
-None of the vendors shows a key's remaining credit to that key (checked 2026-11-14), so the ledger is the only count: a budget is what the
+None of the other vendors shows a key's remaining credit to that key (checked 2026-11-14), so the ledger is the only count: a budget is what the
 key may spend in the period, and the period runs from the last rollover (the rollover day, repeated monthly) to the next. With no rollover
 date the budget is one pot that only goes down.
 
@@ -41,7 +43,7 @@ import time
 
 from strata_python import groups as _groups
 
-from stratamodels import settings
+from stratamodels import settings, vercelplan
 from stratamodels.runtimes import RunError
 
 PROVIDERS = {
@@ -54,6 +56,7 @@ PROVIDERS = {
     "liquid": dict(label="Liquid AI API", budgeted=True),
     "cloudflare": dict(label="Cloudflare Workers AI", budgeted=True, free_neurons=True),
     "openrouter": dict(label="OpenRouter", budgeted=True),
+    "vercel": dict(label="Vercel Token Pass", budgeted=True, plan=True),
     "opencode": dict(label="OpenCode Go API (flat plan)", budgeted=False),
     "groq": dict(label="Groq (free tier)", budgeted=False),
     "anyapi": dict(label="AnyAPI (free models)", budgeted=False),
@@ -263,10 +266,13 @@ def _paid_part(free, used, held, usd):
 # ---- the ledger --------------------------------------------------------------------------------------------------------------------------
 
 
-def state(provider, now=None):
+def state(provider, now=None, **read):
     """One provider's budget as it stands: budget, spent and calls this period, reserved (calls under way), left, period, warn level."""
     now = now if now is not None else clock()
     info = PROVIDERS[provider]
+    if info.get("plan"):
+        pass_ = read["pass_"] if "pass_" in read else vercelplan.status(now)
+        return _plan_state(provider, info, pass_)
     usd, rollover = settings.budget(provider) if info["budgeted"] else (None, None)
     start, nxt = period(rollover, now)
     spent, calls = _store.api_spent(provider, start) if _store is not None else (0.0, 0)
@@ -317,6 +323,70 @@ def state(provider, now=None):
     return out
 
 
+def _plan_state(provider, info, pass_):
+    """A provider whose vendor says what is left (the Vercel Token Pass): budget and period are the vendor's, `left` is the least of what the
+    month and the 5-hour window still allow, less what calls under way hold. Unknown (`left` None) when the vendor cannot be read."""
+    nxt = pass_ and pass_["resets_at"]
+    start = 0.0
+    if nxt:  # a monthly pass: this period began a month before it ends
+        end = datetime.datetime.fromtimestamp(nxt, datetime.UTC)
+        start = datetime.datetime.combine(_shift(end.date(), -1, end.day), end.timetz()).timestamp()
+    calls = _store.api_spent(provider, start)[1] if _store is not None else 0
+    with _lock:
+        reserved = sum(_reserved.get(provider, {}).values())
+    out = dict(
+        provider=provider,
+        label=info["label"],
+        budgeted=True,
+        unit="usd",
+        budget=None,
+        rollover=None,
+        period_start=start or None,
+        next_rollover=nxt,
+        spent=0.0,
+        calls=calls,
+        batch_spent=0.0,
+        batch_calls=0,
+        batch_saved=0.0,
+        reserved=round(reserved, 6),
+        left=None,
+        used_share=None,
+        warn=None,
+        plan=None,
+    )
+    if pass_:
+        left = pass_["remaining"]
+        if pass_["window_limit"] is not None:
+            left = min(left, pass_["window_limit"] - pass_["window_used"])
+        spent = pass_["granted"] - pass_["remaining"]
+        share = spent / pass_["granted"] if pass_["granted"] else None
+        out.update(
+            budget=pass_["granted"],
+            spent=round(spent, 6),
+            left=round(max(left - reserved, 0.0), 6),
+            used_share=None if share is None else round(share, 4),
+            warn=None if share is None else max([w for w in WARN_AT if share >= w], default=None),
+            plan={k: pass_[k] for k in ("window_limit", "window_used", "window_resets_at", "checked_at")},
+        )
+    return out
+
+
+def _reserve_plan(provider, worst_usd, now, pass_):
+    """Refuse a call the pass cannot cover. An unknown pass lets it go: the request is pinned to the pass, so the vendor refuses it itself."""
+    if _store is None:
+        raise OverBudget(f"no spend ledger: {PROVIDERS[provider]['label']} calls are refused")
+    st = state(provider, now, pass_=pass_)
+    if st["left"] is None or (worst_usd <= st["left"] and st["left"] > 0):
+        return
+    window = st["plan"]["window_resets_at"]
+    month_left = st["budget"] - st["spent"]
+    at = window if window and month_left - st["reserved"] > st["left"] else st["next_rollover"]
+    until = f" until {datetime.datetime.fromtimestamp(at, datetime.UTC):%Y-%m-%d %H:%M} UTC" if at else ""
+    raise OverBudget(
+        f"{st['label']}: this call could use ${worst_usd:.4f} and ${st['left']:.4f} of the allowance is left{until}"
+    )
+
+
 def summary(now=None):
     """Every provider's state (what GET /api/spend and the routing read)."""
     return [state(p, now) for p in PROVIDERS]
@@ -356,8 +426,12 @@ def hold(provider, worst_usd):
 
 def reserve(provider, worst_usd, now=None):
     """Hold `worst_usd` of a provider's budget for a call about to be made; returns a ticket for `record`. Raises OverBudget if it does not fit."""
+    # a vendor's allowance is read before the lock: a slow vendor must not hold up every other key's reservations
+    pass_ = vercelplan.status(now) if PROVIDERS[provider].get("plan") else None
     with _budget:
-        if PROVIDERS[provider].get("free_neurons"):
+        if PROVIDERS[provider].get("plan"):
+            _reserve_plan(provider, worst_usd, now, pass_)
+        elif PROVIDERS[provider].get("free_neurons"):
             _reserve_free(provider, worst_usd, now)
         elif PROVIDERS[provider]["budgeted"]:
             left, st = _left(provider, now)

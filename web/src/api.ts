@@ -31,13 +31,15 @@ export interface Settings { data_dir: string; models_dir: string; vram_reserve_g
 export interface JobFilters { status?: string; app?: string; role?: string; kind?: string }
 
 // ---- cloud APIs (spend.py): one budget per key, the ledger of every call --------------------------------------------------------------
-export type Provider = 'claude' | 'gemini' | 'gemini-free' | 'nim' | 'meta' | 'subq' | 'liquid' | 'opencode' | 'openrouter' | 'cloudflare'
+export type Provider = 'claude' | 'gemini' | 'gemini-free' | 'nim' | 'meta' | 'subq' | 'liquid' | 'opencode' | 'openrouter' | 'cloudflare' | 'vercel'
 export interface ProviderState {
   provider: Provider; label: string; budgeted: boolean; unit: 'usd'; budget: number | null; rollover: string | null; period_start: number | null; next_rollover: number | null
   spent: number; calls: number; reserved: number; left: number | null; used_share: number | null; warn: number | null
   /** Of spent and calls, the part sent through a batch API (at its discount), and what those calls would have cost more made at once. */
   batch_spent: number; batch_calls: number; batch_saved: number
   /** A free daily allowance in Neurons (Cloudflare Workers AI), used before the paid budget; it comes back at free_resets (epoch seconds, 00:00 UTC). */
+  /** The Vercel Token Pass: budget, spent and rollover are the vendor's own, with its 5-hour window; null when it cannot be read. */
+  plan?: { window_limit: number | null; window_used: number; window_resets_at: number | null; checked_at: number } | null
   free_neurons?: number; free_used_neurons?: number; free_left_neurons?: number; free_resets?: number
 }
 export interface Spend { providers: ProviderState[]; keys: Record<string, boolean>; warn_at: number[] }

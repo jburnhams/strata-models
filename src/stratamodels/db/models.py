@@ -161,7 +161,7 @@ class ApiCall(Base):
     at: Mapped[float] = mapped_column(index=True)
     provider: Mapped[str] = mapped_column(
         sa.String(16), index=True
-    )  # claude | gemini | nim | meta | subq | openrouter (the key it spent)
+    )  # claude | gemini | nim | meta | subq | openrouter | vercel (the key it spent)
     model: Mapped[str] = mapped_column(sa.String(128))  # the vendor's model id
     app: Mapped[str | None] = mapped_column(sa.String(64), default=None)
     job_id: Mapped[int | None] = mapped_column(
