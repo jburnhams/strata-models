@@ -2,6 +2,12 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2027-01-02: a chat answer says how long the model took
+
+The owner asked for latency apart from queueing and tool running, for comparing models.
+
+- `scheduler.py`, `server/app.py`: a finished chat job's result, and `strata.run_s` of `/v1/chat/completions`, carry the run time (no queue wait, no load).
+
 ## 2027-01-02: a list price for GPT-6.1 Terra
 
 strata-agent's review draw now weighs cost, and GPT-6.1 Terra serves reviews on its own plan.

@@ -246,6 +246,7 @@ def test_openai_compatible_chat_completions_endpoint(ledger, tmp_path, monkeypat
         body = r.json()
         assert body["object"] == "chat.completion"
         assert body["model"] == "claude-haiku-5-5-20261101"
+        assert body["strata"].pop("run_s") >= 0  # the model's own time
         assert body["strata"] == {"model": "fake-chat", "group": None, "tried": []}  # the registry model that served it
         assert body["choices"][0]["finish_reason"] == "tool_calls"
         assert body["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "Complete"
