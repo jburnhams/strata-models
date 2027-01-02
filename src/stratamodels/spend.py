@@ -266,12 +266,13 @@ def _paid_part(free, used, held, usd):
 # ---- the ledger --------------------------------------------------------------------------------------------------------------------------
 
 
-def state(provider, now=None):
+def state(provider, now=None, **read):
     """One provider's budget as it stands: budget, spent and calls this period, reserved (calls under way), left, period, warn level."""
     now = now if now is not None else clock()
     info = PROVIDERS[provider]
     if info.get("plan"):
-        return _plan_state(provider, info, now)
+        pass_ = read["pass_"] if "pass_" in read else vercelplan.status(now)
+        return _plan_state(provider, info, pass_)
     usd, rollover = settings.budget(provider) if info["budgeted"] else (None, None)
     start, nxt = period(rollover, now)
     spent, calls = _store.api_spent(provider, start) if _store is not None else (0.0, 0)
@@ -322,10 +323,9 @@ def state(provider, now=None):
     return out
 
 
-def _plan_state(provider, info, now):
+def _plan_state(provider, info, pass_):
     """A provider whose vendor says what is left (the Vercel Token Pass): budget and period are the vendor's, `left` is the least of what the
     month and the 5-hour window still allow, less what calls under way hold. Unknown (`left` None) when the vendor cannot be read."""
-    pass_ = vercelplan.status(now)
     nxt = pass_ and pass_["resets_at"]
     start = 0.0
     if nxt:  # a monthly pass: this period began a month before it ends
@@ -371,11 +371,11 @@ def _plan_state(provider, info, now):
     return out
 
 
-def _reserve_plan(provider, worst_usd, now):
+def _reserve_plan(provider, worst_usd, now, pass_):
     """Refuse a call the pass cannot cover. An unknown pass lets it go: the request is pinned to the pass, so the vendor refuses it itself."""
     if _store is None:
         raise OverBudget(f"no spend ledger: {PROVIDERS[provider]['label']} calls are refused")
-    st = state(provider, now)
+    st = state(provider, now, pass_=pass_)
     if st["left"] is None or (worst_usd <= st["left"] and st["left"] > 0):
         return
     window = st["plan"]["window_resets_at"]
@@ -426,9 +426,11 @@ def hold(provider, worst_usd):
 
 def reserve(provider, worst_usd, now=None):
     """Hold `worst_usd` of a provider's budget for a call about to be made; returns a ticket for `record`. Raises OverBudget if it does not fit."""
+    # a vendor's allowance is read before the lock: a slow vendor must not hold up every other key's reservations
+    pass_ = vercelplan.status(now) if PROVIDERS[provider].get("plan") else None
     with _budget:
         if PROVIDERS[provider].get("plan"):
-            _reserve_plan(provider, worst_usd, now)
+            _reserve_plan(provider, worst_usd, now, pass_)
         elif PROVIDERS[provider].get("free_neurons"):
             _reserve_free(provider, worst_usd, now)
         elif PROVIDERS[provider]["budgeted"]:

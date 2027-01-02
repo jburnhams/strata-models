@@ -2,6 +2,7 @@
 the allowance, and refusing what the pass cannot cover."""
 
 import datetime
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -152,6 +153,22 @@ def test_a_call_the_window_or_month_cannot_cover_is_refused_with_when_it_comes_b
         spend.reserve("vercel", 0.001)
 
 
+def test_the_pass_is_read_without_holding_the_budget_lock(ledger, key, monkeypatch):  # noqa: F811
+    held = []
+
+    def fetch():
+        t = threading.Thread(
+            target=lambda: held.append(not spend._budget.acquire(timeout=0.5) or spend._budget.release())
+        )
+        t.start()
+        t.join()
+        return credits_reply()
+
+    monkeypatch.setattr(vercelplan, "fetch", fetch)
+    spend.release(spend.reserve("vercel", 0.001))
+    assert held == [None]  # another thread could take the lock while Vercel was being asked
+
+
 # ---- the runtime -----------------------------------------------------------------------------------------------------------------------
 
 
@@ -217,7 +234,7 @@ def test_failures_are_recorded_and_hold_nothing(ledger, key):  # noqa: F811
         (cloud.HttpError(400, "No available providers match the 'only' filter"), "Vercel AI Gateway 400"),
         (RunError("connection refused"), "connection refused"),
         (dict(error=dict(message="upstream down")), "Vercel AI Gateway 500"),
-        (reply(content=""), "."),
+        (reply(content=""), "empty response"),
     ):
         with pytest.raises(RunError, match=msg):
             vercel.run(h, dict(prompt="hi"), post=Post(bad))
