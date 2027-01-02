@@ -2,6 +2,16 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2027-01-02: Vercel AI Gateway, on a Token Pass
+
+The owner has a Vercel Token Pass ($5 a month for up to $100 of open-weight models at list price, a fifth of it per 5 hours).
+
+- `runtimes/vercel.py`: **new** runtime `vercel-api`, key `AI_GATEWAY_API_KEY`. Every request is pinned to the pass, so it never spends paid gateway credits.
+- `vercelplan.py`, `spend.py`: what is left, the 5-hour window and the reset date are read from Vercel (`/v1/credits`); a call that does not fit is refused. No budget setting.
+- `models.toml`, `catalogue.toml`: DeepSeek V4.1 Flash, GLM 5.3 Flash and Ergo 1.0 in `small`; GLM 5.3, GLM 5.4, Kimi K3 and K3.1 Pro in `medium`.
+- `freemodels.py`: `free-models vercel` compares what the pass covers with the registry.
+- Cloud page: the pass's two meters.
+
 ## 2027-01-02: a chat answer says how long the model took
 
 The owner asked for latency apart from queueing and tool running, for comparing models.

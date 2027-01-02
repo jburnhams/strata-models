@@ -77,7 +77,7 @@ export function usd(v: number | null | undefined) {
 
 /** The Cloud page's one-line answer: the paid key nearest its budget, else which paid keys have no budget yet. */
 export function spendFinding(ps: ProviderState[]): string {
-  const paid = ps.filter(p => p.budgeted)
+  const paid = ps.filter(p => p.budgeted && p.plan === undefined) // a pass sets its own allowance
   const set = paid.filter(p => p.budget).sort((a, b) => (b.used_share ?? 0) - (a.used_share ?? 0))
   if (set.length) {
     const p = set[0]

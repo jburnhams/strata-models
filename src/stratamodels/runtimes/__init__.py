@@ -42,6 +42,7 @@ RUNTIMES = {
     "gemini-decide": "stratamodels.runtimes.geminidecide",
     "llama-decide": "stratamodels.runtimes.llamadecide",
     "liquid-decide": "stratamodels.runtimes.liquiddecide",
+    "vercel-api": "stratamodels.runtimes.vercel",
     "openrouter-api": "stratamodels.runtimes.openrouter",
     "openrouter-decide": "stratamodels.runtimes.openrouterdecide",
     "image-kind": "stratamodels.runtimes.imagekind",
@@ -87,6 +88,7 @@ NEEDS = {
     "gemini-decide": (),
     "llama-decide": ("huggingface_hub",),
     "liquid-decide": (),
+    "vercel-api": (),
     "openrouter-api": (),
     "openrouter-decide": (),
     "nsfw": ("timm", "torch"),
@@ -174,6 +176,7 @@ def available():
         ("cloudflare-api", "cloudflare-account"),
         ("cloudflare-embed", "cloudflare"),
         ("cloudflare-embed", "cloudflare-account"),
+        ("vercel-api", "vercel"),
         ("openrouter-api", "openrouter"),
         ("openrouter-decide", "openrouter"),
     ):

@@ -2,7 +2,7 @@
 
 Each provider lists its models over its own API (OpenRouter: price zero; OpenCode: the CLI's `opencode models`, ids ending `-free` or `-contributor`;
 NVIDIA NIM: the whole list, NIM has no free flag, so every chat-looking model is a candidate; Google AI Studio's free key: every generateContent
-model). The list is compared with the registry's `options.model` for that provider: `new` = listed, not registered; `gone` = registered, no longer
+model; Vercel: what the Token Pass covers). The list is compared with the registry's `options.model` for that provider: `new` = listed, not registered; `gone` = registered, no longer
 listed (a call to it fails over to the next model). `--probe` sends one tiny call to each new Gemini model, since the free key lists models it will
 not serve (a 404 "no longer available to new users" or a 429 with no free quota)."""
 
@@ -119,7 +119,18 @@ def anyapi():
     return _openai_list("https://api.anyapi.ai/v1/models", "anyapi", free_only=True)
 
 
+def vercel():
+    """The models the team may call with no gateway credits, which is what the Token Pass covers (they are prepaid, not free)."""
+    d = _get("https://ai-gateway.vercel.sh/v1/models?include_availability", keys.get("vercel"))["data"]
+    return sorted(
+        m["id"]
+        for m in d
+        if (m.get("model_eligibility") or {}).get("status") == "eligible" and m.get("type") == "language"
+    )
+
+
 LISTERS = {
+    "vercel": vercel,
     "groq": groq,
     "anyapi": anyapi,
     "openrouter": openrouter,
@@ -131,6 +142,7 @@ LISTERS = {
 
 _NAME = {
     "openrouter-api": "openrouter",
+    "vercel-api": "vercel",
     "groq-api": "groq",
     "anyapi-api": "anyapi",
     "opencode-api": "opencode",

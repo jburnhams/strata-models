@@ -3435,3 +3435,83 @@ used_by = []
 context_tokens = 400_000   # window 1M; mid tier
 # list_price on the plan models: what the same call costs off the plan (secondary sources, 2026-12-16; confirm against the vendor before relying on them: GLM-5.x Z.ai $1.40/$4.40/$0.26, GLM-5.3-Flash $0.15/$0.50/$0.03, Kimi K3 $3/$15/$0.30, K3.1 Pro $2/$10/$0.20; the free Ember and Savant variants list at their base model's price). Z.ai's price for GLM-5.3 ($1.40 in, $4.40 out, $0.26 cached, per million tokens; OpenRouter lists the same), the figure to judge it by while the plan covers it.
 options = { model = "glm-5.3", backend = "opencode", min_left = 0.10, parallel = 2, list_price = { input = 1.40, output = 4.40, cache_read = 0.26 } }
+
+# Vercel AI Gateway (runtimes/vercel.py): the models of Jonathan's Token Pass ($5 a month for up to $100 at list price, a fifth of it per 5 hours;
+# 2027-01-02). `price`: what comes out of the allowance (promo) over the list price Vercel counts against (vercel.com/docs/ai-gateway/token-pass,
+# read 2027-01-02; input and output confirmed against real calls on GLM 5.3, 5.3 Flash and DeepSeek). The dated DeepSeek snapshots are not registered.
+[models."vercel-deepseek-v4.1-flash-api"]
+runtime = "vercel-api"
+name = "DeepSeek V4.1 Flash (Vercel Token Pass)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+vram_gb = 0.0
+licence = "Vercel AI Gateway terms; the model's own licence applies (hosted)"
+source = "https://vercel.com/ai-gateway/models/deepseek-v4.1-flash"
+used_by = []
+context_tokens = 1_000_000
+options = { model = "deepseek/deepseek-v4.1-flash", effort = "low", parallel = 4, price = [{ input = 0.15, cache_read = 0.003, output = 0.6 }, { from = "2027-01-01", promo = true, input = 0.015, cache_read = 0.0003, output = 0.06 }] }
+
+[models."vercel-glm-5.3-flash-api"]
+runtime = "vercel-api"
+name = "GLM 5.3 Flash (Vercel Token Pass)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+vram_gb = 0.0
+licence = "Vercel AI Gateway terms; the model's own licence applies (hosted)"
+source = "https://vercel.com/ai-gateway/models/glm-5.3-flash"
+used_by = []
+context_tokens = 1_000_000
+options = { model = "zai/glm-5.3-flash", effort = "low", parallel = 4, price = [{ input = 0.15, cache_read = 0.03, output = 0.5 }, { from = "2027-01-01", promo = true, input = 0.03, cache_read = 0.006, output = 0.1 }] }
+
+[models."vercel-glm-5.3-api"]
+runtime = "vercel-api"
+name = "GLM 5.3 (Vercel Token Pass)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Vercel AI Gateway terms; the model's own licence applies (hosted)"
+source = "https://vercel.com/ai-gateway/models/glm-5.3"
+used_by = []
+context_tokens = 1_000_000
+options = { model = "zai/glm-5.3", effort = "low", parallel = 4, price = [{ input = 1.4, cache_read = 0.26, output = 4.4 }, { from = "2027-01-01", promo = true, input = 0.07, cache_read = 0.013, output = 0.22 }] }
+
+[models."vercel-glm-5.4-api"]
+runtime = "vercel-api"
+name = "GLM 5.4 (Vercel Token Pass)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+vram_gb = 0.0
+licence = "Vercel AI Gateway terms; the model's own licence applies (hosted)"
+source = "https://vercel.com/ai-gateway/models/glm-5.4"
+used_by = []
+context_tokens = 1_000_000
+options = { model = "zai/glm-5.4", effort = "low", parallel = 4, price = [{ input = 1.2, cache_read = 0.22, output = 4.0 }, { from = "2027-01-01", promo = true, input = 0.08, cache_read = 0.014667, output = 0.266667 }] }
+
+[models."vercel-kimi-k3-api"]
+runtime = "vercel-api"
+name = "Kimi K3 (Vercel Token Pass)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+vram_gb = 0.0
+licence = "Vercel AI Gateway terms; the model's own licence applies (hosted)"
+source = "https://vercel.com/ai-gateway/models/kimi-k3"
+used_by = []
+context_tokens = 1_000_000
+options = { model = "moonshotai/kimi-k3", effort = "low", parallel = 4, price = [{ input = 3.0, cache_read = 0.3, output = 15.0 }, { from = "2027-01-01", promo = true, input = 0.6, cache_read = 0.06, output = 3.0 }] }
+
+[models."vercel-kimi-k3.1-pro-api"]
+runtime = "vercel-api"
+name = "Kimi K3.1 Pro (Vercel Token Pass)"
+roles = ["chat", "text", "summarise", "write", "judge-text", "vision-language"]
+vram_gb = 0.0
+licence = "Vercel AI Gateway terms; the model's own licence applies (hosted)"
+source = "https://vercel.com/ai-gateway/models/kimi-k3.1-pro"
+used_by = []
+context_tokens = 1_000_000
+options = { model = "moonshotai/kimi-k3.1-pro", effort = "low", parallel = 4, price = [{ input = 2.0, cache_read = 0.2, output = 10.0 }, { from = "2027-01-01", promo = true, input = 0.4, cache_read = 0.04, output = 2.0 }] }
+
+[models."vercel-ergo-1.0-api"]
+runtime = "vercel-api"
+name = "Amazon Ergo 1.0 (Vercel Token Pass)"
+roles = ["chat", "text", "summarise", "write", "judge-text"]
+vram_gb = 0.0
+licence = "Vercel AI Gateway terms; the model's own licence applies (hosted)"
+source = "https://vercel.com/ai-gateway/models/ergo-1.0"
+used_by = []
+context_tokens = 1_000_000
+options = { model = "amazon/ergo-1.0", effort = "low", parallel = 4, price = [{ input = 1.0, cache_read = 0.03, output = 3.0 }, { from = "2027-01-01", promo = true, input = 0.2, cache_read = 0.006, output = 0.6 }] }
